@@ -104,11 +104,13 @@ export const register = defineObject({
     printerConnId: { edt: refEdt("int.connection", "@POS:PrinterConn"), optionalRef: true, help: "@POS:PrinterConnHelp" },
     /** tiskárna počítače se Shanonem pro Windows (Integrace → Zařízení): účtenka se vytiskne hned po zaplacení */
     stationPrinterId: { edt: refEdt("int.devicePrinter", "@POS:StationPrinter"), optionalRef: true, help: "@POS:StationPrinterHelp" },
+    /** zboží na první záložce kasy (hledání najde vždy všechno) */
+    itemSetId: { edt: refEdt("pos.itemSet", "@POS:ItemSet"), help: "@POS:ItemSetHelp" },
   },
   titleField: "code",
   list: ["code", "name", "template", "cashAccountId", "cardAccountId", "blocked"],
   form: [
-    { label: "@SYS:General", fields: ["code", "name", "template", "boxPick", "warehouseId", "receiptFooter", "pin", "blocked"] },
+    { label: "@SYS:General", fields: ["code", "name", "template", "boxPick", "itemSetId", "warehouseId", "receiptFooter", "pin", "blocked"] },
     { label: "@GL:Posting", fields: ["cashAccountId", "cardAccountId", "qrBankAccountId"] },
     { label: "@POS:Devices", fields: ["scaleConnId", "stationPrinterId", "printerConnId"] },
   ],
@@ -151,6 +153,50 @@ export const shift = defineObject({
   lines: [{ object: "pos.receipt", field: "shiftId", label: "@POS:Receipts", owned: false }],
   actions: [{ id: "close", label: "@POS:CloseShift", when: { field: "status", equals: "open" } }],
   lockedWhen: { field: "status", equals: "closed" },
+});
+
+/**
+ * Sada položek: zboží, které pokladna nabízí přednostně (první záložka kasy) — např. váha 1 maso, váha 2 sýry.
+ * Sadu jde dát víc pokladnám; hledání v kase najde vždy celý sortiment.
+ */
+export const itemSet = defineObject({
+  id: "pos.itemSet",
+  table: "pos_item_set",
+  label: "@POS:ItemSet",
+  labelPlural: "@POS:ItemSets",
+  scope: "company",
+  fields: {
+    code: { edt: Edts.Code, mandatory: true },
+    name: { edt: Edts.Name, mandatory: true },
+    description: { edt: Edts.Description },
+  },
+  titleField: "code",
+  list: ["code", "name", "description"],
+  form: [{ label: "@SYS:General", fields: ["code", "name", "description"] }],
+  unique: [["code"]],
+  defaultSort: { field: "code", dir: "asc" },
+  lines: [
+    { object: "pos.itemSetLine", field: "itemSetId", label: "@POS:ItemSetLines", inline: true },
+    { object: "pos.register", field: "itemSetId", label: "@POS:Registers", owned: false },
+  ],
+});
+
+export const itemSetLine = defineObject({
+  id: "pos.itemSetLine",
+  table: "pos_item_set_line",
+  label: "@POS:ItemSetLine",
+  labelPlural: "@POS:ItemSetLines",
+  scope: "company",
+  fields: {
+    itemSetId: { edt: refEdt("pos.itemSet", "@POS:ItemSet"), mandatory: true },
+    itemId: { edt: refEdt("inv.item", "@INV:Item"), mandatory: true, aliases: ["položka", "polozka", "kód", "kod", "zboží", "zbozi"] },
+    sortOrder: { edt: Edts.Int, label: "@POS:SortOrder", default: 100, aliases: ["pořadí", "poradi"] },
+  },
+  titleField: "itemId",
+  list: ["itemId", "sortOrder"],
+  form: [{ label: "@SYS:General", fields: ["itemSetId", "itemId", "sortOrder"] }],
+  unique: [["itemSetId", "itemId"]],
+  defaultSort: { field: "sortOrder", dir: "asc" },
 });
 
 /** Box (přepravka, tác) s QR štítkem — pod ním se skládá odložený nákup. */
@@ -379,10 +425,10 @@ export default defineModule({
   icon: "Cart",
   dependsOn: ["inv", "gl", "tax", "prt"],
   enums: [PosTemplate, PosBoxPick, PaymentMethod, ReceiptPayStatus, ShiftStatus, EetStatus, BasketStatus],
-  objects: [register, shift, receipt, receiptLine, box, basket, basketLine],
+  objects: [register, itemSet, itemSetLine, shift, receipt, receiptLine, box, basket, basketLine],
   menu: [
     { label: "@POS:Module", items: [{ href: "/kasa", label: "@POS:Terminal" }, { object: "pos.receipt" }, { object: "pos.shift" }, { object: "pos.basket" }] },
-    { label: "@SYS:Setup", items: [{ object: "pos.register" }, { object: "pos.box" }, { href: "/kasa/boxy", label: "@POS:BoxLabels" }] },
+    { label: "@SYS:Setup", items: [{ object: "pos.register" }, { object: "pos.itemSet" }, { object: "pos.box" }, { href: "/kasa/boxy", label: "@POS:BoxLabels" }] },
   ],
   numberSeqs: [
     { code: "POSSHIFT", name: "@POS:Shifts", format: "SM{YY}{#####}", usedFor: "pos.shift" },
@@ -395,6 +441,8 @@ export default defineModule({
       Pin: "PIN pokladny",
       PinHelp: "Čtyři číslice.",
       Lock: "Zamknout",
+      DrawerBtn: "Zásuvka",
+      OpenDrawerInfo: "Otevřít pokladní zásuvku bez tisku",
       Locked: "Pokladna je zamčená",
       EnterPin: "Zadejte PIN",
       WrongPin: "Nesprávný PIN",
@@ -446,6 +494,12 @@ export default defineModule({
       StationPrinterHelp: "Tiskárna nalezená Shanonem pro Windows (Integrace → Zařízení). Účtenka se vytiskne hned po zaplacení, bez dialogu tisku.",
       PrinterConnHelp: "Tiskárna na sériovém portu nebo tisk z prohlížeče (Integrace → Napojení).",
       Registers: "Pokladny",
+      ItemSet: "Sada položek",
+      ItemSets: "Sady položek",
+      ItemSetLine: "Položka sady",
+      ItemSetLines: "Položky sady",
+      ItemSetHelp: "Zboží na první záložce kasy. Hledání v kase najde vždy všechno zboží.",
+      SortOrder: "Pořadí",
       Template: "Šablona",
       TemplateCounter: "Pult s váhou",
       TemplateTill: "Kasa bez váhy",
@@ -709,6 +763,8 @@ export default defineModule({
       Pin: "Register PIN",
       PinHelp: "Four digits.",
       Lock: "Lock",
+      DrawerBtn: "Drawer",
+      OpenDrawerInfo: "Open the cash drawer without printing",
       Locked: "The register is locked",
       EnterPin: "Enter PIN",
       WrongPin: "Wrong PIN",
@@ -760,6 +816,12 @@ export default defineModule({
       StationPrinterHelp: "Printer found by Shanon for Windows (Integrations → Devices). The receipt prints right after payment, without the print dialog.",
       PrinterConnHelp: "Serial port printer or printing from the browser (Integrations → Connections).",
       Registers: "Registers",
+      ItemSet: "Item set",
+      ItemSets: "Item sets",
+      ItemSetLine: "Set item",
+      ItemSetLines: "Set items",
+      ItemSetHelp: "Items on the first tab of the till. Search in the till always finds all items.",
+      SortOrder: "Order",
       Template: "Template",
       TemplateCounter: "Counter with scale",
       TemplateTill: "Till without scale",

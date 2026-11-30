@@ -400,6 +400,8 @@ model SysCompany {
   cashDesk_company                 CashDesk[]                 @relation("CashDesk_company")
   cashVoucher_company              CashVoucher[]              @relation("CashVoucher_company")
   posRegister_company              PosRegister[]              @relation("PosRegister_company")
+  posItemSet_company               PosItemSet[]               @relation("PosItemSet_company")
+  posItemSetLine_company           PosItemSetLine[]           @relation("PosItemSetLine_company")
   posShift_company                 PosShift[]                 @relation("PosShift_company")
   posReceipt_company               PosReceipt[]               @relation("PosReceipt_company")
   posReceiptLine_company           PosReceiptLine[]           @relation("PosReceiptLine_company")
@@ -1676,6 +1678,8 @@ model TaxCode {
   invItemGroup_taxCode         InvItemGroup[]   @relation("InvItemGroup_taxCode")
   invItemGroup_purchaseTaxCode InvItemGroup[]   @relation("InvItemGroup_purchaseTaxCode")
   invItem_taxCode              InvItem[]        @relation("InvItem_taxCode")
+  invItem_salesTaxCode         InvItem[]        @relation("InvItem_salesTaxCode")
+  invItem_purchaseTaxCode      InvItem[]        @relation("InvItem_purchaseTaxCode")
   arGroup_taxCode              ArGroup[]        @relation("ArGroup_taxCode")
   arOrderLine_taxCode          ArOrderLine[]    @relation("ArOrderLine_taxCode")
   arInvoiceLine_taxCode        ArInvoiceLine[]  @relation("ArInvoiceLine_taxCode")
@@ -2055,43 +2059,46 @@ model InvCategory {
 
 /// inv.item — generováno z definice objektu
 model InvItem {
-  id               String   @id @default(uuid(7)) @db.Uuid
-  tenantId         String   @map("tenant_id") @db.Uuid
-  companyId        String   @map("company_id") @db.Uuid
-  itemNum          String   @map("item_num") @db.VarChar(20)
-  name             String   @db.VarChar(120)
-  itemType         String   @default("item") @map("item_type") @db.VarChar(40)
-  groupId          String   @map("group_id") @db.Uuid
-  categoryId       String?  @map("category_id") @db.Uuid
-  unitId           String   @map("unit_id") @db.Uuid
-  ean              String?  @db.VarChar(14)
-  salesPrice       Decimal? @map("sales_price") @db.Decimal(18, 2)
-  currencyId       String?  @map("currency_id") @db.Uuid
-  priceInclTax     Boolean  @default(false) @map("price_incl_tax")
-  itemTaxGroupId   String?  @map("item_tax_group_id") @db.Uuid
-  taxCodeId        String?  @map("tax_code_id") @db.Uuid
-  priceNet         Decimal? @map("price_net") @db.Decimal(18, 2)
-  priceGross       Decimal? @map("price_gross") @db.Decimal(18, 2)
-  purchasePrice    Decimal? @map("purchase_price") @db.Decimal(18, 2)
-  marginPct        Decimal? @map("margin_pct") @db.Decimal(7, 4)
-  vendorId         String?  @map("vendor_id") @db.Uuid
-  brand            String?  @db.VarChar(60)
-  vendorItemName   String?  @map("vendor_item_name") @db.VarChar(255)
-  weighed          Boolean  @default(false)
-  agreementMonths  Int?     @map("agreement_months")
-  agreementPerUnit Boolean  @default(false) @map("agreement_per_unit")
-  description      String?
-  blocked          Boolean  @default(false)
-  image            String?  @db.VarChar(36)
-  eshop            Boolean  @default(false)
-  weighBufferPct   Decimal? @map("weigh_buffer_pct") @db.Decimal(7, 4)
-  shopCategoryId   String?  @map("shop_category_id") @db.Uuid
-  ext              Json     @default("{}")
-  version          Int      @default(1)
-  createdAt        DateTime @default(now()) @map("created_at")
-  createdBy        String?  @map("created_by") @db.Uuid
-  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy        String?  @map("updated_by") @db.Uuid
+  id                String   @id @default(uuid(7)) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  companyId         String   @map("company_id") @db.Uuid
+  itemNum           String   @map("item_num") @db.VarChar(20)
+  name              String   @db.VarChar(120)
+  itemType          String   @default("item") @map("item_type") @db.VarChar(40)
+  groupId           String   @map("group_id") @db.Uuid
+  categoryId        String?  @map("category_id") @db.Uuid
+  unitId            String   @map("unit_id") @db.Uuid
+  ean               String?  @db.VarChar(14)
+  salesPrice        Decimal? @map("sales_price") @db.Decimal(18, 2)
+  currencyId        String?  @map("currency_id") @db.Uuid
+  priceInclTax      Boolean  @default(false) @map("price_incl_tax")
+  itemTaxGroupId    String?  @map("item_tax_group_id") @db.Uuid
+  taxCodeId         String?  @map("tax_code_id") @db.Uuid
+  salesTaxCodeId    String?  @map("sales_tax_code_id") @db.Uuid
+  purchaseTaxCodeId String?  @map("purchase_tax_code_id") @db.Uuid
+  taxRate           Decimal? @map("tax_rate") @db.Decimal(7, 4)
+  priceNet          Decimal? @map("price_net") @db.Decimal(18, 2)
+  priceGross        Decimal? @map("price_gross") @db.Decimal(18, 2)
+  purchasePrice     Decimal? @map("purchase_price") @db.Decimal(18, 2)
+  marginPct         Decimal? @map("margin_pct") @db.Decimal(7, 4)
+  vendorId          String?  @map("vendor_id") @db.Uuid
+  brand             String?  @db.VarChar(60)
+  vendorItemName    String?  @map("vendor_item_name") @db.VarChar(255)
+  weighed           Boolean  @default(false)
+  agreementMonths   Int?     @map("agreement_months")
+  agreementPerUnit  Boolean  @default(false) @map("agreement_per_unit")
+  description       String?
+  blocked           Boolean  @default(false)
+  image             String?  @db.VarChar(36)
+  eshop             Boolean  @default(false)
+  weighBufferPct    Decimal? @map("weigh_buffer_pct") @db.Decimal(7, 4)
+  shopCategoryId    String?  @map("shop_category_id") @db.Uuid
+  ext               Json     @default("{}")
+  version           Int      @default(1)
+  createdAt         DateTime @default(now()) @map("created_at")
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?  @map("updated_by") @db.Uuid
 
   company             SysCompany       @relation("InvItem_company", fields: [companyId], references: [id], onDelete: Restrict)
   group               InvItemGroup     @relation("InvItem_group", fields: [groupId], references: [id], onDelete: Restrict)
@@ -2100,6 +2107,8 @@ model InvItem {
   currency            SysCurrency?     @relation("InvItem_currency", fields: [currencyId], references: [id], onDelete: Restrict)
   itemTaxGroup        TaxItemGroup?    @relation("InvItem_itemTaxGroup", fields: [itemTaxGroupId], references: [id], onDelete: Restrict)
   taxCode             TaxCode?         @relation("InvItem_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
+  salesTaxCode        TaxCode?         @relation("InvItem_salesTaxCode", fields: [salesTaxCodeId], references: [id], onDelete: Restrict)
+  purchaseTaxCode     TaxCode?         @relation("InvItem_purchaseTaxCode", fields: [purchaseTaxCodeId], references: [id], onDelete: Restrict)
   vendor              ApVendor?        @relation("InvItem_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   shopCategory        ShopCategory?    @relation("InvItem_shopCategory", fields: [shopCategoryId], references: [id], onDelete: Restrict)
   invDiscount_item    InvDiscount[]    @relation("InvDiscount_item")
@@ -2109,6 +2118,7 @@ model InvItem {
   apAgreement_item    ApAgreement[]    @relation("ApAgreement_item")
   apOrderLine_item    ApOrderLine[]    @relation("ApOrderLine_item")
   apInvoiceLine_item  ApInvoiceLine[]  @relation("ApInvoiceLine_item")
+  posItemSetLine_item PosItemSetLine[] @relation("PosItemSetLine_item")
   posReceiptLine_item PosReceiptLine[] @relation("PosReceiptLine_item")
   posBasketLine_item  PosBasketLine[]  @relation("PosBasketLine_item")
   whsOnhand_item      WhsOnhand[]      @relation("WhsOnhand_item")
@@ -2126,6 +2136,8 @@ model InvItem {
   @@index([currencyId])
   @@index([itemTaxGroupId])
   @@index([taxCodeId])
+  @@index([salesTaxCodeId])
+  @@index([purchaseTaxCodeId])
   @@index([vendorId])
   @@index([shopCategoryId])
   @@map("inv_item")
@@ -3921,6 +3933,7 @@ model PosRegister {
   scaleConnId      String?  @map("scale_conn_id") @db.Uuid
   printerConnId    String?  @map("printer_conn_id") @db.Uuid
   stationPrinterId String?  @map("station_printer_id") @db.Uuid
+  itemSetId        String?  @map("item_set_id") @db.Uuid
   ext              Json     @default("{}")
   version          Int      @default(1)
   createdAt        DateTime @default(now()) @map("created_at")
@@ -3936,6 +3949,7 @@ model PosRegister {
   scaleConn              IntConnection?    @relation("PosRegister_scaleConn", fields: [scaleConnId], references: [id], onDelete: Restrict)
   printerConn            IntConnection?    @relation("PosRegister_printerConn", fields: [printerConnId], references: [id], onDelete: Restrict)
   stationPrinter         IntDevicePrinter? @relation("PosRegister_stationPrinter", fields: [stationPrinterId], references: [id], onDelete: Restrict)
+  itemSet                PosItemSet?       @relation("PosRegister_itemSet", fields: [itemSetId], references: [id], onDelete: Restrict)
   posShift_register      PosShift[]        @relation("PosShift_register")
   posReceipt_register    PosReceipt[]      @relation("PosReceipt_register")
   posBasket_register     PosBasket[]       @relation("PosBasket_register")
@@ -3953,7 +3967,58 @@ model PosRegister {
   @@index([scaleConnId])
   @@index([printerConnId])
   @@index([stationPrinterId])
+  @@index([itemSetId])
   @@map("pos_register")
+}
+
+/// pos.itemSet — generováno z definice objektu
+model PosItemSet {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  code        String   @db.VarChar(20)
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(255)
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company                SysCompany       @relation("PosItemSet_company", fields: [companyId], references: [id], onDelete: Restrict)
+  posRegister_itemSet    PosRegister[]    @relation("PosRegister_itemSet")
+  posItemSetLine_itemSet PosItemSetLine[] @relation("PosItemSetLine_itemSet")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("pos_item_set")
+}
+
+/// pos.itemSetLine — generováno z definice objektu
+model PosItemSetLine {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  itemSetId String   @map("item_set_id") @db.Uuid
+  itemId    String   @map("item_id") @db.Uuid
+  sortOrder Int?     @default(100) @map("sort_order")
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("PosItemSetLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  itemSet PosItemSet @relation("PosItemSetLine_itemSet", fields: [itemSetId], references: [id], onDelete: Restrict)
+  item    InvItem    @relation("PosItemSetLine_item", fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, itemSetId, itemId])
+  @@index([tenantId, companyId])
+  @@index([itemSetId])
+  @@index([itemId])
+  @@map("pos_item_set_line")
 }
 
 /// pos.shift — generováno z definice objektu

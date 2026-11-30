@@ -78,6 +78,11 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
       if (d) promo.set(String(i.id), fromCents(d.price));
     }
     const top = await topItems(api, id);
+    // sada položek pokladny: první záložka kasy v pořadí sady (hledání dál přes všechno zboží)
+    const setRec = reg.itemSetId ? await cat.get("pos.itemSet", String(reg.itemSetId)).catch(() => null) : null;
+    const itemSet = setRec
+      ? { name: String(setRec.name), ids: (await cat.find("pos.itemSetLine", { itemSetId: String(setRec.id) }, 5000, { sortOrder: "asc" })).map((l) => String(l.itemId)) }
+      : null;
     // zaokrouhlení hotovosti podle účetní měny (terminál jen ukazuje, počítá server)
     const rounding = await currencyRounding(api, await accountingCurrencyId(api, s.ctx.companyId));
     const baskets = await openBaskets(api);
@@ -114,7 +119,7 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
     const liveOnTest = Object.values(conns).filter((c) => liveOnTestActive(c)).map((c) => String(c!.code));
     // zákaznická obrazovka (portál) této pokladny: kasa posílá, co se markuje
     const display = s.ctx.modules.has("int") ? (await api.find("int.portal", { purpose: "display", registerId: id, active: true }, { take: 1 }).catch(() => [])).length > 0 : false;
-    return { display, items, groups, units, rates, offline, shift, conns, station, eetPending, promo, categories, top, rounding, baskets, receiptLayout, boxPick, boxes, liveOnTest };
+    return { display, itemSet, items, groups, units, rates, offline, shift, conns, station, eetPending, promo, categories, top, rounding, baskets, receiptLayout, boxPick, boxes, liveOnTest };
   });
   const used = new Set(data.items.map((i) => String(i.groupId)));
   // texty terminálu = všechny labely modulu POS
@@ -136,7 +141,7 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
           groupId: String(i.groupId),
           categoryId: (i.categoryId as string) ?? null,
           unit: data.units.get(String(i.unitId)) ?? "",
-          rate: data.rates.get(String(i.taxCodeId)) ?? "0",
+          rate: data.rates.get(String(i.salesTaxCodeId ?? i.taxCodeId)) ?? "0",
           price: data.promo.get(String(i.id)) ?? String(i.priceGross),
           regular: data.promo.has(String(i.id)) ? String(i.priceGross) : null,
           weighed: !!i.weighed,
@@ -146,6 +151,7 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
       groups={data.groups.filter((g) => used.has(String(g.id))).map((g) => ({ id: String(g.id), name: String(g.name) }))}
       categories={data.categories}
       top={data.top}
+      itemSet={data.itemSet}
       baskets={data.baskets}
       receiptLayout={data.receiptLayout}
       printer={

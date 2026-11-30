@@ -87,10 +87,60 @@ export async function itemPrices(data: DataApi, item: RecordData) {
     : { net: price, gross: grossFromNet(price, rate) };
 }
 
+/** Kombinace Tuzemska (položka DPH → kódy) a sazby kódů — jednou pro přepočet mnoha položek. */
+async function domesticVat(data: DataApi) {
+  const [tuz] = await data.find("tax.taxGroup", { code: "TUZ" }, { take: 1 }).catch(() => [] as RecordData[]);
+  const rows = tuz ? await data.find("tax.taxGroupCode", { taxGroupId: tuz.id }, { take: 500 }).catch(() => [] as RecordData[]) : [];
+  const rates = new Map((await data.find("tax.taxCode", {}, { take: 1000 }).catch(() => [] as RecordData[])).map((c) => [String(c.id), c.rate]));
+  const byItg = new Map(rows.map((r) => [String(r.itemTaxGroupId), r]));
+  return (itemTaxGroupId: unknown, legacyCodeId: unknown) => {
+    const r = itemTaxGroupId ? byItg.get(String(itemTaxGroupId)) : undefined;
+    const sales = (r?.salesCodeId as string) ?? (legacyCodeId as string) ?? null;
+    const purchase = (r?.purchaseCodeId as string) ?? null;
+    const rate = sales ? rates.get(String(sales)) : purchase ? rates.get(String(purchase)) : null;
+    return { salesTaxCodeId: sales, purchaseTaxCodeId: purchase, taxRate: rate === null || rate === undefined ? null : String(rate) };
+  };
+}
+
+/** Kódy a sazba DPH položky do přehledu (Tuzemsko × položka DPH položky, jinak skupiny). */
+async function itemVatFields(data: DataApi, item: RecordData) {
+  const group = item.groupId ? await data.get("inv.itemGroup", String(item.groupId)) : null;
+  return (await domesticVat(data))(item.itemTaxGroupId ?? group?.itemTaxGroupId ?? null, item.taxCodeId ?? group?.taxCodeId ?? null);
+}
+
+const same = (a: unknown, b: unknown) => (a === null || a === undefined || a === "" ? null : Number.isNaN(Number(a)) ? String(a) : Number(a)) === (b === null || b === undefined || b === "" ? null : Number.isNaN(Number(b)) ? String(b) : Number(b));
+
+/**
+ * Přepočet DPH v přehledu položek (a s ním cen s / bez DPH) po změně skupiny položek, kombinací Tuzemska nebo sazby
+ * kódu. Ukládá jen položky, kterým vyjde něco jiného. `groupId` = jen položky jedné skupiny.
+ */
+export async function refreshItemVat(data: DataApi, groupId?: string) {
+  const vat = await domesticVat(data);
+  const groups = new Map((await data.find("inv.itemGroup", groupId ? { id: groupId } : {}, { take: 5000 })).map((g) => [String(g.id), g]));
+  for (const it of await data.find("inv.item", groupId ? { groupId } : {}, { take: 50000 })) {
+    const g = groups.get(String(it.groupId));
+    const f = vat(it.itemTaxGroupId ?? g?.itemTaxGroupId ?? null, it.taxCodeId ?? g?.taxCodeId ?? null);
+    if (same(f.salesTaxCodeId, it.salesTaxCodeId) && same(f.purchaseTaxCodeId, it.purchaseTaxCodeId) && same(f.taxRate, it.taxRate)) continue;
+    await data.update("inv.item", String(it.id), f);
+  }
+}
+
+// obsluha objektů DPH: jen firmě se zapnutými položkami
+const invOn = (ctx: { modules?: ReadonlySet<string> }) => !ctx.modules || ctx.modules.has("inv");
+const refreshAll: ObjectHandlers = {
+  async afterSave(ctx) {
+    if (invOn(ctx)) await refreshItemVat(ctx.data);
+  },
+  async afterDelete(ctx) {
+    if (invOn(ctx)) await refreshItemVat(ctx.data);
+  },
+};
+
 export const invHandlers: Record<string, ObjectHandlers> = {
   "inv.item": {
     ...itemMergeHandler,
     async beforeSave(ctx, data) {
+      Object.assign(data, await itemVatFields(ctx.data, data));
       // neplatnou cenu už hlásí validace pole
       if (data.salesPrice === null || data.salesPrice === undefined || !/^-?\d+(\.\d+)?$/.test(String(data.salesPrice))) {
         data.priceNet = null;
@@ -113,7 +163,14 @@ export const invHandlers: Record<string, ObjectHandlers> = {
       const [it] = await ctx.data.find("tax.itemTaxGroup", { code: payer ? "Z21" : "BEZ" }, { take: 1 }).catch(() => [] as RecordData[]);
       if (it) d.itemTaxGroupId = it.id;
     },
+    // DPH v přehledu položek skupiny (položka DPH skupiny se mohla změnit)
+    async afterSave(ctx, d, isNew) {
+      if (!isNew) await refreshItemVat(ctx.data, String(d.id));
+    },
   },
+  // změna kombinací Tuzemska nebo sazby kódu → DPH a ceny položek
+  "tax.taxGroupCode": refreshAll,
+  "tax.taxCode": { afterSave: refreshAll.afterSave },
   "inv.category": {
     async beforeSave(ctx, d): Promise<ValidationErrors | void> {
       // zákaz cyklu ve stromu (A → B → A)

@@ -423,6 +423,8 @@ export function PosTerminal(p: {
   categories: { id: string; name: string; parentId: string | null }[];
   /** nejčastěji prodávané položky (id) */
   top: string[];
+  /** sada položek pokladny: první záložka, id v pořadí sady */
+  itemSet?: { name: string; ids: string[] } | null;
   /** odložené nákupy (boxy) sdílené pokladnami firmy */
   baskets: BasketView[];
   /** druh pokladny: pult s váhou, kasa bez váhy, vážení do boxů (bez plateb a směny) */
@@ -464,7 +466,7 @@ export function PosTerminal(p: {
 
   const [shift, setShift] = useState(p.shift);
   // záložka: "top" nejčastější, "all" vše, jinak id hlavní kategorie / skupiny; sub = podkategorie
-  const [group, setGroup] = useState(p.top.length ? "top" : "all");
+  const [group, setGroup] = useState(p.itemSet?.ids.length ? "set" : p.top.length ? "top" : "all");
   const [sub, setSub] = useState<string | null>(null);
   const [q, setQ] = useState("");
   // výpadek spojení se serverem: hláška místo neošetřené výjimky (tlačítka se neodblokovala)
@@ -1042,6 +1044,10 @@ export function PosTerminal(p: {
         .sort((a, b) => b.score - a.score || a.i.name.localeCompare(b.i.name, "cs"));
       return scored.map((x) => x.i);
     }
+    if (group === "set" && p.itemSet) {
+      const order = new Map(p.itemSet.ids.map((id, k) => [id, k]));
+      return p.items.filter((i) => order.has(i.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    }
     if (group === "top") {
       const order = new Map(p.top.map((id, k) => [id, k]));
       return p.items.filter((i) => order.has(i.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
@@ -1051,7 +1057,7 @@ export function PosTerminal(p: {
     const ids = subtree(sub ?? group);
     return p.items.filter((i) => i.categoryId && ids.has(i.categoryId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.items, p.top, group, sub, q, useCats, catName]);
+  }, [p.items, p.top, p.itemSet, group, sub, q, useCats, catName]);
 
   // psaní kdekoli na stránce jde do hledání (pokud není otevřený dialog ani jiné pole)
   useEffect(() => {
@@ -1474,6 +1480,11 @@ export function PosTerminal(p: {
             {L.Lock}
           </Button>
         )}
+        {shift && !boxesMode && serialPrinter && p.printer?.openDrawer && (
+          <Button icon={<Money24Regular />} onClick={() => void escpos(null, true)} disabled={busy} title={L.OpenDrawerInfo}>
+            {L.DrawerBtn}
+          </Button>
+        )}
         {shift && !boxesMode && (
           <Button icon={<Receipt24Regular />} onClick={() => void openReceipts()} disabled={busy}>
             {L.Receipts}
@@ -1626,6 +1637,7 @@ export function PosTerminal(p: {
                 setQ("");
               }}
             >
+              {!!p.itemSet?.ids.length && <Tab value="set">{p.itemSet.name}</Tab>}
               {p.top.length > 0 && <Tab value="top">{L.Top}</Tab>}
               <Tab value="all">{L.All}</Tab>
               {roots.map((g) => (

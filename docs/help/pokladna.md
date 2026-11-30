@@ -1,7 +1,7 @@
 ---
 title: Pokladna – směna, prodej, zamknutí, uzávěrka
 module: pos
-objects: pos.register, pos.shift, pos.receipt, pos.box, int.connection
+objects: pos.register, pos.itemSet, pos.shift, pos.receipt, pos.box, int.connection
 order: 10
 video: 06-pokladna
 summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a uzávěrka do účetnictví.
@@ -21,6 +21,11 @@ summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a 
 - **Druh pokladny** (karta pokladny, Šablona): *Pult s váhou* (prodej, platby, váha), *Kasa bez váhy* (prodej a platby, vážené zboží
   se zadává ručně), *Vážení do boxů* (bez plateb a uzávěrky: vybraný box se plní, **Hotovo — další box** ho uloží a vybere další volný box;
   zaplatí se pak na pokladně naskenováním boxu).
+- **Sada položek** (Pokladna → Nastavení → [Sady položek](/pos/itemSet)): zboží, které má pokladna na první záložce
+  (např. váha 1 maso, váha 2 sýry), v pořadí podle sloupce Pořadí. Sadu vyberete na kartě pokladny (pole **Sada položek**),
+  jedna sada může patřit víc pokladnám. Hledání a záložky kategorií v kase dál nabízí celý sortiment.
+- **Zásuvka** (horní lišta kasy): otevře pokladní zásuvku bez tisku – jen u tiskárny ESC/POS (USB, sériová, Epson v síti,
+  Server Direct Print) se zapnutým **Otevírat pokladní zásuvku**. Po platbě hotově se zásuvka otevírá sama.
 
 ## Přestávka
 

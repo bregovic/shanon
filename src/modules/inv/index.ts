@@ -10,6 +10,8 @@ import { defineObject } from "@/core/object";
 import { postingAccount } from "@/modules/gl/setup";
 import { vatPayer } from "@/modules/tax/orders";
 
+import { refreshItemVat } from "./handlers";
+
 export const DiscountKind = defineEnum({
   id: "InvDiscountKind",
   label: "@INV:DiscountKind",
@@ -149,6 +151,10 @@ export const item = defineObject({
     itemTaxGroupId: { edt: refEdt("tax.itemTaxGroup", "@TAX:ItemTaxGroup"), help: "@INV:ItemTaxGroupHelp", aliases: ["položka dph"] },
     /** zastaralé — viz skupina položek */
     taxCodeId: { edt: TaxRef(), readOnly: true },
+    /** přehled: kódy a sazba DPH v Tuzemsku (pokladna, e-shop, ceny na kartě); doklad s partnerem z EU / PDP… dá jiný kód */
+    salesTaxCodeId: { edt: TaxRef("@INV:SalesTax"), readOnly: true, help: "@INV:ItemVatHelp" },
+    purchaseTaxCodeId: { edt: TaxRef("@INV:PurchaseTax"), readOnly: true, help: "@INV:ItemVatHelp" },
+    taxRate: { edt: Edts.Percent, label: "@INV:TaxRate", readOnly: true, help: "@INV:ItemVatHelp" },
     priceNet: { edt: Edts.Price, label: "@INV:PriceNet", readOnly: true },
     priceGross: { edt: Edts.Price, label: "@INV:PriceGross", readOnly: true },
     purchasePrice: { edt: Edts.Price, label: "@INV:PurchasePrice", aliases: ["nakupni cena", "nákupní cena", "cena bez dph nakup"] },
@@ -173,10 +179,10 @@ export const item = defineObject({
     shopCategoryId: { edt: refEdt("shop.category", "@INV:ShopCategory"), optionalRef: true, aliases: ["kategorie eshopu", "kategorie e-shopu"] },
   },
   titleField: "itemNum",
-  list: ["image", "itemNum", "name", "categoryId", "groupId", "unitId", "purchasePrice", "priceNet", "priceGross", "marginPct", "brand", "vendorId", "weighed", "eshop", "blocked"],
+  list: ["image", "itemNum", "name", "categoryId", "groupId", "unitId", "salesTaxCodeId", "purchaseTaxCodeId", "taxRate", "purchasePrice", "priceNet", "priceGross", "marginPct", "brand", "vendorId", "weighed", "eshop", "blocked"],
   form: [
     { label: "@SYS:General", fields: ["itemNum", "name", "itemType", "categoryId", "groupId", "unitId", "ean", "weighed", "blocked"] },
-    { label: "@INV:Prices", fields: ["salesPrice", "currencyId", "priceInclTax", "itemTaxGroupId", "priceNet", "priceGross", "purchasePrice", "marginPct"] },
+    { label: "@INV:Prices", fields: ["salesPrice", "currencyId", "priceInclTax", "itemTaxGroupId", "salesTaxCodeId", "purchaseTaxCodeId", "taxRate", "priceNet", "priceGross", "purchasePrice", "marginPct"] },
     { label: "@INV:Purchase", fields: ["vendorId", "vendorItemName", "brand"] },
     { label: "@SYS:Image", fields: ["image"] },
     { label: "@INV:Description", fields: ["description"] },
@@ -281,6 +287,7 @@ async function invSetup(data: DataApi) {
     if (id) await data.update("inv.itemGroup", String(g.id), { itemTaxGroupId: id });
   }
   await convertItemTaxCodes(data, payer);
+  await refreshItemVat(data);
 }
 
 /**
@@ -346,6 +353,8 @@ export default defineModule({
       Purchase: "Nákup",
       SalesTax: "DPH prodej",
       PurchaseTax: "DPH nákup",
+      TaxRate: "Sazba DPH",
+      ItemVatHelp: "Pro tuzemsko (pokladna, e-shop, běžný odběratel a dodavatel) z kombinace Tuzemsko × položka DPH. Na dokladu s partnerem z EU, se zahraničím nebo v přenesené povinnosti vyjde jiný kód.",
       RevenueAccount: "Účet tržeb",
       CostAccount: "Účet nákladů",
       Ean: "EAN",
@@ -421,6 +430,8 @@ export default defineModule({
       Purchase: "Purchase",
       SalesTax: "Sales VAT",
       PurchaseTax: "Purchase VAT",
+      TaxRate: "VAT rate",
+      ItemVatHelp: "Domestic (POS, e-shop, ordinary customer and vendor): from Domestic × item VAT group. Documents with an EU, foreign or reverse-charge partner get a different code.",
       RevenueAccount: "Revenue account",
       CostAccount: "Cost account",
       Ean: "EAN",
