@@ -975,9 +975,28 @@ export async function posShiftSummaryAction(registerId: string): Promise<ActionR
         rounding: fromCents(t.rounding),
         openingCash: String(sh.openingCash ?? "0.00"),
         expectedCash: fromCents(toCents(sh.openingCash) + t.cash),
+        drawerOpens: (await api.find("pos.drawerOpen", { shiftId: sh.id })).length,
       };
     });
     return { ok: true, data };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Kasa: otevření zásuvky bez prodeje — zápis do protokolu (čas, pokladna, směna, uživatel). */
+export async function posDrawerOpenAction(registerId: string): Promise<ActionResult> {
+  const s = await requireSession();
+  try {
+    assertCan(s.ctx.perms, "pos.receipt", "write");
+    await inTenant(s.ctx, async (sess) => {
+      const api = sess.sys().api();
+      const reg = await api.get("pos.register", String(registerId));
+      if (!reg) throw new UserError("@SYS:NotFound");
+      const sh = await openShiftOf(api, String(reg.id));
+      await api.create("pos.drawerOpen", { openedAt: new Date(), registerId: reg.id, shiftId: sh?.id ?? null, userId: s.user.id });
+    });
+    return { ok: true, data: undefined };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

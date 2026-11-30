@@ -1,7 +1,7 @@
 ---
 title: Pokladna – směna, prodej, zamknutí, uzávěrka
 module: pos
-objects: pos.register, pos.itemSet, pos.shift, pos.receipt, pos.box, int.connection
+objects: pos.register, pos.itemSet, pos.shift, pos.drawerOpen, pos.receipt, pos.box, int.connection
 order: 10
 video: 06-pokladna
 summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a uzávěrka do účetnictví.
@@ -26,6 +26,8 @@ summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a 
   jedna sada může patřit víc pokladnám. Hledání a záložky kategorií v kase dál nabízí celý sortiment.
 - **Zásuvka** (horní lišta kasy): otevře pokladní zásuvku bez tisku – jen u tiskárny ESC/POS (USB, sériová, Epson v síti,
   Server Direct Print) se zapnutým **Otevírat pokladní zásuvku**. Po platbě hotově se zásuvka otevírá sama.
+  Každé takové otevření (bez prodeje) se zapíše do **Pokladna → Otevření zásuvky** – čas, pokladna, směna a kdo
+  otevíral; najdete je i na kartě směny a jejich počet v průběžném přehledu směny.
 
 ## Přestávka
 

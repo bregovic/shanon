@@ -403,6 +403,7 @@ model SysCompany {
   posItemSet_company               PosItemSet[]               @relation("PosItemSet_company")
   posItemSetLine_company           PosItemSetLine[]           @relation("PosItemSetLine_company")
   posShift_company                 PosShift[]                 @relation("PosShift_company")
+  posDrawerOpen_company            PosDrawerOpen[]            @relation("PosDrawerOpen_company")
   posReceipt_company               PosReceipt[]               @relation("PosReceipt_company")
   posReceiptLine_company           PosReceiptLine[]           @relation("PosReceiptLine_company")
   posBox_company                   PosBox[]                   @relation("PosBox_company")
@@ -3951,6 +3952,7 @@ model PosRegister {
   stationPrinter         IntDevicePrinter? @relation("PosRegister_stationPrinter", fields: [stationPrinterId], references: [id], onDelete: Restrict)
   itemSet                PosItemSet?       @relation("PosRegister_itemSet", fields: [itemSetId], references: [id], onDelete: Restrict)
   posShift_register      PosShift[]        @relation("PosShift_register")
+  posDrawerOpen_register PosDrawerOpen[]   @relation("PosDrawerOpen_register")
   posReceipt_register    PosReceipt[]      @relation("PosReceipt_register")
   posBasket_register     PosBasket[]       @relation("PosBasket_register")
   intConnection_register IntConnection[]   @relation("IntConnection_register")
@@ -4047,15 +4049,44 @@ model PosShift {
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy     String?  @map("updated_by") @db.Uuid
 
-  company          SysCompany   @relation("PosShift_company", fields: [companyId], references: [id], onDelete: Restrict)
-  register         PosRegister  @relation("PosShift_register", fields: [registerId], references: [id], onDelete: Restrict)
-  voucher          GlVoucher?   @relation("PosShift_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
-  posReceipt_shift PosReceipt[] @relation("PosReceipt_shift")
+  company             SysCompany      @relation("PosShift_company", fields: [companyId], references: [id], onDelete: Restrict)
+  register            PosRegister     @relation("PosShift_register", fields: [registerId], references: [id], onDelete: Restrict)
+  voucher             GlVoucher?      @relation("PosShift_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
+  posDrawerOpen_shift PosDrawerOpen[] @relation("PosDrawerOpen_shift")
+  posReceipt_shift    PosReceipt[]    @relation("PosReceipt_shift")
 
   @@index([tenantId, companyId])
   @@index([registerId])
   @@index([voucherId])
   @@map("pos_shift")
+}
+
+/// pos.drawerOpen — generováno z definice objektu
+model PosDrawerOpen {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  openedAt   DateTime @map("opened_at")
+  registerId String   @map("register_id") @db.Uuid
+  shiftId    String?  @map("shift_id") @db.Uuid
+  userId     String?  @map("user_id") @db.VarChar(36)
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company  SysCompany  @relation("PosDrawerOpen_company", fields: [companyId], references: [id], onDelete: Restrict)
+  register PosRegister @relation("PosDrawerOpen_register", fields: [registerId], references: [id], onDelete: Restrict)
+  shift    PosShift?   @relation("PosDrawerOpen_shift", fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([registerId])
+  @@index([shiftId])
+  @@index([tenantId, companyId, shiftId])
+  @@index([tenantId, companyId, registerId, openedAt])
+  @@map("pos_drawer_open")
 }
 
 /// pos.receipt — generováno z definice objektu

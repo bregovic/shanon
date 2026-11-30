@@ -150,7 +150,10 @@ export const shift = defineObject({
   ],
   numberSeq: { field: "shiftNum", seq: "POSSHIFT" },
   defaultSort: { field: "shiftNum", dir: "desc" },
-  lines: [{ object: "pos.receipt", field: "shiftId", label: "@POS:Receipts", owned: false }],
+  lines: [
+    { object: "pos.receipt", field: "shiftId", label: "@POS:Receipts", owned: false },
+    { object: "pos.drawerOpen", field: "shiftId", label: "@POS:DrawerOpens", owned: false },
+  ],
   actions: [{ id: "close", label: "@POS:CloseShift", when: { field: "status", equals: "open" } }],
   lockedWhen: { field: "status", equals: "closed" },
 });
@@ -197,6 +200,27 @@ export const itemSetLine = defineObject({
   form: [{ label: "@SYS:General", fields: ["itemSetId", "itemId", "sortOrder"] }],
   unique: [["itemSetId", "itemId"]],
   defaultSort: { field: "sortOrder", dir: "asc" },
+});
+
+/** Protokol: každé otevření pokladní zásuvky tlačítkem bez prodeje (kontrola hotovosti). */
+export const drawerOpen = defineObject({
+  id: "pos.drawerOpen",
+  table: "pos_drawer_open",
+  label: "@POS:DrawerOpen",
+  labelPlural: "@POS:DrawerOpens",
+  scope: "company",
+  systemOnly: true,
+  fields: {
+    openedAt: { edt: Edts.DateTime, label: "@POS:DrawerOpenedAt", mandatory: true, readOnly: true },
+    registerId: { edt: refEdt("pos.register", "@POS:Register"), mandatory: true, readOnly: true },
+    shiftId: { edt: refEdt("pos.shift", "@POS:Shift"), readOnly: true },
+    userId: { edt: Edts.User, readOnly: true },
+  },
+  titleField: "openedAt",
+  list: ["openedAt", "registerId", "shiftId", "userId"],
+  form: [{ label: "@SYS:General", fields: ["openedAt", "registerId", "shiftId", "userId"] }],
+  indexes: [["shiftId"], ["registerId", "openedAt"]],
+  defaultSort: { field: "openedAt", dir: "desc" },
 });
 
 /** Box (přepravka, tác) s QR štítkem — pod ním se skládá odložený nákup. */
@@ -425,9 +449,9 @@ export default defineModule({
   icon: "Cart",
   dependsOn: ["inv", "gl", "tax", "prt"],
   enums: [PosTemplate, PosBoxPick, PaymentMethod, ReceiptPayStatus, ShiftStatus, EetStatus, BasketStatus],
-  objects: [register, itemSet, itemSetLine, shift, receipt, receiptLine, box, basket, basketLine],
+  objects: [register, itemSet, itemSetLine, shift, drawerOpen, receipt, receiptLine, box, basket, basketLine],
   menu: [
-    { label: "@POS:Module", items: [{ href: "/kasa", label: "@POS:Terminal" }, { object: "pos.receipt" }, { object: "pos.shift" }, { object: "pos.basket" }] },
+    { label: "@POS:Module", items: [{ href: "/kasa", label: "@POS:Terminal" }, { object: "pos.receipt" }, { object: "pos.shift" }, { object: "pos.drawerOpen" }, { object: "pos.basket" }] },
     { label: "@SYS:Setup", items: [{ object: "pos.register" }, { object: "pos.itemSet" }, { object: "pos.box" }, { href: "/kasa/boxy", label: "@POS:BoxLabels" }] },
   ],
   numberSeqs: [
@@ -442,7 +466,11 @@ export default defineModule({
       PinHelp: "Čtyři číslice.",
       Lock: "Zamknout",
       DrawerBtn: "Zásuvka",
-      OpenDrawerInfo: "Otevřít pokladní zásuvku bez tisku",
+      OpenDrawerInfo: "Otevřít pokladní zásuvku bez tisku (zapíše se do protokolu)",
+      DrawerOpen: "Otevření zásuvky",
+      DrawerOpens: "Otevření zásuvky",
+      DrawerOpenedAt: "Otevřeno",
+      DrawerOpenCount: "Otevření zásuvky bez prodeje",
       Locked: "Pokladna je zamčená",
       EnterPin: "Zadejte PIN",
       WrongPin: "Nesprávný PIN",
@@ -764,7 +792,11 @@ export default defineModule({
       PinHelp: "Four digits.",
       Lock: "Lock",
       DrawerBtn: "Drawer",
-      OpenDrawerInfo: "Open the cash drawer without printing",
+      OpenDrawerInfo: "Open the cash drawer without printing (logged)",
+      DrawerOpen: "Drawer opening",
+      DrawerOpens: "Drawer openings",
+      DrawerOpenedAt: "Opened at",
+      DrawerOpenCount: "Drawer opened without sale",
       Locked: "The register is locked",
       EnterPin: "Enter PIN",
       WrongPin: "Wrong PIN",

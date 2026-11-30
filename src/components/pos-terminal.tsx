@@ -66,6 +66,7 @@ import {
   posMailAction,
   posShiftSummaryAction,
   posLockAction,
+  posDrawerOpenAction,
   posShiftReceiptsAction,
   posReceiptPrintAction,
   posStornoAction,
@@ -949,6 +950,12 @@ export function PosTerminal(p: {
     if (r.id && p.printer?.driver === "station" && (await printViaStation("pos.receipt", [r.id]))) return;
     return r.id && p.receiptLayout ? printInFrame(`/print/pos.receipt/${r.id}`) : window.print();
   };
+  /** zásuvka bez prodeje: otevře se vždy, zápis do protokolu (bez spojení se jen ohlásí chyba) */
+  const openDrawer = async () => {
+    void escpos(null, true);
+    const r = await safe(posDrawerOpenAction(p.register.id));
+    if (!r.ok) setError(r.message);
+  };
   const printReceipt = (r: ReceiptPrint) => (serialPrinter ? escpos(r) : browserPrint(r));
   const connectScale = async () => {
     if (!serialSupported()) return setError(L.PrinterUnsupported);
@@ -1481,7 +1488,7 @@ export function PosTerminal(p: {
           </Button>
         )}
         {shift && !boxesMode && serialPrinter && p.printer?.openDrawer && (
-          <Button icon={<Money24Regular />} onClick={() => void escpos(null, true)} disabled={busy} title={L.OpenDrawerInfo}>
+          <Button icon={<Money24Regular />} onClick={() => void openDrawer()} disabled={busy} title={L.OpenDrawerInfo}>
             {L.DrawerBtn}
           </Button>
         )}
@@ -2202,6 +2209,12 @@ export function PosTerminal(p: {
                   <span>{fmt(summary.openingCash)}</span>
                   <span>{L.ExpectedCash}</span>
                   <strong>{fmt(summary.expectedCash)}</strong>
+                  {Number(summary.drawerOpens) ? (
+                    <>
+                      <span>{L.DrawerOpenCount}</span>
+                      <span>{summary.drawerOpens}</span>
+                    </>
+                  ) : null}
                 </div>
               )}
             </DialogContent>
