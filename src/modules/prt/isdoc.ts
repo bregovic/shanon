@@ -311,16 +311,24 @@ export function parseIsdoc(xml: string): OcrResult {
   issuer.bankAccount = acc && bank ? `${acc}/${bank}` : null;
   issuer.iban = txt(pay, "IBAN");
   const total = child(inv, "LegalMonetaryTotal");
+  // Faktura v cizí měně: částky bez přípony jsou v tuzemské měně (Kč), v měně faktury jsou prvky …Curr.
+  // Jednotková cena v měně v ISDOC není — dopočítá se z řádku (LineExtensionAmountCurr / množství).
+  const foreign = !!txt(inv, "ForeignCurrencyCode");
+  const amt = (n: Node | undefined, name: string) => (foreign ? (num(n, `${name}Curr`) ?? num(n, name)) : num(n, name));
   const lines = (child(inv, "InvoiceLines")?.children ?? [])
     .filter((l) => l.name === "InvoiceLine")
-    .map((l) => ({
-      description: txt(l, "Item", "Description"),
-      qty: num(l, "InvoicedQuantity"),
-      unit: child(l, "InvoicedQuantity")?.attrs.unitCode ?? null,
-      unitPrice: num(l, "UnitPrice"),
-      taxRate: num(l, "ClassifiedTaxCategory", "Percent"),
-      amountNet: num(l, "LineExtensionAmount"),
-    }));
+    .map((l) => {
+      const qty = num(l, "InvoicedQuantity");
+      const lineCur = foreign ? num(l, "LineExtensionAmountCurr") : null;
+      return {
+        description: txt(l, "Item", "Description"),
+        qty,
+        unit: child(l, "InvoicedQuantity")?.attrs.unitCode ?? null,
+        unitPrice: lineCur !== null ? Math.round((lineCur / (qty || 1)) * 100) / 100 : num(l, "UnitPrice"),
+        taxRate: num(l, "ClassifiedTaxCategory", "Percent"),
+        amountNet: lineCur ?? num(l, "LineExtensionAmount"),
+      };
+    });
   return {
     // 1 faktura, 2 dobropis, 3 vrubopis, 4 zálohová faktura (bez DPH), 5 daňový doklad k záloze
     docType: docType === 4 ? "advance" : docType === 2 ? "creditNote" : "invoice",
@@ -333,9 +341,9 @@ export function parseIsdoc(xml: string): OcrResult {
     dueDate: txt(pay, "PaymentDueDate"),
     vs: txt(pay, "VariableSymbol"),
     currency: txt(inv, "ForeignCurrencyCode") ?? txt(inv, "LocalCurrencyCode"),
-    amountNet: num(total, "TaxExclusiveAmount"),
-    taxAmount: num(child(inv, "TaxTotal"), "TaxAmount"),
-    amountGross: num(total, "TaxInclusiveAmount"),
+    amountNet: amt(total, "TaxExclusiveAmount"),
+    taxAmount: amt(child(inv, "TaxTotal"), "TaxAmount"),
+    amountGross: amt(total, "TaxInclusiveAmount"),
     lines,
     note: txt(inv, "Note"),
   };

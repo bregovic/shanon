@@ -29,6 +29,23 @@ function zip(name: string, data: Buffer): Buffer {
 }
 
 describe("ISDOC", () => {
+  it("faktura v cizí měně: řádky a součty v měně faktury (…Curr), ne v Kč", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.2">
+<DocumentType>1</DocumentType><ID>2026-9001</ID><IssueDate>2026-11-30</IssueDate>
+<LocalCurrencyCode>CZK</LocalCurrencyCode><ForeignCurrencyCode>EUR</ForeignCurrencyCode><CurrRate>24.41</CurrRate>
+<AccountingCustomerParty><Party><PartyIdentification><ID>12345678</ID></PartyIdentification><PartyName><Name>Odběratel</Name></PartyName></Party></AccountingCustomerParty>
+<InvoiceLines><InvoiceLine><InvoicedQuantity unitCode="h">29.0</InvoicedQuantity>
+<LineExtensionAmount>49552.3</LineExtensionAmount><LineExtensionAmountCurr>2030.0</LineExtensionAmountCurr>
+<UnitPrice>1708.7</UnitPrice><ClassifiedTaxCategory><Percent>21</Percent></ClassifiedTaxCategory><Item><Description>Konzultace</Description></Item></InvoiceLine></InvoiceLines>
+<TaxTotal><TaxAmount>10405.98</TaxAmount><TaxAmountCurr>426.3</TaxAmountCurr></TaxTotal>
+<LegalMonetaryTotal><TaxExclusiveAmount>49552.3</TaxExclusiveAmount><TaxExclusiveAmountCurr>2030.0</TaxExclusiveAmountCurr>
+<TaxInclusiveAmount>59958.28</TaxInclusiveAmount><TaxInclusiveAmountCurr>2456.3</TaxInclusiveAmountCurr></LegalMonetaryTotal></Invoice>`;
+    const p = parseIsdoc(xml);
+    expect(p.currency).toBe("EUR");
+    expect([p.amountNet, p.taxAmount, p.amountGross]).toEqual([2030, 426.3, 2456.3]);
+    expect(p.lines[0]).toMatchObject({ qty: 29, unitPrice: 70, amountNet: 2030 });
+  });
+
   it("PDF s ISDOC za jiným proudem (Pohoda): konec proudu „endstream“ není začátek dalšího", () => {
     const xml = '<?xml version="1.0" encoding="utf-8"?><Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.2"><ID>260100928</ID></Invoice>';
     const pdf = Buffer.concat([
