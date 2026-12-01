@@ -1983,13 +1983,15 @@ model InvUnit {
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy   String?  @map("updated_by") @db.Uuid
 
-  company             SysCompany       @relation("InvUnit_company", fields: [companyId], references: [id], onDelete: Restrict)
-  invItem_unit        InvItem[]        @relation("InvItem_unit")
-  arOrderLine_unit    ArOrderLine[]    @relation("ArOrderLine_unit")
-  arInvoiceLine_unit  ArInvoiceLine[]  @relation("ArInvoiceLine_unit")
-  apOrderLine_unit    ApOrderLine[]    @relation("ApOrderLine_unit")
-  apInvoiceLine_unit  ApInvoiceLine[]  @relation("ApInvoiceLine_unit")
-  posReceiptLine_unit PosReceiptLine[] @relation("PosReceiptLine_unit")
+  company              SysCompany        @relation("InvUnit_company", fields: [companyId], references: [id], onDelete: Restrict)
+  invItem_unit         InvItem[]         @relation("InvItem_unit")
+  arOrderLine_unit     ArOrderLine[]     @relation("ArOrderLine_unit")
+  arInvoiceLine_unit   ArInvoiceLine[]   @relation("ArInvoiceLine_unit")
+  apOrderLine_unit     ApOrderLine[]     @relation("ApOrderLine_unit")
+  apInvoiceLine_unit   ApInvoiceLine[]   @relation("ApInvoiceLine_unit")
+  posReceiptLine_unit  PosReceiptLine[]  @relation("PosReceiptLine_unit")
+  hrActivity_unit      HrActivity[]      @relation("HrActivity_unit")
+  hrTimesheetLine_unit HrTimesheetLine[] @relation("HrTimesheetLine_unit")
 
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
@@ -5785,6 +5787,7 @@ model HrActivity {
   name       String?  @db.VarChar(120)
   billable   Boolean  @default(true)
   rate       Decimal? @db.Decimal(18, 2)
+  unitId     String?  @map("unit_id") @db.Uuid
   employeeId String?  @map("employee_id") @db.Uuid
   active     Boolean  @default(true)
   ext        Json     @default("{}")
@@ -5797,6 +5800,7 @@ model HrActivity {
   company                  SysCompany        @relation("HrActivity_company", fields: [companyId], references: [id], onDelete: Restrict)
   contract                 HrContract        @relation("HrActivity_contract", fields: [contractId], references: [id], onDelete: Restrict)
   item                     InvItem?          @relation("HrActivity_item", fields: [itemId], references: [id], onDelete: Restrict)
+  unit                     InvUnit?          @relation("HrActivity_unit", fields: [unitId], references: [id], onDelete: Restrict)
   employee                 HrEmployee?       @relation("HrActivity_employee", fields: [employeeId], references: [id], onDelete: Restrict)
   hrTimesheetLine_activity HrTimesheetLine[] @relation("HrTimesheetLine_activity")
 
@@ -5804,6 +5808,7 @@ model HrActivity {
   @@index([tenantId, companyId])
   @@index([contractId])
   @@index([itemId])
+  @@index([unitId])
   @@index([employeeId])
   @@map("hr_activity")
 }
@@ -5847,7 +5852,9 @@ model HrTimesheetLine {
   employeeId  String?  @map("employee_id") @db.Uuid
   contractId  String   @map("contract_id") @db.Uuid
   activityId  String?  @map("activity_id") @db.Uuid
-  hours       Decimal  @db.Decimal(9, 2)
+  hours       Decimal? @db.Decimal(9, 2)
+  qty         Decimal? @db.Decimal(18, 4)
+  unitId      String?  @map("unit_id") @db.Uuid
   description String?  @db.VarChar(255)
   billable    Boolean  @default(true)
   rate        Decimal? @db.Decimal(18, 2)
@@ -5869,6 +5876,7 @@ model HrTimesheetLine {
   employee  HrEmployee?  @relation("HrTimesheetLine_employee", fields: [employeeId], references: [id], onDelete: Restrict)
   contract  HrContract   @relation("HrTimesheetLine_contract", fields: [contractId], references: [id], onDelete: Restrict)
   activity  HrActivity?  @relation("HrTimesheetLine_activity", fields: [activityId], references: [id], onDelete: Restrict)
+  unit      InvUnit?     @relation("HrTimesheetLine_unit", fields: [unitId], references: [id], onDelete: Restrict)
   currency  SysCurrency? @relation("HrTimesheetLine_currency", fields: [currencyId], references: [id], onDelete: Restrict)
   customer  ArCustomer?  @relation("HrTimesheetLine_customer", fields: [customerId], references: [id], onDelete: Restrict)
   invoice   ArInvoice?   @relation("HrTimesheetLine_invoice", fields: [invoiceId], references: [id], onDelete: Restrict)
@@ -5879,6 +5887,7 @@ model HrTimesheetLine {
   @@index([employeeId])
   @@index([contractId])
   @@index([activityId])
+  @@index([unitId])
   @@index([currencyId])
   @@index([customerId])
   @@index([invoiceId])

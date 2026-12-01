@@ -14,12 +14,14 @@ summary: Kontrakty se sazbami, denní zadávání hodin, import z jiných systé
 3. V řádcích kontraktu **Činnosti a sazby** vyberte **vaši položku** (např. Mytí podlah, Mytí oken, Účtování závazků) –
    kód, název a **sazba** se doplní z položky (prodejní cena bez DPH); jinou dohodnutou cenu pro zákazníka přepište. Dál
    **fakturovatelná** ano / ne. Faktura z položky vezme DPH a účet tržeb. Pro jednoho odběratele může být víc činností s různými
-   sazbami. Činnost s vyplněným zaměstnancem je jen pro něj, prázdné = pro všechny, kdo na kontraktu pracují.
+   sazbami. **Jednotka** = za co je sazba (doplní se z položky): prázdná nebo hodina = vykazují se hodiny; jiná jednotka
+   (m², ks, úkon) = ve výkazu se zadává **množství** a částka = množství × sazba. Činnost s vyplněným zaměstnancem je jen pro něj, prázdné = pro všechny, kdo na kontraktu pracují.
 
 ## Zadávání
 
 - **[Pracovní výkazy](/hr/timesheet)** → **Nový**: výkaz = zaměstnanec × měsíc. V mřížce řádků zadáváte den, kontrakt,
   činnost, hodiny a popis (např. 3 h Účtování závazků). Datum, kontrakt a činnost se přenáší z předchozího řádku, Enter = další řádek.
+- U činnosti v jednotkách (např. mytí podlah za m²) vyplňte **Množství** (120 m²); hodiny jsou nepovinné, jen pro přehled času.
 - Sazba, částka a měna se doplní z kontraktu, hodiny se zaokrouhlí podle kontraktu. Nefakturovatelná činnost se ocení svou
   sazbou, ale do faktury nejde.
 - **[Řádky výkazů](/hr/timesheetLine)** = všechny řádky v jednom seznamu (filtr podle zaměstnance, kontraktu, stavu). Řádek zadaný

@@ -28,10 +28,10 @@ describe("pracovní výkazy a kontrakty", () => {
     await saveRecord(T, "hr.activity", null, { contractId: c.id, code: "INT", name: "Interní", rate: "900", billable: false }, undefined, client);
     // činnost jen z položky: kód, název a sazba z prodejní ceny (bez DPH)
     const [ig] = (await listRecords(T, "inv.itemGroup", {}, client)).rows;
-    const [unit] = (await listRecords(T, "inv.unit", {}, client)).rows;
+    const unit = await saveRecord(T, "inv.unit", null, { code: "M2", name: "metr čtvereční", decimals: 2 }, undefined, client);
     const mop = await saveRecord(T, "inv.item", null, { itemNum: "MYTI", name: "Mytí podlah", groupId: ig.id, unitId: unit.id, salesPrice: "450" }, undefined, client);
     const fromItem = await saveRecord(T, "hr.activity", null, { contractId: c.id, itemId: mop.id }, undefined, client);
-    expect([fromItem.code, fromItem.name, fromItem.rate]).toEqual(["MYTI", "Mytí podlah", "450.00"]);
+    expect([fromItem.code, fromItem.name, fromItem.rate, fromItem.unitId]).toEqual(["MYTI", "Mytí podlah", "450.00", unit.id]);
     await expect(saveRecord(T, "hr.activity", null, { contractId: c.id }, undefined, client)).rejects.toMatchObject({ fields: { code: "@SYS:Required" } });
 
     // výkaz bez zaměstnance = můj
@@ -41,6 +41,11 @@ describe("pracovní výkazy a kontrakty", () => {
     expect([l1.hours, l1.rate, l1.amount, l1.billable, l1.employeeId]).toEqual(["2.25", "1200.00", "2700.00", true, emp.id]);
     const intAct = (await listRecords(T, "hr.activity", { filter: { code: "INT" } }, client)).rows[0];
     await saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-04", contractId: c.id, activityId: intAct.id, hours: "1" }, undefined, client);
+    // činnost v m²: zadává se množství, částka = množství × sazba, hodiny nepovinné
+    await expect(saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-05", contractId: c.id, activityId: fromItem.id, hours: "2" }, undefined, client)).rejects.toMatchObject({ fields: { qty: "@HR:QtyRequired" } });
+    const lm = await saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-05", contractId: c.id, activityId: fromItem.id, qty: "120.5" }, undefined, client);
+    expect([lm.qty, lm.unitId, lm.amount, lm.hours]).toEqual(["120.5000", unit.id, "54225.00", "0.00"]);
+    expect(l1.qty).toBe("2.2500");
     // řádek bez výkazu (jiný měsíc) → výkaz se založí
     const l3 = await saveRecord(T, "hr.timesheetLine", null, { date: "2026-12-01", contractId: c.id, activityId: dev.id, hours: "3" }, undefined, client);
     expect(l3.timesheetId).not.toBe(ts.id);
@@ -52,7 +57,9 @@ describe("pracovní výkazy a kontrakty", () => {
     const line1 = (await getRecord(T, "hr.timesheetLine", String(l1.id), client))!;
     expect(line1.status).toBe("invoiced");
     const inv = (await getRecord(T, "ar.invoice", String(line1.invoiceId), client))!;
-    expect([inv.customerId, inv.amountNet]).toEqual([cust.id, "2700.00"]);
+    expect([inv.customerId, inv.amountNet]).toEqual([cust.id, "56925.00"]);
+    const invLines = (await listRecords(T, "ar.invoiceLine", { filter: { invoiceId: String(inv.id) } }, client)).rows;
+    expect(invLines.find((x) => x.unitId === unit.id)?.qty).toMatch(/^120\.50*$/);
     expect((await getRecord(T, "hr.timesheetLine", String(l3.id), client))!.status).toBe("open");
     // vyfakturovaný řádek je zamčený
     await expect(saveRecord(T, "hr.timesheetLine", String(l1.id), { ...line1, hours: "5" }, undefined, client)).rejects.toMatchObject({ label: "@SYS:Locked" });
