@@ -11,8 +11,9 @@ summary: Kontrakty se sazbami, denní zadávání hodin, import z jiných systé
    vaši kartu (jde přepsat na jiného zaměstnance).
 2. **[Kontrakty](/hr/contract)**: kontrakt = práce pro odběratele – název, **odběratel**, **měna** (prázdné = účetní měna; cizí
    měna se při zaúčtování faktury přepočte kurzem ČNB), **zaokrouhlení hodin** (výchozí 0,25 = čtvrthodiny, nahoru) a platnost.
-3. V řádcích kontraktu **Činnosti a sazby**: kód, název (např. Účtování závazků), **fakturovatelná**, **sazba za hodinu**
-   a **položka faktury** (služba – z ní faktura vezme DPH a účet tržeb). Pro jednoho odběratele může být víc činností s různými
+3. V řádcích kontraktu **Činnosti a sazby** vyberte **vaši položku** (např. Mytí podlah, Mytí oken, Účtování závazků) –
+   kód, název a **sazba** se doplní z položky (prodejní cena bez DPH); jinou dohodnutou cenu pro zákazníka přepište. Dál
+   **fakturovatelná** ano / ne. Faktura z položky vezme DPH a účet tržeb. Pro jednoho odběratele může být víc činností s různými
    sazbami. Činnost s vyplněným zaměstnancem je jen pro něj, prázdné = pro všechny, kdo na kontraktu pracují.
 
 ## Zadávání

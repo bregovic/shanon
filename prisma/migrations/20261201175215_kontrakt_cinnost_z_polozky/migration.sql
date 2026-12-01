@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "hr_activity" ALTER COLUMN "code" DROP NOT NULL,
+ALTER COLUMN "name" DROP NOT NULL;

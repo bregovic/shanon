@@ -26,6 +26,13 @@ describe("pracovní výkazy a kontrakty", () => {
     expect([c.contractNum, c.roundingHours]).toEqual(["KON00001", "0.25"]);
     const dev = await saveRecord(T, "hr.activity", null, { contractId: c.id, code: "DEV", name: "Účtování závazků", rate: "1200" }, undefined, client);
     await saveRecord(T, "hr.activity", null, { contractId: c.id, code: "INT", name: "Interní", rate: "900", billable: false }, undefined, client);
+    // činnost jen z položky: kód, název a sazba z prodejní ceny (bez DPH)
+    const [ig] = (await listRecords(T, "inv.itemGroup", {}, client)).rows;
+    const [unit] = (await listRecords(T, "inv.unit", {}, client)).rows;
+    const mop = await saveRecord(T, "inv.item", null, { itemNum: "MYTI", name: "Mytí podlah", groupId: ig.id, unitId: unit.id, salesPrice: "450" }, undefined, client);
+    const fromItem = await saveRecord(T, "hr.activity", null, { contractId: c.id, itemId: mop.id }, undefined, client);
+    expect([fromItem.code, fromItem.name, fromItem.rate]).toEqual(["MYTI", "Mytí podlah", "450.00"]);
+    await expect(saveRecord(T, "hr.activity", null, { contractId: c.id }, undefined, client)).rejects.toMatchObject({ fields: { code: "@SYS:Required" } });
 
     // výkaz bez zaměstnance = můj
     const ts = await saveRecord(T, "hr.timesheet", null, { period: "2026-11-17" }, undefined, client);

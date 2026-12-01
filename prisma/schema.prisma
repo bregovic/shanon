@@ -5780,11 +5780,11 @@ model HrActivity {
   tenantId   String   @map("tenant_id") @db.Uuid
   companyId  String   @map("company_id") @db.Uuid
   contractId String   @map("contract_id") @db.Uuid
-  code       String   @db.VarChar(20)
-  name       String   @db.VarChar(120)
+  itemId     String?  @map("item_id") @db.Uuid
+  code       String?  @db.VarChar(20)
+  name       String?  @db.VarChar(120)
   billable   Boolean  @default(true)
   rate       Decimal? @db.Decimal(18, 2)
-  itemId     String?  @map("item_id") @db.Uuid
   employeeId String?  @map("employee_id") @db.Uuid
   active     Boolean  @default(true)
   ext        Json     @default("{}")

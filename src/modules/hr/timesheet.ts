@@ -92,6 +92,21 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
       },
     },
   },
+  "hr.activity": {
+    // položka doplní prázdný kód, název a sazbu (prodejní cena)
+    async beforeSave(ctx, d): Promise<ValidationErrors | void> {
+      const item = d.itemId ? await ctx.data.get("inv.item", String(d.itemId)) : null;
+      if (item) {
+        if (!d.code) d.code = String(item.itemNum ?? "").toUpperCase().slice(0, 20);
+        if (!d.name) d.name = String(item.name ?? "").slice(0, 120);
+        if (d.rate === null || d.rate === undefined || d.rate === "") d.rate = item.priceNet ?? item.salesPrice ?? null; // bez DPH (cena položky může být s DPH)
+      }
+      const e: ValidationErrors = {};
+      if (!d.code) e.code = "@SYS:Required";
+      if (!d.name) e.name = "@SYS:Required";
+      if (Object.keys(e).length) return e;
+    },
+  },
   "hr.timesheet": {
     async beforeSave(ctx, d, isNew) {
       if (!d.employeeId && isNew) d.employeeId = await myEmployee(ctx.data, ctx.userId);
