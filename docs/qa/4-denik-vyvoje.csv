@@ -250,3 +250,5 @@ Návod: Nápověda → E-shop."
 - Pracovní výkazy zaměstnanec × měsíc, denní řádky v hodinách, u činností v jednotkách množství (m², ks).
 - Vyfakturovat za období = koncept vydané faktury za kontrakt; vazba zaměstnanec ↔ uživatel.
 - Integrace → Mapování importu (sloupce, převod hodnot, pevné hodnoty) pro import z Jiry, cDesku i Excelu."
+2026-12-01;fix;Vydané faktury;Import ISDOC v cizí měně a tisk faktury;;e8d4287;"- Import ISDOC faktury v cizí měně (EUR) bere řádky a součty v měně faktury – dřív se do EUR faktury dostaly částky v Kč.
+- Faktura v PDF se znovu vejde na jednu stranu (souhrn a QR skákaly na druhou)."
