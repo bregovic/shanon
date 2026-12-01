@@ -57,6 +57,11 @@ V seznamu faktur zaškrtněte koncepty a dejte **Zaúčtovat** nad seznamem. Ka�
 
 V seznamu vydaných faktur **Import** → soubor `.isdoc`, `.isdocx` nebo PDF s vloženým ISDOC. Založí se koncept faktury s číslem z ISDOC, odběratel se najde podle IČO / DIČ (jinak se založí z registru), řádky dostanou kód DPH podle sazby a soubor se přiloží. **Zkontrolovat** jen ověří, nic nezaloží. Fakturu se stejným číslem import odmítne.
 
+**Hromadně:** vyberte víc souborů najednou, nebo jeden archiv **ZIP** se soubory ISDOC (např. export z jiného systému).
+Každá faktura se naimportuje zvlášť; soubor, který není ISDOC, nebo faktura, která už existuje, se přeskočí s upozorněním
+a ostatní se založí. PDF se stejným názvem jako soubor `.isdoc` se v archivu přiloží k jeho faktuře. Faktury vzniknou jako
+koncepty – zaúčtujete je hromadně v seznamu (označit → **Zaúčtovat**).
+
 ## Zrušit zaúčtování (oprava)
 
 Superuživatel může zaúčtovanou fakturu vrátit do konceptu: **Další ▾ → Zrušit zaúčtování**, potvrzení opsáním čísla faktury. Smažou se její zápisy v hlavní knize, DPH i položka salda a odečtená záloha se uvolní. Po opravě fakturu znovu zaúčtujte.

@@ -26,7 +26,8 @@ import { addNote, countDocuRefs, deleteDocuRef, listDocuRefs, setImage, type Doc
 import { recordHistory, type HistoryEntry } from "@/server/history";
 import { decodeText, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
 import { runMigration, type MigrationReport } from "@/server/migration";
-import { importIssuedIsdoc, isdocXml } from "@/server/isdoc-import";
+import { importIssuedIsdoc, importIssuedIsdocMany, isdocXml } from "@/server/isdoc-import";
+import { unzipFiles } from "@/server/zip";
 import { runReport } from "@/server/report";
 import { can } from "@/core/security";
 import { fromCents, toCents } from "@/core/money";
@@ -431,6 +432,12 @@ export async function importAction(form: FormData): Promise<ActionResult<ImportR
     const buf = Buffer.from(await file.arrayBuffer());
     // vydané faktury: soubor ISDOC (.isdoc, .isdocx, PDF s ISDOC) založí koncept faktury
     if (objectId === "ar.invoice") {
+      // archiv ZIP s víc ISDOC (ne .isdocx = jedna faktura)
+      if (/\.zip$/i.test(file.name)) {
+        const report = await importIssuedIsdocMany(s.ctx, unzipFiles(buf), form.get("dryRun") === "1", s.lang);
+        if (report.applied) revalidatePath(objectHref(objectId));
+        return { ok: true, data: report };
+      }
       if (isdocXml(file.name, buf)) {
         const report = await importIssuedIsdoc(s.ctx, { name: file.name, data: buf }, form.get("dryRun") === "1", s.lang);
         if (report.applied) revalidatePath(objectHref(objectId));

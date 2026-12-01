@@ -1,5 +1,5 @@
 /** Jednoduchý ZIP (deflate) pro hromadné stažení souborů – bez knihovny, názvy v UTF-8. */
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 export function zipFiles(files: { name: string; data: Buffer }[]): Buffer {
   const local: Buffer[] = [];
@@ -46,4 +46,39 @@ export function zipFiles(files: { name: string; data: Buffer }[]): Buffer {
   end.writeUInt32LE(cd.length, 12);
   end.writeUInt32LE(offset, 16);
   return Buffer.concat([...local, cd, end]);
+}
+
+/** Přečíst ZIP (podle centrálního adresáře; uloženo / deflate). Složky se vynechají, název = cesta v archivu. */
+export function unzipFiles(buf: Buffer, maxFiles = 500): { name: string; data: Buffer }[] {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65_557); i--)
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  if (eocd < 0) return [];
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const out: { name: string; data: Buffer }[] = [];
+  for (let n = 0; n < count && out.length < maxFiles && p + 46 <= buf.length && buf.readUInt32LE(p) === 0x02014b50; n++) {
+    const flags = buf.readUInt16LE(p + 8);
+    const method = buf.readUInt16LE(p + 10);
+    const size = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.subarray(p + 46, p + 46 + nameLen).toString(flags & 0x0800 ? "utf8" : "latin1");
+    p += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith("/") || local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) continue;
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const body = buf.subarray(start, start + size);
+    try {
+      if (method === 0) out.push({ name, data: Buffer.from(body) });
+      else if (method === 8) out.push({ name, data: inflateRawSync(body) });
+    } catch {
+      /* poškozený soubor v archivu — přeskočit */
+    }
+  }
+  return out;
 }

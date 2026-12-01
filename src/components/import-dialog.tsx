@@ -63,7 +63,10 @@ export function ImportButton({
 }) {
   const st = useStyles();
   const [open, setOpen] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const file = files[0] ?? null;
+  // vydané faktury: víc souborů ISDOC (i ZIP) najednou
+  const multi = objectId === "ar.invoice";
   const [images, setImages] = useState<File[]>([]);
   const [imageDir, setImageDir] = useState<string | null>(null);
   const filesInput = useRef<HTMLInputElement>(null);
@@ -76,6 +79,35 @@ export function ImportButton({
     if (!file) return;
     setBusy(true);
     setError(undefined);
+    // víc souborů: každý zvlášť (limit těla akce), výsledky sečíst; chyba souboru = přeskočen s upozorněním
+    if (files.length > 1) {
+      const sum: ImportReport = { total: 0, created: 0, updated: 0, skipped: 0, columns: [], missing: [], errors: [], warnings: [], applied: false };
+      for (const [i, f] of files.entries()) {
+        const fd = new FormData();
+        fd.set("objectId", objectId);
+        fd.set("file", f);
+        fd.set("dryRun", dryRun ? "1" : "0");
+        const res = await importAction(fd).catch(() => null);
+        if (!res?.ok) {
+          sum.total++;
+          sum.skipped++;
+          sum.warnings.push({ row: i + 1, column: f.name, message: `${f.name}: ${res?.ok === false ? res.message : "?"}` });
+          continue;
+        }
+        const r = res.data;
+        sum.total += r.total;
+        sum.created += r.created;
+        sum.updated += r.updated;
+        sum.skipped += r.skipped + (r.errors.length ? 1 : 0);
+        for (const x of [...r.errors, ...r.warnings]) sum.warnings.push({ row: i + 1, column: f.name, message: x.message.startsWith(f.name) ? x.message : `${f.name}: ${x.message}` });
+        if (r.applied) sum.applied = true;
+      }
+      if (!dryRun) sum.applied = true;
+      setBusy(false);
+      setReport(sum);
+      if (sum.applied) onDone();
+      return;
+    }
     const fd = new FormData();
     fd.set("objectId", objectId);
     fd.set("file", file);
@@ -97,7 +129,7 @@ export function ImportButton({
   const reset = (o: boolean) => {
     setOpen(o);
     if (!o) {
-      setFile(null);
+      setFiles([]);
       setImages([]);
       setReport(null);
       setError(undefined);
@@ -120,11 +152,12 @@ export function ImportButton({
                 <input
                   ref={input}
                   type="file"
-                  accept={objectId === "ar.invoice" ? ".csv,.txt,.xml,.xlsx,.isdoc,.isdocx,.pdf" : ".csv,.txt,.xml,.xlsx"}
+                  accept={multi ? ".csv,.txt,.xml,.xlsx,.isdoc,.isdocx,.pdf,.zip" : ".csv,.txt,.xml,.xlsx"}
+                  multiple={multi}
                   aria-label={labels.title}
                   onChange={(e) => {
                     const f = e.target.files?.[0] ?? null;
-                    setFile(f);
+                    setFiles(Array.from(e.target.files ?? []));
                     setReport(null);
                     setError(undefined);
                     setImageDir(null);

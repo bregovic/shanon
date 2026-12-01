@@ -107,7 +107,15 @@ async function importOne(data: DataApi, r: OcrResult, write: boolean, report: Im
 }
 
 /** Import ISDOC do vydaných faktur (tvar výsledku jako obecný import). */
-export async function importIssuedIsdoc(ctx: Ctx, file: { name: string; data: Buffer }, dryRun: boolean, lang: Lang = "cs", client?: PrismaClient): Promise<ImportReport> {
+export async function importIssuedIsdoc(
+  ctx: Ctx,
+  file: { name: string; data: Buffer },
+  dryRun: boolean,
+  lang: Lang = "cs",
+  client?: PrismaClient,
+  /** další soubory k faktuře (PDF se stejným názvem z archivu) */
+  extra: { name: string; data: Buffer }[] = [],
+): Promise<ImportReport> {
   const xml = isdocXml(file.name, file.data);
   if (!xml) throw new UserError("@INT:IsdocInvalid");
   const r = parseIsdoc(xml);
@@ -117,10 +125,54 @@ export async function importIssuedIsdoc(ctx: Ctx, file: { name: string; data: Bu
     // soubor k faktuře (vlastní transakce)
     const type = /\.pdf$/i.test(file.name) ? "application/pdf" : /\.isdocx$/i.test(file.name) ? "application/zip" : "application/xml";
     await addFile(ctx, "ar.invoice", id, { name: file.name, type, data: file.data }, client);
+    for (const x of extra) await addFile(ctx, "ar.invoice", id, { name: x.name, type: /\.pdf$/i.test(x.name) ? "application/pdf" : "application/octet-stream", data: x.data }, client);
     report.applied = true;
   }
   // hlášky v jazyce uživatele (jako obecný import)
   const t = (ref: string) => fillLabel(resolveLabel(labelTable, ref, lang), { num: String(r.docNumber ?? "") });
   for (const x of [...report.errors, ...report.warnings]) x.message = t(x.message);
+  return report;
+}
+
+const ISDOC_FILE = /\.(isdoc|isdocx|pdf|xml)$/i;
+const fileName = (n: string) => n.split(/[\\/]/).pop() ?? n;
+const baseName = (n: string) => fileName(n).replace(/\.[^.]+$/, "").toLowerCase();
+
+/**
+ * Víc souborů ISDOC najednou (vybrané soubory, archiv ZIP): každá faktura zvlášť (vlastní transakce), vadný soubor
+ * nebo faktura, která už existuje, se přeskočí s upozorněním a ostatní se naimportují. PDF se stejným názvem jako
+ * soubor .isdoc / .isdocx se přiloží k jeho faktuře.
+ */
+export async function importIssuedIsdocMany(ctx: Ctx, files: { name: string; data: Buffer }[], dryRun: boolean, lang: Lang = "cs", client?: PrismaClient): Promise<ImportReport> {
+  const t = (ref: string) => fillLabel(resolveLabel(labelTable, ref, lang), {});
+  const all = files.filter((f) => ISDOC_FILE.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name));
+  const xmlBases = new Set(all.filter((f) => /\.(isdoc|isdocx|xml)$/i.test(f.name)).map((f) => baseName(f.name)));
+  // PDF ke stejnojmennému ISDOC = jen příloha
+  const extraOf = new Map<string, { name: string; data: Buffer }[]>();
+  const main: { name: string; data: Buffer }[] = [];
+  for (const f of all) {
+    if (/\.pdf$/i.test(f.name) && xmlBases.has(baseName(f.name))) extraOf.set(baseName(f.name), [...(extraOf.get(baseName(f.name)) ?? []), { ...f, name: fileName(f.name) }]);
+    else main.push(f);
+  }
+  const report: ImportReport = { total: main.length, created: 0, updated: 0, skipped: 0, columns: [], missing: [], errors: [], warnings: [], applied: false };
+  if (!main.length) throw new UserError("@INT:IsdocInvalid");
+  let row = 0;
+  for (const f of main) {
+    row++;
+    const name = fileName(f.name);
+    try {
+      const r = await importIssuedIsdoc(ctx, { name, data: f.data }, dryRun, lang, client, extraOf.get(baseName(f.name)) ?? []);
+      for (const w of r.warnings) report.warnings.push({ row, column: name, message: `${name}: ${w.message}` });
+      if (r.errors.length) {
+        report.skipped++;
+        for (const e of r.errors) report.warnings.push({ row, column: name, message: `${name}: ${e.message}` });
+      } else report.created += r.created;
+      if (r.applied) report.applied = true;
+    } catch (e) {
+      report.skipped++;
+      report.warnings.push({ row, column: name, message: `${name}: ${e instanceof UserError ? t(e.label) : e instanceof Error ? e.message : String(e)}` });
+    }
+  }
+  if (!dryRun) report.applied = true;
   return report;
 }
