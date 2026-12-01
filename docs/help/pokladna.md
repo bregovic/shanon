@@ -43,6 +43,13 @@ summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a 
 - Ceny a DPH počítá vždy server podle položek – kasa ukazuje jen orientační součet.
 - Neodeslané tržby EET se dosílají samy (do 48 hodin); tlačítko v liště je odešle hned.
 
+## QR odkaz na účtence (e-shop)
+
+Na kartě [pokladny](/pos/register) vyplňte **QR odkaz na účtence** (adresa začínající `https://`, např. váš e-shop) a
+případně **Text u QR odkazu** (např. *Nakupujte i na našem e-shopu*). Na konci každé účtenky této pokladny se pak vytiskne
+QR kód s odkazem – na tiskárně účtenek, v PDF i v náhledu v kase. U **QR platby** se nevytiskne (zákazník by si kódy
+spletl). Prázdné pole = bez QR; nastavení platí jen pro tuto pokladnu.
+
 ## Známý odběratel a prodej na fakturu
 
 - **Odběratel** v košíku → vyberte odběratele (hledání podle názvu nebo IČO).

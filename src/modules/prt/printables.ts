@@ -1291,6 +1291,21 @@ export const agreementPrintable: PrintableDef = {
  * QR platba čekající na úhradu: pod platbou výzva, QR kód a variabilní symbol (jinak se nezobrazí).
  */
 function receiptLayout(): PrintLayout {
+  const v6 = receiptLayoutV6();
+  const bottom = Math.max(...v6.elements.map((e) => e.y + e.h));
+  return {
+    ...v6,
+    elements: [
+      ...v6.elements,
+      // QR odkaz pokladny (e-shop, portál) na konci — jen když se neplatilo QR platbou
+      { ...T("promoText", 2, bottom + 2, 68, 4, "{doc.promoText}", { align: "center", size: 8 }), showIf: "doc.promoText" },
+      { id: "promoQr", type: "qr", x: 23, y: bottom + 7, w: 26, h: 26, field: "doc.promoQr", showIf: "doc.promoQr" },
+    ],
+  };
+}
+
+/** Účtenka v6 (do 1. 12. 2026): bez QR odkazu pokladny. */
+export function receiptLayoutV6(): PrintLayout {
   const v5 = receiptLayoutV5();
   const at = 87; // pod řádkem platby — vše níž se posune o blok QR
   const dy = 44;
@@ -1367,6 +1382,9 @@ export function receiptLayoutA6(): PrintLayout {
       { ...T("np", 33, 97, 60, 3, "{doc.nonPayerNote}", { size: 7.5, align: "center" }), showIf: "doc.nonPayerNote" },
       { ...T("eet", 33, 100, 60, 6, "Evidence tržeb – běžný režim\nPOK: {doc.fik}", { size: 7, align: "center" }), showIf: "doc.fik" },
       T("foot", 33, 106, 60, 8, "{doc.footer}\nDěkujeme za nákup", { align: "center", size: 8 }),
+      // QR odkaz pokladny (e-shop, portál) — jen když se neplatilo QR platbou: QR vlevo, text vedle
+      { id: "promoQr", type: "qr", x: 0, y: 120, w: 18, h: 18, field: "doc.promoQr", showIf: "doc.promoQr" },
+      { ...T("promoText", 21, 120, 72, 8, "{doc.promoText}", { align: "center", size: 8 }), showIf: "doc.promoText" },
     ],
   };
 }
@@ -1737,6 +1755,8 @@ export const receiptPrintable: PrintableDef = {
     { path: "doc.title", label: "@PRT:DocTitle" },
     { path: "doc.qr", label: "@PRT:QrPayment" },
     { path: "doc.qrNote", label: "@PRT:QrNote" },
+    { path: "doc.promoQr", label: "@PRT:PromoQr" },
+    { path: "doc.promoText", label: "@PRT:PromoText" },
     { path: "doc.vs", label: "@PRT:Vs" },
     { path: "customer.name", label: "@PRT:CustomerName" },
     { path: "customer.address", label: "@PRT:CustomerAddress" },
@@ -1754,7 +1774,7 @@ export const receiptPrintable: PrintableDef = {
     return receiptData(await receiptPrint(data, companyId, id));
   },
   defaultLayout: receiptLayout,
-  legacyLayouts: [legacyReceiptLayout(), receiptLayoutV1(), receiptLayoutV2(), receiptLayoutV3(), receiptLayoutV4(), receiptLayoutV5()],
+  legacyLayouts: [legacyReceiptLayout(), receiptLayoutV1(), receiptLayoutV2(), receiptLayoutV3(), receiptLayoutV4(), receiptLayoutV5(), receiptLayoutV6()],
 };
 
 // ---------------------------------------------------------------------------

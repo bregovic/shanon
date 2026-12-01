@@ -618,6 +618,15 @@ export interface ReceiptPrint {
   /** QR platba čekající na úhradu: řetězec QR platby (SPAYD) a variabilní symbol */
   qr?: string | null;
   vs?: string | null;
+  /** QR odkaz pokladny (e-shop, portál) — jen když se neplatilo QR platbou */
+  promo?: { url: string; text: string | null } | null;
+}
+
+/** QR odkaz na konci účtenky podle pokladny; u QR platby ne (QR kódy by se pletly). */
+export function receiptPromo(reg: RecordData | null | undefined, payment: unknown): ReceiptPrint["promo"] {
+  const url = String(reg?.promoQrUrl ?? "").trim();
+  if (!url || payment === "qr") return null;
+  return { url, text: String(reg?.promoQrText ?? "").trim() || null };
 }
 
 /** Podklady pro tisk účtenky (zjednodušený daňový doklad). */
@@ -707,6 +716,7 @@ export async function receiptPrint(data: DataApi, companyId: string | null, rece
     cashGiven: (r.cashGiven as string) ?? null,
     change: (r.change as string) ?? null,
     footer: (reg?.receiptFooter as string) ?? null,
+    promo: receiptPromo(reg, r.paymentMethod),
     eet: r.eetStatus ? { status: String(r.eetStatus), pok: (r.eetPok as string) ?? null } : null,
     ...(await receiptQr(data, r, reg)),
   };

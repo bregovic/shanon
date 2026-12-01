@@ -96,6 +96,9 @@ export const register = defineObject({
     qrBankAccountId: { edt: refEdt("bank.account", "@POS:QrBankAccount"), optionalRef: true },
     /** hotovost se zaokrouhluje na celé koruny (mince pod 1 Kč nejsou) */
     receiptFooter: { edt: Edts.Description, label: "@POS:ReceiptFooter" },
+    /** QR odkaz na konci účtenky (e-shop, portál zákazníků) — jen když se neplatilo QR platbou */
+    promoQrUrl: { edt: defineEdt({ id: "PosPromoUrl", kind: "string", label: "@POS:PromoQrUrl", maxLength: 500, pattern: /^https?:\/\/\S+$/, patternMessage: "@POS:PromoQrUrlHelp" }), help: "@POS:PromoQrUrlHelp" },
+    promoQrText: { edt: Edts.Description, label: "@POS:PromoQrText", help: "@POS:PromoQrTextHelp" },
     // čtyřmístný PIN: pokladnu lze zamknout bez uzávěrky (šifrovaně, ven jen maska)
     pin: { edt: defineEdt({ id: "PosPin", kind: "string", label: "@POS:Pin", maxLength: 200, pattern: /^\d{4}$/, patternMessage: "@POS:PinHelp" }), secret: true },
     blocked: { edt: Edts.NoYes, label: "@GL:Blocked" },
@@ -110,7 +113,7 @@ export const register = defineObject({
   titleField: "code",
   list: ["code", "name", "template", "cashAccountId", "cardAccountId", "blocked"],
   form: [
-    { label: "@SYS:General", fields: ["code", "name", "template", "boxPick", "itemSetId", "warehouseId", "receiptFooter", "pin", "blocked"] },
+    { label: "@SYS:General", fields: ["code", "name", "template", "boxPick", "itemSetId", "warehouseId", "receiptFooter", "promoQrUrl", "promoQrText", "pin", "blocked"] },
     { label: "@GL:Posting", fields: ["cashAccountId", "cardAccountId", "qrBankAccountId"] },
     { label: "@POS:Devices", fields: ["scaleConnId", "stationPrinterId", "printerConnId"] },
   ],
@@ -588,6 +591,10 @@ export default defineModule({
       RoundingLoss: "Účet zaokrouhlení (náklad)",
       RoundCash: "Hotovost zaokrouhlit na koruny",
       ReceiptFooter: "Text na konci účtenky",
+      PromoQrUrl: "QR odkaz na účtence",
+      PromoQrUrlHelp: "Adresa začínající https:// (např. váš e-shop). Vytiskne se jako QR kód na konci účtenky, pokud se neplatilo QR platbou. Prázdné = bez QR.",
+      PromoQrText: "Text u QR odkazu",
+      PromoQrTextHelp: "Krátká výzva nad QR kódem, např. Nakupujte i na našem e-shopu.",
       Shift: "Směna",
       Shifts: "Směny",
       ShiftNum: "Číslo směny",
@@ -914,6 +921,10 @@ export default defineModule({
       RoundingLoss: "Rounding account (loss)",
       RoundCash: "Round cash to whole units",
       ReceiptFooter: "Receipt footer text",
+      PromoQrUrl: "QR link on receipt",
+      PromoQrUrlHelp: "Address starting with https:// (e.g. your e-shop). Printed as a QR code at the end of the receipt unless paid by QR payment. Empty = no QR.",
+      PromoQrText: "Text next to QR link",
+      PromoQrTextHelp: "Short call to action above the QR code, e.g. Shop on our e-shop too.",
       Shift: "Shift",
       Shifts: "Shifts",
       ShiftNum: "Shift number",

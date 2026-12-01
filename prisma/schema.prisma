@@ -3943,6 +3943,8 @@ model PosRegister {
   cardAccountId    String   @map("card_account_id") @db.Uuid
   qrBankAccountId  String?  @map("qr_bank_account_id") @db.Uuid
   receiptFooter    String?  @map("receipt_footer") @db.VarChar(255)
+  promoQrUrl       String?  @map("promo_qr_url") @db.VarChar(500)
+  promoQrText      String?  @map("promo_qr_text") @db.VarChar(255)
   pin              String?  @db.VarChar(200)
   blocked          Boolean  @default(false)
   scaleConnId      String?  @map("scale_conn_id") @db.Uuid

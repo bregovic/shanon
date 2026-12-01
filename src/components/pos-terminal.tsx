@@ -443,7 +443,7 @@ export function PosTerminal(p: {
   /** testovací server: kódy ručně povolených ostrých napojení (upozornění nahoře) */
   liveOnTest?: string[];
   /** prodej bez připojení: hlavička účtenky, plátce DPH, patička; karta jen na samostatném terminálu */
-  offline?: { company: ReceiptPrint["company"]; vatPayer: boolean; footer: string | null; card: boolean } | null;
+  offline?: { company: ReceiptPrint["company"]; vatPayer: boolean; footer: string | null; promo?: { url: string; text: string | null } | null; card: boolean } | null;
   /** pokladní váha (Integrace): sériový port v prohlížeči nebo simulátor */
   scale?: ({ driver: string } & ScaleConfig) | null;
   /** ověřená váha (Dialog 06): panel Váha, cenu počítá váha */
@@ -1312,6 +1312,7 @@ export function PosTerminal(p: {
         cashGiven: rec.cashGiven,
         change: g === null ? null : ((g - paid) / 100).toFixed(2),
         footer: o.footer,
+        promo: o.promo ?? null,
         eet: p.eet ? { status: "pending", pok: null } : null,
       },
       payment,
@@ -2553,6 +2554,13 @@ function Receipt({
         <>
           <div className={st.rSep} />
           <div className={st.rCenter}>{r.footer}</div>
+        </>
+      )}
+      {r.promo?.url && r.payment !== "qr" && (
+        <>
+          <div className={st.rSep} />
+          {r.promo.text && <div className={st.rCenter}>{r.promo.text}</div>}
+          <div style={{ display: "flex", justifyContent: "center" }}><QrSvg text={r.promo.url} size={28} /></div>
         </>
       )}
     </div>

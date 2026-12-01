@@ -45,6 +45,9 @@ export function receiptData(r: ReceiptPrint, extra: { email?: string; phone?: st
       qr: r.qr ?? "",
       vs: r.vs ?? "",
       qrNote: r.qr ? "Čeká na platbu – naskenujte QR kód v bankovní aplikaci." : "",
+      // QR odkaz pokladny (e-shop, portál) — jen když se neplatilo QR platbou
+      promoQr: r.promo?.url && r.payment !== "qr" ? r.promo.url : "",
+      promoText: r.promo?.url && r.payment !== "qr" ? (r.promo.text ?? "") : "",
     },
     lines: r.lines.map((l) => ({ description: l.description, qty: l.qty, unit: l.unit, unitPrice: l.unitPrice, gross: l.amount, rate: l.rate })),
     vat: r.vat.map((v) => ({ rate: v.rate, base: v.base, tax: v.tax, gross: (Number(v.base) + Number(v.tax)).toFixed(2) })),

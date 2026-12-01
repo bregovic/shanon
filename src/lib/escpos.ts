@@ -147,6 +147,12 @@ export function receiptEscPos(
     else p.line(L.EetLater);
   }
   if (r.footer) p.sep().align("center").line(r.footer).align("left");
+  // QR odkaz pokladny (e-shop, portál) — jen když se neplatilo QR platbou
+  if (r.promo?.url && r.payment !== "qr") {
+    p.sep().align("center");
+    if (r.promo.text) for (let i = 0; i < r.promo.text.length; i += opts.width) p.line(r.promo.text.slice(i, i + opts.width));
+    p.qr(r.promo.url, 5).raw(0x0a).align("left");
+  }
   p.cut();
   return Uint8Array.from(p.bytes);
 }

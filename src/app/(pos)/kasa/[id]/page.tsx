@@ -11,7 +11,7 @@ import { can } from "@/core/security";
 import { requireSession } from "@/server/auth";
 import { getRecord, inTenant } from "@/server/data";
 import { getT } from "@/server/i18n";
-import { openShiftOf, topItems } from "@/modules/pos/sale";
+import { openShiftOf, receiptPromo, topItems } from "@/modules/pos/sale";
 import { connectionsFor } from "@/modules/int/drivers";
 import { bestDiscount } from "@/modules/inv/handlers";
 import { fromCents, toCents } from "@/core/money";
@@ -112,6 +112,7 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
       },
       vatPayer: await vatPayer(api),
       footer: (reg.receiptFooter as string) ?? null,
+      promo: receiptPromo(reg, null),
       // karta jen na samostatném terminálu (napojený terminál potřebuje připojení)
       card: !conns.payment || conns.payment.driver === "manual",
     };
