@@ -122,6 +122,9 @@ describe("PDF sestavy", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     // víc stránek (60 řádků se na A4 nevejde)
     expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(1);
+    // krátká faktura s patičkou (kontakty dole) = jedna strana — patička nesmí odsunout souhrn na druhou
+    const short = await renderPdf(invoicePrintable.defaultLayout(), { company: { name: "Firma", email: "a@b.cz" }, doc: { number: "FV2", due: "242", fx: "1", fxRate: "24,41", fxVat: "DPH", fxGross: "5 907" }, partner: {}, lines: lines.slice(0, 2), vat: [], qr: "SPD*1.0*ACC:CZ6501000000000123456789*AM:10.00*CC:CZK" });
+    expect(short.toString("latin1").match(/\/Count (\d+)/)?.[1]).toBe("1");
     expect(invoicePrintable.legacyLayouts?.map((l) => JSON.stringify(l))).toEqual([JSON.stringify(legacyInvoiceLayout()), JSON.stringify(invoiceLayoutV1()), JSON.stringify(invoiceLayoutV2()), JSON.stringify(invoiceLayoutV3()), JSON.stringify(invoiceLayoutV4()), JSON.stringify(invoiceLayoutV5()), JSON.stringify(invoiceLayoutV6())]);
   });
 });

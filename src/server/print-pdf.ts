@@ -225,7 +225,11 @@ function drawJob(doc: Doc, layout: PrintLayout, data: PrintData, locale: string)
     for (const el of layout.elements) drawElement(doc, el, data, locale, fs);
   } else {
     const head = layout.elements.filter((e) => e !== table && e.y < table.y);
-    const rest = layout.elements.filter((e) => e !== table && e.y >= table.y);
+    // patička stránky (čára a kontakty u spodního okraje) se neposouvá ani nepočítá do místa pod tabulkou —
+    // jinak by souhrn „nevešel“ a skočil na druhou stranu u každé faktury; kreslí se dole na poslední stránce
+    const pageFoot = (e: (typeof layout.elements)[number]) => !flow && e.y >= pageH - MARGIN - 4;
+    const foot = layout.elements.filter((e) => e !== table && e.y >= table.y && pageFoot(e));
+    const rest = layout.elements.filter((e) => e !== table && e.y >= table.y && !pageFoot(e));
     for (const el of head) drawElement(doc, el, data, locale, fs);
     const bottomLimit = (pageH - MARGIN) * MM;
     const newPage = () => {
@@ -242,6 +246,7 @@ function drawJob(doc: Doc, layout: PrintLayout, data: PrintData, locale: string)
     let base = flow ? endY + 2 : Math.max(endY + 2, bottom);
     if (!flow && base + restH > pageH - MARGIN / 2) base = newPage() / MM;
     for (const el of rest) drawElement(doc, el, data, locale, fs, base - bottom);
+    for (const el of foot) drawElement(doc, el, data, locale, fs);
   }
 }
 
