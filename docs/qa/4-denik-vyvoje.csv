@@ -232,3 +232,21 @@ Návod: Nápověda → E-shop."
 2026-11-27;feature;Správa systému;Výchozí role a ovládání;;5213765;"- Výchozí role Auditor (jen čtení účetnictví, banky, partnerů a DPH).
 - Lišta s tlačítky ukotvená pod hlavičkou, pole jen ke čtení jdou kopírovat, hromadné stažení souborů v ZIP."
 2026-11-27;feature;E-shop;Úvod e-shopu;CR-116;c825a8d;"- Typ úvodu (vedle textu, přes celou šířku, banner), animace, druhá barva přechodu."
+2026-12-01;feature;Pokladna;Tiskárna v síti, zásuvka a sady položek;;9bb0042;"- Tiskárna Epson v síti přímo z tabletu (ESC/POS s češtinou, řez, zásuvka) i přes Shanon (Server Direct Print – tiskárna si účtenky vyzvedává sama), logo organizace na účtence.
+- Tisk účtenek ze seznamu a detailu na tiskárnu pokladny bez dialogu prohlížeče; chyba tisku se ukáže.
+- Tlačítko Zásuvka bez tisku a protokol otevření zásuvky bez prodeje (čas, pokladna, směna, uživatel) na kartě směny.
+- Sady položek pokladny (první záložka), na tabletu se klávesnice otevře jen po ťuknutí do pole."
+2026-12-01;feature;Pokladna;Zákaznická obrazovka;;348f455;"- Portál s účelem Zákaznická obrazovka: tablet / mobil u pokladny ukazuje nákup, součet, QR k zaplacení a poděkování.
+- Po zaplacení stvrzenka (logo, položky, zaplaceno / vráceno), celá obrazovka bez zhasínání."
+2026-12-01;feature;Integrace;Zařízení a diagnostika tisku;;5dd4288;"- Diagnostika tohoto počítače sama založí záznam zařízení; ověření a zkušební tisk síťové tiskárny z prohlížeče.
+- Ruční přidání tiskárny k zařízení výběrem z katalogu, sdílená tiskárna (\\server\tiskárna) přes stanici 1.3.0."
+2026-12-01;feature;Položky;DPH v přehledu položek;;47f3a98;"- V seznamu položek kód DPH pro prodej a nákup a sazba v tuzemsku; změny skupin a kombinací DPH se propíšou."
+2026-12-01;feature;Doklady ke zpracování;Načtení na pozadí a hromadné schválení;;a0b527a;"- Načtení dokladů jen uloží soubor, vytěžení a workflow běží na pozadí.
+- V napojení vytěžování parametr Výchozí stav úhrady (např. vše Uhrazeno).
+- V seznamu přijatých faktur hromadně Schválit / Zamítnout workflow.
+- Úhradu zaúčtované přijaté faktury jde změnit ve formuláři i importem (import najde fakturu podle čísla)."
+2026-12-01;feature;Vydané faktury;Hromadný import ISDOC;;7d5b454;"- Import vydaných faktur z více souborů ISDOC najednou nebo z archivu ZIP; PDF stejného názvu se přiloží, duplicity a vadné soubory se přeskočí."
+2026-12-01;feature;Zaměstnanci;Pracovní výkazy a kontrakty;;275850a;"- Kontrakty s odběrateli: měna, zaokrouhlení hodin, platnost; činnosti s položkou, sazbou, jednotkou a příznakem fakturovatelné (kód, název, sazba a jednotka z položky).
+- Pracovní výkazy zaměstnanec × měsíc, denní řádky v hodinách, u činností v jednotkách množství (m², ks).
+- Vyfakturovat za období = koncept vydané faktury za kontrakt; vazba zaměstnanec ↔ uživatel.
+- Integrace → Mapování importu (sloupce, převod hodnot, pevné hodnoty) pro import z Jiry, cDesku i Excelu."
