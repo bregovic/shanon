@@ -210,6 +210,8 @@ export function uiLabels(t: T) {
       imagesFolder: t("@SYS:ImportImagesFolder"),
       imagesFiles: t("@SYS:ImportImagesFiles"),
       warnings: t("@SYS:ImportWarnings"),
+      mapping: t("@SYS:ImportMapping"),
+      mappingNone: t("@SYS:ImportMappingNone"),
     },
     docuref: {
       attachments: t("@SYS:Attachments"),

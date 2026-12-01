@@ -24,7 +24,7 @@ import { countAllRecords, getObject, getRecord, inTenant, listRecords, previewRe
 import { prisma, withTenant } from "@/server/db";
 import { addNote, countDocuRefs, deleteDocuRef, listDocuRefs, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
-import { decodeText, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
+import { applyImportMap, decodeText, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
 import { runMigration, type MigrationReport } from "@/server/migration";
 import { importIssuedIsdoc, importIssuedIsdocMany, isdocXml } from "@/server/isdoc-import";
 import { unzipFiles } from "@/server/zip";
@@ -455,12 +455,30 @@ export async function importAction(form: FormData): Promise<ActionResult<ImportR
       const raw = JSON.parse(String(form.get("fixed"))) as Record<string, unknown>;
       fixed = Object.fromEntries(Object.entries(raw).filter(([k, v]) => def?.fields[k]?.edt.kind === "ref" && /^[0-9a-f-]{36}$/i.test(String(v))).map(([k, v]) => [k, String(v)]));
     }
-    const report = await importRecords(s.ctx, objectId, table, { dryRun: form.get("dryRun") === "1", lang: s.lang, images: imagesFromUploads(uploads), fixed });
+    // mapování importu z Integrace (soubor z jiného systému)
+    const mapId = String(form.get("mapId") ?? "");
+    let mapped = table;
+    if (/^[0-9a-f-]{36}$/i.test(mapId)) {
+      const rules = await inTenant(s.ctx, async (sess) => {
+        const map = await sess.sys().get("int.importMap", mapId);
+        if (!map || map.objectId !== objectId) throw new UserError("@SYS:NotFound");
+        return (await sess.sys().find("int.importMapLine", { mapId }, 1000, { createdAt: "asc" })).map((r) => ({ kind: String(r.kind), source: (r.source as string) ?? null, field: String(r.field), target: (r.target as string) ?? null }));
+      });
+      mapped = applyImportMap(objectId, table, rules, s.lang);
+    }
+    const report = await importRecords(s.ctx, objectId, mapped, { dryRun: form.get("dryRun") === "1", lang: s.lang, images: imagesFromUploads(uploads), fixed });
     if (report.applied) revalidatePath(objectHref(objectId));
     return { ok: true, data: report };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }
+}
+
+/** Import: mapování z Integrace pro objekt (volba v dialogu Import). */
+export async function importMapsAction(objectId: string): Promise<{ id: string; label: string }[]> {
+  const s = await requireSession();
+  if (!s.ctx.modules.has("int") || !s.ctx.companyId) return [];
+  return inTenant(s.ctx, async (sess) => (await sess.sys().find("int.importMap", { objectId: String(objectId) }, 100, { code: "asc" })).map((m) => ({ id: String(m.id), label: `${m.code} · ${m.name}` }))).catch(() => []);
 }
 
 /** Migrace firmy ze souboru JSON (Organizace → Migrace firmy); `dryRun` = jen kontrola. Jen superuživatel. */

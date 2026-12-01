@@ -435,6 +435,8 @@ model SysCompany {
   intPrintJob_company              IntPrintJob[]              @relation("IntPrintJob_company")
   intPrinterModel_company          IntPrinterModel[]          @relation("IntPrinterModel_company")
   intNetPrintJob_company           IntNetPrintJob[]           @relation("IntNetPrintJob_company")
+  intImportMap_company             IntImportMap[]             @relation("IntImportMap_company")
+  intImportMapLine_company         IntImportMapLine[]         @relation("IntImportMapLine_company")
   shopShop_company                 ShopShop[]                 @relation("ShopShop_company")
   shopCategory_company             ShopCategory[]             @relation("ShopCategory_company")
   shopDelivery_company             ShopDelivery[]             @relation("ShopDelivery_company")
@@ -447,6 +449,10 @@ model SysCompany {
   wfDefinitionStep_company         WfDefinitionStep[]         @relation("WfDefinitionStep_company")
   wfInstance_company               WfInstance[]               @relation("WfInstance_company")
   hrEmployee_company               HrEmployee[]               @relation("HrEmployee_company")
+  hrContract_company               HrContract[]               @relation("HrContract_company")
+  hrActivity_company               HrActivity[]               @relation("HrActivity_company")
+  hrTimesheet_company              HrTimesheet[]              @relation("HrTimesheet_company")
+  hrTimesheetLine_company          HrTimesheetLine[]          @relation("HrTimesheetLine_company")
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -522,6 +528,8 @@ model SysCurrency {
   bankAccount_currency            BankAccount[]          @relation("BankAccount_currency")
   bankPaymentOrderLine_currency   BankPaymentOrderLine[] @relation("BankPaymentOrderLine_currency")
   shopOrder_currency              ShopOrder[]            @relation("ShopOrder_currency")
+  hrContract_currency             HrContract[]           @relation("HrContract_currency")
+  hrTimesheetLine_currency        HrTimesheetLine[]      @relation("HrTimesheetLine_currency")
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -2128,6 +2136,7 @@ model InvItem {
   whsJournalLine_item WhsJournalLine[] @relation("WhsJournalLine_item")
   whsItemCost_item    WhsItemCost[]    @relation("WhsItemCost_item")
   shopPick_item       ShopPick[]       @relation("ShopPick_item")
+  hrActivity_item     HrActivity[]     @relation("HrActivity_item")
 
   @@unique([tenantId, companyId, itemNum])
   @@index([tenantId, companyId])
@@ -2354,6 +2363,8 @@ model ArCustomer {
   posReceipt_customer           PosReceipt[]           @relation("PosReceipt_customer")
   intDocument_customer          IntDocument[]          @relation("IntDocument_customer")
   shopShop_customer             ShopShop[]             @relation("ShopShop_customer")
+  hrContract_customer           HrContract[]           @relation("HrContract_customer")
+  hrTimesheetLine_customer      HrTimesheetLine[]      @relation("HrTimesheetLine_customer")
 
   @@unique([tenantId, companyId, accountNum])
   @@unique([tenantId, companyId, subjectId])
@@ -2628,6 +2639,7 @@ model ArInvoice {
   arOrder_invoice         ArOrder[]          @relation("ArOrder_invoice")
   arInvoiceLine_invoice   ArInvoiceLine[]    @relation("ArInvoiceLine_invoice")
   arTrans_invoice         ArTrans[]          @relation("ArTrans_invoice")
+  hrTimesheetLine_invoice HrTimesheetLine[]  @relation("HrTimesheetLine_invoice")
 
   @@index([tenantId, companyId])
   @@index([postingProfileId])
@@ -5250,6 +5262,55 @@ model IntNetPrintJob {
   @@map("int_net_print_job")
 }
 
+/// int.importMap — generováno z definice objektu
+model IntImportMap {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String   @db.VarChar(20)
+  name      String   @db.VarChar(120)
+  objectId  String   @map("object_id") @db.VarChar(60)
+  note      String?
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company              SysCompany         @relation("IntImportMap_company", fields: [companyId], references: [id], onDelete: Restrict)
+  intImportMapLine_map IntImportMapLine[] @relation("IntImportMapLine_map")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("int_import_map")
+}
+
+/// int.importMapLine — generováno z definice objektu
+model IntImportMapLine {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  mapId     String   @map("map_id") @db.Uuid
+  kind      String   @default("column") @db.VarChar(40)
+  source    String?  @db.VarChar(200)
+  field     String   @db.VarChar(60)
+  target    String?  @db.VarChar(200)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company SysCompany   @relation("IntImportMapLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  map     IntImportMap @relation("IntImportMapLine_map", fields: [mapId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([mapId])
+  @@map("int_import_map_line")
+}
+
 /// shop.shop — generováno z definice objektu
 model ShopShop {
   id               String   @id @default(uuid(7)) @db.Uuid
@@ -5655,6 +5716,7 @@ model HrEmployee {
   active          Boolean   @default(true)
   portalAccess    Boolean   @default(true) @map("portal_access")
   vendorId        String?   @map("vendor_id") @db.Uuid
+  userId          String?   @map("user_id") @db.VarChar(36)
   portalInvitedAt DateTime? @map("portal_invited_at")
   portalLastLogin DateTime? @map("portal_last_login")
   note            String?
@@ -5665,14 +5727,164 @@ model HrEmployee {
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy       String?   @map("updated_by") @db.Uuid
 
-  company              SysCompany    @relation("HrEmployee_company", fields: [companyId], references: [id], onDelete: Restrict)
-  vendor               ApVendor?     @relation("HrEmployee_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
-  intDocument_employee IntDocument[] @relation("IntDocument_employee")
+  company                  SysCompany        @relation("HrEmployee_company", fields: [companyId], references: [id], onDelete: Restrict)
+  vendor                   ApVendor?         @relation("HrEmployee_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  intDocument_employee     IntDocument[]     @relation("IntDocument_employee")
+  hrActivity_employee      HrActivity[]      @relation("HrActivity_employee")
+  hrTimesheet_employee     HrTimesheet[]     @relation("HrTimesheet_employee")
+  hrTimesheetLine_employee HrTimesheetLine[] @relation("HrTimesheetLine_employee")
 
   @@unique([tenantId, companyId, personalNum])
   @@index([tenantId, companyId])
   @@index([vendorId])
   @@map("hr_employee")
+}
+
+/// hr.contract — generováno z definice objektu
+model HrContract {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  contractNum   String    @map("contract_num") @db.VarChar(20)
+  name          String    @db.VarChar(120)
+  customerId    String?   @map("customer_id") @db.Uuid
+  currencyId    String?   @map("currency_id") @db.Uuid
+  roundingHours Decimal?  @default(0.25) @map("rounding_hours") @db.Decimal(9, 2)
+  validFrom     DateTime? @map("valid_from") @db.Date
+  validTo       DateTime? @map("valid_to") @db.Date
+  active        Boolean   @default(true)
+  note          String?
+  ext           Json      @default("{}")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?   @map("updated_by") @db.Uuid
+
+  company                  SysCompany        @relation("HrContract_company", fields: [companyId], references: [id], onDelete: Restrict)
+  customer                 ArCustomer?       @relation("HrContract_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  currency                 SysCurrency?      @relation("HrContract_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  hrActivity_contract      HrActivity[]      @relation("HrActivity_contract")
+  hrTimesheetLine_contract HrTimesheetLine[] @relation("HrTimesheetLine_contract")
+
+  @@unique([tenantId, companyId, contractNum])
+  @@index([tenantId, companyId])
+  @@index([customerId])
+  @@index([currencyId])
+  @@map("hr_contract")
+}
+
+/// hr.activity — generováno z definice objektu
+model HrActivity {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  contractId String   @map("contract_id") @db.Uuid
+  code       String   @db.VarChar(20)
+  name       String   @db.VarChar(120)
+  billable   Boolean  @default(true)
+  rate       Decimal? @db.Decimal(18, 2)
+  itemId     String?  @map("item_id") @db.Uuid
+  employeeId String?  @map("employee_id") @db.Uuid
+  active     Boolean  @default(true)
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company                  SysCompany        @relation("HrActivity_company", fields: [companyId], references: [id], onDelete: Restrict)
+  contract                 HrContract        @relation("HrActivity_contract", fields: [contractId], references: [id], onDelete: Restrict)
+  item                     InvItem?          @relation("HrActivity_item", fields: [itemId], references: [id], onDelete: Restrict)
+  employee                 HrEmployee?       @relation("HrActivity_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  hrTimesheetLine_activity HrTimesheetLine[] @relation("HrTimesheetLine_activity")
+
+  @@unique([tenantId, companyId, contractId, code])
+  @@index([tenantId, companyId])
+  @@index([contractId])
+  @@index([itemId])
+  @@index([employeeId])
+  @@map("hr_activity")
+}
+
+/// hr.timesheet — generováno z definice objektu
+model HrTimesheet {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  timesheetNum  String    @map("timesheet_num") @db.VarChar(20)
+  employeeId    String?   @map("employee_id") @db.Uuid
+  period        DateTime? @default(now()) @db.Date
+  totalHours    Decimal?  @map("total_hours") @db.Decimal(9, 2)
+  billableHours Decimal?  @map("billable_hours") @db.Decimal(9, 2)
+  note          String?   @db.VarChar(255)
+  ext           Json      @default("{}")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?   @map("updated_by") @db.Uuid
+
+  company                   SysCompany        @relation("HrTimesheet_company", fields: [companyId], references: [id], onDelete: Restrict)
+  employee                  HrEmployee?       @relation("HrTimesheet_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  hrTimesheetLine_timesheet HrTimesheetLine[] @relation("HrTimesheetLine_timesheet")
+
+  @@unique([tenantId, companyId, timesheetNum])
+  @@unique([tenantId, companyId, employeeId, period])
+  @@index([tenantId, companyId])
+  @@index([employeeId])
+  @@map("hr_timesheet")
+}
+
+/// hr.timesheetLine — generováno z definice objektu
+model HrTimesheetLine {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  timesheetId String?  @map("timesheet_id") @db.Uuid
+  date        DateTime @default(now()) @db.Date
+  employeeId  String?  @map("employee_id") @db.Uuid
+  contractId  String   @map("contract_id") @db.Uuid
+  activityId  String?  @map("activity_id") @db.Uuid
+  hours       Decimal  @db.Decimal(9, 2)
+  description String?  @db.VarChar(255)
+  billable    Boolean  @default(true)
+  rate        Decimal? @db.Decimal(18, 2)
+  amount      Decimal? @db.Decimal(18, 2)
+  currencyId  String?  @map("currency_id") @db.Uuid
+  customerId  String?  @map("customer_id") @db.Uuid
+  status      String   @default("open") @db.VarChar(40)
+  invoiceId   String?  @map("invoice_id") @db.Uuid
+  externalId  String?  @map("external_id") @db.VarChar(20)
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company   SysCompany   @relation("HrTimesheetLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  timesheet HrTimesheet? @relation("HrTimesheetLine_timesheet", fields: [timesheetId], references: [id], onDelete: Restrict)
+  employee  HrEmployee?  @relation("HrTimesheetLine_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  contract  HrContract   @relation("HrTimesheetLine_contract", fields: [contractId], references: [id], onDelete: Restrict)
+  activity  HrActivity?  @relation("HrTimesheetLine_activity", fields: [activityId], references: [id], onDelete: Restrict)
+  currency  SysCurrency? @relation("HrTimesheetLine_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  customer  ArCustomer?  @relation("HrTimesheetLine_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  invoice   ArInvoice?   @relation("HrTimesheetLine_invoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, externalId])
+  @@index([tenantId, companyId])
+  @@index([timesheetId])
+  @@index([employeeId])
+  @@index([contractId])
+  @@index([activityId])
+  @@index([currencyId])
+  @@index([customerId])
+  @@index([invoiceId])
+  @@index([tenantId, companyId, contractId, status, date])
+  @@index([tenantId, companyId, employeeId, date])
+  @@map("hr_timesheet_line")
 }
 
 /// qa.feature — generováno z definice objektu

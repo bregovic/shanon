@@ -9,6 +9,8 @@ import {
   Badge,
   Button,
   Dialog,
+  Dropdown,
+  Option,
   DialogActions,
   DialogBody,
   DialogContent,
@@ -29,7 +31,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ArrowUpload24Regular } from "@fluentui/react-icons";
-import { importAction } from "@/app/actions";
+import { importAction, importMapsAction } from "@/app/actions";
 import type { ImportReport } from "@/server/import";
 import type { UiLabels } from "@/server/ui";
 
@@ -73,6 +75,9 @@ export function ImportButton({
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [error, setError] = useState<string>();
+  // mapování importu z Integrace (soubor z jiného systému)
+  const [maps, setMaps] = useState<{ id: string; label: string }[]>([]);
+  const [mapId, setMapId] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
   const run = async (dryRun: boolean) => {
@@ -112,6 +117,7 @@ export function ImportButton({
     fd.set("objectId", objectId);
     fd.set("file", file);
     fd.set("dryRun", dryRun ? "1" : "0");
+    if (mapId) fd.set("mapId", mapId);
     if (fixed) fd.set("fixed", JSON.stringify(fixed));
     // relativní cesta ve složce (antoni/002_spek.jpg) slouží ke spárování se sloupcem Obrázek
     for (const im of images) fd.append("images", im, (im as File & { webkitRelativePath?: string }).webkitRelativePath || im.name);
@@ -128,6 +134,7 @@ export function ImportButton({
 
   const reset = (o: boolean) => {
     setOpen(o);
+    if (o) void importMapsAction(objectId).then(setMaps).catch(() => setMaps([]));
     if (!o) {
       setFiles([]);
       setImages([]);
@@ -148,6 +155,25 @@ export function ImportButton({
             <DialogTitle>{labels.title}</DialogTitle>
             <DialogContent className={st.body}>
               <Text>{labels.help}</Text>
+              {maps.length > 0 && (
+                <Dropdown
+                  aria-label={labels.mapping}
+                  placeholder={labels.mapping}
+                  value={maps.find((m) => m.id === mapId)?.label ?? labels.mappingNone}
+                  selectedOptions={[mapId]}
+                  onOptionSelect={(_, d) => {
+                    setMapId(String(d.optionValue ?? ""));
+                    setReport(null);
+                  }}
+                >
+                  <Option value="">{labels.mappingNone}</Option>
+                  {maps.map((m) => (
+                    <Option key={m.id} value={m.id}>
+                      {m.label}
+                    </Option>
+                  ))}
+                </Dropdown>
+              )}
               <div className={st.file}>
                 <input
                   ref={input}

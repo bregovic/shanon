@@ -496,3 +496,58 @@ function templateCell(f: FieldDef, r: RecordData, name: string, lang: Lang): str
       return v instanceof Date ? v.toISOString() : String(v);
   }
 }
+
+/** Pravidlo mapování importu (int.importMapLine). */
+export interface ImportMapRule {
+  kind: string;
+  source: string | null;
+  field: string;
+  target: string | null;
+}
+
+/**
+ * Mapování importu na tabulku souboru (před spárováním sloupců): Sloupec = přejmenovat sloupec zdroje na pole,
+ * Hodnota = převést text ve sloupci pole (bez ohledu na velikost a diakritiku), Pevná hodnota = doplnit pole
+ * (nový sloupec, nebo prázdné buňky). Pole se zadává názvem nebo popiskem.
+ */
+export function applyImportMap(objectId: string, table: ImportTable, rules: ImportMapRule[], lang: Lang): ImportTable {
+  const def = getObject(objectId);
+  const fieldOf = (f: string) => {
+    const name = mapColumns(def, [f], lang)[0].field;
+    if (!name) throw new UserError("@INT:MapUnknownField", { field: f });
+    return name;
+  };
+  const headers = [...table.headers];
+  const rows = table.rows.map((r) => [...r]);
+  for (const r of rules.filter((x) => x.kind === "column" && x.source)) {
+    const name = fieldOf(r.field);
+    headers.forEach((h, i) => {
+      if (norm(h) === norm(String(r.source))) headers[i] = name;
+    });
+  }
+  const colOf = (name: string) => mapColumns(def, headers, lang).findIndex((c) => c.field === name);
+  for (const r of rules.filter((x) => x.kind === "fixed")) {
+    const name = fieldOf(r.field);
+    let i = colOf(name);
+    if (i < 0) {
+      headers.push(name);
+      i = headers.length - 1;
+      for (const row of rows) row[i] = "";
+    }
+    for (const row of rows) if (!String(row[i] ?? "").trim()) row[i] = String(r.target ?? "");
+  }
+  const values = new Map<number, Map<string, string>>();
+  for (const r of rules.filter((x) => x.kind === "value" && x.source !== null)) {
+    const i = colOf(fieldOf(r.field));
+    if (i < 0) continue;
+    const m = values.get(i) ?? new Map<string, string>();
+    m.set(norm(String(r.source ?? "")), String(r.target ?? ""));
+    values.set(i, m);
+  }
+  for (const row of rows)
+    for (const [i, m] of values) {
+      const v = m.get(norm(String(row[i] ?? "")));
+      if (v !== undefined) row[i] = v;
+    }
+  return { headers, rows };
+}

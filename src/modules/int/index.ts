@@ -9,6 +9,7 @@
 import { retireTestScale } from "./test-env";
 import { DevicePaper, PrintJobStatus, PrinterState, PrinterUsage, PrintRuleDoc, device, devicePrinter, netPrintJob, printJob, printRule, printerModel } from "./devices";
 import { FORM_CS, FORM_EN, FormFieldKind, FormFieldWidth, FormMapping, form, formField } from "./forms";
+import { IMPORT_MAP_CS, IMPORT_MAP_EN, ImportMapKind, importMap, importMapLine } from "./import-maps";
 import { EMAIL_PATTERN, Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { defineModule, type DataApi } from "@/core/module";
 import { defineObject } from "@/core/object";
@@ -744,12 +745,12 @@ export default defineModule({
   icon: "PlugConnected",
   // úkoly k dokladům (doplnit údaje, zkontrolovat) jsou pracovní položky Workflow
   dependsOn: ["sys", "wf"],
-  enums: [PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc],
-  objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob],
+  enums: [PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
+  objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine],
   numberSeqs: [{ code: "INTDOC", name: "@INT:Documents", format: "DOK{YY}{#####}", usedFor: "int.document" }],
   setup: intSetup,
   menu: [
-    { label: "@INT:Module", items: [{ object: "int.connection" }, { object: "int.log" }] },
+    { label: "@INT:Module", items: [{ object: "int.connection" }, { object: "int.log" }, { object: "int.importMap" }] },
     { label: "@INT:Devices", items: [{ object: "int.device" }, { object: "int.printRule" }, { object: "int.printJob" }, { object: "int.netPrintJob" }, { object: "int.printerModel" }] },
     { label: "@INT:Documents", items: [{ object: "int.document" }, { object: "int.portal" }, { object: "int.form" }, { object: "int.portalContact" }] },
     { label: "@INT:Mails", items: [{ object: "int.mail" }] },
@@ -759,6 +760,7 @@ export default defineModule({
   labels: {
     cs: {
       ...FORM_CS,
+      ...IMPORT_MAP_CS,
       Device: "Zařízení",
       Devices: "Zařízení",
       DevicePaired: "Spárováno",
@@ -1506,6 +1508,7 @@ export default defineModule({
     },
     en: {
       ...FORM_EN,
+      ...IMPORT_MAP_EN,
       Device: "Device",
       Devices: "Devices",
       DevicePaired: "Paired",

@@ -6,7 +6,7 @@
  * Účtenky, které zaměstnanec zaplatil, se zalistují na dodavatele zaměstnance (profil ZAM, 333)
  * a proplatí platebním příkazem. Fáze 2: dovolená, absence, docházka, výkaz.
  */
-import { defineEdt, Edts, refEdt } from "@/core/edt";
+import { defineEdt, defineEnum, Edts, enumEdt, refEdt } from "@/core/edt";
 import { defineModule } from "@/core/module";
 import { defineObject } from "@/core/object";
 
@@ -34,6 +34,8 @@ export const employee = defineObject({
     /** dodavatel pro proplácení výdajů (profil ZAM) — založí se s první účtenkou */
     // dodavatel pro proplácení výdajů (prázdné = při prvním dokladu k proplacení se založí s profilem ZAM)
     vendorId: { edt: refEdt("ap.vendor", "@HR:Vendor"), optionalRef: true, help: "@HR:VendorHelp" },
+    /** uživatel systému = tento zaměstnanec (výkaz práce předvyplní „mě“) */
+    userId: { edt: Edts.User, help: "@HR:UserHelp" },
     portalInvitedAt: { edt: Edts.DateTime, label: "@HR:PortalInvitedAt", readOnly: true },
     portalLastLogin: { edt: Edts.DateTime, label: "@HR:PortalLastLogin", readOnly: true },
     note: { edt: Edts.Notes },
@@ -41,7 +43,7 @@ export const employee = defineObject({
   titleField: "personalNum",
   list: ["personalNum", "name", "email", "position", "validFrom", "validTo", "active", "portalAccess", "portalLastLogin"],
   form: [
-    { label: "@HR:Employee", fields: ["personalNum", "firstName", "lastName", "email", "phone", "position", "validFrom", "validTo", "active"] },
+    { label: "@HR:Employee", fields: ["personalNum", "firstName", "lastName", "email", "phone", "position", "validFrom", "validTo", "active", "userId"] },
     { label: "@HR:Portal", fields: ["portalAccess", "portalInvitedAt", "portalLastLogin", "vendorId"] },
     { label: "@SYS:Notes", fields: ["note"] },
   ],
@@ -54,14 +56,168 @@ export const employee = defineObject({
   ],
 });
 
+/** Hodiny výkazu (součet v řádku Celkem). */
+const Hours = defineEdt({ id: "HrHours", kind: "decimal", label: "@HR:Hours", precision: 9, scale: 2, align: "right" });
+
+export const LineStatus = defineEnum({
+  id: "HrTimesheetLineStatus",
+  label: "@SYS:Status",
+  values: [
+    { value: "open", label: "@HR:StOpen" },
+    { value: "invoiced", label: "@HR:StInvoiced", color: "success" },
+  ],
+});
+
+/**
+ * Kontrakt: práce pro odběratele (měna, zaokrouhlení hodin, platnost). Řádky = činnosti / projekty s vlastní sazbou,
+ * položkou faktury a příznakem fakturovatelné; činnost jen pro jednoho zaměstnance, prázdné = pro všechny.
+ */
+export const contract = defineObject({
+  id: "hr.contract",
+  table: "hr_contract",
+  label: "@HR:Contract",
+  labelPlural: "@HR:Contracts",
+  scope: "company",
+  fields: {
+    contractNum: { edt: Edts.Code, label: "@HR:ContractNum", mandatory: true },
+    name: { edt: Edts.Name, mandatory: true },
+    customerId: { edt: refEdt("ar.customer", "@HR:Customer"), optionalRef: true },
+    /** prázdné = účetní měna firmy */
+    currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
+    roundingHours: { edt: Hours, label: "@HR:RoundingHours", default: 0.25, help: "@HR:RoundingHoursHelp" },
+    validFrom: { edt: Edts.TransDate, label: "@HR:ValidFrom2" },
+    validTo: { edt: Edts.TransDate, label: "@HR:ValidTo2" },
+    active: { edt: Edts.NoYes, default: true },
+    note: { edt: Edts.Notes },
+  },
+  titleField: "contractNum",
+  list: ["contractNum", "name", "customerId", "currencyId", "validFrom", "validTo", "active"],
+  form: [
+    { label: "@HR:Contract", fields: ["contractNum", "name", "customerId", "currencyId", "roundingHours", "validFrom", "validTo", "active"] },
+    { label: "@SYS:Notes", fields: ["note"] },
+  ],
+  unique: [["contractNum"]],
+  numberSeq: { field: "contractNum", seq: "HRCONTRACT" },
+  defaultSort: { field: "contractNum", dir: "asc" },
+  lines: [
+    { object: "hr.activity", field: "contractId", label: "@HR:Activities", inline: true },
+    { object: "hr.timesheetLine", field: "contractId", label: "@HR:TimesheetLines", owned: false },
+  ],
+  actions: [{ id: "invoice", label: "@HR:Invoice", icon: "post", module: "ar", bulk: true, input: { name: "dateTo", label: "@HR:InvoiceTo", kind: "date" } }],
+});
+
+export const activity = defineObject({
+  id: "hr.activity",
+  table: "hr_activity",
+  label: "@HR:Activity",
+  labelPlural: "@HR:Activities",
+  scope: "company",
+  fields: {
+    contractId: { edt: refEdt("hr.contract", "@HR:Contract"), mandatory: true },
+    code: { edt: Edts.Code, mandatory: true },
+    name: { edt: Edts.Name, mandatory: true },
+    billable: { edt: Edts.NoYes, label: "@HR:Billable", default: true },
+    rate: { edt: Edts.Price, label: "@HR:Rate" },
+    itemId: { edt: refEdt("inv.item", "@HR:Item"), optionalRef: true, help: "@HR:ItemHelp" },
+    /** jen pro tohoto zaměstnance (prázdné = všichni na kontraktu) */
+    employeeId: { edt: refEdt("hr.employee", "@HR:Employee") },
+    active: { edt: Edts.NoYes, default: true },
+  },
+  titleField: "code",
+  list: ["code", "name", "billable", "rate", "itemId", "employeeId", "active"],
+  form: [{ label: "@SYS:General", fields: ["contractId", "code", "name", "billable", "rate", "itemId", "employeeId", "active"] }],
+  unique: [["contractId", "code"]],
+  defaultSort: { field: "code", dir: "asc" },
+});
+
+/** Pracovní výkaz: zaměstnanec × měsíc, řádky po dnech a hodinách (zakládá se i sám z řádku, např. importem). */
+export const timesheet = defineObject({
+  id: "hr.timesheet",
+  table: "hr_timesheet",
+  label: "@HR:Timesheet",
+  labelPlural: "@HR:Timesheets",
+  scope: "company",
+  fields: {
+    timesheetNum: { edt: Edts.Code, label: "@HR:TimesheetNum", mandatory: true },
+    /** prázdné = zaměstnanec přihlášeného uživatele */
+    employeeId: { edt: refEdt("hr.employee", "@HR:Employee") },
+    /** první den měsíce */
+    period: { edt: Edts.TransDate, label: "@HR:Period", default: "$today" },
+    totalHours: { edt: Hours, label: "@HR:TotalHours", readOnly: true },
+    billableHours: { edt: Hours, label: "@HR:BillableHours", readOnly: true },
+    note: { edt: Edts.Description },
+  },
+  titleField: "timesheetNum",
+  list: ["timesheetNum", "employeeId", "period", "totalHours", "billableHours", "note"],
+  form: [{ label: "@HR:Timesheet", fields: ["timesheetNum", "employeeId", "period", "totalHours", "billableHours", "note"] }],
+  unique: [["timesheetNum"], ["employeeId", "period"]],
+  numberSeq: { field: "timesheetNum", seq: "HRTIMESHEET" },
+  defaultSort: { field: "period", dir: "desc" },
+  compactHeader: true,
+  lines: [
+    {
+      object: "hr.timesheetLine",
+      field: "timesheetId",
+      label: "@SYS:Lines",
+      inline: true,
+      inherit: { employeeId: "employeeId" },
+      carry: ["date", "contractId", "activityId"],
+    },
+  ],
+});
+
+export const timesheetLine = defineObject({
+  id: "hr.timesheetLine",
+  table: "hr_timesheet_line",
+  label: "@HR:TimesheetLine",
+  labelPlural: "@HR:TimesheetLines",
+  scope: "company",
+  fields: {
+    /** prázdné = výkaz zaměstnance za měsíc data (založí se) */
+    timesheetId: { edt: refEdt("hr.timesheet", "@HR:Timesheet"), aliases: ["výkaz", "vykaz"] },
+    date: { edt: Edts.TransDate, mandatory: true, default: "$today", aliases: ["datum", "den", "work date", "started"] },
+    employeeId: { edt: refEdt("hr.employee", "@HR:Employee"), aliases: ["zaměstnanec", "zamestnanec", "pracovník", "pracovnik", "author", "user", "worker"] },
+    contractId: { edt: refEdt("hr.contract", "@HR:Contract"), mandatory: true, aliases: ["kontrakt", "zakázka", "zakazka", "projekt", "project"] },
+    activityId: { edt: refEdt("hr.activity", "@HR:Activity"), lookupFilter: { contractId: "contractId" }, aliases: ["činnost", "cinnost", "typ", "activity", "work type"] },
+    hours: { edt: Hours, mandatory: true, aliases: ["hodiny", "čas", "cas", "time spent", "time", "hours"] },
+    description: { edt: Edts.Description, aliases: ["popis", "text", "work description", "comment", "summary"] },
+    billable: { edt: Edts.NoYes, label: "@HR:Billable", default: true },
+    rate: { edt: Edts.Price, label: "@HR:Rate", readOnly: true },
+    amount: { edt: Edts.AmountCur, label: "@HR:Amount", readOnly: true },
+    currencyId: { edt: refEdt("sys.currency", "@SYS:Currency"), readOnly: true },
+    customerId: { edt: refEdt("ar.customer", "@HR:Customer"), optionalRef: true, readOnly: true },
+    status: { edt: enumEdt(LineStatus), mandatory: true, default: "open", readOnly: true },
+    invoiceId: { edt: refEdt("ar.invoice", "@HR:InvoiceRef"), optionalRef: true, readOnly: true },
+    /** id záznamu ve zdrojovém systému (Jira, cDesk…) — opakovaný import ho aktualizuje */
+    externalId: { edt: Edts.Code, label: "@HR:ExternalId", aliases: ["issue key", "worklog id", "id"] },
+  },
+  titleField: "date",
+  list: ["date", "employeeId", "contractId", "activityId", "hours", "description", "billable", "rate", "amount", "status"],
+  form: [
+    { label: "@SYS:General", fields: ["date", "employeeId", "contractId", "activityId", "hours", "description", "billable"] },
+    { label: "@HR:Billing", fields: ["rate", "amount", "currencyId", "customerId", "status", "invoiceId", "timesheetId", "externalId"] },
+  ],
+  unique: [["externalId"]],
+  indexes: [["contractId", "status", "date"], ["employeeId", "date"]],
+  defaultSort: { field: "date", dir: "desc" },
+  lockedWhen: { field: "status", equals: "invoiced" },
+});
+
 export default defineModule({
   id: "hr",
   label: "@HR:Module",
   description: "@HR:ModuleDesc",
   icon: "People",
   dependsOn: ["sys"],
-  objects: [employee],
-  menu: [{ label: "@HR:Module", items: [{ object: "hr.employee" }] }],
+  objects: [employee, contract, activity, timesheet, timesheetLine],
+  enums: [LineStatus],
+  menu: [
+    { label: "@HR:Module", items: [{ object: "hr.employee" }, { object: "hr.timesheet" }, { object: "hr.timesheetLine" }, { object: "hr.contract" }] },
+  ],
+  numberSeqs: [
+    { code: "HRCONTRACT", name: "@HR:Contracts", format: "KON{#####}", usedFor: "hr.contract" },
+    { code: "HRTIMESHEET", name: "@HR:Timesheets", format: "VYK{YY}{#####}", usedFor: "hr.timesheet" },
+  ],
   labels: {
     cs: {
       Module: "Zaměstnanci",
@@ -87,6 +243,47 @@ export default defineModule({
       InviteNoEmail: "Zaměstnanec {num} nemá e-mail.",
       InviteNoAccess: "Zaměstnanec {num} nemá přístup do Portálu.",
       InviteSent: "Pozvánka odeslána: {email}",
+      UserHelp: "Uživatel systému, který je tímto zaměstnancem – nový pracovní výkaz mu předvyplní jeho kartu.",
+      UserTaken: "Uživatel už je přiřazen jinému zaměstnanci.",
+      Hours: "Hodiny",
+      StOpen: "K fakturaci",
+      StInvoiced: "Vyfakturováno",
+      Contract: "Kontrakt",
+      Contracts: "Kontrakty",
+      ContractNum: "Číslo kontraktu",
+      Customer: "Odběratel",
+      RoundingHours: "Zaokrouhlení hodin",
+      RoundingHoursHelp: "Hodiny řádku výkazu se zaokrouhlí nahoru na tento násobek (0,25 = čtvrthodiny). 0 = nezaokrouhlovat.",
+      ValidFrom2: "Platnost od",
+      ValidTo2: "Platnost do",
+      Activity: "Činnost",
+      Activities: "Činnosti a sazby",
+      Billable: "Fakturovatelná",
+      Rate: "Sazba za hodinu",
+      Item: "Položka faktury",
+      ItemHelp: "Služba, ze které faktura vezme DPH a účet tržeb. Prázdné = řádek faktury bez položky.",
+      Timesheet: "Pracovní výkaz",
+      Timesheets: "Pracovní výkazy",
+      TimesheetNum: "Číslo výkazu",
+      Period: "Měsíc",
+      TotalHours: "Hodin celkem",
+      BillableHours: "Fakturovatelných hodin",
+      TimesheetLine: "Řádek výkazu",
+      TimesheetLines: "Řádky výkazů",
+      Amount: "Částka",
+      InvoiceRef: "Faktura",
+      ExternalId: "Id ve zdroji",
+      Billing: "Fakturace",
+      Invoice: "Vyfakturovat",
+      InvoiceTo: "Vyfakturovat práci do",
+      NoEmployee: "Vyberte zaměstnance (nebo ho přiřaďte svému uživateli na kartě zaměstnance).",
+      ActivityOtherContract: "Činnost patří jinému kontraktu.",
+      ActivityOtherEmployee: "Činnost je jen pro jiného zaměstnance.",
+      ContractNotValid: "Kontrakt k tomuto datu neplatí.",
+      NoCustomer: "Kontrakt nemá odběratele.",
+      NothingToInvoice: "Kontrakt {num} nemá do {date} nic k fakturaci.",
+      InvoiceText: "Práce {from} – {to}",
+      Invoiced: "Faktura {num}: {hours} h",
     },
     en: {
       Module: "Employees",
@@ -112,6 +309,47 @@ export default defineModule({
       InviteNoEmail: "Employee {num} has no e-mail.",
       InviteNoAccess: "Employee {num} has no Portal access.",
       InviteSent: "Invitation sent: {email}",
+      UserHelp: "System user who is this employee – a new timesheet is prefilled with their card.",
+      UserTaken: "The user is already assigned to another employee.",
+      Hours: "Hours",
+      StOpen: "To invoice",
+      StInvoiced: "Invoiced",
+      Contract: "Contract",
+      Contracts: "Contracts",
+      ContractNum: "Contract number",
+      Customer: "Customer",
+      RoundingHours: "Hours rounding",
+      RoundingHoursHelp: "Timesheet line hours are rounded up to this multiple (0.25 = quarter hours). 0 = no rounding.",
+      ValidFrom2: "Valid from",
+      ValidTo2: "Valid to",
+      Activity: "Activity",
+      Activities: "Activities and rates",
+      Billable: "Billable",
+      Rate: "Hourly rate",
+      Item: "Invoice item",
+      ItemHelp: "Service that gives the invoice its VAT and revenue account. Empty = invoice line without an item.",
+      Timesheet: "Timesheet",
+      Timesheets: "Timesheets",
+      TimesheetNum: "Timesheet number",
+      Period: "Month",
+      TotalHours: "Total hours",
+      BillableHours: "Billable hours",
+      TimesheetLine: "Timesheet line",
+      TimesheetLines: "Timesheet lines",
+      Amount: "Amount",
+      InvoiceRef: "Invoice",
+      ExternalId: "Source id",
+      Billing: "Billing",
+      Invoice: "Invoice",
+      InvoiceTo: "Invoice work up to",
+      NoEmployee: "Choose the employee (or assign it to your user on the employee card).",
+      ActivityOtherContract: "The activity belongs to another contract.",
+      ActivityOtherEmployee: "The activity is for another employee only.",
+      ContractNotValid: "The contract is not valid on this date.",
+      NoCustomer: "The contract has no customer.",
+      NothingToInvoice: "Contract {num} has nothing to invoice up to {date}.",
+      InvoiceText: "Work {from} – {to}",
+      Invoiced: "Invoice {num}: {hours} h",
     },
   },
 });
