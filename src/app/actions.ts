@@ -15,6 +15,7 @@ import bcrypt from "bcryptjs";
 import { deleteCheck, usedInText } from "@/server/delete-check";
 import { requestLoginHelp, sendPasswordLink, setPasswordByToken, unusablePasswordHash } from "@/server/user-invite";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { dependents, UserError, type RecordData } from "@/core/module";
 import { registry } from "@/registry";
@@ -1625,6 +1626,13 @@ export async function bulkRecordAction(objectId: string, ids: string[], actionId
   for (const id of ids.slice(0, 500)) {
     try {
       const wctx = { ...s.ctx, warnings: [] as string[] };
+      // workflow ze seznamu: schválit / zamítnout úkol schválení k záznamu
+      if (actionId === "wf:approve" || actionId === "wf:reject") {
+        const { actOnRecordApproval } = await import("@/server/workflow-bar");
+        await actOnRecordApproval(s.ctx, objectId, String(id), actionId === "wf:approve" ? "approve" : "reject");
+        ok++;
+        continue;
+      }
       await runAction(wctx, objectId, id, actionId, undefined, undefined, input ? Object.fromEntries(Object.entries(input).map(([k, v]) => [String(k), String(v)])) : undefined);
       errors.push(...wctx.warnings);
       ok++;
@@ -1659,19 +1667,22 @@ export async function docImportAction(form: FormData): Promise<ActionResult<{ id
     const doc = await saveRecord(s.ctx, "int.document", null, { fileName: name, target, ...choice });
     const { addFile } = await import("@/server/docuref");
     await addFile(s.ctx, "int.document", String(doc.id), { name, type: file.type, data: Buffer.from(await file.arrayBuffer()) });
-    let out = doc;
+    // vytěžení + workflow až po odpovědi (uživatel nečeká); nedoběhne-li (restart), vezme doklad dávka Zpracovat doklady
     if (form.get("extract") === "1") {
-      const { extractDocument } = await import("@/server/doc-import");
-      out = await extractDocument(s.ctx, String(doc.id)).catch(async () => (await getRecord(s.ctx, "int.document", String(doc.id)))!);
-      // vytěžení mohlo druh přepsat — volba uživatele platí (a kontrola znovu)
-      if (choice.docType && out.docType !== choice.docType && out.status !== "listed") {
-        const cur = (await getRecord(s.ctx, "int.document", String(doc.id)))!;
-        await saveRecord(s.ctx, "int.document", String(doc.id), { ...cur, docType: choice.docType }, cur.version as number);
-        await runAction(s.ctx, "int.document", String(doc.id), "check").catch(() => undefined);
-        out = (await getRecord(s.ctx, "int.document", String(doc.id)))!;
-      }
+      const ctx = s.ctx;
+      const id = String(doc.id);
+      after(async () => {
+        const { extractDocument } = await import("@/server/doc-import");
+        const out = await extractDocument(ctx, id).catch(() => null);
+        // vytěžení mohlo druh přepsat — volba uživatele platí (a kontrola znovu)
+        if (out && choice.docType && out.docType !== choice.docType && out.status !== "listed") {
+          const cur = (await getRecord(ctx, "int.document", id))!;
+          await saveRecord(ctx, "int.document", id, { ...cur, docType: choice.docType }, cur.version as number).catch(() => undefined);
+          await runAction(ctx, "int.document", id, "check").catch(() => undefined);
+        }
+      });
     }
-    return { ok: true, data: { id: String(doc.id), docNum: String(out.docNum ?? doc.docNum), status: String(out.status), message: (out.message as string) ?? null } };
+    return { ok: true, data: { id: String(doc.id), docNum: String(doc.docNum), status: String(doc.status), message: null } };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

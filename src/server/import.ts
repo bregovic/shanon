@@ -5,8 +5,9 @@
  *   nebo aliasů (`FieldDef.aliases`) — bez ohledu na diakritiku a velikost.
  * - Odkazy se dohledají podle kódu cílového záznamu (titleField) nebo názvu,
  *   výčty podle hodnoty i popisku, čísla v českém zápisu (1 234,50 Kč).
- * - Existující záznam (podle unikátního klíče, např. čísla položky) se
- *   aktualizuje; prázdná buňka hodnotu nemění.
+ * - Existující záznam (podle unikátního klíče, např. čísla položky; u dokladů
+ *   bez něj podle čísla z číselné řady) se aktualizuje; prázdná buňka hodnotu nemění.
+ *   Zamčený doklad (zaúčtovaná faktura) jde změnit jen v polích editableWhenLocked.
  * - Vše v jedné transakci přes datovou službu (oprávnění, validace, události).
  *   Při jediné chybě se neuloží nic a vrátí se seznam chyb po řádcích;
  *   „Zkontrolovat“ projde vše stejně a na konci transakci vrátí.
@@ -195,8 +196,9 @@ export function mapColumns(def: ObjectDef, headers: string[], lang: Lang): Impor
     if (!field || used.has(field)) return { header, field: null, label: null, status: "ignored" as const };
     used.add(field);
     const f = def.fields[field];
-    // obrázek je jen pro čtení ve formuláři, ale import ho nastaví ze souboru
-    return { header, field, label: fieldLabel(f, lang), status: f.readOnly && !f.image ? ("computed" as const) : ("mapped" as const) };
+    // obrázek je jen pro čtení ve formuláři, ale import ho nastaví ze souboru; číslo dokladu z řady = klíč pro aktualizaci
+    const key = def.numberSeq?.field === field;
+    return { header, field, label: fieldLabel(f, lang), status: f.readOnly && !f.image && !key ? ("computed" as const) : ("mapped" as const) };
   });
 }
 
@@ -294,7 +296,8 @@ export async function importRecords(
   if (!mapped.length) throw new UserError("@SYS:ImportNoColumns");
   const has = new Set(mapped.map((c) => c.field));
   // klíč pro aktualizaci: první unikátní kombinace, kterou soubor obsahuje
-  const key = def.unique?.find((u) => u.every((f) => has.has(f))) ?? null;
+  // (doklady bez unikátního klíče: číslo z číselné řady — export faktur → úprava → import aktualizuje)
+  const key = def.unique?.find((u) => u.every((f) => has.has(f))) ?? (def.numberSeq && has.has(def.numberSeq.field) ? [def.numberSeq.field] : null);
   // pevné hodnoty (řádky dokladu: rodič) se do souboru nepíší
   const fixed = opts.fixed ?? {};
   const missing = Object.entries(def.fields)

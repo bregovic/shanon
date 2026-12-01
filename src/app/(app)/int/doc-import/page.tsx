@@ -25,6 +25,11 @@ export default async function DocImportPage({ searchParams }: { searchParams: Pr
   const employees = mods.has("hr")
     ? await inTenant(s.ctx, async (sess) => (await sess.sys().find("hr.employee", { active: true }, 1000, { lastName: "asc" })).map((e) => ({ id: String(e.id), label: `${e.personalNum} · ${e.name}`, email: String(e.email ?? "").toLowerCase() })))
     : [];
+  // výchozí úhrada z napojení vytěžování (první aktivní, které ji má vyplněnou)
+  const defaultPayment = await inTenant(s.ctx, async (sess) => {
+    const conns = await sess.sys().find("int.connection", { kind: "ocr", active: true }, 20, { code: "asc" });
+    return (conns.find((c) => c.importPaymentState)?.importPaymentState as string | undefined) ?? null;
+  });
   const mine = employees.find((e) => e.email && e.email === s.user.email.toLowerCase())?.id ?? null;
   return (
     <DocImportView
@@ -46,11 +51,13 @@ export default async function DocImportPage({ searchParams }: { searchParams: Pr
         docType: k("DocImportDocType"),
         payment: k("PaymentState"),
         employee: k("Employee"),
+        queued: k("DocImportQueued"),
       }}
       docTypes={[{ value: "auto", label: k("DocTypeAuto") }, { value: "invoice", label: k("TypeInvoice") }, { value: "receipt", label: k("TypeReceipt") }, { value: "donation", label: k("TypeDonation") }]}
       payments={DocPaymentState.values.map((v) => ({ value: v.value, label: t(v.label) }))}
       employees={employees.map(({ id, label }) => ({ id, label }))}
       defaultEmployeeId={mine}
+      defaultPayment={defaultPayment}
     />
   );
 }

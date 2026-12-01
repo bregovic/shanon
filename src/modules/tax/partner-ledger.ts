@@ -279,7 +279,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     ...(sp.externalNum ? { externalNum: { edt: Edts.Code, label: L("ExternalNum") } } : {}),
     // přijatá: účtenka = zjednodušený daňový doklad (KH souhrnně, číslo dodavatele nepovinné),
     // dar = bez DPH, náklad 543, závazek podle profilu darů (379)
-    ...(sp.side === -1 ? { docType: { edt: enumEdt(InvoiceDocType), mandatory: true, default: "invoice" }, paymentState: { edt: enumEdt(ApPaymentState), mandatory: true, default: "toPay" } } : {}),
+    ...(sp.side === -1 ? { docType: { edt: enumEdt(InvoiceDocType), mandatory: true, default: "invoice" }, paymentState: { edt: enumEdt(ApPaymentState), mandatory: true, default: "toPay", editableWhenLocked: true } } : {}),
     /** účet závazků / pohledávek dokladu (prázdné = účet ze skupiny partnera) */
     postingProfileId: { edt: refEdt(id("postingProfile"), "@TAX:PostingProfile") },
     // vydaná: jednotkové ceny řádků včetně DPH (e-shop, maloobchod) — daň se počítá z ceny s DPH jako v pokladně

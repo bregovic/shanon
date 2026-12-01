@@ -692,8 +692,17 @@ export class Session {
 
     const existing = id ? await this.sys().get(objectId, id) : null;
     if (id && !existing) throw new UserError("@SYS:NotFound");
-    if (existing && def.lockedWhen && !opts.system && existing[def.lockedWhen.field] === def.lockedWhen.equals)
-      throw new UserError("@SYS:Locked");
+    if (existing && def.lockedWhen && !opts.system && existing[def.lockedWhen.field] === def.lockedWhen.equals) {
+      // zamčený záznam: projde jen změna polí „editableWhenLocked“ (ostatní hodnoty beze změny, jinak Zamčeno)
+      const txt = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? ""));
+      const iso = (v: string) => (/^\d{4}-\d{2}-\d{2}T/.test(v) ? v.slice(0, 10) : v);
+      const same = (a: unknown, b: unknown) => iso(txt(a)) === iso(txt(b)) || (txt(a) !== "" && txt(b) !== "" && Number.isFinite(Number(a)) && Number(a) === Number(b));
+      const changed = Object.keys(data).filter((k) => k in def.fields && !same(data[k], existing[k]));
+      const open = Object.entries(def.fields).filter(([, f]) => f.editableWhenLocked).map(([k]) => k);
+      if (!open.length || changed.some((k) => !open.includes(k)) || Object.entries(ext ?? {}).some(([k, v]) => !same(v, (existing.ext as RecordData | undefined)?.[k]))) throw new UserError("@SYS:Locked");
+      for (const k of Object.keys(data)) if (!open.includes(k)) delete data[k];
+      for (const k of Object.keys(ext ?? {})) delete (ext as RecordData)[k];
+    }
 
     // tajné údaje: maska / prázdné = beze změny, jinak zašifrovat
     for (const [name, f] of Object.entries(def.fields)) {

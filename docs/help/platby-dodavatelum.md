@@ -25,3 +25,10 @@ summary: Návrh úhrad, kontrola v registru DPH a soubor pro banku (ABO nebo SEP
 
 - Formát ABO jednotlivé banky přijímají s drobnými odchylkami – první příkaz si v bankovnictví zkontrolujte.
 - Spolehlivost plátců se ověřuje každý den ráno; ručně tlačítkem **Ověřit v registru DPH** na subjektu.
+
+## Úhrada zaúčtované faktury
+
+Pole **Úhrada** (K zaplacení / Zaplaceno / Placeno zaměstnancem) jde změnit i u zaúčtované přijaté faktury – ostatní údaje
+zůstávají zamčené. Hromadně: seznam Přijaté faktury → export do Excelu, změňte sloupec Úhrada a soubor naimportujte zpět.
+Faktury se spárují podle **Čísla faktury** a aktualizují (nevzniknou nové); změna jiného sloupce u zaúčtované faktury
+skončí chybou řádku.

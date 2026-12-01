@@ -31,6 +31,8 @@ export interface FieldDef {
   default?: string | number | boolean;
   /** jen pro čtení ve formuláři (vyplňuje systém) */
   readOnly?: boolean;
+  /** jde změnit i u zamčeného záznamu (lockedWhen) — např. stav úhrady zaúčtované přijaté faktury */
+  editableWhenLocked?: boolean;
   /**
    * odkaz do modulu, na kterém modul nezávisí (položka na řádku faktury):
    * bez zapnutého cílového modulu se pole v UI nezobrazuje

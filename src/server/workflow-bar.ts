@@ -113,6 +113,28 @@ export async function actOnWorkItem(ctx: Ctx, itemId: string, action: "approve" 
   await runAction(asAssignee, "wf.workItem", itemId, action);
 }
 
+/**
+ * Hromadně ze seznamu: schválit / zamítnout otevřený úkol schválení k záznamu, který smí uživatel vyřídit.
+ * Bez takového úkolu chyba (záznam se přeskočí).
+ */
+export async function actOnRecordApproval(ctx: Ctx, objectId: string, id: string, action: "approve" | "reject") {
+  const items = await inTenant(ctx, (s) => s.sys().find("wf.workItem", { refObject: objectId, refId: id, status: "open", kind: "approval" }, 20));
+  const w = items.find((x) => mayAct(ctx, x));
+  if (!w) throw new UserError(items.length ? "@SYS:NoAccess" : "@WF:NoApproval");
+  await actOnWorkItem(ctx, String(w.id), action, null);
+}
+
+/** Objekty, k nimž ve firmě běží schvalování (aktivní workflow s krokem schválení) — hromadné Schválit v seznamu. */
+export async function hasApprovalWorkflow(ctx: Ctx, objectId: string): Promise<boolean> {
+  if (!ctx.modules.has("wf") || !ctx.companyId) return false;
+  return inTenant(ctx, async (s) => {
+    const sys = s.sys();
+    const defs = await sys.find("wf.definition", { objectId, active: true }, 20);
+    for (const d of defs) if ((await sys.find("wf.definitionStep", { definitionId: d.id, kind: "approval" }, 1)).length) return true;
+    return false;
+  }).catch(() => false);
+}
+
 /** Zrušit běh workflow z proužku. */
 export async function cancelWorkflowRun(ctx: Ctx, instanceId: string) {
   if (!ctx.perms.admin && !can(ctx.perms, "wf.workItem", "write")) throw new UserError("@SYS:NoAccess");

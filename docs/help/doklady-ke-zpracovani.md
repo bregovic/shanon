@@ -14,6 +14,8 @@ summary: Nahrání faktur a dalších dokladů, vytěžení, kontrola, založen�
 ## Postup
 
 1. [Načíst doklady](/int/doc-import) (také z menu Dodavatelé). Zvolte **Zalistovat jako** (nebo nechte *Rozpoznat*) a nahrajte soubory – i víc najednou.
+   Nahrání jen uloží soubory; vytěžení, kontrola a workflow proběhnou na pozadí, takže nemusíte čekat a můžete pracovat dál.
+   Stav dokladu se po chvíli změní v seznamu Doklady ke zpracování.
 2. Každý soubor se objeví v [Dokladech ke zpracování](/int/document) se stavem:
    - **Připraveno** – vše sedí, lze zalistovat (chybějící dodavatel s IČO / DIČ se při zalistování založí sám),
    - **Ke kontrole** – výhrada ve sloupci *Výhrady* (nejisté vytěžení, chybí IČO i DIČ, nesedí součty, duplicita…),
@@ -48,6 +50,8 @@ V **Načíst doklady** (i v aplikaci Portál) jde rovnou zvolit:
 - **Úhrada** — *K zaplacení* (navrhne se do platebního příkazu), *Zaplaceno* (firemní karta, hotovost — do příkazu nepůjde),
   *Placeno zaměstnancem* (vyberete zaměstnance, doklad se zalistuje na jeho dodavatele pro proplácení). Uživateli se předvolí
   zaměstnanec se stejným e-mailem.
+  Předvolbu pro všechny jde nastavit v napojení vytěžování (Integrace → Napojení, druh OCR) v poli **Výchozí úhrada
+  načtených dokladů** – např. *Zaplaceno*. Doklady z portálů a pošty se tímto polem neřídí.
 
 Stav úhrady se přenese na přijatou fakturu (pole *Úhrada*) a jde tam změnit.
 

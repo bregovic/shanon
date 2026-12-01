@@ -45,13 +45,15 @@ export function DocImportView(p: {
   listHref: string;
   docHref: string;
   statusLabels: Record<string, string>;
-  labels: Record<"intro" | "files" | "drop" | "extract" | "start" | "openList" | "uploading" | "target" | "docType" | "payment" | "employee", string>;
+  labels: Record<"intro" | "files" | "drop" | "extract" | "start" | "openList" | "uploading" | "target" | "docType" | "payment" | "employee" | "queued", string>;
   /** druh dokladu (auto = rozpoznat) a úhrada */
   docTypes: { value: string; label: string }[];
   payments: { value: string; label: string }[];
   /** zaměstnanci pro „placeno zaměstnancem“ (prázdné = bez modulu Zaměstnanci) a předvolený (podle e-mailu uživatele) */
   employees: { id: string; label: string }[];
   defaultEmployeeId: string | null;
+  /** výchozí úhrada z napojení vytěžování (Výchozí úhrada načtených dokladů) */
+  defaultPayment: string | null;
 }) {
   const s = useStyles();
   const input = useRef<HTMLInputElement>(null);
@@ -60,7 +62,7 @@ export function DocImportView(p: {
   const [target, setTarget] = useState(p.initialTarget);
   const [extract, setExtract] = useState(true);
   const [docType, setDocType] = useState("auto");
-  const [payment, setPayment] = useState(p.defaultEmployeeId ? "employee" : "toPay");
+  const [payment, setPayment] = useState(p.defaultPayment && (p.defaultPayment !== "employee" || p.employees.length) ? p.defaultPayment : p.defaultEmployeeId ? "employee" : "toPay");
   const [employeeId, setEmployeeId] = useState(p.defaultEmployeeId ?? "");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
@@ -86,7 +88,7 @@ export function DocImportView(p: {
       form.set("paymentState", payment);
       if (payment === "employee") form.set("employeeId", employeeId);
       const r = await docImportAction(form);
-      next[i] = r.ok ? { ...next[i], state: "done", ...r.data } : { ...next[i], state: "error", message: r.message };
+      next[i] = r.ok ? { ...next[i], state: "done", ...r.data, message: r.data.message ?? (extract ? p.labels.queued : null) } : { ...next[i], state: "error", message: r.message };
       setRows([...next]);
     }
     setFiles([]);

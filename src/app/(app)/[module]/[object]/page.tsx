@@ -9,6 +9,7 @@ import { getT } from "@/server/i18n";
 import { fieldsMeta, formGroups, hiddenFields, uiLabels } from "@/server/ui";
 import { can } from "@/core/security";
 import { directPrintObjectIds, printableObjectIds } from "@/server/print";
+import { hasApprovalWorkflow } from "@/server/workflow-bar";
 
 type Params = { module: string; object: string };
 
@@ -55,6 +56,13 @@ export default async function ObjectListPage({ params, searchParams }: { params:
   for (const [n, f] of Object.entries(def.fields)) {
     if (f.default !== undefined) defaults[n] = coerce(f.edt, f.default === "$today" ? new Date().toISOString().slice(0, 10) : f.default, registry)[0];
   }
+  // schvalování workflow: Schválit / Zamítnout pro označené záznamy (vyřídí úkoly schválení, které uživatel smí)
+  const wfBulk = (await hasApprovalWorkflow(s.ctx, def.id))
+    ? [
+        { id: "wf:approve", label: t("@WF:Approve"), icon: "approve" as const },
+        { id: "wf:reject", label: t("@WF:Reject"), icon: "reject" as const },
+      ]
+    : [];
   const openInPage = !!def.lines?.length || !!def.actions?.some((a) => !a.bulk);
 
   return (
@@ -79,11 +87,12 @@ export default async function ObjectListPage({ params, searchParams }: { params:
       listDialog={def.listDialog ? { kind: def.listDialog.kind, label: t(def.listDialog.label) } : undefined}
       helpHref={helpFor(def.id) ? `/help/${helpFor(def.id)!.id}` : undefined}
       helpLabel={t("@SYS:HelpOpen")}
-      bulkActions={
-        can(s.ctx.perms, def.id, "write")
+      bulkActions={[
+        ...wfBulk,
+        ...(can(s.ctx.perms, def.id, "write")
           ? (def.actions ?? []).filter((a) => a.bulk && !a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, input: a.input ? { name: a.input.name, label: t(a.input.label), kind: a.input.kind } : undefined }))
-          : []
-      }
+          : []),
+      ]}
       // hromadné stažení souborů vybraných záznamů v ZIP (ISDOC faktur…) – stačí právo číst
       bulkDownloads={(def.actions ?? []).filter((a) => a.bulk && a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label) }))}
       printDirect={directPrintObjectIds().has(def.id)}

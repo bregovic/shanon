@@ -27,7 +27,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   if (!can(s.ctx.perms, def.id, "read")) notFound();
   const mayWrite = can(s.ctx.perms, def.id, "write");
   const t = await getT(s.lang, s.ctx.tenantId);
-  const meta = fieldsMeta(s.ctx, def, t);
+  const meta0 = fieldsMeta(s.ctx, def, t);
   const isNew = id === "new";
   if (isNew && (def.systemOnly || !mayWrite)) notFound();
 
@@ -66,7 +66,10 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   }
 
   const locked = !isNew && !!def.lockedWhen && record[def.lockedWhen.field] === def.lockedWhen.equals;
-  const readOnly = (!!def.systemOnly && !def.userCorrect) || locked || !mayWrite;
+  // zamčený záznam s poli „editableWhenLocked“ (úhrada zaúčtované přijaté faktury): formulář jen pro ně
+  const openLocked = locked && mayWrite && !def.systemOnly ? Object.entries(def.fields).filter(([, f]) => f.editableWhenLocked).map(([k]) => k) : [];
+  const readOnly = (!!def.systemOnly && !def.userCorrect) || (locked && !openLocked.length) || !mayWrite;
+  const meta = openLocked.length ? Object.fromEntries(Object.entries(meta0).map(([k, m]) => [k, openLocked.includes(k) ? m : { ...m, readOnly: true }])) : meta0;
   const recordTitle = isNew ? `${t("@SYS:New")} · ${t(def.label)}` : String(record[def.titleField] ?? t(def.label));
   const mod = registry.modules.get(module)!;
 
@@ -169,7 +172,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
       recordTitle={recordTitle}
       readOnly={readOnly}
       canAttach={mayWrite}
-      canDelete={!isNew && (!readOnly || (!!def.userDelete && !locked)) && can(s.ctx.perms, def.id, "delete")}
+      canDelete={!isNew && !locked && (!readOnly || !!def.userDelete) && can(s.ctx.perms, def.id, "delete")}
       showDelete={!isNew && !def.systemOnly && can(s.ctx.perms, def.id, "delete")}
       canDuplicate={!isNew && !def.systemOnly && mayWrite}
       mustChange={dup && "values" in dup && dup.mustChange.length ? { fields: Object.fromEntries(dup.mustChange.map((f) => [f, String(dup.values[f] ?? "")])), text: t("@SYS:ChangeKeyOnCopy") } : undefined}

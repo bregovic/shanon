@@ -34,6 +34,10 @@ stav (žlutě čeká, zeleně dokončeno, červeně zamítnuto), aktuální krok
   přijatá faktura zůstane v konceptu).
 - **Otevřít úkol** a **Historie workflow** – všechny kroky a úkoly (kdo, kdy zadáno a vyřízeno, komentář); v historii jde
   běh i **Zrušit workflow**.
+- **Hromadně ze seznamu**: v seznamu záznamů, ke kterým ve firmě běží schvalování (např. Přijaté faktury), označte doklady
+  a dejte **Schválit** nebo **Zamítnout**. Vyřídí se úkoly schválení, které smíte vyřídit; doklad, který na vaše schválení
+  nečeká, se přeskočí s hláškou. U WF-PRIJATE se schválená faktura hned sama zaúčtuje (krok Zaúčtovat) – kdo chce účtovat
+  ručně, smaže v definici workflow krok 20.
 
 ## Definice workflow
 
