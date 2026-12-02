@@ -57,6 +57,8 @@ export interface ImportReport {
   applied: boolean;
   /** mapování vybrané podle hlavičky souboru */
   mapName?: string;
+  /** víc souborů najednou: výsledek po souborech */
+  files?: { name: string; created: number; updated: number; errors: number; map?: string }[];
 }
 
 // ---------------------------------------------------------------------------
