@@ -252,3 +252,8 @@ Návod: Nápověda → E-shop."
 - Integrace → Mapování importu (sloupce, převod hodnot, pevné hodnoty) pro import z Jiry, cDesku i Excelu."
 2026-12-01;fix;Vydané faktury;Import ISDOC v cizí měně a tisk faktury;;e8d4287;"- Import ISDOC faktury v cizí měně (EUR) bere řádky a součty v měně faktury – dřív se do EUR faktury dostaly částky v Kč.
 - Faktura v PDF se znovu vejde na jednu stranu (souhrn a QR skákaly na druhou)."
+2026-12-02;feature;Vydané faktury;Nový vzhled faktury (v8);;0cc09e9;"- U čísla účtu název banky; u faktury v cizí měně výrazně IBAN a SWIFT a nad řádky „Ceny v EUR“.
+- Jednotka v hlavičce „Množství (h)“, prázdný sloupec MJ se nevytiskne (volby sloupce i v návrháři tisku).
+- Větší QR platba s bílým okrajem podle normy (lépe se čte z papíru i z obrazovky).
+- Dole Vystavil a kontakty z Organizace; u fyzické osoby věta o zápisu v živnostenském rejstříku.
+- Import ISDOC přebírá jednotku řádku; adresa z ARES s částí obce (Praha – Chodov)."
