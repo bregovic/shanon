@@ -274,3 +274,6 @@ Návod: Nápověda → E-shop."
 - Zadat práci: kontrakt před činností, nabídka činností podle kontraktu (bez práva na Kontrakty se pole nezobrazí)."
 2026-12-02;fix;Vydané faktury;Import ISDOC – falešný rozdíl součtu u faktur v Kč s haléři;;ff84715;"- Import ISDOC přebírá zaokrouhlení z ISDOC a porovnává s částkou k úhradě – hláška „Součet faktury … se liší“ u faktur s haléři (např. 96 648,75 → k úhradě 96 649) byla zbytečná, faktury byly správně."
 2026-12-02;fix;Ovládání;Import nabízí i soubory .xls;;64af644;"- V okně Importu jde vybrat i starý Excel (.xls), např. výkaz Seyfor."
+2026-12-02;change;Import;Import víc souborů najednou, Excel z jiných systémů;;1108b6d;"- Import u všech seznamů přijme víc souborů najednou (např. výkazy Seyfor i IGS) – každý soubor má své mapování podle hlavičky, výsledek je po souborech.
+- Excel exportovaný z jiných systémů (zápis s předponami, např. IGS) se přečte; soubor, který přečíst nejde, ohlásí srozumitelnou hlášku místo chyby."
+2026-12-02;change;Integrace;Načíst doklady si pamatuje úhradu;;4982e77;"- Předvolí se poslední volba úhrady a zaměstnance uživatele, jinak výchozí úhrada z Parametrů integrace; Placeno zaměstnancem se samo nenabízí."
