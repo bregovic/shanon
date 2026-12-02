@@ -45,7 +45,8 @@ function toSubject(d: RecordData): AresSubject {
     streetName: streetName || null,
     houseNo: s.cisloDomovni ? String(s.cisloDomovni) : null,
     orientNo: s.cisloOrientacni ? `${s.cisloOrientacni}${s.cisloOrientacniPismeno ?? ""}` : null,
-    city: (s.nazevObce as string) ?? null,
+    // část obce k městu (Praha – Chodov), když není místo ulice a liší se od obce
+    city: s.nazevObce ? (s.nazevUlice && s.nazevCastiObce && s.nazevCastiObce !== s.nazevObce ? `${s.nazevObce} – ${s.nazevCastiObce}` : String(s.nazevObce)) : null,
     zipCode: psc ? `${psc.slice(0, 3)} ${psc.slice(3)}` : null,
     country: String(s.kodStatu ?? "CZ"),
     closed: !!d.datumZaniku,

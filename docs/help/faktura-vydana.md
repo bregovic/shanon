@@ -41,6 +41,14 @@ Skupina DPH se doplní z odběratele (jinak ze skupiny odběratelů) a je v hlav
 
 Na faktuře je **Účet pro platbu** (výchozí bankovní účet pro měnu faktury, Banka → Bankovní účty → Výchozí pro měnu) a **Platební metoda** (z odběratele). Obojí jde změnit a vytiskne se na faktuře.
 
+Na tisku je u účtu i **název banky** (podle kódu banky). U faktury v **cizí měně** je v platebním boxu výrazně **IBAN
+a SWIFT** (platba ze zahraničí) a nad řádky „Ceny v EUR“. Dole na faktuře je **Vystavil** (uživatel, který fakturu
+založil) a kontakty z Organizace (e-mail, telefon, web). Pod dodavatelem je zápis v rejstříku z Organizace; u fyzické
+osoby bez vlastního textu se vytiskne „Fyzická osoba zapsaná v živnostenském rejstříku.“
+
+Mají-li všechny řádky stejnou jednotku, je v hlavičce „Množství (h)“ a sloupec MJ se nevytiskne; bez jednotek se sloupec
+MJ vynechá. Totéž umí každá šablona (návrhář tisku, vlastnosti sloupce tabulky).
+
 ## Zaokrouhlení
 
 Celková částka se zaokrouhlí podle měny (Kč na celé koruny, Správa systému → Měny → Zaokrouhlení faktur). Zaokrouhlení jde na faktuře přepsat; ručně změněné zůstane i po úpravě řádků.
@@ -61,6 +69,9 @@ V seznamu vydaných faktur **Import** → soubor `.isdoc`, `.isdocx` nebo PDF s 
 Každá faktura se naimportuje zvlášť; soubor, který není ISDOC, nebo faktura, která už existuje, se přeskočí s upozorněním
 a ostatní se založí. PDF se stejným názvem jako soubor `.isdoc` se v archivu přiloží k jeho faktuře. Faktury vzniknou jako
 koncepty – zaúčtujete je hromadně v seznamu (označit → **Zaúčtovat**).
+
+Faktura v **cizí měně** se naimportuje v měně faktury (řádky a součty v EUR z ISDOC, ne přepočet v Kč). Jednotka řádku
+(např. `h`, `HUR`) se přiřadí k jednotce z číselníku (hod).
 
 ## Zrušit zaúčtování (oprava)
 

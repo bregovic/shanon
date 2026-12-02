@@ -46,6 +46,21 @@ describe("hromadný import ISDOC do vydaných faktur", () => {
     const files = await inTenant(B, (s) => s.tx.sysDocuRef.findMany({ where: { objectId: "ar.invoice", recordId: String(a.id), kind: "file" } }), client);
     expect(files.map((f) => f.name).sort()).toEqual(["a.isdoc", "a.pdf"]);
   }, 120_000);
+
+  it("jednotka řádku z ISDOC (HUR = hodina) podle číselníku", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
+    const C = (await provisionTenant(client, { code: `t-ibC-${run}`, name: "IBC", adminEmail: `ibc-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ar", "inv"], company: { code: "C", name: "Jednotky" } })).ctx;
+    const hod = (await listRecords(C, "inv.unit", { filter: { code: "HOD" } }, client)).rows[0] ?? (await saveRecord(C, "inv.unit", null, { code: "HOD", name: "hodina", decimals: 2 }, undefined, client));
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.2"><DocumentType>1</DocumentType><ID>2026-7001</ID><IssueDate>2026-11-30</IssueDate><LocalCurrencyCode>CZK</LocalCurrencyCode>
+<AccountingCustomerParty><Party><PartyIdentification><ID>11223344</ID></PartyIdentification><PartyName><Name>Odběratel</Name></PartyName></Party></AccountingCustomerParty>
+<InvoiceLines><InvoiceLine><InvoicedQuantity unitCode="HUR">2</InvoicedQuantity><LineExtensionAmount>200</LineExtensionAmount><UnitPrice>100</UnitPrice><ClassifiedTaxCategory><Percent>21</Percent></ClassifiedTaxCategory><Item><Description>Práce</Description></Item></InvoiceLine></InvoiceLines>
+<LegalMonetaryTotal><TaxExclusiveAmount>200</TaxExclusiveAmount><TaxInclusiveAmount>242</TaxInclusiveAmount></LegalMonetaryTotal></Invoice>`;
+    const r = await importIssuedIsdocMany(C, [{ name: "c.isdoc", data: Buffer.from(xml) }], false, "cs", client);
+    expect(r.created).toBe(1);
+    const [inv] = (await listRecords(C, "ar.invoice", {}, client)).rows;
+    const [line] = (await listRecords(C, "ar.invoiceLine", { filter: { invoiceId: String(inv.id) } }, client)).rows;
+    expect(line.unitId).toBe(hod.id);
+  }, 120_000);
 });
 
 const parseNum = (xml: string) => /<ID>([^<]+)<\/ID>/.exec(xml)![1];

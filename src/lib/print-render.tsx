@@ -7,7 +7,7 @@
  * se posunou o skutečnou výšku tabulky.
  */
 import QRCode from "qrcode";
-import { PAPERS, flowGroups, textBlocks, valueAt, type PrintColumn, type PrintData, type PrintElement, type PrintLayout, type ValueFormat } from "@/core/print";
+import { PAPERS, flowGroups, tableColumns, textBlocks, valueAt, type PrintColumn, type PrintData, type PrintElement, type PrintLayout, type ValueFormat } from "@/core/print";
 
 export function formatValue(v: unknown, f: ValueFormat | undefined, locale: string): string {
   if (v === null || v === undefined || v === "") return "";
@@ -41,8 +41,9 @@ export function QrSvg({ text, size }: { text: string; size: number }) {
   let d = "";
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.modules.get(y, x)) d += `M${x} ${y}h1v1h-1z`;
   return (
-    <svg viewBox={`-2 -2 ${n + 4} ${n + 4}`} width={`${size}mm`} height={`${size}mm`} shapeRendering="crispEdges">
-      <rect x={-2} y={-2} width={n + 4} height={n + 4} fill="#fff" />
+    // bílý okraj 4 moduly (norma QR)
+    <svg viewBox={`-4 -4 ${n + 8} ${n + 8}`} width={`${size}mm`} height={`${size}mm`} shapeRendering="crispEdges">
+      <rect x={-4} y={-4} width={n + 8} height={n + 8} fill="#fff" />
       <path d={d} fill="#000" />
     </svg>
   );
@@ -50,8 +51,9 @@ export function QrSvg({ text, size }: { text: string; size: number }) {
 
 const pt = (n?: number) => (n ? `${n}pt` : undefined);
 
-function Table({ el, rows, locale, fontSize }: { el: PrintElement; rows: Record<string, unknown>[]; locale: string; fontSize: number }) {
-  const cols = el.columns ?? [];
+function Table({ el, rows, locale, fontSize, design }: { el: PrintElement; rows: Record<string, unknown>[]; locale: string; fontSize: number; design?: boolean }) {
+  // v návrháři všechny sloupce, při tisku podle obsahu (skrytý prázdný sloupec, jednotka v hlavičce)
+  const cols = design ? (el.columns ?? []) : tableColumns(el.columns ?? [], rows);
   const size = pt(el.style?.size ?? fontSize - 1);
   return (
     <table style={{ width: `${el.w}mm`, borderCollapse: "collapse", fontSize: size, tableLayout: "fixed" }}>
@@ -145,7 +147,7 @@ export function ElementView({
       const rows = (valueAt(data, el.type === "vat" ? "vat" : "lines") as Record<string, unknown>[]) ?? [];
       return (
         <div style={{ ...box, height: designMode ? `${el.h}mm` : undefined, overflow: designMode ? "hidden" : "visible" }}>
-          <Table el={el} rows={designMode ? rows.slice(0, 50) : rows} locale={locale} fontSize={fontSize} />
+          <Table el={el} rows={designMode ? rows.slice(0, 50) : rows} locale={locale} fontSize={fontSize} design={designMode} />
         </div>
       );
     }

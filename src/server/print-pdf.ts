@@ -7,7 +7,7 @@
 import { join } from "node:path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
-import { PAPERS, flowGroups, textBlocks, valueAt, type PrintData, type PrintElement, type PrintLayout } from "@/core/print";
+import { PAPERS, flowGroups, tableColumns, textBlocks, valueAt, type PrintData, type PrintElement, type PrintLayout } from "@/core/print";
 import { fillText, formatValue } from "@/lib/print-render";
 
 const MM = 72 / 25.4;
@@ -70,10 +70,11 @@ function drawElement(doc: Doc, el: PrintElement, data: PrintData, locale: string
       const qr = QRCode.create(text, { errorCorrectionLevel: "M" });
       const n = qr.modules.size;
       const size = Math.min(w, h);
-      const cell = size / (n + 4);
+      // bílý okraj 4 moduly (norma QR) — s užším se kód z papíru i obrazovky hůř čte
+      const cell = size / (n + 8);
       doc.save().rect(x, y, size, size).fill("#ffffff");
       doc.fillColor("#000000");
-      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.modules.get(r, c)) doc.rect(x + (c + 2) * cell, y + (r + 2) * cell, cell + 0.05, cell + 0.05);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.modules.get(r, c)) doc.rect(x + (c + 4) * cell, y + (r + 4) * cell, cell + 0.05, cell + 0.05);
       doc.fill().restore();
       return h;
     }
@@ -90,7 +91,7 @@ function drawElement(doc: Doc, el: PrintElement, data: PrintData, locale: string
  * Vrací y (pt) pod posledním řádkem.
  */
 function drawTable(doc: Doc, el: PrintElement, rows: Record<string, unknown>[], locale: string, fontSize: number, y0: number, limit: number, onNewPage?: () => number): number {
-  const cols = el.columns ?? [];
+  const cols = el.type === "table" ? tableColumns(el.columns ?? [], rows) : (el.columns ?? []);
   const size = el.style?.size ?? fontSize - 1;
   const x0 = el.x * MM;
   const pad = 1 * MM;

@@ -27,6 +27,7 @@ export const COMPANY_FIELDS: PrintField[] = [
   { path: "company.bankAccount", label: "@PRT:BankAccount" },
   { path: "company.iban", label: "@PRT:Iban" },
   { path: "company.swift", label: "@PRT:Swift" },
+  { path: "company.bankName", label: "@PRT:BankName" },
   { path: "company.email", label: "@PRT:Email" },
   { path: "company.phone", label: "@PRT:Phone" },
   { path: "company.web", label: "@PRT:Web" },
@@ -45,10 +46,24 @@ const BIC: Record<string, string> = {
   "5500": "RZBCCZPPXXX",
   "6210": "BREXCZPPXXX",
 };
-const bicOf = (iban: string, accountNum: string) => {
-  const code = /^CZ\d{2}(\d{4})/.exec(iban.replace(/\s/g, ""))?.[1] ?? /\/(\d{4})$/.exec(accountNum)?.[1] ?? "";
-  return BIC[code] ?? "";
+/** Název banky podle kódu (na faktuře u čísla účtu). */
+const BANK_NAME: Record<string, string> = {
+  "0100": "Komerční banka, a.s.",
+  "0300": "Československá obchodní banka, a.s.",
+  "0600": "MONETA Money Bank, a.s.",
+  "0800": "Česká spořitelna, a.s.",
+  "2010": "Fio banka, a.s.",
+  "2250": "Banka CREDITAS a.s.",
+  "2700": "UniCredit Bank Czech Republic and Slovakia, a.s.",
+  "3030": "Air Bank a.s.",
+  "5500": "Raiffeisenbank a.s.",
+  "5800": "J&T BANKA, a.s.",
+  "6210": "mBank S.A., organizační složka",
+  "6363": "Partners Banka, a.s.",
 };
+const bankCodeOf = (iban: string, accountNum: string) => /^CZ\d{2}(\d{4})/.exec(iban.replace(/\s/g, ""))?.[1] ?? /\/(\d{4})$/.exec(accountNum)?.[1] ?? "";
+const bicOf = (iban: string, accountNum: string) => BIC[bankCodeOf(iban, accountNum)] ?? "";
+const bankNameOf = (iban: string, accountNum: string) => BANK_NAME[bankCodeOf(iban, accountNum)] ?? "";
 
 /**
  * Bankovní účet firmy pro platbu: účet v měně dokladu z Banky (faktura v EUR → eurový účet), jinak účet
@@ -92,8 +107,10 @@ export async function companyData(data: DataApi, companyId: string | null, curre
     address: addressLine(org) ?? "",
     regNo: (org?.regNo ?? company?.regNo ?? "") as string,
     vatId: (org?.vatId ?? company?.vatId ?? "") as string,
-    registration: (org?.registration ?? "") as string,
+    // zápis v rejstříku; fyzická osoba bez vlastního textu = živnostenský rejstřík (běžná praxe na fakturách)
+    registration: ((org?.registration as string) || (org?.legalForm === "natural" ? "Fyzická osoba zapsaná v živnostenském rejstříku." : "")) as string,
     bankAccount: pay.bankAccount,
+    bankName: bankNameOf(pay.iban, pay.bankAccount),
     /** id přílohy loga (na data: URL ho převede printJob) */
     logoId: (org?.logo ?? "") as string,
     logo: "",
@@ -185,6 +202,10 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
     }
   }
   const vs = String(inv.vs ?? String(inv.invoiceNum).replace(/\D/g, ""));
+  const foreign = !!inv.currencyId && inv.currencyId !== baseCur;
+  // vystavil = uživatel, který fakturu založil (dávka, import přes API = prázdné)
+  const by = (await data.createdBy?.("ar.invoice", id).catch(() => null)) ?? null;
+  const issuedBy = by ? ((await data.userName?.(by).catch(() => null)) ?? "") : "";
   return {
     company,
     doc: {
@@ -203,6 +224,10 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
       rounding: inv.roundingAmount ?? "0.00",
       /** cizí měna: kurz ČNB k DUZP, DPH a celkem v Kč */
       fx: fx ? "1" : "",
+      /** faktura v cizí měně (platební údaje IBAN / SWIFT výrazně, „Ceny v EUR“) */
+      foreign: foreign ? "1" : "",
+      domestic: foreign ? "" : "1",
+      issuedBy,
       fxRate: fx?.rate ?? "",
       fxTax: fx?.tax ?? "",
       fxVat: fx?.vat ?? "",
@@ -239,7 +264,46 @@ const PANEL = "#f3f5f8";
  * Výchozí faktura (v6): číslo dokladu výrazně, nadpis střídmě; účet a VS seskupené a zvýrazněné; vzdušná tabulka
  * (Bez DPH / S DPH); rekapitulace a částka k úhradě hned pod tabulkou (delší tabulka je posune); větší QR.
  */
+/**
+ * Faktura v8 (od 2. 12. 2026): název banky u účtu; u cizí měny výrazně IBAN a SWIFT a „Ceny v EUR“ nad tabulkou;
+ * jednotka v hlavičce množství (stejná u všech řádků), prázdný sloupec MJ se nevytiskne; větší QR s normovým okrajem;
+ * patička „Vystavil“ a kontakty.
+ */
 function invoiceLayout(): PrintLayout {
+  const v7 = invoiceLayoutV7();
+  const drop = new Set(["pay", "iban", "desc", "qr", "qrT", "footLine", "foot"]);
+  const elements = v7.elements
+    .filter((e) => !drop.has(e.id))
+    .map((e) =>
+      e.id === "lines"
+        ? { ...e, columns: (e.columns ?? []).map((c) => (c.field === "qty" ? { ...c, unitFrom: "unit" } : c.field === "unit" ? { ...c, hideEmpty: true } : c)) }
+        : e,
+    );
+  return {
+    ...v7,
+    elements: [
+      ...elements,
+      T("bankN", 50, 92, 55, 5, "{company.bankName}", { size: 7, color: MUTED }),
+      // tuzemská měna: číslo účtu výrazně, IBAN drobně
+      { ...T("pay", 19, 97, 80, 6, "{company.bankAccount}", { size: 12, bold: true, color: INK }), showIf: "doc.domestic" },
+      { ...T("iban", 19, 103, 85, 4, "IBAN {company.iban}   SWIFT {company.swift}", { size: 7, color: MUTED }), showIf: "doc.domestic" },
+      // cizí měna: platí se ze zahraničí → IBAN a SWIFT výrazně
+      { ...T("ibanF", 19, 97, 86, 6, "{company.iban}", { size: 11, bold: true, color: INK }), showIf: "doc.foreign" },
+      { ...T("swiftF", 19, 103, 86, 4, "SWIFT {company.swift}   č. ú. {company.bankAccount}", { size: 8.5, color: INK }), showIf: "doc.foreign" },
+      T("desc", 15, 111, 125, 6, "{doc.description}", { italic: true, color: INK }),
+      { ...T("curr", 140, 112, 55, 5, "Ceny v {doc.currency}", { size: 8, bold: true, align: "right", color: MUTED }), showIf: "doc.foreign" },
+      { id: "qr", type: "qr", x: 155, y: 192, w: 40, h: 40, field: "qr" },
+      { ...T("qrT", 114, 208, 38, 8, "QR platba", { size: 8, bold: true, align: "right", color: MUTED }), showIf: "qr" },
+      // patička stránky (drží se dole na poslední straně)
+      { id: "footLine", type: "line", x: 15, y: 280, w: 180, h: 1, style: { color: "#d1d5db" } },
+      { ...T("issued", 15, 282, 80, 5, "Vystavil: {doc.issuedBy}", { size: 7.5, color: MUTED }), showIf: "doc.issuedBy" },
+      T("foot", 95, 282, 100, 5, "{company.email}   {company.phone}   {company.web}", { size: 7.5, color: MUTED, align: "right" }),
+    ],
+  };
+}
+
+/** Faktura v7 (17. 11. – 1. 12. 2026) — neupravené šablony se převedou. */
+export function invoiceLayoutV7(): PrintLayout {
   const H = (id: string, x: number, y: number, w: number, text: string, color = MUTED) => T(id, x, y, w, 5, text, { size: 7, bold: true, color });
   return {
     paper: "a4",
@@ -939,6 +1003,9 @@ export const invoicePrintable: PrintableDef = {
     { path: "doc.fxRate", label: "@PRT:FxRate" },
     { path: "doc.fxVat", label: "@PRT:FxVat" },
     { path: "doc.fxGross", label: "@PRT:FxGross" },
+    { path: "doc.foreign", label: "@PRT:Foreign" },
+    { path: "doc.domestic", label: "@PRT:Domestic" },
+    { path: "doc.issuedBy", label: "@PRT:IssuedBy" },
     { path: "doc.net", label: "@PRT:Net", format: "money" },
     { path: "doc.tax", label: "@PRT:Tax", format: "money" },
     { path: "doc.gross", label: "@PRT:Gross", format: "money" },
@@ -967,7 +1034,7 @@ export const invoicePrintable: PrintableDef = {
     return [{ name: x.name, mime: "application/xml", data: x.xml }];
   },
   defaultLayout: invoiceLayout,
-  legacyLayouts: [legacyInvoiceLayout(), invoiceLayoutV1(), invoiceLayoutV2(), invoiceLayoutV3(), invoiceLayoutV4(), invoiceLayoutV5(), invoiceLayoutV6()],
+  legacyLayouts: [legacyInvoiceLayout(), invoiceLayoutV1(), invoiceLayoutV2(), invoiceLayoutV3(), invoiceLayoutV4(), invoiceLayoutV5(), invoiceLayoutV6(), invoiceLayoutV7()],
 };
 
 // ---------------------------------------------------------------------------
