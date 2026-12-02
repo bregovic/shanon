@@ -13,6 +13,7 @@
  *   „Zkontrolovat“ projde vše stejně a na konci transakci vrátí.
  */
 import "server-only";
+import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import { XMLParser } from "fast-xml-parser";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -199,17 +200,29 @@ export async function parseXlsx(buf: Buffer): Promise<ImportTable> {
     }
     out.push(cells);
   });
-  const [headers = [], ...rows] = out;
-  return { headers: headers.map((h) => h.trim()), rows };
+  return withHeaderRow(out);
+}
+
+/**
+ * Tabulka z listu Excelu: řádky s nadpisem nad tabulkou („Výkaz práce“, datum) přeskočit — záhlaví je první řádek,
+ * který má aspoň dvě různé hodnoty a aspoň 60 % hodnot nejširšího řádku (z prvních 20).
+ */
+export function withHeaderRow(all: string[][]): ImportTable {
+  // různé hodnoty — sloučená buňka nadpisu („Výkaz práce“ přes tři sloupce) vrací stejný text v každém sloupci
+  const filled = (r: string[]) => new Set(r.map((c) => String(c ?? "").trim()).filter(Boolean)).size;
+  const widest = Math.max(0, ...all.slice(0, 20).map(filled));
+  const at = all.findIndex((r) => filled(r) >= Math.min(2, widest) && filled(r) >= Math.ceil(widest * 0.6));
+  const start = at < 0 ? 0 : at;
+  const [headers = [], ...rows] = all.slice(start);
+  const width = Math.max(headers.length, ...rows.map((r) => r.length));
+  return { headers: headers.map((h) => String(h ?? "").trim()), rows: rows.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? "")) };
 }
 
 export async function readTable(name: string, buf: Buffer): Promise<ImportTable> {
   if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b) return parseXlsx(buf); // ZIP = .xlsx
   if (isXls(buf)) {
-    // starý Excel (.xls): první list, první řádek = hlavička
-    const [headers = [], ...rows] = parseXls(buf).filter((r) => r.some((c) => c.trim() !== ""));
-    const width = headers.length;
-    return { headers: headers.map((h) => h.trim()), rows: rows.map((r) => Array.from({ length: Math.max(width, r.length) }, (_, i) => r[i] ?? "")) };
+    // starý Excel (.xls): první list, záhlaví = první řádek tabulky (nadpis nad ní se přeskočí)
+    return withHeaderRow(parseXls(buf).filter((r) => r.some((c) => c.trim() !== "")));
   }
   const text = decodeText(buf);
   return /^\s*</.test(text) || /\.xml$/i.test(name) ? parseXml(text) : parseCsv(text);
@@ -618,7 +631,8 @@ export function applyImportMap(objectId: string, table: ImportTable, rules: Impo
       for (const [row, orig] of rows.map((x, k) => [x, table.rows[k]] as const)) {
         let v = String(r.source);
         for (const [token, i] of parts) v = v.replace(token, i < 0 ? "" : String(orig[i] ?? "").trim());
-        row[headers.length - 1] = v;
+        // dlouhý klíč (popis činnosti v klíči): začátek + otisk celého textu — stále stejný pro stejný řádek
+        row[headers.length - 1] = v.length > 60 ? `${v.slice(0, 51)}~${createHash("sha1").update(v).digest("hex").slice(0, 8)}` : v;
       }
       continue;
     }
@@ -666,7 +680,13 @@ export function applyImportMap(objectId: string, table: ImportTable, rules: Impo
     }
     for (const [i, v] of otherwise) if (!values.has(i) && String(row[i] ?? "").trim()) row[i] = v;
   }
-  return { headers, rows };
+  // Vynechat řádek: pole = hodnota (řádek Celkem pod tabulkou); prázdná hodnota = řádky bez hodnoty v poli
+  const skips = rules
+    .filter((x) => x.kind === "skip")
+    .map((x) => ({ i: colOf(fieldOf(x.field)), v: norm(String(x.target ?? "")) }))
+    .filter((x) => x.i >= 0);
+  const kept = skips.length ? rows.filter((row) => !skips.some((x) => norm(String(row[x.i] ?? "")) === x.v)) : rows;
+  return { headers, rows: kept };
 }
 
 /**

@@ -13,6 +13,8 @@ export const ImportMapKind = defineEnum({
     { value: "column", label: "@INT:MapColumn" },
     { value: "value", label: "@INT:MapValue" },
     { value: "fixed", label: "@INT:MapFixed" },
+    // řádek souboru vynechat (Celkem pod tabulkou): pole = hodnota v „V Shanonu“
+    { value: "skip", label: "@INT:MapSkip" },
   ],
 });
 
@@ -61,7 +63,7 @@ export const importMapLine = defineObject({
     /** pole cílového objektu (název pole nebo popisek) */
     field: { edt: MapField, mandatory: true, help: "@INT:MapFieldHelp" },
     /** hodnota v Shanonu (Hodnota, Pevná hodnota) */
-    target: { edt: MapText, label: "@INT:MapTarget" },
+    target: { edt: MapText, label: "@INT:MapTarget", help: "@INT:MapTargetHelp" },
   },
   titleField: "source",
   list: ["kind", "source", "field", "target"],
@@ -80,14 +82,16 @@ export const IMPORT_MAP_CS = {
   MapColumn: "Sloupec",
   MapValue: "Hodnota",
   MapFixed: "Pevná hodnota",
+  MapSkip: "Vynechat řádek",
   MapSource: "Ve zdroji",
-  MapSourceHelp: "Sloupec: název sloupce v souboru, nebo složení více sloupců {Sloupec A}-{Sloupec B}. Hodnota: text ve sloupci souboru, * = jakákoli jiná hodnota. Pevná hodnota: nevyplňuje se.",
+  MapSourceHelp: "Sloupec: název sloupce v souboru, nebo složení více sloupců {Sloupec A}-{Sloupec B}. Hodnota: text ve sloupci souboru, * = jakákoli jiná hodnota. Pevná hodnota a Vynechat řádek: nevyplňuje se.",
   MapHeaders: "Sloupce souboru",
   MapHeadersHelp: "Podle těchto sloupců (oddělených ;) Import soubor pozná a mapování vybere sám, např. Číslo plnění; Účetní položka.",
   MapDetected: "Mapování podle hlavičky souboru: {map}.",
   MapField: "Pole",
   MapFieldHelp: "Pole v Shanonu (název nebo popisek, např. contractId / Kontrakt).",
   MapTarget: "V Shanonu",
+  MapTargetHelp: "Hodnota: co se do pole zapíše. Pevná hodnota: hodnota pro všechny řádky. Vynechat řádek: řádky, které mají v poli tuto hodnotu (např. Celkem), se neimportují.",
   MapUnknownField: "Pole {field} cílový objekt nemá.",
 };
 export const IMPORT_MAP_EN = {
@@ -101,13 +105,15 @@ export const IMPORT_MAP_EN = {
   MapColumn: "Column",
   MapValue: "Value",
   MapFixed: "Fixed value",
+  MapSkip: "Skip row",
   MapSource: "In source",
-  MapSourceHelp: "Column: column name in the file, or several columns combined {Column A}-{Column B}. Value: text in the file column, * = any other value. Fixed value: leave empty.",
+  MapSourceHelp: "Column: column name in the file, or several columns combined {Column A}-{Column B}. Value: text in the file column, * = any other value. Fixed value and Skip row: leave empty.",
   MapHeaders: "File columns",
   MapHeadersHelp: "Import recognises the file by these columns (separated by ;) and picks this mapping itself.",
   MapDetected: "Mapping by file header: {map}.",
   MapField: "Field",
   MapFieldHelp: "Field in Shanon (name or label, e.g. contractId / Contract).",
   MapTarget: "In Shanon",
+  MapTargetHelp: "Value: what is written to the field. Fixed value: value for all rows. Skip row: rows with this value in the field (e.g. Total) are not imported.",
   MapUnknownField: "The target object has no field {field}.",
 };
