@@ -518,7 +518,8 @@ export function InlineLines({
   const diffs = useMemo(() => groupDiffs(rows, balance), [rows, balance]);
 
   const cell = (row: EditRow, c: Column, colIdx: number) => {
-    const f = c.fields.find((x) => visible(x, row.values)) ?? null;
+    // visibleWhen v mřížce jen vybírá mezi poli sdíleného sloupce; samostatné pole zůstane (Množství u výkazu)
+    const f = c.fields.length === 1 ? c.fields[0] : (c.fields.find((x) => visible(x, row.values)) ?? null);
     if (!f) return null;
     const v = row.values[f.name];
     const set = (value: unknown, title?: string) => {

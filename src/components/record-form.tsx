@@ -84,7 +84,7 @@ export function RecordForm({
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       {groups.filter((g) => shown(g.visibleWhen, values) && g.fields.some((f) => shown(f.visibleWhen, values))).map((g) => (
         <section key={g.label} className={s.group}>
-          <div className={s.groupTitle}>{g.label}</div>
+          {g.label && <div className={s.groupTitle}>{g.label}</div>}
           <div className={s.grid} style={columns === 1 ? { gridTemplateColumns: "1fr" } : columns === 4 ? { gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "4px 16px" } : undefined}>
             {g.fields.filter((f) => shown(f.visibleWhen, values)).map((f) => (
               <div key={f.name} data-field={f.name} className={f.kind === "text" || f.image ? s.wide : undefined}>

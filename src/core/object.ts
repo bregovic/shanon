@@ -137,6 +137,11 @@ export interface ObjectDef {
   lookupWhere?: Record<string, unknown>;
   /** tlačítko v liště seznamu otevře dialog bez výběru záznamu (stationDiag = diagnostika počítače, u kterého uživatel sedí) */
   listDialog?: { kind: "stationDiag"; label: LabelRef };
+  /**
+   * Rychlé zadání (dialog v liště seznamu, odkaz `?quick=1`): jen vybraná pole, Enter / Uložit a další uloží a vyčistí
+   * formulář kromě `keep`; vedle přehled záznamů téhož dne (`day`) a téhož vlastníka (`owner`, doplní ho náhled) se součtem `sum`.
+   */
+  quickEntry?: { label: LabelRef; fields: string[]; keep?: string[]; day?: string; owner?: string; sum?: string; show?: string[] };
   /** podřízené řádky zobrazené ve formuláři (např. řádky dokladu) */
   /**
    * podřízené záznamy zobrazené ve formuláři. `owned: false` = jen přehled

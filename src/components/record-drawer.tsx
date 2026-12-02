@@ -92,7 +92,8 @@ function Editor({ objectId, id: openedId, title, groups, defaults, defaultTitles
   const [saving, setSaving] = useState(false);
   // náhled: co uložení doplní (cena z položky, číslo z řady) — ukázat hned
   const allFields = useMemo(() => groups.flatMap((g) => g.fields), [groups]);
-  const pv = usePreview(objectId, id, { fields: useMemo(() => allFields.map((f) => f.name), [allFields]), fixed, disabled: !!readOnly });
+  // pole, na kterých závisí zobrazení jiných (visibleWhen), doplňuje náhled taky
+  const pv = usePreview(objectId, id, { fields: useMemo(() => [...new Set([...allFields.map((f) => f.name), ...allFields.map((f) => f.visibleWhen?.field).filter((x): x is string => !!x)])], [allFields]), fixed, disabled: !!readOnly });
   const applyPreview = useCallback((vals: Values, t: Record<string, string>) => setState((s) => ({ ...s, values: { ...s.values, ...vals }, titles: { ...s.titles, ...t } })), []);
   useEffect(() => {
     if (!id && !readOnly) pv.run(defaults, applyPreview, 0);

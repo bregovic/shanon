@@ -84,6 +84,20 @@ export default async function ObjectListPage({ params, searchParams }: { params:
       initialSort={sort ? { sort, dir } : undefined}
       viewName={sp.v ? String(sp.v).slice(0, 120) : undefined}
       mergeable={!!def.mergeable}
+      quickEntry={
+        def.quickEntry
+          ? {
+              label: t(def.quickEntry.label),
+              fields: def.quickEntry.fields.filter((f) => meta[f] && !hiddenFields(s.ctx, def).includes(f)).map((f) => meta[f]),
+              keep: def.quickEntry.keep ?? [],
+              day: def.quickEntry.day,
+              owner: def.quickEntry.owner,
+              sum: def.quickEntry.sum ? meta[def.quickEntry.sum] : undefined,
+              show: (def.quickEntry.show ?? []).filter((f) => meta[f] && !hiddenFields(s.ctx, def).includes(f)).map((f) => meta[f]),
+            }
+          : undefined
+      }
+      quickOpen={sp.quick === "1"}
       listDialog={def.listDialog ? { kind: def.listDialog.kind, label: t(def.listDialog.label) } : undefined}
       helpHref={helpFor(def.id) ? `/help/${helpFor(def.id)!.id}` : undefined}
       helpLabel={t("@SYS:HelpOpen")}

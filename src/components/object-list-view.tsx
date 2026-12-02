@@ -26,7 +26,7 @@ import { PrintDialog, type PrintDialogLabels } from "./print-dialog";
 import { printInFrame } from "@/lib/print-frame";
 import { printHref } from "@/lib/station-print";
 import type { ActionIcon as ActionIconName } from "@/core/object";
-import { Add24Regular, ArrowClockwise24Regular, ArrowMinimize24Regular, ArrowDownload24Regular, Copy24Regular, Delete24Regular, Dismiss16Regular, Edit24Regular, Filter16Regular, Mail24Regular, Print24Regular, QuestionCircle24Regular, StarAdd16Regular, Stethoscope24Regular } from "@fluentui/react-icons";
+import { Add24Regular, Clock24Regular, ArrowClockwise24Regular, ArrowMinimize24Regular, ArrowDownload24Regular, Copy24Regular, Delete24Regular, Dismiss16Regular, Edit24Regular, Filter16Regular, Mail24Regular, Print24Regular, QuestionCircle24Regular, StarAdd16Regular, Stethoscope24Regular } from "@fluentui/react-icons";
 import { DateInput } from "./date-input";
 import { bulkRecordAction, deleteRecordsAction, duplicateRecordAction, mergeRecordsAction, runRecordAction } from "@/app/actions";
 import { toast } from "./toast";
@@ -39,6 +39,7 @@ import { HistoryButton } from "./history-panel";
 import { ImportButton } from "./import-dialog";
 import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
 import { RecordDrawer } from "./record-drawer";
+import { QuickEntryDialog, type QuickEntryDef } from "./quick-entry";
 import type { FormGroup, Values } from "./record-form";
 import { useShortcuts } from "./shortcuts";
 import { goBack } from "@/lib/nav-back";
@@ -70,6 +71,9 @@ export interface ObjectListProps {
   viewName?: string;
   /** Sloučit vybrané záznamy (ObjectDef.mergeable) */
   mergeable?: boolean;
+  /** Rychlé zadání (ObjectDef.quickEntry); `quickOpen` = otevřít hned (odkaz z menu `?quick=1`) */
+  quickEntry?: QuickEntryDef;
+  quickOpen?: boolean;
   /** tlačítko v liště → dialog bez výběru záznamu (ObjectDef.listDialog) */
   listDialog?: { kind: "stationDiag"; label: string };
   /** akce nad víc vybranými záznamy (výpisy → deník HK) */
@@ -99,6 +103,7 @@ export function ObjectListView(p: ObjectListProps) {
   const [selected, setSelected] = useState<Row[]>([]);
   const [reload, setReload] = useState(0);
   const [listDialogOpen, setListDialogOpen] = useState(false);
+  const [quick, setQuick] = useState(!!p.quickOpen && !!p.quickEntry && p.canCreate);
   const [drawer, setDrawer] = useState<{ open: boolean; id: string | null; title: string; values?: Values; titles?: Record<string, string> }>({ open: false, id: null, title: "" });
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string>();
@@ -183,7 +188,7 @@ export function ObjectListView(p: ObjectListProps) {
       delete: p.canDelete ? () => selected.length && setConfirm(true) : undefined,
       escape: () => goBack(router, p.crumbs[0]?.href),
     },
-    !drawer.open && !confirm,
+    !drawer.open && !confirm && !quick,
   );
 
   const [info, setInfo] = useState<string>();
@@ -230,8 +235,13 @@ export function ObjectListView(p: ObjectListProps) {
         <Crumbs items={p.crumbs} />
         <FavoriteStar href={objectHref(p.objectId)} label={p.crumbs[p.crumbs.length - 1].label} />
         <Spacer />
+        {p.canCreate && p.quickEntry && (
+          <Button appearance="primary" icon={<Clock24Regular />} onClick={() => setQuick(true)}>
+            {p.quickEntry.label}
+          </Button>
+        )}
         {p.canCreate && (
-          <Button appearance="primary" icon={<Add24Regular />} title={`${p.labels.actions.new} (Shift+N)`} onClick={() => open(null)}>
+          <Button appearance={p.quickEntry ? "secondary" : "primary"} icon={<Add24Regular />} title={`${p.labels.actions.new} (Shift+N)`} onClick={() => open(null)}>
             {p.labels.actions.new}
           </Button>
         )}
@@ -470,6 +480,19 @@ export function ObjectListView(p: ObjectListProps) {
             </DialogBody>
           </DialogSurface>
         </Dialog>
+      )}
+      {p.quickEntry && p.canCreate && (
+        <QuickEntryDialog
+          objectId={p.objectId}
+          def={p.quickEntry}
+          defaults={p.defaults}
+          open={quick}
+          lang={p.lang}
+          openLabel={p.labels.drawer.open}
+          labels={p.labels.quick}
+          onClose={() => setQuick(false)}
+          onSaved={() => setReload((n) => n + 1)}
+        />
       )}
       {!p.openInPage && (
         <RecordDrawer
