@@ -5857,6 +5857,7 @@ model HrTimesheetLine {
   hours       Decimal? @db.Decimal(9, 2)
   qty         Decimal? @db.Decimal(18, 4)
   unitId      String?  @map("unit_id") @db.Uuid
+  byQty       Boolean  @default(false) @map("by_qty")
   description String?  @db.VarChar(255)
   billable    Boolean  @default(true)
   rate        Decimal? @db.Decimal(18, 2)

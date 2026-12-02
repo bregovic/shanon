@@ -210,7 +210,8 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
       }
       // jednotka činnosti: hodiny → množství = zaokrouhlené hodiny; jinak množství (m², ks), hodiny jen čas navíc
       const unit = act?.unitId ? await data.get("inv.unit", String(act.unitId)) : null;
-      if (unit && !isHourUnit(unit.code)) {
+      d.byQty = !!unit && !isHourUnit(unit.code);
+      if (d.byQty) {
         if (empty(d.qty) || toScaled(d.qty, 4) <= BigInt(0)) return { qty: "@HR:QtyRequired" };
         d.qty = qtyText(toScaled(d.qty, 4));
         d.hours = roundHours(d.hours ?? 0, c.roundingHours);

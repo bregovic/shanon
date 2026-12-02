@@ -216,8 +216,10 @@ export const timesheetLine = defineObject({
     /** u činnosti v hodinách povinné (ověří obsluha), u činnosti v jednotkách odpracovaný čas (nepovinně) */
     hours: { edt: Hours, aliases: ["hodiny", "čas", "cas", "time spent", "time", "hours"] },
     /** množství v jednotce činnosti (m², ks…); u hodinové činnosti = hodiny */
-    qty: { edt: Edts.Qty, label: "@HR:Qty", aliases: ["množství", "mnozstvi", "počet", "pocet", "quantity", "qty"] },
+    qty: { edt: Edts.Qty, label: "@HR:Qty", visibleWhen: { field: "byQty", in: [true] }, aliases: ["množství", "mnozstvi", "počet", "pocet", "quantity", "qty"] },
     unitId: { edt: refEdt("inv.unit", "@HR:Unit"), optionalRef: true, readOnly: true },
+    /** činnost se vykazuje v jednotkách (ne v hodinách) — formulář pak ukáže Množství */
+    byQty: { edt: Edts.NoYes, label: "@HR:ByQty", default: false, readOnly: true },
     description: { edt: Edts.Description, aliases: ["popis", "text", "work description", "comment", "summary"] },
     billable: { edt: Edts.NoYes, label: "@HR:Billable", default: true },
     rate: { edt: Edts.Price, label: "@HR:Rate", readOnly: true, readWith: PRICES },
@@ -239,6 +241,15 @@ export const timesheetLine = defineObject({
   indexes: [["contractId", "status", "date"], ["employeeId", "date"]],
   defaultSort: { field: "date", dir: "desc" },
   lockedWhen: { field: "status", equals: "invoiced" },
+  quickEntry: {
+    label: "@HR:QuickEntry",
+    fields: ["date", "description", "activityId", "hours", "qty"],
+    keep: ["date", "activityId"],
+    day: "date",
+    owner: "employeeId",
+    sum: "hours",
+    show: ["description", "activityId", "hours"],
+  },
 });
 
 export default defineModule({
@@ -250,7 +261,7 @@ export default defineModule({
   objects: [employee, contract, activity, timesheet, timesheetLine],
   enums: [LineStatus, TimesheetStatus],
   menu: [
-    { label: "@HR:Module", items: [{ object: "hr.employee" }, { object: "hr.timesheet" }, { object: "hr.timesheetLine" }, { object: "hr.contract" }] },
+    { label: "@HR:Module", items: [{ object: "hr.employee" }, { object: "hr.timesheet" }, { object: "hr.timesheetLine", href: "/hr/timesheetLine?quick=1", label: "@HR:QuickEntry" }, { object: "hr.timesheetLine" }, { object: "hr.contract" }] },
   ],
   numberSeqs: [
     { code: "HRCONTRACT", name: "@HR:Contracts", format: "KON{#####}", usedFor: "hr.contract" },
@@ -305,6 +316,8 @@ export default defineModule({
       UnitHelp: "Za co je sazba. Prázdné nebo hodina = výkaz v hodinách; jiná jednotka (m², ks) = ve výkazu se zadává množství. Prázdné = jednotka položky.",
       Qty: "Množství",
       QtyRequired: "Činnost se vykazuje v jednotkách – vyplňte množství.",
+      ByQty: "V jednotkách",
+      QuickEntry: "Zadat práci",
       HoursRequired: "Vyplňte hodiny.",
       Timesheet: "Pracovní výkaz",
       Timesheets: "Pracovní výkazy",
@@ -389,6 +402,8 @@ export default defineModule({
       UnitHelp: "What the rate is for. Empty or hour = timesheet in hours; another unit (m², pcs) = enter quantity in the timesheet. Empty = item unit.",
       Qty: "Quantity",
       QtyRequired: "This activity is reported in units – enter the quantity.",
+      ByQty: "In units",
+      QuickEntry: "Log work",
       HoursRequired: "Enter the hours.",
       Timesheet: "Timesheet",
       Timesheets: "Timesheets",

@@ -181,6 +181,7 @@ export function uiLabels(t: T) {
       unsaved: { title: t("@SYS:UnsavedTitle"), text: t("@SYS:UnsavedText"), save: t("@SYS:Save"), discard: t("@SYS:UnsavedDiscard"), back: t("@SYS:Cancel") },
       image: { upload: t("@SYS:ImageUpload"), remove: t("@SYS:ImageRemove"), drop: t("@SYS:ImageDrop"), afterSave: t("@SYS:ImageAfterSave") },
     },
+    quick: { saveNext: t("@SYS:QuickSaveNext"), close: t("@SYS:Close"), day: t("@SYS:QuickDay"), empty: t("@SYS:QuickEmpty"), hint: t("@SYS:QuickHint"), total: t("@SYS:Total") },
     history: {
       history: t("@SYS:History"),
       noHistory: t("@SYS:NoHistory"),
