@@ -273,3 +273,4 @@ Návod: Nápověda → E-shop."
 - Import čte i starý Excel .xls a datum s časem; řádky dostanou výkaz, který pokrývá období souboru, jinak se založí od nejstaršího do nejnovějšího data.
 - Zadat práci: kontrakt před činností, nabídka činností podle kontraktu (bez práva na Kontrakty se pole nezobrazí)."
 2026-12-02;fix;Vydané faktury;Import ISDOC – falešný rozdíl součtu u faktur v Kč s haléři;;ff84715;"- Import ISDOC přebírá zaokrouhlení z ISDOC a porovnává s částkou k úhradě – hláška „Součet faktury … se liší“ u faktur s haléři (např. 96 648,75 → k úhradě 96 649) byla zbytečná, faktury byly správně."
+2026-12-02;fix;Ovládání;Import nabízí i soubory .xls;;64af644;"- V okně Importu jde vybrat i starý Excel (.xls), např. výkaz Seyfor."
