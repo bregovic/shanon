@@ -11,6 +11,7 @@ import { registry } from "@/registry";
 import type { Ctx } from "./data";
 import { prisma, withTenant } from "./db";
 import { companyModules } from "./modules";
+import { recordLogin } from "./usage";
 
 const COOKIE = "shanon_session";
 const TTL_DAYS = 14;
@@ -51,6 +52,8 @@ export async function login(email: string, password: string): Promise<boolean | 
   const expiresAt = new Date(Date.now() + TTL_DAYS * 86_400_000);
   // výchozí firma z Mého nastavení (bez přístupu k ní vybere session první dostupnou)
   await prisma.sysSession.create({ data: { id: hash(token), userId: user.id, expiresAt, companyId: user.defaultCompanyId ?? user.lastCompanyId ?? null } });
+  // přehled využití (Správa systému → Využití); chyba počítadla přihlášení nezastaví
+  await recordLogin(user.id, user.tenantId).catch(() => undefined);
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -59,6 +62,15 @@ export async function login(email: string, password: string): Promise<boolean | 
     expires: expiresAt,
   });
   return true;
+}
+
+/** Lehké ověření přihlášení (signál aktivity každé 2 min): jen uživatel a tenant, bez kontextu firmy a práv. */
+export async function sessionUser(): Promise<{ userId: string; tenantId: string } | null> {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (!token) return null;
+  const sess = await prisma.sysSession.findUnique({ where: { id: hash(token) }, select: { expiresAt: true, user: { select: { id: true, tenantId: true, active: true } } } });
+  if (!sess || sess.expiresAt < new Date() || !sess.user.active) return null;
+  return { userId: sess.user.id, tenantId: sess.user.tenantId };
 }
 
 export async function logout() {

@@ -5,6 +5,7 @@
  * přepínač firmy, nastavení, uživatel, odhlášení.
  */
 import { ToastHost } from "./toast";
+import { UsageHeartbeat } from "./usage-heartbeat";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -104,6 +105,7 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
   return (
     <div className={s.root}>
       <ToastHost />
+      <UsageHeartbeat />
       <header className={s.header}>
         <Link href={current?.href ?? "/"} className={s.logo} aria-label="Shanon">
           {/* logo organizace aktuální firmy (soubor za přihlášením); nenačte-li se, zůstane Shanon */}

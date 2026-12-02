@@ -46,3 +46,10 @@ Pozvánky, resety a žádosti o pomoc chodí přes systémovou poštu aplikace, 
 serveru: `RESEND_API_KEY` a `SHANON_MAIL_FROM` (odesílatel na ověřené doméně, např. `Shanon <shanon@hollyhop.cz>`),
 `SHANON_SUPPORT_EMAIL` (kam chodí Nemůžu se přihlásit). Na Railway jen přes Resend — odchozí SMTP je tam blokované;
 `SHANON_SMTP_*` slouží jen pro vlastní hosting. Bez nastavení se e-mail neodešle a aplikace to po uložení řekne.
+
+## Využití aplikace
+
+**Správa systému → [Využití](/system/usage)** (jen superuživatel): za zvolené období u každého uživatele počet
+**přihlášení**, **transakcí** (uložené změny záznamů – založení, úpravy, mazání) a **aktivní čas**. Čas se počítá po
+2 minutách, jen když uživatel v aplikaci kliká nebo píše; otevřené, ale nepoužívané okno se nepočítá. Rychlá volba
+období: dnes, tento týden, tento měsíc, minulý měsíc.

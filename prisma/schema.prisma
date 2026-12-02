@@ -63,6 +63,7 @@ model SysUser {
 
   tenant    SysTenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions  SysSession[]
+  usage     SysUsageDay[]
   favorites SysFavorite[]
   recents   SysRecent[]
   companies SysUserCompany[]
@@ -180,6 +181,25 @@ model SysLabelOverride {
 }
 
 /// Auditní stopa změn záznamů objektů.
+/// Využití aplikace: uživatel × den — přihlášení a aktivní minuty (signál z prohlížeče po 2 min jen při práci).
+/// Bez RLS (jako sys_session): čte a píše jen server, vždy s tenant_id; přehled vidí jen superuživatel.
+model SysUsageDay {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  /// den v pražském čase
+  day           DateTime  @db.Date
+  logins        Int       @default(0)
+  activeMinutes Int       @default(0) @map("active_minutes")
+  lastSeenAt    DateTime? @map("last_seen_at")
+
+  user SysUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@index([tenantId, day])
+  @@map("sys_usage_day")
+}
+
 model SysAudit {
   id        String   @id @default(uuid(7)) @db.Uuid
   tenantId  String   @map("tenant_id") @db.Uuid
@@ -191,6 +211,8 @@ model SysAudit {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@index([tenantId, objectId, recordId])
+  /// přehled využití: transakce uživatelů za období
+  @@index([tenantId, createdAt])
   @@map("sys_audit")
 }
 

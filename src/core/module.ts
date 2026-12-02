@@ -22,6 +22,8 @@ export interface MenuItem {
   label?: LabelRef;
   /** položka jen se zapnutým modulem (odkaz do modulu, na kterém tento nezávisí) */
   module?: string;
+  /** stránka jen pro superuživatele (přehledy celé organizace) */
+  superOnly?: boolean;
 }
 
 export interface MenuGroup {
