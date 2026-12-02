@@ -24,6 +24,18 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const unusablePasswordHash = () => bcrypt.hash(randomBytes(32).toString("base64url"), 12);
 
 /**
+ * Odkaz na nastavení hesla (pozvánka) bez odeslání — zkušební organizace z žádosti o demo: e-mail posílá jiné
+ * prostředí (PROD), odkaz vede sem (TEST). Token jako u pozvánky, platnost `days`.
+ */
+export async function inviteLinkFor(tenantId: string, userId: string, days = INVITE_DAYS): Promise<string> {
+  const user = await prisma.sysUser.findFirst({ where: { id: userId, tenantId } });
+  if (!user) throw new UserError("@SYS:NotFound");
+  const token = randomBytes(32).toString("base64url");
+  await prisma.sysUser.update({ where: { id: user.id }, data: { inviteTokenHash: sha(token), inviteExpiresAt: new Date(Date.now() + days * 86_400_000), invitedAt: new Date() } });
+  return `${publicUrl()}/login/heslo?t=${token}`;
+}
+
+/**
  * Poslat pozvánku / odkaz na nové heslo. `inviter` = kdo posílá (jméno do textu, odpověď na e-mail jde jemu).
  * Vrací false, když systémová pošta není nastavená (odkaz je jen v logu serveru).
  */

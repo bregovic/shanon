@@ -7,4 +7,7 @@ export async function register() {
   if (process.env.BATCH_SCHEDULER === "off" || process.env.NEXT_PHASE === "phase-production-build") return;
   const { startScheduler } = await import("./server/batch");
   startScheduler();
+  // TEST: úklid nepoužitých zkušebních organizací (žádosti o demo)
+  const { startDemoCleanup } = await import("./server/demo");
+  startDemoCleanup();
 }

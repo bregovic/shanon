@@ -224,3 +224,36 @@ export function documentMailHtml(p: { company: string; text: string; contacts: s
   <div style="max-width:600px;font-size:11px;color:${C.muted};padding:10px 4px">${escHtml(p.note)}</div>
 </td></tr></table></body></html>`;
 }
+
+/** Žádost o demo: potvrzení e-mailu (teprve pak se zakládá zkušební organizace). */
+export function demoConfirmMail(t: T, p: { name: string; company: string; link: string; hours: number }) {
+  return render({
+    subject: t("@INT:MailDemoConfirmSubject"),
+    title: t("@INT:MailDemoConfirmTitle"),
+    intro: [t("@SYS:MailHello", { name: p.name }), t("@INT:MailDemoConfirmText", { company: p.company })],
+    button: { label: t("@INT:MailDemoConfirmButton"), href: p.link, note: t("@INT:MailDemoConfirmValid", { hours: String(p.hours) }) },
+    blocks: [],
+    footer: t("@INT:MailDemoFooter"),
+  });
+}
+
+/** Žádost o demo: pozvánka do zkušební organizace na TESTu (odkaz na nastavení hesla vede na TEST). */
+export function demoInviteMail(t: T, p: { name: string; email: string; company: string; link: string; days: number; testUrl: string }) {
+  return render({
+    subject: t("@INT:MailDemoInviteSubject", { company: p.company }),
+    title: t("@INT:MailDemoInviteTitle"),
+    intro: [t("@SYS:MailHello", { name: p.name }), t("@INT:MailDemoInviteText", { company: p.company, days: String(p.days) })],
+    button: { label: t("@SYS:MailSetPassword"), href: p.link, note: t("@SYS:MailLinkValid", { days: String(p.days) }) },
+    blocks: [
+      {
+        heading: t("@SYS:MailLoginHeading"),
+        rows: [
+          { label: t("@SYS:MailLoginName"), value: p.email },
+          { label: t("@INT:MailDemoApp"), value: p.testUrl.replace(/^https?:\/\//, ""), href: p.testUrl },
+        ],
+      },
+      { heading: t("@SYS:MailHelpHeading"), text: t("@SYS:MailHelpText"), link: { label: t("@SYS:MailHelpCourse"), href: `${p.testUrl}/help/ovladani` } },
+    ],
+    footer: t("@INT:MailDemoFooter"),
+  });
+}

@@ -16,12 +16,14 @@ datasource db {
 /// Zákazník platformy (tenant). Data všech tabulek objektů jsou oddělená
 /// podle tenant_id a hlídá je Row Level Security (scripts/rls.ts).
 model SysTenant {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  code      String   @unique @db.VarChar(40)
-  name      String   @db.VarChar(120)
+  id        String    @id @default(uuid(7)) @db.Uuid
+  code      String    @unique @db.VarChar(40)
+  name      String    @db.VarChar(120)
   /// vlastní úložiště souborů tenanta (S3/R2), šifrovaná konfigurace
   storage   Json?
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  /// zkušební organizace z žádosti o demo (TEST): nepřijatá pozvánka do tohoto data = smazat (src/server/demo.ts)
+  demoUntil DateTime? @map("demo_until")
 
   users          SysUser[]
   modules        SysTenantModule[]
@@ -460,6 +462,7 @@ model SysCompany {
   intImportMap_company             IntImportMap[]             @relation("IntImportMap_company")
   intImportMapLine_company         IntImportMapLine[]         @relation("IntImportMapLine_company")
   intParameters_company            IntParameters[]            @relation("IntParameters_company")
+  intDemoRequest_company           IntDemoRequest[]           @relation("IntDemoRequest_company")
   shopShop_company                 ShopShop[]                 @relation("ShopShop_company")
   shopCategory_company             ShopCategory[]             @relation("ShopCategory_company")
   shopDelivery_company             ShopDelivery[]             @relation("ShopDelivery_company")
@@ -4781,6 +4784,9 @@ model IntPortal {
   agreementGroupId String?  @map("agreement_group_id") @db.Uuid
   formId           String?  @map("form_id") @db.Uuid
   mailAgreement    Boolean  @default(true) @map("mail_agreement")
+  showcaseVideo    String?  @map("showcase_video") @db.VarChar(300)
+  showcaseFeatures String?  @map("showcase_features")
+  ctaLabel         String?  @map("cta_label") @db.VarChar(60)
   registerId       String?  @map("register_id") @db.Uuid
   token            String?  @db.VarChar(64)
   slug             String?  @default("doklady") @db.VarChar(40)
@@ -4824,6 +4830,7 @@ model IntPortal {
   register               PosRegister?      @relation("IntPortal_register", fields: [registerId], references: [id], onDelete: Restrict)
   intPortalUpload_portal IntPortalUpload[] @relation("IntPortalUpload_portal")
   intDocument_portal     IntDocument[]     @relation("IntDocument_portal")
+  intDemoRequest_portal  IntDemoRequest[]  @relation("IntDemoRequest_portal")
 
   @@index([tenantId, companyId])
   @@index([agreementGroupId])
@@ -5361,6 +5368,43 @@ model IntParameters {
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
   @@map("int_parameters")
+}
+
+/// int.demoRequest — generováno z definice objektu
+model IntDemoRequest {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  portalId    String?   @map("portal_id") @db.Uuid
+  name        String?   @db.VarChar(120)
+  email       String?   @db.VarChar(254)
+  regNo       String?   @map("reg_no") @db.VarChar(12)
+  companyName String?   @map("company_name") @db.VarChar(120)
+  status      String    @default("new") @db.VarChar(40)
+  message     String?   @db.VarChar(255)
+  tokenHash   String?   @map("token_hash") @db.VarChar(64)
+  expiresAt   DateTime? @map("expires_at")
+  confirmedAt DateTime? @map("confirmed_at")
+  tenantCode  String?   @map("tenant_code") @db.VarChar(40)
+  demoUntil   DateTime? @map("demo_until")
+  ipHash      String?   @map("ip_hash") @db.VarChar(32)
+  requestedAt DateTime? @map("requested_at")
+  ext         Json      @default("{}")
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("IntDemoRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
+  portal  IntPortal? @relation("IntDemoRequest_portal", fields: [portalId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([portalId])
+  @@index([tenantId, companyId, tokenHash])
+  @@index([tenantId, companyId, ipHash, requestedAt])
+  @@index([tenantId, companyId, portalId, requestedAt])
+  @@map("int_demo_request")
 }
 
 /// shop.shop — generováno z definice objektu

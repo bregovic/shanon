@@ -20,6 +20,8 @@ model SysTenant {
   /// vlastní úložiště souborů tenanta (S3/R2), šifrovaná konfigurace
   storage   Json?
   createdAt DateTime @default(now()) @map("created_at")
+  /// zkušební organizace z žádosti o demo (TEST): nepřijatá pozvánka do tohoto data = smazat (src/server/demo.ts)
+  demoUntil DateTime? @map("demo_until")
 
   users      SysUser[]
   modules    SysTenantModule[]

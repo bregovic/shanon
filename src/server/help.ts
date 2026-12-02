@@ -31,7 +31,7 @@ export interface HelpTopic {
 
 /** Úložiště video návodů (veřejný bucket); `video: <název>` v hlavičce návodu → <úložiště>/<název>.mp4 */
 const VIDEO_BASE = (process.env.SHANON_HELP_VIDEO_BASE ?? "https://pub-bc34fee76f694dea8d40b45072363a7f.r2.dev/shanon/").replace(/\/?$/, "/");
-const videoUrl = (v: string | undefined) => (!v ? null : /^https?:\/\//.test(v) ? v : `${VIDEO_BASE}${v.replace(/\.mp4$/, "")}.mp4`);
+export const videoUrl = (v: string | undefined) => (!v ? null : /^https?:\/\//.test(v) ? v : `${VIDEO_BASE}${v.replace(/\.mp4$/, "")}.mp4`);
 
 const DIR = join(process.cwd(), "docs", "help");
 let cache: HelpTopic[] | null = null;
