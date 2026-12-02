@@ -178,7 +178,7 @@ export function ImportButton({
                 <input
                   ref={input}
                   type="file"
-                  accept={multi ? ".csv,.txt,.xml,.xlsx,.isdoc,.isdocx,.pdf,.zip" : ".csv,.txt,.xml,.xlsx"}
+                  accept={multi ? ".csv,.txt,.xml,.xlsx,.xls,.isdoc,.isdocx,.pdf,.zip" : ".csv,.txt,.xml,.xlsx,.xls"}
                   multiple={multi}
                   aria-label={labels.title}
                   onChange={(e) => {
