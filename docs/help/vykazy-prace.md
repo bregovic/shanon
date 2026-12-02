@@ -53,8 +53,16 @@ Sazby a částky (na činnostech i na řádcích výkazů, v součtech, exportu 
    - **Sloupec** – název sloupce v souboru → pole (např. *Time Spent* → *Hodiny*, *Started* → *Datum*),
    - **Hodnota** – text ve sloupci → hodnota v Shanonu (např. projekt *SEY* → kontrakt *KON00001*),
    - **Pevná hodnota** – pole, které soubor nemá (např. zaměstnanec, činnost).
-2. V seznamu Řádky výkazů → **Import** → vyberte **mapování** a soubor (CSV, Excel) → Zkontrolovat → Importovat.
+   - **Hodnota `*`** = jakákoli jiná hodnota (např. *REZ Administratívne činnosti* → činnost P00001, `*` → P00002),
+   - **složený sloupec** `{Timesheet ID}-{Daily reporting - Date}-{Daily reporting - Reference text}` → *Id ve zdroji*,
+     když soubor nemá jedinečné číslo řádku,
+   - **Sloupce souboru** na mapování (např. `Číslo plnění; Účetní položka`): Import pak soubor pozná sám.
+2. V seznamu Řádky výkazů → **Import** → soubor (CSV, Excel .xlsx i starší .xls) → Zkontrolovat → Importovat. Mapování
+   se vybere podle hlavičky souboru (nebo ho zvolte ručně); které se použilo, ukáže výsledek kontroly.
 3. Sloupec **Id ve zdroji** (např. id worklogu) zajistí, že opakovaný import řádky aktualizuje, a ne zdvojí.
+4. Činnost se hledá v kontraktu řádku – dva kontrakty můžou mít činnosti se stejným kódem.
+5. Řádky dostanou otevřený výkaz, který pokrývá celé období souboru; když žádný není, založí se výkaz od nejstaršího do
+   nejnovějšího data souboru.
 
 Mapování je obecné – jde použít pro import do kteréhokoli seznamu.
 

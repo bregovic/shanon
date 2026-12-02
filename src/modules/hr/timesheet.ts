@@ -188,6 +188,24 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
     },
   },
   "hr.timesheetLine": {
+    /**
+     * Import: řádky bez výkazu dostanou otevřený výkaz, který pokrývá celé období souboru (nejstarší – nejnovější
+     * datum); když žádný není, založí se výkaz právě na toto období.
+     */
+    async importDefaults(ctx, rows) {
+      const dates = rows.filter((r) => !r.timesheetId).map((r) => day(r.date)).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).sort();
+      if (!dates.length) return;
+      const from = dates[0];
+      const to = dates[dates.length - 1];
+      const open = await ctx.data.find("hr.timesheet", { status: "open" }, { take: 200, orderBy: { period: "desc" } });
+      const hit = open.find((t) => day(t.period) <= from && day(t.periodTo || monthEnd(t.period)) >= to);
+      if (hit) return { timesheetId: hit.id };
+      // období v jednom měsíci = název měsíce (doplní výkaz), přes víc měsíců = od – do
+      const cz = (x: string) => `${Number(x.slice(8, 10))}. ${Number(x.slice(5, 7))}. ${x.slice(0, 4)}`;
+      const name = from.slice(0, 7) === to.slice(0, 7) ? null : `${cz(from)} – ${cz(to)}`;
+      const ts = await ctx.data.create("hr.timesheet", { period: from, periodTo: to, ...(name ? { name } : {}) });
+      return { timesheetId: ts.id };
+    },
     async beforeSave(ctx, d, isNew): Promise<ValidationErrors | void> {
       const data = ctx.data;
       if (!d.employeeId) d.employeeId = await myEmployee(data, ctx.userId);

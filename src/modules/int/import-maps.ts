@@ -18,6 +18,7 @@ export const ImportMapKind = defineEnum({
 
 const ObjectIdEdt = defineEdt({ id: "IntMapObject", kind: "string", label: "@INT:MapObject", maxLength: 60, pattern: /^[a-z][a-z0-9]*\.[a-z][a-zA-Z0-9]*$/, patternMessage: "@INT:MapObjectHelp" });
 const MapText = defineEdt({ id: "IntMapText", kind: "string", label: "@INT:MapSource", maxLength: 200 });
+const MapHeaders = defineEdt({ id: "IntMapHeaders", kind: "string", label: "@INT:MapHeaders", maxLength: 500 });
 const MapField = defineEdt({ id: "IntMapField", kind: "string", label: "@INT:MapField", maxLength: 60 });
 
 export const importMap = defineObject({
@@ -31,12 +32,14 @@ export const importMap = defineObject({
     name: { edt: Edts.Name, mandatory: true },
     /** cílový objekt (např. hr.timesheetLine) */
     objectId: { edt: ObjectIdEdt, mandatory: true, help: "@INT:MapObjectHelp" },
+    /** sloupce, podle kterých se soubor pozná (oddělené ;) — Import bez zvoleného mapování ho pak vybere sám */
+    headers: { edt: MapHeaders, help: "@INT:MapHeadersHelp" },
     note: { edt: Edts.Notes },
   },
   titleField: "code",
-  list: ["code", "name", "objectId"],
+  list: ["code", "name", "objectId", "headers"],
   form: [
-    { label: "@SYS:General", fields: ["code", "name", "objectId"] },
+    { label: "@SYS:General", fields: ["code", "name", "objectId", "headers"] },
     { label: "@SYS:Notes", fields: ["note"] },
   ],
   unique: [["code"]],
@@ -78,7 +81,10 @@ export const IMPORT_MAP_CS = {
   MapValue: "Hodnota",
   MapFixed: "Pevná hodnota",
   MapSource: "Ve zdroji",
-  MapSourceHelp: "Sloupec: název sloupce v souboru. Hodnota: text ve sloupci souboru. Pevná hodnota: nevyplňuje se.",
+  MapSourceHelp: "Sloupec: název sloupce v souboru, nebo složení více sloupců {Sloupec A}-{Sloupec B}. Hodnota: text ve sloupci souboru, * = jakákoli jiná hodnota. Pevná hodnota: nevyplňuje se.",
+  MapHeaders: "Sloupce souboru",
+  MapHeadersHelp: "Podle těchto sloupců (oddělených ;) Import soubor pozná a mapování vybere sám, např. Číslo plnění; Účetní položka.",
+  MapDetected: "Mapování podle hlavičky souboru: {map}.",
   MapField: "Pole",
   MapFieldHelp: "Pole v Shanonu (název nebo popisek, např. contractId / Kontrakt).",
   MapTarget: "V Shanonu",
@@ -96,7 +102,10 @@ export const IMPORT_MAP_EN = {
   MapValue: "Value",
   MapFixed: "Fixed value",
   MapSource: "In source",
-  MapSourceHelp: "Column: column name in the file. Value: text in the file column. Fixed value: leave empty.",
+  MapSourceHelp: "Column: column name in the file, or several columns combined {Column A}-{Column B}. Value: text in the file column, * = any other value. Fixed value: leave empty.",
+  MapHeaders: "File columns",
+  MapHeadersHelp: "Import recognises the file by these columns (separated by ;) and picks this mapping itself.",
+  MapDetected: "Mapping by file header: {map}.",
   MapField: "Field",
   MapFieldHelp: "Field in Shanon (name or label, e.g. contractId / Contract).",
   MapTarget: "In Shanon",

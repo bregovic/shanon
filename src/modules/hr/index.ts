@@ -199,6 +199,9 @@ export const timesheet = defineObject({
   ],
 });
 
+/** id ve zdrojovém systému — i složené z víc sloupců (Timesheet ID-datum-reference) */
+const ExternalId = defineEdt({ id: "HrExternalId", kind: "string", label: "@HR:ExternalId", maxLength: 80 });
+
 export const timesheetLine = defineObject({
   id: "hr.timesheetLine",
   table: "hr_timesheet_line",
@@ -229,7 +232,7 @@ export const timesheetLine = defineObject({
     status: { edt: enumEdt(LineStatus), mandatory: true, default: "open", readOnly: true },
     invoiceId: { edt: refEdt("ar.invoice", "@HR:InvoiceRef"), optionalRef: true, readOnly: true },
     /** id záznamu ve zdrojovém systému (Jira, cDesk…) — opakovaný import ho aktualizuje */
-    externalId: { edt: Edts.Code, label: "@HR:ExternalId", aliases: ["issue key", "worklog id", "id"] },
+    externalId: { edt: ExternalId, aliases: ["issue key", "worklog id", "id"] },
   },
   titleField: "date",
   list: ["date", "description", "activityId", "hours", "qty", "employeeId", "contractId", "billable", "rate", "amount", "status"],

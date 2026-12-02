@@ -22,9 +22,10 @@ import { coerce } from "@/core/validate";
 import { fillLabel, resolveLabel, type Lang } from "@/core/labels";
 import { labelTable, registry } from "@/registry";
 import { can } from "@/core/security";
-import { forgetReads, getObject, inTenant, type Ctx, type Session } from "./data";
+import { forgetReads, getObject, handlersFor, inTenant, type Ctx, type Session } from "./data";
 import { imageMime, safeFileName } from "./docuref";
 import { defaultStorage, storageFor } from "./storage";
+import { isXls, parseXls } from "./xls";
 
 export const IMPORT_MAX_ROWS = 5000;
 
@@ -53,6 +54,8 @@ export interface ImportReport {
   /** neblokující: záznam se uloží (např. bez obrázku, který nebyl mezi soubory) */
   warnings: { row: number; column: string | null; message: string }[];
   applied: boolean;
+  /** mapování vybrané podle hlavičky souboru */
+  mapName?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -162,6 +165,12 @@ export async function parseXlsx(buf: Buffer): Promise<ImportTable> {
 
 export async function readTable(name: string, buf: Buffer): Promise<ImportTable> {
   if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b) return parseXlsx(buf); // ZIP = .xlsx
+  if (isXls(buf)) {
+    // starý Excel (.xls): první list, první řádek = hlavička
+    const [headers = [], ...rows] = parseXls(buf).filter((r) => r.some((c) => c.trim() !== ""));
+    const width = headers.length;
+    return { headers: headers.map((h) => h.trim()), rows: rows.map((r) => Array.from({ length: Math.max(width, r.length) }, (_, i) => r[i] ?? "")) };
+  }
   const text = decodeText(buf);
   return /^\s*</.test(text) || /\.xml$/i.test(name) ? parseXml(text) : parseCsv(text);
 }
@@ -216,8 +225,10 @@ export function cellValue(f: FieldDef, raw: string, lang: Lang): [unknown, strin
       return [s.replace(",", "."), null];
     }
     case "date": {
-      const m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(v);
-      return [m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : v, null];
+      // i s časem (02.11.2026 20:22, 2026-11-02T08:00) — u data se čas zahodí
+      const m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(v);
+      const iso = /^(\d{4}-\d{2}-\d{2})[T ]\d{1,2}:\d{2}/.exec(v);
+      return [m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : iso ? iso[1] : v, null];
     }
     case "bool": {
       if (v === "✓" || v === "✔") return [true, null]; // zaškrtnuté v exportu do Excelu
@@ -292,7 +303,11 @@ export async function importRecords(
   if (rows.length > IMPORT_MAX_ROWS) throw new UserError("@SYS:ImportTooMany", { max: String(IMPORT_MAX_ROWS) });
 
   const columns = mapColumns(def, table.headers, opts.lang);
-  const mapped = columns.map((c, i) => ({ ...c, i })).filter((c) => c.status === "mapped");
+  // odkazy omezené jiným polem (činnost podle kontraktu) až po ostatních — výběr mezi stejnými kódy podle řádku
+  const mapped = columns
+    .map((c, i) => ({ ...c, i }))
+    .filter((c) => c.status === "mapped")
+    .sort((a, b) => Number(!!def.fields[a.field!].lookupFilter) - Number(!!def.fields[b.field!].lookupFilter));
   if (!mapped.length) throw new UserError("@SYS:ImportNoColumns");
   const has = new Set(mapped.map((c) => c.field));
   // klíč pro aktualizaci: první unikátní kombinace, kterou soubor obsahuje
@@ -318,20 +333,27 @@ export async function importRecords(
       async (s) => {
           // odkazy: kód / název cílového záznamu → id (načte se jednou na objekt)
           const lookups = new Map<string, Map<string, string | null>>();
+          // všechny záznamy se stejným klíčem (nejednoznačný kód → výběr podle lookupFilter řádku)
+          const candidates = new Map<string, Map<string, RecordData[]>>();
           const lookup = async (target: string) => {
             if (lookups.has(target)) return lookups.get(target)!;
             const tdef = getObject(target);
             const m = new Map<string, string | null>();
+            const all = new Map<string, RecordData[]>();
+            candidates.set(target, all);
+            let current: RecordData | null = null;
             const put = (k: unknown, id: string) => {
               const n = norm(String(k ?? ""));
               if (!n) return;
               m.set(n, m.has(n) && m.get(n) !== id ? null : id); // null = nejednoznačné
+              if (current && !(all.get(n) ?? []).includes(current)) all.set(n, [...(all.get(n) ?? []), current]);
             };
             const rows = await s.sys().find(target, {}, 20000);
             // záznam bez vlastního názvu (dodavatel, odběratel) i podle názvu odkazu (subjektu)
             const refField = tdef.list.find((f) => tdef.fields[f]?.edt.kind === "ref");
             if (refField && !("name" in tdef.fields)) await s.attachRefTitles(tdef, rows);
             for (const r of rows) {
+              current = r;
               put(r[tdef.titleField], String(r.id));
               if ("name" in tdef.fields && tdef.titleField !== "name") put(r.name, String(r.id));
               else if (refField) put((r._titles as Record<string, string> | undefined)?.[refField], String(r.id));
@@ -339,6 +361,24 @@ export async function importRecords(
             lookups.set(target, m);
             return m;
           };
+
+          // hodnoty podle celého souboru (výkaz za období importu) — jen nové záznamy, které je nemají
+          let fileDefaults: RecordData = {};
+          const hooks = handlersFor(ctx, objectId).filter((h) => h.importDefaults);
+          if (hooks.length) {
+            const plain = rows.map((cells) => {
+              const v: RecordData = {};
+              for (const c of mapped) {
+                const f = def.fields[c.field!];
+                const raw = (cells[c.i] ?? "").trim();
+                if (raw && f.edt.kind !== "ref" && !f.image) v[c.field!] = cellValue(f, raw, opts.lang)[0];
+                else if (raw && f.edt.kind === "ref") v[c.field!] = raw;
+              }
+              return { ...v, ...fixed };
+            });
+            for (const h of hooks) Object.assign(fileDefaults, (await h.importDefaults!(s.sys().eventCtx(objectId), plain)) ?? {});
+            fileDefaults = Object.fromEntries(Object.entries(fileDefaults).filter(([k]) => !has.has(k) && !(k in fixed)));
+          }
 
           for (let i = from; i < to; i++) {
             const cells = rows[i];
@@ -364,7 +404,15 @@ export async function importRecords(
                 // účet zadaný syntetikou (604) = 604000
                 // export dává „kód · název“ — stačí kód
                 const code = raw.includes(" · ") ? raw.split(" · ")[0].trim() : raw;
-                const id = map.get(norm(raw)) ?? map.get(norm(code)) ?? (f.edt.refObject === "gl.account" && /^\d{3}$/.test(code) ? map.get(`${code}000`) : undefined);
+                // null = nejednoznačné (víc záznamů se stejným kódem), undefined = nenalezeno
+                const keyOf = [norm(raw), norm(code), f.edt.refObject === "gl.account" && /^\d{3}$/.test(code) ? `${code}000` : ""].find((k) => k && map.has(k));
+                let id = keyOf ? map.get(keyOf) : undefined;
+                if (id === null && f.lookupFilter) {
+                  // stejný kód u víc záznamů: ten, který odpovídá řádku (činnost kontraktu z řádku)
+                  const cands = candidates.get(f.edt.refObject!)?.get(norm(raw)) ?? candidates.get(f.edt.refObject!)?.get(norm(code)) ?? [];
+                  const fit = cands.filter((r) => Object.entries(f.lookupFilter!).every(([tf, src]) => values[src] === undefined || String(r[tf]) === String(values[src])));
+                  if (fit.length === 1) id = String(fit[0].id);
+                }
                 if (!id) {
                   err(lineNo(i), c.header, t(id === null ? "@SYS:ImportAmbiguous" : "@SYS:ImportNotFound", { value: raw }));
                   bad = true;
@@ -388,6 +436,7 @@ export async function importRecords(
             await s.tx.$executeRawUnsafe("SAVEPOINT shanon_import_row");
             try {
               Object.assign(values, fixed);
+              if (!existingId) for (const [k, v] of Object.entries(fileDefaults)) if (values[k] === undefined) values[k] = v;
               const saved = await s.save(objectId, existingId, values);
               // odkaz na záznam téhož souboru (strom kategorií): přidat do vyhledávání
               const self = lookups.get(objectId);
@@ -519,12 +568,31 @@ export function applyImportMap(objectId: string, table: ImportTable, rules: Impo
   };
   const headers = [...table.headers];
   const rows = table.rows.map((r) => [...r]);
+  const src = (h: string) => table.headers.findIndex((x) => norm(x) === norm(h));
   for (const r of rules.filter((x) => x.kind === "column" && x.source)) {
     const name = fieldOf(r.field);
+    if (/\{[^}]+\}/.test(String(r.source))) {
+      // složený sloupec: {Timesheet ID}-{Daily reporting - Date} → nový sloupec pole (klíč řádku z víc sloupců)
+      const parts = [...String(r.source).matchAll(/\{([^}]+)\}/g)].map((m) => [m[0], src(m[1])] as const);
+      headers.push(name);
+      for (const [row, orig] of rows.map((x, k) => [x, table.rows[k]] as const)) {
+        let v = String(r.source);
+        for (const [token, i] of parts) v = v.replace(token, i < 0 ? "" : String(orig[i] ?? "").trim());
+        row[headers.length - 1] = v;
+      }
+      continue;
+    }
     headers.forEach((h, i) => {
       if (norm(h) === norm(String(r.source))) headers[i] = name;
     });
   }
+  // sloupce použité jen ve složeném sloupci se samy nepárují (Timesheet ID ≠ pole Výkaz)
+  const plain = new Set(rules.filter((x) => x.kind === "column" && x.source && !/\{/.test(String(x.source))).map((x) => norm(String(x.source))));
+  for (const r of rules.filter((x) => x.kind === "column" && /\{[^}]+\}/.test(String(x.source ?? ""))))
+    for (const m of String(r.source).matchAll(/\{([^}]+)\}/g)) {
+      const i = src(m[1]);
+      if (i >= 0 && !plain.has(norm(m[1])) && headers[i] === table.headers[i]) headers[i] = "";
+    }
   const colOf = (name: string) => mapColumns(def, headers, lang).findIndex((c) => c.field === name);
   for (const r of rules.filter((x) => x.kind === "fixed")) {
     const name = fieldOf(r.field);
@@ -537,17 +605,40 @@ export function applyImportMap(objectId: string, table: ImportTable, rules: Impo
     for (const row of rows) if (!String(row[i] ?? "").trim()) row[i] = String(r.target ?? "");
   }
   const values = new Map<number, Map<string, string>>();
-  for (const r of rules.filter((x) => x.kind === "value" && x.source !== null)) {
+  // Hodnota „*“ = jinak (každá jiná neprázdná hodnota sloupce)
+  const otherwise = new Map<number, string>();
+  for (const r of rules.filter((x) => x.kind === "value" && String(x.source ?? "").trim() === "*")) {
+    const i = colOf(fieldOf(r.field));
+    if (i >= 0) otherwise.set(i, String(r.target ?? ""));
+  }
+  for (const r of rules.filter((x) => x.kind === "value" && x.source !== null && String(x.source).trim() !== "*")) {
     const i = colOf(fieldOf(r.field));
     if (i < 0) continue;
     const m = values.get(i) ?? new Map<string, string>();
     m.set(norm(String(r.source ?? "")), String(r.target ?? ""));
     values.set(i, m);
   }
-  for (const row of rows)
+  for (const row of rows) {
     for (const [i, m] of values) {
       const v = m.get(norm(String(row[i] ?? "")));
       if (v !== undefined) row[i] = v;
+      else if (otherwise.has(i) && String(row[i] ?? "").trim()) row[i] = otherwise.get(i)!;
     }
+    for (const [i, v] of otherwise) if (!values.has(i) && String(row[i] ?? "").trim()) row[i] = v;
+  }
   return { headers, rows };
+}
+
+/**
+ * Mapování podle hlavičky souboru: to, jehož všechny „Sloupce souboru“ soubor má (nejvíc shodných vyhrává;
+ * mapování bez sloupců se samo nevybírá). Null = žádné / nejednoznačné.
+ */
+export function detectImportMap<M extends { headers?: unknown }>(maps: M[], fileHeaders: string[]): M | null {
+  const have = new Set(fileHeaders.map(norm));
+  const scored = maps
+    .map((m) => ({ m, cols: String(m.headers ?? "").split(/[;\n]/).map((x) => norm(x)).filter(Boolean) }))
+    .filter((x) => x.cols.length && x.cols.every((c) => have.has(c)))
+    .sort((a, b) => b.cols.length - a.cols.length);
+  if (!scored.length || (scored[1] && scored[1].cols.length === scored[0].cols.length)) return null;
+  return scored[0].m;
 }

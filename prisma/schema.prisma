@@ -5275,6 +5275,7 @@ model IntImportMap {
   code      String   @db.VarChar(20)
   name      String   @db.VarChar(120)
   objectId  String   @map("object_id") @db.VarChar(60)
+  headers   String?  @db.VarChar(500)
   note      String?
   ext       Json     @default("{}")
   version   Int      @default(1)
@@ -5891,7 +5892,7 @@ model HrTimesheetLine {
   customerId  String?  @map("customer_id") @db.Uuid
   status      String   @default("open") @db.VarChar(40)
   invoiceId   String?  @map("invoice_id") @db.Uuid
-  externalId  String?  @map("external_id") @db.VarChar(20)
+  externalId  String?  @map("external_id") @db.VarChar(80)
   ext         Json     @default("{}")
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @map("created_at")

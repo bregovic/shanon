@@ -202,6 +202,11 @@ export interface ObjectHandlers {
   downloads?: Record<string, (ctx: EventContext, record: RecordData) => Promise<DownloadFile>>;
   /** původce záznamu pro workflow (komu jde úkol), když to není ten, kdo ho založil — null = nevím */
   originator?: (ctx: EventContext, record: RecordData) => Promise<string | null>;
+  /**
+   * Import: hodnoty pro nové záznamy podle celého souboru (např. výkaz podle nejstaršího a nejnovějšího data).
+   * Dostane převedené hodnoty všech řádků (bez odkazů); vrácená pole se doplní novým záznamům, které je nemají.
+   */
+  importDefaults?: (ctx: EventContext, rows: RecordData[]) => Promise<RecordData | void>;
 }
 
 export interface ExtensionDef {

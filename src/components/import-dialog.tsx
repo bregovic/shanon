@@ -245,6 +245,7 @@ export function ImportButton({
                       {report.errors.length
                         ? fill(labels.failed, { n: report.errors.length })
                         : fill(report.applied ? labels.done : labels.checkOk, { created: report.created, updated: report.updated })}
+                      {report.mapName && <div>{labels.mappingDetected.replace("{map}", report.mapName)}</div>}
                     </MessageBarBody>
                   </MessageBar>
                   {!!report.warnings.length && (
