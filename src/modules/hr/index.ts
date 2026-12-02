@@ -243,8 +243,9 @@ export const timesheetLine = defineObject({
   lockedWhen: { field: "status", equals: "invoiced" },
   quickEntry: {
     label: "@HR:QuickEntry",
-    fields: ["date", "description", "activityId", "hours", "qty"],
-    keep: ["date", "activityId"],
+    // kontrakt omezí nabídku činností (lookupFilter); bez práva na Kontrakty se pole nezobrazí
+    fields: ["date", "description", "contractId", "activityId", "hours", "qty"],
+    keep: ["date", "contractId", "activityId"],
     day: "date",
     owner: "employeeId",
     sum: "hours",

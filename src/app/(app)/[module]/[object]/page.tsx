@@ -88,7 +88,11 @@ export default async function ObjectListPage({ params, searchParams }: { params:
         def.quickEntry
           ? {
               label: t(def.quickEntry.label),
-              fields: def.quickEntry.fields.filter((f) => meta[f] && !hiddenFields(s.ctx, def).includes(f)).map((f) => meta[f]),
+              // odkaz na objekt, který uživatel nesmí číst (kontrakt u zaměstnance), by nešel vybrat — vynechat
+              fields: def.quickEntry.fields
+                .filter((f) => meta[f] && !hiddenFields(s.ctx, def).includes(f))
+                .filter((f) => def.fields[f].edt.kind !== "ref" || can(s.ctx.perms, def.fields[f].edt.refObject!, "read"))
+                .map((f) => meta[f]),
               keep: def.quickEntry.keep ?? [],
               day: def.quickEntry.day,
               owner: def.quickEntry.owner,
