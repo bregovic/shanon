@@ -1,14 +1,15 @@
 /** Jednoduchý ZIP (deflate) pro hromadné stažení souborů – bez knihovny, názvy v UTF-8. */
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
-export function zipFiles(files: { name: string; data: Buffer }[]): Buffer {
+export function zipFiles(files: { name: string; data: Buffer }[], opts: { paths?: boolean } = {}): Buffer {
   const local: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
   const used = new Set<string>();
   for (const f of files) {
     // stejné názvy: (2), (3)…
-    let name = f.name.replace(/[\/:*?"<>|]+/g, "_") || "soubor";
+    // paths: cesty v archivu zachovat (přebalení .xlsx), jinak jen název souboru ke stažení
+    let name = (opts.paths ? f.name.replace(/[:*?"<>|]+/g, "_") : f.name.replace(/[\/:*?"<>|]+/g, "_")) || "soubor";
     for (let i = 2; used.has(name.toLowerCase()); i++) name = f.name.replace(/(\.[^.]+)?$/, ` (${i})$1`);
     used.add(name.toLowerCase());
     const nameBuf = Buffer.from(name, "utf8");
