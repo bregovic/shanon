@@ -6,6 +6,7 @@
  */
 import { UserError, type DataApi, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
 import { fromCents, mulCents, sumCents, toScaled } from "@/core/money";
+import ExcelJS from "exceljs";
 
 const day = (v: unknown) => (v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : "");
 const monthStart = (v: unknown) => `${day(v).slice(0, 7)}-01`;
@@ -261,6 +262,13 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
   },
   // smazaný koncept faktury: řádky výkazů znovu k fakturaci (před smazáním — odkaz faktury by ho zablokoval)
   "ar.invoice": {
+    /** E-mail faktury: řádky výkazů, které se do ní vyfakturovaly, jako Excel v příloze. */
+    async mailAttachments(ctx, inv) {
+      if (!ctx.modules?.has("hr")) return [];
+      const lines = (await ctx.data.find("hr.timesheetLine", { invoiceId: String(inv.id) }, { take: 10000 })).sort((a, b) => day(a.date).localeCompare(day(b.date)));
+      if (!lines.length) return [];
+      return [{ name: `${ctx.t("@HR:TimesheetLines")} ${String(inv.invoiceNum ?? "")}.xlsx`.replace(/[^\p{L}\d .-]+/gu, "_"), type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data: await timesheetXlsx(ctx, lines) }];
+    },
     async beforeDelete(ctx, inv) {
       if (!ctx.modules?.has("hr")) return;
       const lines = await ctx.data.find("hr.timesheetLine", { invoiceId: String(inv.id) }, { take: 10000 });
@@ -269,3 +277,45 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
     },
   },
 };
+
+/** Excel s řádky výkazu (příloha e-mailu faktury): datum, popis, činnost, zaměstnanec, hodiny, množství, sazba, částka, součty. */
+async function timesheetXlsx(ctx: Parameters<NonNullable<ObjectHandlers["mailAttachments"]>>[0], lines: RecordData[]): Promise<Buffer> {
+  const ids = (f: string) => [...new Set(lines.map((l) => l[f]).filter(Boolean).map(String))];
+  const name = async (obj: string, f: string, label: (r: RecordData) => string) =>
+    new Map((ids(f).length ? await ctx.data.find(obj, { id: { in: ids(f) } }, { take: 5000 }) : []).map((r) => [String(r.id), label(r)]));
+  const acts = await name("hr.activity", "activityId", (r) => String(r.name ?? r.code ?? ""));
+  const emps = await name("hr.employee", "employeeId", (r) => [r.firstName, r.lastName].filter(Boolean).join(" ") || String(r.name ?? r.personalNum ?? ""));
+  const units = await name("inv.unit", "unitId", (r) => String(r.code ?? ""));
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(ctx.t("@HR:TimesheetLines").slice(0, 31));
+  ws.columns = [
+    { header: ctx.t("@SYS:Date"), key: "date", width: 12, style: { numFmt: "d.m.yyyy" } },
+    { header: ctx.t("@SYS:Description"), key: "description", width: 50 },
+    { header: ctx.t("@HR:Activity"), key: "activity", width: 28 },
+    { header: ctx.t("@HR:Employee"), key: "employee", width: 22 },
+    { header: ctx.t("@HR:Hours"), key: "hours", width: 10, style: { numFmt: "0.00" } },
+    { header: ctx.t("@HR:Qty"), key: "qty", width: 10, style: { numFmt: "0.##" } },
+    { header: ctx.t("@HR:Unit"), key: "unit", width: 8 },
+    { header: ctx.t("@HR:Rate"), key: "rate", width: 12, style: { numFmt: "#,##0.00" } },
+    { header: ctx.t("@HR:Amount"), key: "amount", width: 14, style: { numFmt: "#,##0.00" } },
+  ];
+  const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+  for (const l of lines)
+    ws.addRow({
+      date: l.date ? new Date(`${day(l.date)}T00:00:00Z`) : null,
+      description: String(l.description ?? ""),
+      activity: acts.get(String(l.activityId ?? "")) ?? "",
+      employee: emps.get(String(l.employeeId ?? "")) ?? "",
+      hours: num(l.hours),
+      qty: num(l.qty),
+      unit: l.qty !== null && l.qty !== undefined ? (units.get(String(l.unitId ?? "")) ?? "") : "",
+      rate: num(l.rate),
+      amount: num(l.amount),
+    });
+  const sum = (k: string) => fromCents(sumCents(lines.map((l) => toScaled(l[k] ?? 0, 2))));
+  const total = ws.addRow({ description: ctx.t("@SYS:Total"), hours: Number(sum("hours")), amount: Number(sum("amount")) });
+  total.font = { bold: true };
+  ws.getRow(1).font = { bold: true };
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}

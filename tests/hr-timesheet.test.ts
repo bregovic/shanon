@@ -8,6 +8,10 @@ import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
 import { deleteRecord, getRecord, listRecords, runAction, saveRecord } from "@/server/data";
 import { applyImportMap, importRecords } from "@/server/import";
+import { inTenant } from "@/server/data";
+import { invoiceMailDraft } from "@/server/mail";
+import { readFile } from "@/server/docuref";
+import ExcelJS from "exceljs";
 import { provisionTenant } from "@/server/provision";
 
 const client = createPrisma();
@@ -73,6 +77,21 @@ describe("pracovní výkazy a kontrakty", () => {
     await expect(saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-20", activityId: dev.id, hours: "1" }, undefined, client)).rejects.toMatchObject({ label: "@HR:TimesheetClosed" });
     const invLines = (await listRecords(T, "ar.invoiceLine", { filter: { invoiceId: String(inv.id) } }, client)).rows;
     expect(invLines.find((x) => x.unitId === unit.id)?.qty).toMatch(/^120\.50*$/);
+    // e-mail faktury: řádky výkazu jako Excel v příloze (vedle PDF)
+    const draft = await invoiceMailDraft(T, String(inv.id), client);
+    const files = await inTenant(T, (x) => x.tx.sysDocuRef.findMany({ where: { objectId: "int.mail", recordId: draft.open!.id, kind: "file" }, orderBy: { createdAt: "asc" } }), client);
+    expect(files.map((f) => f.name.split(".").pop())).toEqual(["pdf", "xlsx"]);
+    const xf = await readFile(T, files[1].id, client);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xf.data as unknown as ArrayBuffer);
+    const ws = wb.worksheets[0];
+    const billed = (await listRecords(T, "hr.timesheetLine", { filter: { invoiceId: String(inv.id) } }, client)).total;
+    expect(ws.rowCount).toBe(billed + 2); // záhlaví + řádky + Celkem
+    expect(ws.getRow(ws.rowCount).getCell(2).value).toBe("Celkem");
+    expect(ws.getRow(ws.rowCount).getCell(9).value).toBe(60525);
+    // text e-mailu bez výzvy k odpovědi
+    const mail = await getRecord(T, "int.mail", draft.open!.id, client);
+    expect(String(mail!.body)).not.toContain("odpovědět");
     // vyfakturovaný řádek je zamčený
     await expect(saveRecord(T, "hr.timesheetLine", String(l1.id), { ...line1, hours: "5" }, undefined, client)).rejects.toMatchObject({ label: "@SYS:Locked" });
     // smazaný koncept faktury: řádky znovu k fakturaci, výkaz Uzavřený

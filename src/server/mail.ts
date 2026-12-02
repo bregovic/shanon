@@ -12,7 +12,7 @@ import { ADMIN } from "@/core/security";
 import { writeLog } from "@/modules/int/drivers";
 import { deliverMail, parseAddresses } from "@/modules/int/mail";
 import { addFile, readFile } from "./docuref";
-import { inTenant, type Ctx } from "./data";
+import { handlersFor, inTenant, type Ctx } from "./data";
 import { printJob } from "./print";
 import { documentMailHtml } from "./mail-templates";
 import { fillMail, MAIL_DEFAULTS, MAIL_FIELDS, type MailDocKind } from "@/modules/org/mail-template";
@@ -104,6 +104,18 @@ async function draftFor(ctx: Ctx, id: string, spec: DraftSpec, client?: PrismaCl
     client,
   );
   await addFile(sysCtx(ctx), "int.mail", mailId, { name: `${(job.title || prep.num || "doklad").replace(/[^\w.-]+/g, "_")}.pdf`, type: "application/pdf", data: pdf }, client);
+  // další přílohy podle modulů (faktura → výkaz práce v Excelu, když se do ní vyfakturovaly řádky výkazů)
+  const extra = await inTenant(
+    ctx,
+    async (s) => {
+      const doc = await s.sys().api().get(spec.objectId, id);
+      const out: { name: string; type: string; data: Buffer }[] = [];
+      for (const h of handlersFor(ctx, spec.objectId)) if (h.mailAttachments && doc) out.push(...(await h.mailAttachments(s.sys().eventCtx(spec.objectId), doc)));
+      return out;
+    },
+    client,
+  );
+  for (const f of extra) await addFile(sysCtx(ctx), "int.mail", mailId, f, client);
   return { open: { object: "int.mail", id: mailId } };
 }
 

@@ -12,14 +12,14 @@ export const MAIL_DEFAULTS: Record<MailDocKind, { subject: string; body: string 
     body:
       "Dobrý den,\n\nv příloze vám posíláme fakturu č. {num} na částku {amount} {currency} se splatností {due}.\n\n" +
       "Platební údaje najdete na faktuře, zaplatit můžete i naskenováním QR kódu v bankovní aplikaci. Faktura obsahuje ISDOC pro snadné načtení do účetnictví.\n\n" +
-      "Děkujeme za spolupráci. Kdybyste měli jakýkoli dotaz, stačí odpovědět na tento e-mail.",
+      "Děkujeme za spolupráci.",
   },
   advance: {
     subject: "Zálohová faktura {num} – {company}",
     body:
       "Dobrý den,\n\nv příloze vám posíláme zálohovou fakturu (výzvu k platbě) č. {num} na částku {amount} {currency} se splatností {due}.\n\n" +
       "Po připsání platby vám pošleme daňový doklad. Zaplatit můžete i naskenováním QR kódu v bankovní aplikaci.\n\n" +
-      "Děkujeme a v případě dotazů stačí odpovědět na tento e-mail.",
+      "Děkujeme.",
   },
   receipt: {
     subject: "Účtenka {num} – {company}",
