@@ -68,6 +68,20 @@ export const LineStatus = defineEnum({
   ],
 });
 
+/** Stav pracovního výkazu (fakturační období). */
+export const TimesheetStatus = defineEnum({
+  id: "HrTimesheetStatus",
+  label: "@SYS:Status",
+  values: [
+    { value: "open", label: "@HR:TsOpen", color: "brand" },
+    { value: "closed", label: "@HR:TsClosed", color: "warning" },
+    { value: "invoiced", label: "@HR:TsInvoiced", color: "success" },
+  ],
+});
+
+/** Sazby a částky výkazů vidí jen ten, kdo smí číst Kontrakty (zaměstnanec s právem jen na výkazy ne). */
+const PRICES = "hr.contract";
+
 /**
  * Kontrakt: práce pro odběratele (měna, zaokrouhlení hodin, platnost). Řádky = činnosti / projekty s vlastní sazbou,
  * položkou faktury a příznakem fakturovatelné; činnost jen pro jednoho zaměstnance, prázdné = pro všechny.
@@ -120,7 +134,7 @@ export const activity = defineObject({
     code: { edt: Edts.Code },
     name: { edt: Edts.Name },
     billable: { edt: Edts.NoYes, label: "@HR:Billable", default: true },
-    rate: { edt: Edts.Price, label: "@HR:Rate", help: "@HR:RateHelp" },
+    rate: { edt: Edts.Price, label: "@HR:Rate", help: "@HR:RateHelp", readWith: PRICES },
     /** jednotka sazby: prázdné / hodina = vykazují se hodiny, jinak množství (m², ks…); z položky */
     unitId: { edt: refEdt("inv.unit", "@HR:Unit"), optionalRef: true, help: "@HR:UnitHelp" },
     /** jen pro tohoto zaměstnance (prázdné = všichni na kontraktu) */
@@ -134,7 +148,11 @@ export const activity = defineObject({
   defaultSort: { field: "code", dir: "asc" },
 });
 
-/** Pracovní výkaz: zaměstnanec × měsíc, řádky po dnech a hodinách (zakládá se i sám z řádku, např. importem). */
+/**
+ * Pracovní výkaz = fakturační období (společné pro všechny zaměstnance a kontrakty): řádky se zadávají do něj,
+ * Vyfakturovat z něj vystaví fakturu za každý kontrakt. Stav Otevřený → Uzavřený (nové řádky ne) → Vyfakturovaný.
+ * Řádek bez výkazu dostane nejnovější otevřený (obsahující jeho datum), jinak se založí výkaz za měsíc.
+ */
 export const timesheet = defineObject({
   id: "hr.timesheet",
   table: "hr_timesheet",
@@ -143,18 +161,22 @@ export const timesheet = defineObject({
   scope: "company",
   fields: {
     timesheetNum: { edt: Edts.Code, label: "@HR:TimesheetNum", mandatory: true },
-    /** prázdné = zaměstnanec přihlášeného uživatele */
-    employeeId: { edt: refEdt("hr.employee", "@HR:Employee") },
-    /** první den měsíce */
-    period: { edt: Edts.TransDate, label: "@HR:Period", default: "$today" },
+    /** prázdné = podle období (Prosinec 2026) */
+    name: { edt: Edts.Name },
+    period: { edt: Edts.TransDate, label: "@HR:PeriodFrom", default: "$today", mandatory: true },
+    /** prázdné = konec měsíce data Od */
+    periodTo: { edt: Edts.TransDate, label: "@HR:PeriodTo" },
+    status: { edt: enumEdt(TimesheetStatus), mandatory: true, default: "open", readOnly: true },
     totalHours: { edt: Hours, label: "@HR:TotalHours", readOnly: true },
     billableHours: { edt: Hours, label: "@HR:BillableHours", readOnly: true },
     note: { edt: Edts.Description },
+    /** starší výkazy (zaměstnanec × měsíc, do 12/2026) */
+    employeeId: { edt: refEdt("hr.employee", "@HR:Employee") },
   },
   titleField: "timesheetNum",
-  list: ["timesheetNum", "employeeId", "period", "totalHours", "billableHours", "note"],
-  form: [{ label: "@HR:Timesheet", fields: ["timesheetNum", "employeeId", "period", "totalHours", "billableHours", "note"] }],
-  unique: [["timesheetNum"], ["employeeId", "period"]],
+  list: ["timesheetNum", "name", "period", "periodTo", "status", "totalHours", "billableHours", "note"],
+  form: [{ label: "@HR:Timesheet", fields: ["timesheetNum", "name", "period", "periodTo", "status", "totalHours", "billableHours", "note"] }],
+  unique: [["timesheetNum"]],
   numberSeq: { field: "timesheetNum", seq: "HRTIMESHEET" },
   defaultSort: { field: "period", dir: "desc" },
   compactHeader: true,
@@ -164,9 +186,14 @@ export const timesheet = defineObject({
       field: "timesheetId",
       label: "@SYS:Lines",
       inline: true,
-      inherit: { employeeId: "employeeId" },
-      carry: ["date", "contractId", "activityId"],
+      // datum = dnes (výchozí), činnost z předchozího řádku / naposledy použitá
+      carry: ["activityId"],
     },
+  ],
+  actions: [
+    { id: "close", label: "@HR:Close", when: { field: "status", equals: "open" }, bulk: true },
+    { id: "reopen", label: "@HR:Reopen", when: { field: "status", equals: "closed" } },
+    { id: "invoice", label: "@HR:Invoice", icon: "post", module: "ar", bulk: true },
   ],
 });
 
@@ -181,8 +208,9 @@ export const timesheetLine = defineObject({
     timesheetId: { edt: refEdt("hr.timesheet", "@HR:Timesheet"), aliases: ["výkaz", "vykaz"] },
     date: { edt: Edts.TransDate, mandatory: true, default: "$today", aliases: ["datum", "den", "work date", "started"] },
     employeeId: { edt: refEdt("hr.employee", "@HR:Employee"), aliases: ["zaměstnanec", "zamestnanec", "pracovník", "pracovnik", "author", "user", "worker"] },
-    contractId: { edt: refEdt("hr.contract", "@HR:Contract"), mandatory: true, aliases: ["kontrakt", "zakázka", "zakazka", "projekt", "project"] },
-    activityId: { edt: refEdt("hr.activity", "@HR:Activity"), lookupFilter: { contractId: "contractId" }, aliases: ["činnost", "cinnost", "typ", "activity", "work type"] },
+    /** prázdné = kontrakt vybrané činnosti */
+    contractId: { edt: refEdt("hr.contract", "@HR:Contract"), aliases: ["kontrakt", "zakázka", "zakazka", "projekt", "project"] },
+    activityId: { edt: refEdt("hr.activity", "@HR:Activity"), lookupFilter: { contractId: "contractId" }, rememberLast: true, aliases: ["činnost", "cinnost", "typ", "activity", "work type"] },
     /** u činnosti v hodinách povinné (ověří obsluha), u činnosti v jednotkách odpracovaný čas (nepovinně) */
     hours: { edt: Hours, aliases: ["hodiny", "čas", "cas", "time spent", "time", "hours"] },
     /** množství v jednotce činnosti (m², ks…); u hodinové činnosti = hodiny */
@@ -190,8 +218,8 @@ export const timesheetLine = defineObject({
     unitId: { edt: refEdt("inv.unit", "@HR:Unit"), optionalRef: true, readOnly: true },
     description: { edt: Edts.Description, aliases: ["popis", "text", "work description", "comment", "summary"] },
     billable: { edt: Edts.NoYes, label: "@HR:Billable", default: true },
-    rate: { edt: Edts.Price, label: "@HR:Rate", readOnly: true },
-    amount: { edt: Edts.AmountCur, label: "@HR:Amount", readOnly: true },
+    rate: { edt: Edts.Price, label: "@HR:Rate", readOnly: true, readWith: PRICES },
+    amount: { edt: Edts.AmountCur, label: "@HR:Amount", readOnly: true, readWith: PRICES },
     currencyId: { edt: refEdt("sys.currency", "@SYS:Currency"), readOnly: true },
     customerId: { edt: refEdt("ar.customer", "@HR:Customer"), optionalRef: true, readOnly: true },
     status: { edt: enumEdt(LineStatus), mandatory: true, default: "open", readOnly: true },
@@ -200,9 +228,9 @@ export const timesheetLine = defineObject({
     externalId: { edt: Edts.Code, label: "@HR:ExternalId", aliases: ["issue key", "worklog id", "id"] },
   },
   titleField: "date",
-  list: ["date", "employeeId", "contractId", "activityId", "hours", "qty", "unitId", "description", "billable", "rate", "amount", "status"],
+  list: ["date", "description", "activityId", "hours", "qty", "unitId", "employeeId", "contractId", "billable", "rate", "amount", "status"],
   form: [
-    { label: "@SYS:General", fields: ["date", "employeeId", "contractId", "activityId", "hours", "qty", "unitId", "description", "billable"] },
+    { label: "@SYS:General", fields: ["date", "description", "activityId", "hours", "qty", "unitId", "employeeId", "contractId", "billable"] },
     { label: "@HR:Billing", fields: ["rate", "amount", "currencyId", "customerId", "status", "invoiceId", "timesheetId", "externalId"] },
   ],
   unique: [["externalId"]],
@@ -218,7 +246,7 @@ export default defineModule({
   icon: "People",
   dependsOn: ["sys"],
   objects: [employee, contract, activity, timesheet, timesheetLine],
-  enums: [LineStatus],
+  enums: [LineStatus, TimesheetStatus],
   menu: [
     { label: "@HR:Module", items: [{ object: "hr.employee" }, { object: "hr.timesheet" }, { object: "hr.timesheetLine" }, { object: "hr.contract" }] },
   ],
@@ -280,6 +308,18 @@ export default defineModule({
       Timesheets: "Pracovní výkazy",
       TimesheetNum: "Číslo výkazu",
       Period: "Měsíc",
+      PeriodFrom: "Období od",
+      PeriodTo: "Období do",
+      TsOpen: "Otevřený",
+      TsClosed: "Uzavřený",
+      TsInvoiced: "Vyfakturovaný",
+      Close: "Uzavřít",
+      Reopen: "Otevřít",
+      TimesheetClosed: "Výkaz {num} je uzavřený – řádek zadejte do otevřeného výkazu.",
+      TimesheetInvoicedReopen: "Vyfakturovaný výkaz nejde otevřít – nejdřív smažte jeho faktury.",
+      NoContract: "Vyberte činnost.",
+      NothingToInvoiceTs: "Výkaz {num} nemá nic k fakturaci.",
+      InvoicedTs: "Výkaz {num}: vystaveno faktur {count}.",
       TotalHours: "Hodin celkem",
       BillableHours: "Fakturovatelných hodin",
       TimesheetLine: "Řádek výkazu",
@@ -352,6 +392,18 @@ export default defineModule({
       Timesheets: "Timesheets",
       TimesheetNum: "Timesheet number",
       Period: "Month",
+      PeriodFrom: "Period from",
+      PeriodTo: "Period to",
+      TsOpen: "Open",
+      TsClosed: "Closed",
+      TsInvoiced: "Invoiced",
+      Close: "Close",
+      Reopen: "Reopen",
+      TimesheetClosed: "Timesheet {num} is closed – enter the line into an open timesheet.",
+      TimesheetInvoicedReopen: "An invoiced timesheet cannot be reopened – delete its invoices first.",
+      NoContract: "Choose the activity.",
+      NothingToInvoiceTs: "Timesheet {num} has nothing to invoice.",
+      InvoicedTs: "Timesheet {num}: {count} invoices issued.",
       TotalHours: "Total hours",
       BillableHours: "Billable hours",
       TimesheetLine: "Timesheet line",

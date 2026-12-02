@@ -5,7 +5,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type RecordData } from "@/core/module";
 import { can } from "@/core/security";
 import { displayValue } from "@/lib/meta";
-import { getObject, inTenant, type Ctx } from "./data";
+import { getObject, inTenant, restrictedFields, type Ctx } from "./data";
 import { prisma } from "./db";
 import type { T } from "./i18n";
 import { fieldsMeta } from "./ui";
@@ -29,6 +29,8 @@ export async function recordHistory(ctx: Ctx, objectId: string, recordId: string
     client,
   );
   const meta = fieldsMeta(ctx, def, t);
+  // pole, která uživatel nesmí vidět (ceny výkazů), ani v historii
+  for (const n of restrictedFields(ctx, def)) delete meta[n];
   const userIds = [...new Set(rows.map((r) => r.userId).filter(Boolean))] as string[];
   const users = await (client ?? prisma).sysUser.findMany({ where: { id: { in: userIds }, tenantId: ctx.tenantId }, select: { id: true, name: true } });
   const userName = new Map(users.map((u) => [u.id, u.name]));

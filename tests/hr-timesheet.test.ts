@@ -1,7 +1,8 @@
 /**
- * Pracovní výkazy: zaměstnanec podle uživatele, zaokrouhlení na čtvrthodiny, sazba z činnosti kontraktu,
- * výkaz za měsíc se založí sám, Vyfakturovat (jen fakturovatelné) → koncept faktury, smazání faktury vrátí řádky,
- * import z jiného systému přes mapování z Integrace.
+ * Pracovní výkazy: výkaz = fakturační období (společné), řádek dostane kontrakt z činnosti a zaměstnance podle
+ * uživatele, zaokrouhlení na čtvrthodiny, sazba z činnosti; řádek bez výkazu → nejnovější otevřený; uzavřený výkaz
+ * nové řádky nepřijme; Vyfakturovat výkaz (jen fakturovatelné) → faktura za kontrakt, smazání faktury vrátí řádky;
+ * ceny vidí jen kdo smí číst Kontrakty; import z jiného systému přes mapování z Integrace.
  */
 import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
@@ -34,11 +35,12 @@ describe("pracovní výkazy a kontrakty", () => {
     expect([fromItem.code, fromItem.name, fromItem.rate, fromItem.unitId]).toEqual(["MYTI", "Mytí podlah", "450.00", unit.id]);
     await expect(saveRecord(T, "hr.activity", null, { contractId: c.id }, undefined, client)).rejects.toMatchObject({ fields: { code: "@SYS:Required" } });
 
-    // výkaz bez zaměstnance = můj
-    const ts = await saveRecord(T, "hr.timesheet", null, { period: "2026-11-17" }, undefined, client);
-    expect([ts.employeeId, String(ts.period).slice(0, 10)]).toEqual([emp.id, "2026-11-01"]);
-    const l1 = await saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-03", contractId: c.id, activityId: dev.id, hours: "2.1", description: "3h účtování" }, undefined, client);
-    expect([l1.hours, l1.rate, l1.amount, l1.billable, l1.employeeId]).toEqual(["2.25", "1200.00", "2700.00", true, emp.id]);
+    // výkaz = období: název a konec měsíce se doplní, stav Otevřený
+    const ts = await saveRecord(T, "hr.timesheet", null, { period: "2026-11-01" }, undefined, client);
+    expect([ts.name, String(ts.periodTo).slice(0, 10), ts.status]).toEqual(["Listopad 2026", "2026-11-30", "open"]);
+    // řádek: jen činnost → kontrakt z činnosti, zaměstnanec = můj
+    const l1 = await saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-03", activityId: dev.id, hours: "2.1", description: "3h účtování" }, undefined, client);
+    expect([l1.hours, l1.rate, l1.amount, l1.billable, l1.employeeId, l1.contractId]).toEqual(["2.25", "1200.00", "2700.00", true, emp.id, c.id]);
     const intAct = (await listRecords(T, "hr.activity", { filter: { code: "INT" } }, client)).rows[0];
     await saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-04", contractId: c.id, activityId: intAct.id, hours: "1" }, undefined, client);
     // činnost v m²: zadává se množství, částka = množství × sazba, hodiny nepovinné
@@ -46,26 +48,40 @@ describe("pracovní výkazy a kontrakty", () => {
     const lm = await saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-05", contractId: c.id, activityId: fromItem.id, qty: "120.5" }, undefined, client);
     expect([lm.qty, lm.unitId, lm.amount, lm.hours]).toEqual(["120.5000", unit.id, "54225.00", "0.00"]);
     expect(l1.qty).toBe("2.2500");
-    // řádek bez výkazu (jiný měsíc) → výkaz se založí
-    const l3 = await saveRecord(T, "hr.timesheetLine", null, { date: "2026-12-01", contractId: c.id, activityId: dev.id, hours: "3" }, undefined, client);
-    expect(l3.timesheetId).not.toBe(ts.id);
     const tsNow = (await getRecord(T, "hr.timesheet", String(ts.id), client))!;
     expect([tsNow.totalHours, tsNow.billableHours]).toEqual(["3.25", "2.25"]);
+    // řádek bez výkazu → nejnovější otevřený výkaz
+    const l3 = await saveRecord(T, "hr.timesheetLine", null, { date: "2026-12-01", activityId: dev.id, hours: "3" }, undefined, client);
+    expect(l3.timesheetId).toBe(ts.id);
+    // ceny vidí jen kdo smí číst Kontrakty
+    const E = { ...T, perms: { admin: false, levels: { "hr.timesheet": "write" as const, "hr.timesheetLine": "write" as const, "hr.activity": "read" as const } } };
+    const seen = (await listRecords(E, "hr.timesheetLine", { filter: { timesheetId: String(ts.id) }, totals: true }, client));
+    expect(seen.rows.every((r) => !("rate" in r) && !("amount" in r))).toBe(true);
+    expect(seen.totals?.amount).toBeUndefined();
+    expect("rate" in (await getRecord(E, "hr.activity", String(dev.id), client))!).toBe(false);
+    expect((await getRecord(T, "hr.timesheetLine", String(l1.id), client))!.rate).toBe("1200.00");
 
-    // fakturace do 30. 11.: jen fakturovatelný listopad
-    await runAction(T, "hr.contract", String(c.id), "invoice", client, undefined, { dateTo: "2026-11-30" });
+    // fakturace z výkazu: faktura za kontrakt (fakturovatelné řádky), výkaz Vyfakturovaný
+    await runAction(T, "hr.timesheet", String(ts.id), "invoice", client);
     const line1 = (await getRecord(T, "hr.timesheetLine", String(l1.id), client))!;
     expect(line1.status).toBe("invoiced");
     const inv = (await getRecord(T, "ar.invoice", String(line1.invoiceId), client))!;
-    expect([inv.customerId, inv.amountNet]).toEqual([cust.id, "56925.00"]);
+    expect([inv.customerId, inv.amountNet]).toEqual([cust.id, "60525.00"]);
+    expect((await getRecord(T, "hr.timesheet", String(ts.id), client))!.status).toBe("invoiced");
+    // vyfakturovaný výkaz nový řádek nepřijme
+    await expect(saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-20", activityId: dev.id, hours: "1" }, undefined, client)).rejects.toMatchObject({ label: "@HR:TimesheetClosed" });
     const invLines = (await listRecords(T, "ar.invoiceLine", { filter: { invoiceId: String(inv.id) } }, client)).rows;
     expect(invLines.find((x) => x.unitId === unit.id)?.qty).toMatch(/^120\.50*$/);
-    expect((await getRecord(T, "hr.timesheetLine", String(l3.id), client))!.status).toBe("open");
     // vyfakturovaný řádek je zamčený
     await expect(saveRecord(T, "hr.timesheetLine", String(l1.id), { ...line1, hours: "5" }, undefined, client)).rejects.toMatchObject({ label: "@SYS:Locked" });
-    // smazaný koncept faktury: řádky znovu k fakturaci
+    // smazaný koncept faktury: řádky znovu k fakturaci, výkaz Uzavřený
     await deleteRecord(T, "ar.invoice", String(inv.id), client);
     expect((await getRecord(T, "hr.timesheetLine", String(l1.id), client))!.status).toBe("open");
+    expect((await getRecord(T, "hr.timesheet", String(ts.id), client))!.status).toBe("closed");
+    // žádný otevřený výkaz → řádek založí výkaz za měsíc svého data
+    const l4 = await saveRecord(T, "hr.timesheetLine", null, { date: "2026-12-05", activityId: dev.id, hours: "1" }, undefined, client);
+    const dec = (await getRecord(T, "hr.timesheet", String(l4.timesheetId), client))!;
+    expect([dec.name, dec.status]).toEqual(["Prosinec 2026", "open"]);
 
     // import z Jiry přes mapování
     const map = await saveRecord(T, "int.importMap", null, { code: "JIRA", name: "Jira worklog", objectId: "hr.timesheetLine" }, undefined, client);
@@ -85,7 +101,7 @@ describe("pracovní výkazy a kontrakty", () => {
     expect(r.errors).toEqual([]);
     expect(r.created).toBe(2);
     const w1 = (await listRecords(T, "hr.timesheetLine", { filter: { externalId: "W-1" } }, client)).rows[0];
-    expect([w1.hours, w1.contractId, w1.activityId, w1.description, w1.timesheetId]).toEqual(["1.25", c.id, dev.id, "Uzávěrka", ts.id]);
+    expect([w1.hours, w1.contractId, w1.activityId, w1.description, w1.timesheetId]).toEqual(["1.25", c.id, dev.id, "Uzávěrka", dec.id]);
     // opakovaný import aktualizuje podle Id ve zdroji
     const again = await importRecords(T, "hr.timesheetLine", mapped, { dryRun: false, lang: "cs" }, client);
     expect([again.created, again.updated]).toEqual([0, 2]);
