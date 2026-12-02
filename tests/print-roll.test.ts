@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitRoll, flowGroups, layoutForPaper, PAPERS } from "@/core/print";
+import { fitRoll, flowGroups, layoutForPaper, PAPERS, tableColumns } from "@/core/print";
 import { printCss } from "@/lib/print-render";
 import { receiptLayoutA6, receiptPrintable } from "@/modules/prt/printables";
 
@@ -55,5 +55,25 @@ describe("účtenka na A6", () => {
     const layouts = [receiptPrintable.defaultLayout(), ...(receiptPrintable.legacyLayouts ?? [])];
     for (const l of [...layouts, ...layouts.map((l) => fitRoll(l, "receipt58"))])
       for (const g of flowGroups(l, data({ qr: "SPD*1.0", vs: "1", cashGiven: 100, rounding: 0.2, fik: "x", vatPayer: true }))) expect(g.columns).toHaveLength(1);
+  });
+});
+
+describe("sloupce tabulky podle obsahu", () => {
+  const cols = [
+    { field: "description", label: "Položka", width: 60 },
+    { field: "qty", label: "Množství", width: 22, align: "right" as const, unitFrom: "unit" },
+    { field: "unit", label: "MJ", width: 12, hideEmpty: true },
+    { field: "net", label: "Bez DPH", width: 25, align: "right" as const },
+  ];
+  it("stejná jednotka všech řádků → do hlavičky množství, sloupec MJ pryč, šířka zůstane", () => {
+    const c = tableColumns(cols, [{ unit: "h" }, { unit: "h" }]);
+    expect(c.map((x) => x.label)).toEqual(["Položka", "Množství (h)", "Bez DPH"]);
+    expect(c.reduce((s, x) => s + x.width, 0)).toBe(119);
+  });
+  it("různé jednotky = beze změny; žádná jednotka = sloupec MJ skrytý, šířku dostane popis", () => {
+    expect(tableColumns(cols, [{ unit: "h" }, { unit: "ks" }]).map((x) => x.label)).toEqual(["Položka", "Množství", "MJ", "Bez DPH"]);
+    const none = tableColumns(cols, [{ unit: "" }]);
+    expect(none.map((x) => x.field)).toEqual(["description", "qty", "net"]);
+    expect(none[0].width).toBe(72);
   });
 });

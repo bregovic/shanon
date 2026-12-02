@@ -327,6 +327,7 @@ export class Session {
         if (this.ctx.warnings && !this.ctx.warnings.includes(text)) this.ctx.warnings.push(text);
       },
       createdBy: (o, id) => s.createdBy(o, id),
+      userName: (u) => s.userName(u),
       copyAttachments: (fo, fid, to, tid) => s.copyAttachments(fo, fid, to, tid),
     };
   }
@@ -339,6 +340,13 @@ export class Session {
     const by = (row?.createdBy as string | null | undefined) ?? null;
     if (!by) return null;
     return (await this.tx.sysUser.count({ where: { id: by, tenantId: this.ctx.tenantId } })) ? by : null;
+  }
+
+  /** jméno uživatele tenanta (aplikační role čte ze sys_user jen id, jméno, e-mail…) */
+  async userName(userId: string): Promise<string | null> {
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+    const u = await this.tx.sysUser.findFirst({ where: { id: userId, tenantId: this.ctx.tenantId }, select: { name: true } });
+    return u?.name ?? null;
   }
 
   /** původce záznamu pro workflow: obsluha objektu (`originator`), jinak kdo záznam založil */

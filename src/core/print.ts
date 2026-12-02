@@ -31,6 +31,38 @@ export interface PrintColumn {
   width: number;
   align?: "left" | "right" | "center";
   format?: ValueFormat;
+  /** sloupec bez hodnoty ve všech řádcích se nevytiskne (šířku dostane nejširší textový sloupec) */
+  hideEmpty?: boolean;
+  /** pole jednotky (např. "unit"): mají-li ji všechny řádky stejnou, přidá se do hlavičky („Množství (h)“) a sloupec jednotky se skryje */
+  unitFrom?: string;
+}
+
+/** Sloupce tabulky k tisku podle obsahu řádků (`hideEmpty`, `unitFrom`); skrytou šířku dostane nejširší levý sloupec. */
+export function tableColumns(cols: PrintColumn[], rows: Record<string, unknown>[]): PrintColumn[] {
+  const val = (r: Record<string, unknown>, f: string) => String(r[f] ?? "").trim();
+  const out = cols.map((c) => ({ ...c }));
+  const hidden = new Set<string>();
+  for (const c of out) {
+    if (!c.unitFrom || !rows.length) continue;
+    const units = rows.map((r) => val(r, c.unitFrom!));
+    const unitCol = out.find((u) => u.field === c.unitFrom);
+    if (units[0] && units.every((u) => u === units[0])) {
+      c.label = `${c.label} (${units[0]})`;
+      hidden.add(c.unitFrom);
+      // šířku sloupce jednotky dostane množství (delší hlavička se nezalomí)
+      if (unitCol) {
+        c.width += unitCol.width;
+        unitCol.width = 0;
+      }
+    }
+  }
+  for (const c of out) if (c.hideEmpty && !rows.some((r) => val(r, c.field))) hidden.add(c.field);
+  if (!hidden.size) return out;
+  const keep = out.filter((c) => !hidden.has(c.field));
+  const freed = out.filter((c) => hidden.has(c.field)).reduce((s, c) => s + c.width, 0);
+  const wide = keep.filter((c) => (c.align ?? "left") === "left").sort((a, b) => b.width - a.width)[0] ?? keep[0];
+  if (wide) wide.width += freed;
+  return keep;
 }
 
 export interface PrintElement {

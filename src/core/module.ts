@@ -128,6 +128,8 @@ export interface DataApi {
   warn?(ref: string, params?: Record<string, string>): void;
   /** kdo záznam založil — jen skutečný uživatel tenanta (ne dávka, API, portál), jinak null */
   createdBy?(objectId: string, id: string): Promise<string | null>;
+  /** jméno uživatele tenanta (tisk „Vystavil“), jinak null */
+  userName?(userId: string): Promise<string | null>;
   /** zkopírovat soubory příloh záznamu k jinému záznamu (zalistování dokladu) */
   copyAttachments?(fromObject: string, fromId: string, toObject: string, toId: string): Promise<number>;
 }

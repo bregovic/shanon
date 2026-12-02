@@ -403,6 +403,10 @@ export function PrintDesigner({
                             <Input size="small" type="number" value={String(c.width)} onChange={(_, d) => setCol({ width: Number(d.value) || 10 })} aria-label={L.Width} />
                             <Button size="small" appearance="subtle" icon={<Delete20Regular />} aria-label={L.Remove} onClick={() => setEl(sel.id, { columns: (sel.columns ?? []).filter((_, j) => j !== i) })} />
                             <Input size="small" value={c.label} onChange={(_, d) => setCol({ label: d.value })} aria-label={L.Header} style={{ gridColumn: "1 / 4" }} />
+                            <Checkbox label={L.HideEmpty} checked={!!c.hideEmpty} onChange={(_, d) => setCol({ hideEmpty: !!d.checked })} style={{ gridColumn: "1 / 4" }} />
+                            {c.field === "qty" && (
+                              <Checkbox label={L.UnitInHeader} checked={!!c.unitFrom} onChange={(_, d) => setCol({ unitFrom: d.checked ? "unit" : undefined })} style={{ gridColumn: "1 / 4" }} />
+                            )}
                           </div>
                         );
                       })}

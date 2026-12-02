@@ -53,6 +53,31 @@ async function createCustomer(data: DataApi, p: OcrParty): Promise<RecordData> {
   return c ?? (await createPartner(data, String(subj!.id), "ar.customer"));
 }
 
+/** Skupiny zápisů jednotky (ISDOC posílá kód UN/ECE nebo text) — první = kód v číselníku. */
+const UNIT_ALIASES = [
+  ["h", "hod", "hodina", "hodiny", "hr", "hrs", "hour", "hours", "hur"],
+  ["ks", "kus", "kusy", "pcs", "pc", "c62", "ea"],
+  ["den", "dny", "dní", "day", "days", "dav"],
+  ["měs", "měsíc", "mes", "month", "mon"],
+  ["kg", "kgm"],
+  ["m2", "m²", "mtk"],
+];
+const unitKey = (code: unknown) => {
+  const c = String(code ?? "").trim().toLowerCase().replace(/\.$/, "");
+  return UNIT_ALIASES.find((g) => g.includes(c))?.[0] ?? c;
+};
+
+/** Jednotka řádku z číselníku podle kódu z ISDOC (h = hod = HUR…); nenajde-li, řádek bez jednotky. */
+function unitFinder(data: DataApi) {
+  let units: RecordData[] | null = null;
+  return async (code: string | null): Promise<string | null> => {
+    if (!code) return null;
+    units ??= await data.find("inv.unit", {}, { take: 500 }).catch(() => []);
+    const k = unitKey(code);
+    return (units.find((u) => unitKey(u.code) === k)?.id as string) ?? null;
+  };
+}
+
 /** Kontrola a založení jedné faktury (v transakci). */
 async function importOne(data: DataApi, r: OcrResult, write: boolean, report: ImportReport): Promise<string | null> {
   const err = (message: string) => {
@@ -88,12 +113,14 @@ async function importOne(data: DataApi, r: OcrResult, write: boolean, report: Im
     description: r.note?.slice(0, 255) ?? null,
   });
   const lines = r.lines.length ? r.lines : [{ description: r.docNumber, qty: 1, unit: null, unitPrice: r.amountNet ?? r.amountGross ?? 0, taxRate: null, amountNet: null }];
+  const unitOf = unitFinder(data);
   for (const l of lines) {
     const rate = l.taxRate ?? (r.amountNet ? Math.round(((r.taxAmount ?? 0) / r.amountNet) * 100) : null);
     await data.create("ar.invoiceLine", {
       invoiceId: header.id,
       description: String(l.description ?? "—").slice(0, 255),
       qty: l.qty ?? 1,
+      unitId: await unitOf(l.unit),
       unitPrice: l.unitPrice ?? l.amountNet ?? 0,
       taxCodeId: await taxCodeFor(data, rate, "output"),
     });
