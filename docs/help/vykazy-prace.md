@@ -57,8 +57,9 @@ Sazby a částky (na činnostech i na řádcích výkazů, v součtech, exportu 
    - **složený sloupec** `{Timesheet ID}-{Daily reporting - Date}-{Daily reporting - Reference text}` → *Id ve zdroji*,
      když soubor nemá jedinečné číslo řádku,
    - **Sloupce souboru** na mapování (např. `Číslo plnění; Účetní položka`): Import pak soubor pozná sám.
-2. V seznamu Řádky výkazů → **Import** → soubor (CSV, Excel .xlsx i starší .xls) → Zkontrolovat → Importovat. Mapování
-   se vybere podle hlavičky souboru (nebo ho zvolte ručně); které se použilo, ukáže výsledek kontroly.
+2. V seznamu Řádky výkazů → **Import** → soubor nebo **víc souborů najednou** (CSV, Excel .xlsx i starší .xls, např.
+   Seyfor i IGS) → Zkontrolovat → Importovat. Mapování se vybere podle hlavičky každého souboru (nebo ho zvolte ručně);
+   výsledek kontroly ukáže po souborech, které mapování se použilo a kolik řádků přibude.
 3. Sloupec **Id ve zdroji** (např. id worklogu) zajistí, že opakovaný import řádky aktualizuje, a ne zdvojí.
 4. Činnost se hledá v kontraktu řádku – dva kontrakty můžou mít činnosti se stejným kódem.
 5. Řádky dostanou otevřený výkaz, který pokrývá celé období souboru; když žádný není, založí se výkaz od nejstaršího do

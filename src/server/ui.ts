@@ -217,6 +217,7 @@ export function uiLabels(t: T) {
       mapping: t("@SYS:ImportMapping"),
       mappingNone: t("@SYS:ImportMappingNone"),
       mappingDetected: t("@SYS:ImportMappingDetected"),
+      fileResult: t("@SYS:ImportFileResult"),
     },
     docuref: {
       attachments: t("@SYS:Attachments"),

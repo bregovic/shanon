@@ -67,8 +67,8 @@ export function ImportButton({
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const file = files[0] ?? null;
-  // vydané faktury: víc souborů ISDOC (i ZIP) najednou
-  const multi = objectId === "ar.invoice";
+  // vydané faktury: víc souborů ISDOC (i ZIP) najednou; ostatní objekty víc souborů po jednom (výkazy Seyfor + IGS)
+  const isdoc = objectId === "ar.invoice";
   const [images, setImages] = useState<File[]>([]);
   const [imageDir, setImageDir] = useState<string | null>(null);
   const filesInput = useRef<HTMLInputElement>(null);
@@ -84,19 +84,25 @@ export function ImportButton({
     if (!file) return;
     setBusy(true);
     setError(undefined);
-    // víc souborů: každý zvlášť (limit těla akce), výsledky sečíst; chyba souboru = přeskočen s upozorněním
+    // víc souborů: každý zvlášť (limit těla akce, mapování podle hlavičky každého souboru), výsledek po souborech.
+    // ISDOC: chyba souboru = přeskočen s upozorněním; jinak chyba blokuje Importovat jako u jednoho souboru
     if (files.length > 1) {
-      const sum: ImportReport = { total: 0, created: 0, updated: 0, skipped: 0, columns: [], missing: [], errors: [], warnings: [], applied: false };
+      const sum: ImportReport = { total: 0, created: 0, updated: 0, skipped: 0, columns: [], missing: [], errors: [], warnings: [], applied: false, files: [] };
       for (const [i, f] of files.entries()) {
         const fd = new FormData();
         fd.set("objectId", objectId);
         fd.set("file", f);
         fd.set("dryRun", dryRun ? "1" : "0");
+        if (mapId) fd.set("mapId", mapId);
+        if (fixed) fd.set("fixed", JSON.stringify(fixed));
         const res = await importAction(fd).catch(() => null);
         if (!res?.ok) {
+          const message = `${f.name}: ${res?.ok === false ? res.message : "?"}`;
           sum.total++;
           sum.skipped++;
-          sum.warnings.push({ row: i + 1, column: f.name, message: `${f.name}: ${res?.ok === false ? res.message : "?"}` });
+          if (isdoc) sum.warnings.push({ row: i + 1, column: f.name, message });
+          else sum.errors.push({ row: 0, column: f.name, message });
+          sum.files!.push({ name: f.name, created: 0, updated: 0, errors: 1 });
           continue;
         }
         const r = res.data;
@@ -104,10 +110,14 @@ export function ImportButton({
         sum.created += r.created;
         sum.updated += r.updated;
         sum.skipped += r.skipped + (r.errors.length ? 1 : 0);
-        for (const x of [...r.errors, ...r.warnings]) sum.warnings.push({ row: i + 1, column: f.name, message: x.message.startsWith(f.name) ? x.message : `${f.name}: ${x.message}` });
+        const tag = (m: string) => (m.startsWith(f.name) ? m : `${f.name}: ${m}`);
+        for (const x of r.warnings) sum.warnings.push({ row: x.row, column: f.name, message: tag(x.message) });
+        for (const x of r.errors) (isdoc ? sum.warnings : sum.errors).push({ row: x.row, column: x.column ? `${f.name} · ${x.column}` : f.name, message: x.message });
+        for (const m of r.missing) if (!sum.missing.includes(m)) sum.missing.push(m);
+        sum.files!.push({ name: f.name, created: r.created, updated: r.updated, errors: r.errors.length, map: r.mapName });
         if (r.applied) sum.applied = true;
       }
-      if (!dryRun) sum.applied = true;
+      if (!dryRun && (isdoc || !sum.errors.length)) sum.applied = true;
       setBusy(false);
       setReport(sum);
       if (sum.applied) onDone();
@@ -178,8 +188,8 @@ export function ImportButton({
                 <input
                   ref={input}
                   type="file"
-                  accept={multi ? ".csv,.txt,.xml,.xlsx,.xls,.isdoc,.isdocx,.pdf,.zip" : ".csv,.txt,.xml,.xlsx,.xls"}
-                  multiple={multi}
+                  accept={isdoc ? ".csv,.txt,.xml,.xlsx,.xls,.isdoc,.isdocx,.pdf,.zip" : ".csv,.txt,.xml,.xlsx,.xls"}
+                  multiple
                   aria-label={labels.title}
                   onChange={(e) => {
                     const f = e.target.files?.[0] ?? null;
@@ -248,6 +258,16 @@ export function ImportButton({
                       {report.mapName && <div>{labels.mappingDetected.replace("{map}", report.mapName)}</div>}
                     </MessageBarBody>
                   </MessageBar>
+                  {!!report.files?.length && (
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {report.files.map((f) => (
+                        <li key={f.name}>
+                          <b>{f.name}</b>
+                          {f.map ? ` · ${f.map}` : ""} · {fill(labels.fileResult, { created: f.created, updated: f.updated, errors: f.errors })}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {!!report.warnings.length && (
                     <MessageBar intent="warning">
                       <MessageBarBody>
