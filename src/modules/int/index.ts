@@ -440,7 +440,8 @@ export const document = defineObject({
     target: { edt: enumEdt(DocTarget), mandatory: true, default: "auto" },
     status: { edt: enumEdt(DocStatus), mandatory: true, default: "new", readOnly: true },
     docType: { edt: enumEdt(OcrDocType) },
-    paymentState: { edt: enumEdt(DocPaymentState), mandatory: true, default: "toPay" },
+    // poslední volba uživatele (SysLastValue) se předvolí na obrazovce Načíst doklady
+    paymentState: { edt: enumEdt(DocPaymentState), mandatory: true, default: "toPay", rememberLast: true },
     /** jak jistě vytěžení doklad přečetlo; nejisté údaje vyjmenuje */
     confidence: { edt: enumEdt(OcrConfidence), readOnly: true },
     uncertain: { edt: Edts.Description, label: "@INT:Uncertain", readOnly: true },
@@ -477,7 +478,7 @@ export const document = defineObject({
     senderEmail: { edt: Str("IntSenderEmail", "@INT:SenderEmail", 254), readOnly: true },
     senderNote: { edt: Edts.Description, label: "@INT:SenderNote", readOnly: true },
     /** účtenka zaplacená zaměstnancem: zalistuje se na jeho dodavatele (profil ZAM) k proplacení */
-    employeeId: { edt: refEdt("hr.employee", "@INT:Employee"), optionalRef: true, help: "@INT:EmployeeHelp" },
+    employeeId: { edt: refEdt("hr.employee", "@INT:Employee"), optionalRef: true, help: "@INT:EmployeeHelp", rememberLast: true },
   },
   titleField: "docNum",
   list: ["docNum", "fileName", "status", "target", "partnerName", "docNumber", "issueDate", "dueDate", "currencyCode", "amountGross", "message", "resultTitle"],
@@ -1291,7 +1292,7 @@ export default defineModule({
       DocRcNoGroup: "Chybí skupina DPH PDP (Daně → Skupiny DPH) – kódy přenesené povinnosti nejde přiřadit.",
       DocListSumDiff: "Celkem konceptu {invoice} se liší od dokladu {doc} – zkontrolujte DPH na řádcích.",
       ImportPaymentState: "Výchozí úhrada načtených dokladů",
-      ImportPaymentStateHelp: "Předvolí úhradu na obrazovce Načíst doklady (např. Uhrazeno). Prázdné = K úhradě. Doklady z portálů a pošty se neřídí tímto nastavením.",
+      ImportPaymentStateHelp: "Předvolí úhradu na obrazovce Načíst doklady (např. Uhrazeno), dokud uživatel nezvolí jinou – pak se mu předvolí jeho poslední volba. Prázdné = K úhradě. Doklady z portálů a pošty se neřídí tímto nastavením.",
       DocImportQueued: "uloženo, zpracuje se na pozadí",
       Confidence: "Jistota vytěžení",
       ConfidenceHigh: "Jisté",
@@ -2049,7 +2050,7 @@ export default defineModule({
       DocRcNoGroup: "Tax group PDP is missing (Tax → Tax groups) – reverse-charge codes cannot be assigned.",
       DocListSumDiff: "Draft total {invoice} differs from the document {doc} – check VAT on the lines.",
       ImportPaymentState: "Default payment of loaded documents",
-      ImportPaymentStateHelp: "Preselects the payment on the Load documents screen (e.g. Paid). Empty = To pay. Documents from portals and mail are not affected.",
+      ImportPaymentStateHelp: "Preselects the payment on the Load documents screen (e.g. Paid) until the user picks another one – then their last choice is preselected. Empty = To pay. Documents from portals and mail are not affected.",
       DocImportQueued: "saved, processing in the background",
       Confidence: "Extraction confidence",
       ConfidenceHigh: "Confident",

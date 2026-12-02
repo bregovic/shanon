@@ -62,7 +62,8 @@ export function DocImportView(p: {
   const [target, setTarget] = useState(p.initialTarget);
   const [extract, setExtract] = useState(true);
   const [docType, setDocType] = useState("auto");
-  const [payment, setPayment] = useState(p.defaultPayment && (p.defaultPayment !== "employee" || p.employees.length) ? p.defaultPayment : p.defaultEmployeeId ? "employee" : "toPay");
+  // poslední volba / Parametry integrace, jinak K úhradě (Placeno zaměstnancem se samo nepředvolí)
+  const [payment, setPayment] = useState(p.defaultPayment && (p.defaultPayment !== "employee" || p.employees.length) ? p.defaultPayment : "toPay");
   const [employeeId, setEmployeeId] = useState(p.defaultEmployeeId ?? "");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);

@@ -25,12 +25,13 @@ export default async function DocImportPage({ searchParams }: { searchParams: Pr
   const employees = mods.has("hr")
     ? await inTenant(s.ctx, async (sess) => (await sess.sys().find("hr.employee", { active: true }, 1000, { lastName: "asc" })).map((e) => ({ id: String(e.id), label: `${e.personalNum} · ${e.name}`, email: String(e.email ?? "").toLowerCase() })))
     : [];
-  // výchozí úhrada z Parametrů integrace
-  const defaultPayment = await inTenant(s.ctx, async (sess) => {
+  // úhrada a zaměstnanec: poslední volba uživatele (SysLastValue), jinak výchozí úhrada z Parametrů integrace
+  const { defaultPayment, lastEmployee } = await inTenant(s.ctx, async (sess) => {
+    const last = async (field: string) => ((await sess.sys().find("sys.lastValue", { userId: s.ctx.userId, objectId: "int.document", field }, 1))[0]?.value as string | undefined) || null;
     const [p] = await sess.sys().find("int.parameters", {}, 1);
-    return (p?.importPaymentState as string | undefined) || null;
+    return { defaultPayment: (await last("paymentState")) ?? ((p?.importPaymentState as string | undefined) || null), lastEmployee: await last("employeeId") };
   });
-  const mine = employees.find((e) => e.email && e.email === s.user.email.toLowerCase())?.id ?? null;
+  const mine = (lastEmployee && employees.some((e) => e.id === lastEmployee) ? lastEmployee : null) ?? employees.find((e) => e.email && e.email === s.user.email.toLowerCase())?.id ?? null;
   return (
     <DocImportView
       crumbs={[{ label: k("Module"), href: "/int" }, { label: k("DocImport") }]}
