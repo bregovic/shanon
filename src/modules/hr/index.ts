@@ -186,6 +186,8 @@ export const timesheet = defineObject({
       field: "timesheetId",
       label: "@SYS:Lines",
       inline: true,
+      // kontrakt (z činnosti) a jednotka (z činnosti) se doplní samy; množství jen u činností v jednotkách
+      columns: ["date", "description", "activityId", "hours", "qty", "employeeId", "billable", "rate", "amount", "status"],
       // datum = dnes (výchozí), činnost z předchozího řádku / naposledy použitá
       carry: ["activityId"],
     },
@@ -228,7 +230,7 @@ export const timesheetLine = defineObject({
     externalId: { edt: Edts.Code, label: "@HR:ExternalId", aliases: ["issue key", "worklog id", "id"] },
   },
   titleField: "date",
-  list: ["date", "description", "activityId", "hours", "qty", "unitId", "employeeId", "contractId", "billable", "rate", "amount", "status"],
+  list: ["date", "description", "activityId", "hours", "qty", "employeeId", "contractId", "billable", "rate", "amount", "status"],
   form: [
     { label: "@SYS:General", fields: ["date", "description", "activityId", "hours", "qty", "unitId", "employeeId", "contractId", "billable"] },
     { label: "@HR:Billing", fields: ["rate", "amount", "currencyId", "customerId", "status", "invoiceId", "timesheetId", "externalId"] },

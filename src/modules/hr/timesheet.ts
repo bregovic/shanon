@@ -217,12 +217,13 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
       } else {
         if (empty(d.hours)) return { hours: "@HR:HoursRequired" };
         d.hours = roundHours(d.hours, c.roundingHours);
-        d.qty = d.hours;
+        // hodinová činnost: množství = hodiny, nevede se zvlášť (sloupec Množství je jen pro jednotky)
+        d.qty = null;
       }
       d.unitId = unit?.id ?? null;
       d.billable = act?.billable === false ? false : d.billable !== false;
       d.rate = act?.rate ?? null;
-      d.amount = d.rate === null ? null : fromCents(mulCents(d.qty, 4, d.rate, 2));
+      d.amount = d.rate === null ? null : fromCents(mulCents(empty(d.qty) ? d.hours : d.qty, 4, d.rate, 2));
       d.currencyId = c.currencyId ?? null;
       d.customerId = c.customerId ?? null;
       // výkaz: zadaný, jinak nejnovější otevřený (s datem v období), jinak nový za měsíc

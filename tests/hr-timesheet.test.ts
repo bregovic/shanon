@@ -47,7 +47,7 @@ describe("pracovní výkazy a kontrakty", () => {
     await expect(saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-05", contractId: c.id, activityId: fromItem.id, hours: "2" }, undefined, client)).rejects.toMatchObject({ fields: { qty: "@HR:QtyRequired" } });
     const lm = await saveRecord(T, "hr.timesheetLine", null, { timesheetId: ts.id, date: "2026-11-05", contractId: c.id, activityId: fromItem.id, qty: "120.5" }, undefined, client);
     expect([lm.qty, lm.unitId, lm.amount, lm.hours]).toEqual(["120.5000", unit.id, "54225.00", "0.00"]);
-    expect(l1.qty).toBe("2.2500");
+    expect(l1.qty).toBeNull(); // hodinová činnost: množství se nevede
     const tsNow = (await getRecord(T, "hr.timesheet", String(ts.id), client))!;
     expect([tsNow.totalHours, tsNow.billableHours]).toEqual(["3.25", "2.25"]);
     // řádek bez výkazu → nejnovější otevřený výkaz
