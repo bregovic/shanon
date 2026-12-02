@@ -102,6 +102,23 @@ interface Column {
   label: string;
   fields: FieldMeta[];
   width: number;
+  /** nejdelší text (popis): bere zbylou šířku, `width` je jen minimum */
+  flex?: boolean;
+}
+
+/**
+ * Šířka sloupce mřížky podle typu pole: krátké pevné údaje (datum, číslo, kód) úzce, odkaz středně, text podle
+ * délky; nejdelší textový sloupec pak dostane zbylé místo (viz `flex`).
+ */
+function columnWidth(f: FieldMeta): number {
+  if (f.kind === "bool") return 56;
+  if (f.kind === "date") return 100;
+  if (f.kind === "decimal") return 92;
+  if (f.kind === "int") return 72;
+  if (f.kind === "enum") return 120;
+  if (f.kind === "ref") return 180;
+  const len = f.maxLength ?? 60;
+  return len <= 20 ? 100 : len <= 60 ? 160 : 220;
 }
 
 const visible = (f: FieldMeta, v: Values) => !f.visibleWhen || f.visibleWhen.in.includes(String(v[f.visibleWhen.field] ?? ""));
@@ -234,11 +251,13 @@ export function InlineLines({
           key: f.gridColumn ?? f.name,
           label: f.label,
           fields: [f],
-          width: f.kind === "ref" ? 190 : f.kind === "decimal" ? 110 : f.kind === "date" ? 110 : f.kind === "enum" ? 130 : f.kind === "bool" ? 50 : f.name === "text" ? 220 : 120,
+          width: columnWidth(f),
         });
     }
-    // málo sloupců (kontrolní seznam): dlouhý text dostane víc místa
-    if (out.length <= 6) for (const c of out) if (c.fields[0].kind === "string" && (c.fields[0].maxLength ?? 0) >= 200) c.width = 420;
+    // nejdelší textový sloupec (popis, text) bere zbylou šířku tabulky
+    const texts = out.filter((c) => c.fields[0].kind === "string" && (c.fields[0].maxLength ?? 0) >= 100);
+    const wide = texts.sort((a, b) => (b.fields[0].maxLength ?? 0) - (a.fields[0].maxLength ?? 0))[0];
+    if (wide) wide.flex = true;
     return out;
   }, [metas, parentField]);
 
@@ -647,7 +666,7 @@ export function InlineLines({
                 </th>
               )}
               {columns.map((c) => (
-                <th key={c.key} className={`${s.th} ${c.fields[0].kind === "decimal" ? s.num : ""}`} style={{ width: c.width }}>
+                <th key={c.key} className={`${s.th} ${c.fields[0].kind === "decimal" ? s.num : ""}`} style={c.flex ? { minWidth: c.width } : { width: c.width }}>
                   {c.label}
                 </th>
               ))}

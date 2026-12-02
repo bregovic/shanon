@@ -95,7 +95,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
               parentKey: l.via ? key : undefined,
               label: t(l.label),
               titleField: ld.titleField,
-              columns: ld.list.filter((f) => f !== l.field && !hiddenFields(s.ctx, ld).includes(f)).map((f) => lm[f]),
+              columns: (l.columns ?? ld.list).filter((f) => f !== l.field && lm[f] && !hiddenFields(s.ctx, ld).includes(f)).map((f) => lm[f]),
               groups: formGroups(s.ctx, ld, t, lm, [l.field]),
               defaults: { ...defaults(ld), ...Object.fromEntries(Object.entries(l.inherit ?? {}).map(([lf, pf]) => [lf, record[pf] ?? null])) },
               carry: l.carry,

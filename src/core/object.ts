@@ -160,6 +160,8 @@ export interface ObjectDef {
     deletable?: boolean;
     copy?: boolean;
     inline?: boolean;
+    /** sloupce řádků na tomto dokladu (prázdné = `list` objektu řádků) — mřížka bez polí, která se doplní sama */
+    columns?: string[];
     /** nový řádek v mřížce: pole řádku ← pole hlavičky (datum řádku = datum deníku) */
     inherit?: Record<string, string>;
     /** nový řádek v mřížce převezme tato pole z předchozího řádku (jako v AX) */
