@@ -74,5 +74,7 @@ Mapování je obecné – jde použít pro import do kteréhokoli seznamu.
   **Vyfakturovaný**.
 - **Z kontraktu:** [Kontrakty](/hr/contract) → **Vyfakturovat** → datum *Vyfakturovat práci do* – řádky kontraktu ze všech výkazů.
 
-Řádky výkazu dostanou stav **Vyfakturováno** a odkaz na fakturu a už nejdou měnit. Smazáním konceptu faktury se vrátí
+Řádky výkazu dostanou stav **Vyfakturováno** a odkaz na fakturu a už nejdou měnit. **Odeslat e-mailem** u faktury
+přiloží vedle PDF i **výkaz práce v Excelu** – řádky, které se do faktury vyfakturovaly (datum, popis, činnost,
+zaměstnanec, hodiny, množství, sazba, částka a součet). Smazáním konceptu faktury se vrátí
 k fakturaci a vyfakturovaný výkaz se vrátí na **Uzavřený**.

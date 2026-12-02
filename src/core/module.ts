@@ -207,6 +207,8 @@ export interface ObjectHandlers {
    * Dostane převedené hodnoty všech řádků (bez odkazů); vrácená pole se doplní novým záznamům, které je nemají.
    */
   importDefaults?: (ctx: EventContext, rows: RecordData[]) => Promise<RecordData | void>;
+  /** soubory přiložené k e-mailu dokladu vedle PDF (výkaz práce k faktuře v Excelu…); prázdné = nic navíc */
+  mailAttachments?: (ctx: EventContext, record: RecordData) => Promise<{ name: string; type: string; data: Buffer }[]>;
 }
 
 export interface ExtensionDef {
