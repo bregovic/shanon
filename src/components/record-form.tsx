@@ -336,6 +336,8 @@ export function RefCombobox({
         expandIcon={{ tabIndex: -1 }}
         size={compact ? "small" : undefined}
         value={query}
+        // bez nabídky prohlížeče (dřív psané texty) — u prázdného číselníku vypadala jako nesmyslné hodnoty
+        autoComplete="off"
         selectedOptions={value ? [value] : []}
         disabled={disabled}
         freeform
