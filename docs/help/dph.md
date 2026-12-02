@@ -38,7 +38,7 @@ Kód jde vždy zadat i ručně – ručně zadaný kód se při změně skupin n
 | VOSV | osvobozeno bez nároku | 50 | – |
 | VMIMO / P0 | mimo předmět, nákup od neplátce | – | – |
 
-**Samovyměření** (přenesená povinnost, EU, služby ze zahraničí): faktura je bez daně, daň se při zaúčtování přizná na výstupu (MD i D 343) a zároveň uplatní nárok – vzniknou dvě daňové transakce. Kód předmětu plnění pro A.1 / B.1 je u daňového kódu (výchozí 4 = stavební a montážní práce).
+**Samovyměření** (přenesená povinnost, EU, služby ze zahraničí): faktura je bez daně, daň se při zaúčtování přizná na výstupu (MD i D 343) a zároveň uplatní nárok – vzniknou dvě daňové transakce. Kód předmětu plnění pro A.1 / B.1 je u daňového kódu (výchozí 4 = stavební a montážní práce); jiný jde zadat na řádku faktury (pole *Kód předmětu plnění (KH)*).
 
 ### Deník a DPH
 

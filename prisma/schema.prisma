@@ -2673,6 +2673,7 @@ model ArInvoiceLine {
   taxGroupId       String?  @map("tax_group_id") @db.Uuid
   itemTaxGroupId   String?  @map("item_tax_group_id") @db.Uuid
   taxCodeId        String?  @map("tax_code_id") @db.Uuid
+  khItemCode       String?  @map("kh_item_code") @db.VarChar(4)
   dim1             String?  @db.VarChar(20)
   dim2             String?  @db.VarChar(20)
   dim3             String?  @db.VarChar(20)
@@ -3289,6 +3290,7 @@ model ApInvoiceLine {
   taxGroupId       String?  @map("tax_group_id") @db.Uuid
   itemTaxGroupId   String?  @map("item_tax_group_id") @db.Uuid
   taxCodeId        String?  @map("tax_code_id") @db.Uuid
+  khItemCode       String?  @map("kh_item_code") @db.VarChar(4)
   dim1             String?  @db.VarChar(20)
   dim2             String?  @db.VarChar(20)
   dim3             String?  @db.VarChar(20)
@@ -4926,53 +4928,54 @@ model IntFormField {
 
 /// int.document — generováno z definice objektu
 model IntDocument {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  tenantId     String    @map("tenant_id") @db.Uuid
-  companyId    String    @map("company_id") @db.Uuid
-  docNum       String    @map("doc_num") @db.VarChar(20)
-  fileName     String?   @map("file_name") @db.VarChar(255)
-  target       String    @default("auto") @db.VarChar(40)
-  status       String    @default("new") @db.VarChar(40)
-  docType      String?   @map("doc_type") @db.VarChar(40)
-  paymentState String    @default("toPay") @map("payment_state") @db.VarChar(40)
-  confidence   String?   @db.VarChar(40)
-  uncertain    String?   @db.VarChar(255)
-  partnerName  String?   @map("partner_name") @db.VarChar(120)
-  regNo        String?   @map("reg_no") @db.VarChar(12)
-  vatId        String?   @map("vat_id") @db.VarChar(16)
-  bankAccount  String?   @map("bank_account") @db.VarChar(60)
-  subjectId    String?   @map("subject_id") @db.Uuid
-  vendorId     String?   @map("vendor_id") @db.Uuid
-  customerId   String?   @map("customer_id") @db.Uuid
-  docNumber    String?   @map("doc_number") @db.VarChar(40)
-  orderNumber  String?   @map("order_number") @db.VarChar(40)
-  issueDate    DateTime? @map("issue_date") @db.Date
-  taxDate      DateTime? @map("tax_date") @db.Date
-  dueDate      DateTime? @map("due_date") @db.Date
-  vs           String?   @db.VarChar(10)
-  currencyCode String?   @map("currency_code") @db.VarChar(10)
-  amountNet    Decimal?  @map("amount_net") @db.Decimal(18, 2)
-  taxAmount    Decimal?  @map("tax_amount") @db.Decimal(18, 2)
-  amountGross  Decimal?  @map("amount_gross") @db.Decimal(18, 2)
-  message      String?   @db.VarChar(255)
-  connectionId String?   @map("connection_id") @db.Uuid
-  resultObject String?   @map("result_object") @db.VarChar(40)
-  resultId     String?   @map("result_id") @db.VarChar(36)
-  resultTitle  String?   @map("result_title") @db.VarChar(255)
-  raw          String?
-  source       String?   @default("manual") @db.VarChar(40)
-  portalId     String?   @map("portal_id") @db.Uuid
-  senderName   String?   @map("sender_name") @db.VarChar(120)
-  senderRegNo  String?   @map("sender_reg_no") @db.VarChar(20)
-  senderEmail  String?   @map("sender_email") @db.VarChar(254)
-  senderNote   String?   @map("sender_note") @db.VarChar(255)
-  employeeId   String?   @map("employee_id") @db.Uuid
-  ext          Json      @default("{}")
-  version      Int       @default(1)
-  createdAt    DateTime  @default(now()) @map("created_at")
-  createdBy    String?   @map("created_by") @db.Uuid
-  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy    String?   @map("updated_by") @db.Uuid
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  docNum        String    @map("doc_num") @db.VarChar(20)
+  fileName      String?   @map("file_name") @db.VarChar(255)
+  target        String    @default("auto") @db.VarChar(40)
+  status        String    @default("new") @db.VarChar(40)
+  docType       String?   @map("doc_type") @db.VarChar(40)
+  paymentState  String    @default("toPay") @map("payment_state") @db.VarChar(40)
+  confidence    String?   @db.VarChar(40)
+  uncertain     String?   @db.VarChar(255)
+  partnerName   String?   @map("partner_name") @db.VarChar(120)
+  regNo         String?   @map("reg_no") @db.VarChar(12)
+  vatId         String?   @map("vat_id") @db.VarChar(16)
+  bankAccount   String?   @map("bank_account") @db.VarChar(60)
+  subjectId     String?   @map("subject_id") @db.Uuid
+  vendorId      String?   @map("vendor_id") @db.Uuid
+  customerId    String?   @map("customer_id") @db.Uuid
+  docNumber     String?   @map("doc_number") @db.VarChar(40)
+  orderNumber   String?   @map("order_number") @db.VarChar(40)
+  issueDate     DateTime? @map("issue_date") @db.Date
+  taxDate       DateTime? @map("tax_date") @db.Date
+  dueDate       DateTime? @map("due_date") @db.Date
+  vs            String?   @db.VarChar(10)
+  currencyCode  String?   @map("currency_code") @db.VarChar(10)
+  amountNet     Decimal?  @map("amount_net") @db.Decimal(18, 2)
+  taxAmount     Decimal?  @map("tax_amount") @db.Decimal(18, 2)
+  amountGross   Decimal?  @map("amount_gross") @db.Decimal(18, 2)
+  reverseCharge Boolean   @default(false) @map("reverse_charge")
+  message       String?   @db.VarChar(255)
+  connectionId  String?   @map("connection_id") @db.Uuid
+  resultObject  String?   @map("result_object") @db.VarChar(40)
+  resultId      String?   @map("result_id") @db.VarChar(36)
+  resultTitle   String?   @map("result_title") @db.VarChar(255)
+  raw           String?
+  source        String?   @default("manual") @db.VarChar(40)
+  portalId      String?   @map("portal_id") @db.Uuid
+  senderName    String?   @map("sender_name") @db.VarChar(120)
+  senderRegNo   String?   @map("sender_reg_no") @db.VarChar(20)
+  senderEmail   String?   @map("sender_email") @db.VarChar(254)
+  senderNote    String?   @map("sender_note") @db.VarChar(255)
+  employeeId    String?   @map("employee_id") @db.Uuid
+  ext           Json      @default("{}")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?   @map("updated_by") @db.Uuid
 
   company                  SysCompany        @relation("IntDocument_company", fields: [companyId], references: [id], onDelete: Restrict)
   subject                  GabSubject?       @relation("IntDocument_subject", fields: [subjectId], references: [id], onDelete: Restrict)
@@ -5007,6 +5010,7 @@ model IntDocumentLine {
   unitPrice   Decimal? @map("unit_price") @db.Decimal(18, 2)
   taxRate     Decimal? @map("tax_rate") @db.Decimal(7, 4)
   amountNet   Decimal? @map("amount_net") @db.Decimal(18, 2)
+  khItemCode  String?  @map("kh_item_code") @db.VarChar(4)
   ext         Json     @default("{}")
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @map("created_at")

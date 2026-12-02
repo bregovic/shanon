@@ -11,6 +11,7 @@ import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import type { OcrParty, OcrResult } from "./ocr";
 import { createFromRegistry, createPartner } from "@/modules/gab/registry-lookup";
+import { taxCodeFor as groupTaxCode } from "@/modules/tax/tax-groups";
 
 /** Cíl dokladu → objekt agendy a strana partnera. */
 export const TARGETS: Record<string, { object: string; partner: "ap.vendor" | "ar.customer"; field: "vendorId" | "customerId" }> = {
@@ -93,6 +94,7 @@ export async function applyExtraction(data: DataApi, doc: RecordData, r: OcrResu
     amountNet: amount(r.amountNet),
     taxAmount: amount(r.taxAmount),
     amountGross: amount(r.amountGross),
+    reverseCharge: !!r.reverseCharge,
     raw: JSON.stringify(r, null, 1),
   });
   for (const l of await data.find("int.documentLine", { documentId: doc.id }, { take: 1000 })) await data.remove("int.documentLine", String(l.id));
@@ -108,6 +110,7 @@ export async function applyExtraction(data: DataApi, doc: RecordData, r: OcrResu
       unitPrice: l.unitPrice ?? (l.amountNet !== null ? l.amountNet / (l.qty || 1) : null),
       taxRate: l.taxRate ?? null,
       amountNet: amount(l.amountNet ?? (l.unitPrice !== null ? l.unitPrice * (l.qty ?? 1) : null)),
+      khItemCode: l.khItemCode?.slice(0, 4) || null,
     });
   }
   const checked = await checkDocument(data, (await data.get("int.document", String(doc.id)))!, t);
@@ -193,6 +196,14 @@ export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promi
     const sum = lines.reduce((a, l) => a + toCents(l.amountNet ?? 0), BigInt(0));
     if (abs(sum - net) > tol) issues.push(t("@INT:DocLinesMismatch", { lines: fromCents(sum), net: fromCents(net) }));
   }
+  // přenesená daňová povinnost: sazba na řádcích, ale DPH 0 → zeptat se; s příznakem musí existovat skupina DPH PDP
+  if (doc.reverseCharge) {
+    if (tg && tg.object.endsWith(".invoice") && !(await pdpGroup(data))) issues.push(t("@INT:DocRcNoGroup"));
+    else notes.push(t("@INT:DocRcNote"));
+  } else if (tax === BigInt(0) && net !== null && net > BigInt(0)) {
+    const rated = lines.find((l) => Number(l.taxRate ?? 0) > 0);
+    if (rated) issues.push(t("@INT:DocRcSuspect", { rate: String(Number(rated.taxRate)) }));
+  }
   // duplicita: stejné číslo dokladu u téhož partnera
   if (tg && partnerId && doc.docNumber && tg.object === "ap.invoice") {
     const dup = await data.find("ap.invoice", { vendorId: partnerId, externalNum: String(doc.docNumber) }, { take: 1 });
@@ -226,12 +237,40 @@ export async function createDocPartner(data: DataApi, doc: RecordData, t: T): Pr
   return checkDocument(data, (await data.get("int.document", String(doc.id)))!, t);
 }
 
-/** Daňový kód podle sazby a směru (nákup = vstup, prodej = výstup), bez přenesení. */
-export async function taxCodeFor(data: DataApi, rate: number | null, direction: "input" | "output"): Promise<string | null> {
+/** Daňový kód podle sazby a směru (nákup = vstup, prodej = výstup); `reverse` = kód přenesené povinnosti (nákup). */
+export async function taxCodeFor(data: DataApi, rate: number | null, direction: "input" | "output", reverse = false): Promise<string | null> {
   if (rate === null || rate === undefined) return null;
-  const codes = (await data.find("tax.taxCode", { direction }, { take: 200 })).filter((c) => !c.reverseCharge);
+  const want = reverse && direction === "input" && rate > 0;
+  const codes = (await data.find("tax.taxCode", { direction }, { take: 200 })).filter((c) => !!c.reverseCharge === want);
   const hit = codes.find((c) => Math.abs(Number(c.rate) - rate) < 0.01);
   return hit ? String(hit.id) : null;
+}
+
+/** Skupina DPH tuzemské přenesené povinnosti (kód PDP z výchozího nastavení daní). */
+async function pdpGroup(data: DataApi): Promise<string | null> {
+  try {
+    const [g] = await data.find("tax.taxGroup", { code: "PDP" }, { take: 1 });
+    return g ? String(g.id) : null;
+  } catch {
+    return null; // modul Daně ve firmě není
+  }
+}
+
+/**
+ * Položka DPH podle sazby: první položka DPH (podle kódu), kterou některá skupina DPH převádí na běžný kód s touto
+ * sazbou (21 → S21/Z21, 0 → MIMO/OSV). Řádek pak dostane kód z kombinace se skupinou hlavičky (PDP → PPDP21),
+ * ne ruční kód — změna skupiny na hlavičce ho přepočte.
+ */
+async function itemGroupsByRate(data: DataApi, side: "sales" | "purchase"): Promise<(rate: number) => string | null> {
+  const rows = await data.find("tax.taxGroupCode", {}, { take: 1000 });
+  const codes = new Map((await data.find("tax.taxCode", {}, { take: 500 })).map((c) => [String(c.id), c]));
+  const items = new Map((await data.find("tax.itemTaxGroup", {}, { take: 500 })).map((g) => [String(g.id), String(g.code)]));
+  const col = side === "sales" ? "salesCodeId" : "purchaseCodeId";
+  const cands = rows
+    .map((r) => ({ item: String(r.itemTaxGroupId), code: codes.get(String(r[col])) }))
+    .filter((x) => x.code && !x.code.reverseCharge && items.has(x.item))
+    .sort((a, b) => items.get(a.item)!.localeCompare(items.get(b.item)!));
+  return (rate) => cands.find((x) => Math.abs(Number(x.code!.rate) - rate) < 0.01)?.item ?? null;
 }
 
 /** Sazba z částek (DPH / základ), zaokrouhlená na známou sazbu. */
@@ -287,6 +326,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
   const [cur] = checked.currencyCode ? await data.find("sys.currency", { code: String(checked.currencyCode) }, { take: 1 }) : [];
   const direction = tg.partner === "ap.vendor" ? "input" : "output";
   const description = String(checked.partnerName ?? checked.docNumber ?? "").slice(0, 255) || null;
+  const rc = !!checked.reverseCharge;
   const common: RecordData = { [tg.field]: partnerId, currencyId: cur?.id ?? null, description };
   let header: RecordData;
   const kind = tg.object.split(".")[1];
@@ -301,6 +341,8 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
             paymentState: checked.paymentState === "paid" ? "paid" : checked.paymentState === "employee" || checked.employeeId ? "employee" : "toPay",
           }
         : {}),
+      // přenesená povinnost: skupina DPH PDP (jinak skupina partnera — doplní faktura sama)
+      ...(rc ? { taxGroupId: await pdpGroup(data) } : {}),
       invoiceDate: checked.issueDate,
       taxDate: checked.taxDate ?? checked.issueDate,
       dueDate: checked.dueDate ?? null,
@@ -322,6 +364,15 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
     const lineObj = `${tg.object}Line`;
     const headerField = kind === "invoice" ? "invoiceId" : "orderId";
     const lines = await data.find("int.documentLine", { documentId: doc.id }, { orderBy: { lineNum: "asc" }, take: 1000 });
+    // DPH řádku: se skupinou DPH na hlavičce položka DPH podle sazby (kód dá kombinace skupin), jinak kód podle sazby
+    const side = direction === "input" ? "purchase" : "sales";
+    const headerGroup = kind === "invoice" ? ((await data.get(tg.object, String(header.id)))?.taxGroupId ?? null) : null;
+    const byRate = headerGroup ? await itemGroupsByRate(data, side) : null;
+    const lineTax = async (rate: number | null): Promise<RecordData> => {
+      const ig = rate !== null && byRate ? byRate(rate) : null;
+      if (ig && (await groupTaxCode(data, headerGroup, ig, side))) return { itemTaxGroupId: ig };
+      return { taxCodeId: await taxCodeFor(data, rate, direction, rc) };
+    };
     if (lines.length) {
       for (const l of lines) {
         await data.create(lineObj, {
@@ -329,7 +380,8 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
           description: String(l.description ?? "—").slice(0, 255),
           qty: l.qty ?? 1,
           unitPrice: l.unitPrice ?? l.amountNet ?? 0,
-          taxCodeId: await taxCodeFor(data, l.taxRate === null || l.taxRate === undefined ? rateOf(checked) : Number(l.taxRate), direction),
+          ...(await lineTax(l.taxRate === null || l.taxRate === undefined ? rateOf(checked) : Number(l.taxRate))),
+          ...(kind === "invoice" && l.khItemCode ? { khItemCode: l.khItemCode } : {}),
         });
       }
     } else {
@@ -339,13 +391,23 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
         description: String(checked.docNumber ? `${t("@INT:DocLineText")} ${checked.docNumber}` : t("@INT:DocLineText")).slice(0, 255),
         qty: 1,
         unitPrice: checked.amountNet ?? checked.amountGross ?? 0,
-        taxCodeId: await taxCodeFor(data, rateOf(checked), direction),
+        ...(await lineTax(rateOf(checked))),
       });
     }
   }
   const numField = kind === "invoice" ? "invoiceNum" : kind === "advance" ? "advanceNum" : "orderNum";
   const fresh = (await data.get(tg.object, String(header.id)))!;
   const title = String(fresh[numField] ?? "");
-  await data.update("int.document", String(doc.id), { status: "listed", resultObject: tg.object, resultId: String(header.id), resultTitle: title });
+  // kontrola: celkem konceptu = celkem dokladu (jiné DPH na řádcích, chybějící řádek) — upozornit, koncept zůstane
+  let message: string | null = (checked.message as string) ?? null;
+  if (kind === "invoice" && checked.amountGross !== null && checked.amountGross !== undefined && fresh.amountGross !== null && fresh.amountGross !== undefined) {
+    const diff = toCents(fresh.amountGross) - toCents(checked.amountGross);
+    if (diff > BigInt(100) || diff < BigInt(-100)) {
+      const params = { invoice: String(fresh.amountGross), doc: String(checked.amountGross) };
+      data.warn?.("@INT:DocListSumDiff", params);
+      message = t("@INT:DocListSumDiff", params).slice(0, 255);
+    }
+  }
+  await data.update("int.document", String(doc.id), { status: "listed", resultObject: tg.object, resultId: String(header.id), resultTitle: title, message });
   return { object: tg.object, id: String(header.id), title };
 }

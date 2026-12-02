@@ -320,7 +320,11 @@ export function parseIsdoc(xml: string): OcrResult {
     .map((l) => {
       const qty = num(l, "InvoicedQuantity");
       const lineCur = foreign ? num(l, "LineExtensionAmountCurr") : null;
+      // tuzemská přenesená daňová povinnost (§ 92a): řádek nese LocalReverseCharge s kódem předmětu plnění
+      const rc = child(l, "ClassifiedTaxCategory", "LocalReverseCharge");
       return {
+        reverseCharge: !!rc || /^true$/i.test(txt(l, "ClassifiedTaxCategory", "LocalReverseChargeFlag") ?? ""),
+        khItemCode: txt(rc, "LocalReverseChargeCode"),
         description: txt(l, "Item", "Description"),
         qty,
         unit: child(l, "InvoicedQuantity")?.attrs.unitCode ?? null,
@@ -329,7 +333,10 @@ export function parseIsdoc(xml: string): OcrResult {
         amountNet: lineCur ?? num(l, "LineExtensionAmount"),
       };
     });
+  const taxCats = (child(inv, "TaxTotal")?.children ?? []).filter((c) => c.name === "TaxSubTotal").map((c) => child(c, "TaxCategory"));
+  const reverseCharge = lines.some((l) => l.reverseCharge) || taxCats.some((c) => /^true$/i.test(txt(c, "LocalReverseChargeFlag") ?? ""));
   return {
+    reverseCharge,
     // 1 faktura, 2 dobropis, 3 vrubopis, 4 zálohová faktura (bez DPH), 5 daňový doklad k záloze
     docType: docType === 4 ? "advance" : docType === 2 ? "creditNote" : "invoice",
     issuer,

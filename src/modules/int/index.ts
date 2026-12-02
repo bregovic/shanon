@@ -461,6 +461,8 @@ export const document = defineObject({
     amountNet: { edt: Edts.Amount, label: "@INT:AmountNet" },
     taxAmount: { edt: Edts.Amount, label: "@INT:TaxAmount" },
     amountGross: { edt: Edts.Amount, label: "@INT:AmountGross" },
+    /** tuzemská přenesená daňová povinnost: řádky dostanou skupinu DPH PDP (daň přizná odběratel) */
+    reverseCharge: { edt: Edts.NoYes, label: "@INT:ReverseCharge", help: "@INT:ReverseChargeHelp" },
     message: { edt: Edts.Description, label: "@INT:CheckResult", readOnly: true },
     connectionId: { edt: refEdt("int.connection", "@INT:Connection"), readOnly: true },
     resultObject: { edt: ObjId, readOnly: true },
@@ -483,7 +485,7 @@ export const document = defineObject({
     { label: "@SYS:General", fields: ["docNum", "fileName", "target", "status", "docType", "confidence", "uncertain", "message", "resultTitle"] },
     { label: "@INT:Partner", fields: ["employeeId", "partnerName", "regNo", "vatId", "bankAccount", "subjectId", "vendorId", "customerId"] },
     { label: "@INT:DocData", fields: ["docNumber", "orderNumber", "issueDate", "taxDate", "dueDate", "vs"] },
-    { label: "@INT:Amounts", fields: ["currencyCode", "amountNet", "taxAmount", "amountGross", "paymentState"] },
+    { label: "@INT:Amounts", fields: ["currencyCode", "amountNet", "taxAmount", "amountGross", "reverseCharge", "paymentState"] },
     { label: "@INT:Sender", fields: ["source", "portalId", "senderName", "senderRegNo", "senderEmail", "senderNote"] },
     { label: "@INT:Raw", fields: ["connectionId", "raw"] },
   ],
@@ -703,14 +705,15 @@ export const documentLine = defineObject({
     unitPrice: { edt: Edts.Price, label: "@INT:UnitPrice" },
     taxRate: { edt: Edts.Percent, label: "@INT:TaxRate" },
     amountNet: { edt: Edts.Amount, label: "@INT:AmountNet" },
+    /** kód předmětu plnění PDP (z ISDOC), přejde na řádek faktury do KH */
+    khItemCode: { edt: Str("IntKhItemCode", "@INT:KhItemCode", 4) },
   },
   titleField: "description",
-  list: ["lineNum", "description", "qty", "unit", "unitPrice", "taxRate", "amountNet"],
-  form: [{ label: "@SYS:General", fields: ["documentId", "lineNum", "description", "qty", "unit", "unitPrice", "taxRate", "amountNet"] }],
+  list: ["lineNum", "description", "qty", "unit", "unitPrice", "taxRate", "amountNet", "khItemCode"],
+  form: [{ label: "@SYS:General", fields: ["documentId", "lineNum", "description", "qty", "unit", "unitPrice", "taxRate", "amountNet", "khItemCode"] }],
   defaultSort: { field: "lineNum", dir: "asc" },
 });
 
-/** Výchozí datové služby firmy (ARES, ČNB, ECB) — veřejné, bez klíčů; pošta dokladů přes platformu. */
 /** Parametry integrace (jeden záznam za firmu): zpracování dokladů — výchozí úhrada, komu jdou úkoly. */
 export const parameters = defineObject({
   id: "int.parameters",
@@ -734,6 +737,7 @@ export const parameters = defineObject({
   unique: [["code"]],
 });
 
+/** Výchozí datové služby firmy (ARES, ČNB, ECB) — veřejné, bez klíčů; pošta dokladů přes platformu. */
 async function intSetup(data: DataApi) {
   if (!(await data.find("int.parameters", {}, { take: 1 })).length) await data.create("int.parameters", { code: "INT" });
   // simulátor váhy z testovacího prostředí pryč (skutečná váha má přednost)
@@ -1279,6 +1283,13 @@ export default defineModule({
       ResponsibleHelp: "Dostává úkoly k dokladům bez původce (dávka vytěžování, e-mail). Doklady z portálu jdou odpovědné osobě portálu.",
       Parameters: "Parametry",
       DocSettings: "Načtení dokladů",
+      ReverseCharge: "Přenesená daňová povinnost",
+      ReverseChargeHelp: "Daň přizná odběratel (§ 92a – stavební práce, šrot…). Zalistování dá dokladu skupinu DPH PDP a řádkům kódy přenesené povinnosti.",
+      KhItemCode: "Kód předmětu plnění",
+      DocRcSuspect: "Sazba {rate} % a DPH 0 – jde o přenesenou daňovou povinnost? Zaškrtněte ji, nebo opravte DPH.",
+      DocRcNote: "Přenesená daňová povinnost – kódy DPH podle skupiny PDP.",
+      DocRcNoGroup: "Chybí skupina DPH PDP (Daně → Skupiny DPH) – kódy přenesené povinnosti nejde přiřadit.",
+      DocListSumDiff: "Celkem konceptu {invoice} se liší od dokladu {doc} – zkontrolujte DPH na řádcích.",
       ImportPaymentState: "Výchozí úhrada načtených dokladů",
       ImportPaymentStateHelp: "Předvolí úhradu na obrazovce Načíst doklady (např. Uhrazeno). Prázdné = K úhradě. Doklady z portálů a pošty se neřídí tímto nastavením.",
       DocImportQueued: "uloženo, zpracuje se na pozadí",
@@ -2030,6 +2041,13 @@ export default defineModule({
       ResponsibleHelp: "Gets tasks for documents without an originator (capture batch, e-mail). Portal documents go to the portal's responsible person.",
       Parameters: "Parameters",
       DocSettings: "Document import",
+      ReverseCharge: "Domestic reverse charge",
+      ReverseChargeHelp: "The customer accounts for the VAT (construction work, scrap…). Listing sets the PDP tax group and reverse-charge tax codes.",
+      KhItemCode: "Subject code",
+      DocRcSuspect: "Rate {rate} % with zero VAT – is this a reverse charge? Tick it, or correct the VAT.",
+      DocRcNote: "Reverse charge – tax codes from the PDP tax group.",
+      DocRcNoGroup: "Tax group PDP is missing (Tax → Tax groups) – reverse-charge codes cannot be assigned.",
+      DocListSumDiff: "Draft total {invoice} differs from the document {doc} – check VAT on the lines.",
       ImportPaymentState: "Default payment of loaded documents",
       ImportPaymentStateHelp: "Preselects the payment on the Load documents screen (e.g. Paid). Empty = To pay. Documents from portals and mail are not affected.",
       DocImportQueued: "saved, processing in the background",
