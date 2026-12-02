@@ -417,18 +417,20 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
       text: (l.description as string) ?? null,
     });
     if (l.taxCodeId) {
-      const t = taxByCode.get(String(l.taxCodeId)) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0) };
+      // klíč = kód DPH + kód předmětu plnění KH z řádku (PDP: stavební práce, šrot…; prázdné = z kódu DPH)
+      const key = `${l.taxCodeId}|${l.khItemCode ?? ""}`;
+      const t = taxByCode.get(key) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0) };
       t.base += net;
       t.tax += tax;
       t.baseCur += netCur;
       t.taxCur += taxCur;
-      taxByCode.set(String(l.taxCodeId), t);
+      taxByCode.set(key, t);
     }
   }
   const codeRecs = new Map<string, RecordData>();
-  for (const [codeId, t] of taxByCode) {
-    const code = (await data.get("tax.taxCode", codeId))!;
-    codeRecs.set(codeId, code);
+  for (const [codeKey, t] of taxByCode) {
+    const code = (await data.get("tax.taxCode", codeKey.split("|")[0]))!;
+    codeRecs.set(codeKey, code);
     if (code.reverseCharge) {
       // daň vyměří příjemce: nárok MD (vstup) a daň D (výstup), závazek bez daně
       t.tax = percentOf(t.base, code.rate);
@@ -505,11 +507,14 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
     lines: posting,
   });
 
-  for (const [codeId, t] of taxByCode) {
+  for (const [codeKey, t] of taxByCode) {
+    const codeId = codeKey;
+    const khItem = codeKey.split("|")[1] || null;
     // samovyměření = dvě transakce (daň na výstupu + nárok na vstupu)
     for (const part of taxTransParts(codeRecs.get(codeId)!, fromCents(t.base), fromCents(t.tax)))
       await data.create("tax.trans", {
         ...part,
+        ...(khItem ? { khItemCode: khItem } : {}),
         // oddíl KH podle dokladu: jednotlivě (A.4 / B.2) jen od 10 000 Kč s DIČ, jinak souhrnně (A.5 / B.3)
         ...(khSectionOf(part.khSection ?? codeRecs.get(codeId)!.khSection, grossAcc, subject?.vatId, receipt) ?? {}),
         taxDate,

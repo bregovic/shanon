@@ -27,7 +27,7 @@ const party = {
 export const OCR_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["docType", "confidence", "uncertainFields", "issuer", "recipient", "docNumber", "orderNumber", "issueDate", "taxDate", "dueDate", "vs", "currency", "amountNet", "taxAmount", "amountGross", "lines", "note"],
+  required: ["docType", "confidence", "uncertainFields", "issuer", "recipient", "docNumber", "orderNumber", "issueDate", "taxDate", "dueDate", "vs", "currency", "amountNet", "taxAmount", "amountGross", "reverseCharge", "lines", "note"],
   properties: {
     docType: { type: "string", enum: ["invoice", "advance", "order", "receipt", "creditNote", "donation", "other"] },
     confidence: { type: "string", enum: ["high", "medium", "low"] },
@@ -44,6 +44,7 @@ export const OCR_SCHEMA = {
     amountNet: num,
     taxAmount: num,
     amountGross: num,
+    reverseCharge: { type: "boolean" },
     lines: {
       type: "array",
       items: {
@@ -86,7 +87,10 @@ export interface OcrResult {
   amountNet: number | null;
   taxAmount: number | null;
   amountGross: number | null;
-  lines: { description: string | null; qty: number | null; unit: string | null; unitPrice: number | null; taxRate: number | null; amountNet: number | null }[];
+  /** tuzemská přenesená daňová povinnost (§ 92a) — daň přizná odběratel; ISDOC i vytěžení */
+  reverseCharge?: boolean | null;
+  /** khItemCode: kód předmětu plnění PDP (jen z ISDOC) */
+  lines: { description: string | null; qty: number | null; unit: string | null; unitPrice: number | null; taxRate: number | null; amountNet: number | null; khItemCode?: string | null }[];
   note: string | null;
 }
 
@@ -97,6 +101,7 @@ const SYSTEM = [
   "issuer = vystavitel (dodavatel), recipient = příjemce (odběratel). IČO do regNo bez mezer, DIČ do vatId i s předponou země.",
   "Řádky: unitPrice a amountNet bez DPH; když doklad uvádí ceny s DPH, přepočti je na základ podle sazby. taxRate v procentech (21, 12, 0).",
   "Měna jako kód ISO (CZK, EUR). vs = variabilní symbol, jen číslice.",
+  "reverseCharge: true, když doklad uvádí přenesenou daňovou povinnost (\"daň odvede zákazník\", \"§ 92a\", \"reverse charge\", \"přenesení daňové povinnosti\"); taxRate pak uveď sazbu z dokladu (např. 21) a taxAmount tak, jak je na dokladu (obvykle 0). Jinak false.",
   "confidence: high jen když jsou všechny důležité údaje (dodavatel s IČO, číslo dokladu, data, částky) dobře čitelné a sedí; jinak medium nebo low. Do uncertainFields vypiš názvy polí, kterými si nejsi jistý (např. amountGross, issueDate, issuer.regNo, lines).",
   "Potvrzení o přijetí daru, darovací smlouva nebo dar bez protiplnění = docType donation (issuer = obdarovaný, který potvrzení vystavil; recipient = dárce; bez DPH).",
 ].join(" ");

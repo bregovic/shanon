@@ -42,6 +42,17 @@ dodavatelského portálu se samy nezalistují. Na vzniklou přijatou fakturu pak
 - Vytěžené údaje vždy zkontrolujte – hlavně datum zdanitelného plnění a sazby DPH.
 - Napojení OCR má denní limit dokladů (u testovacího 30).
 
+## Přenesená daňová povinnost (PDP)
+
+Faktura v režimu PDP (§ 92a – stavební a montážní práce, šrot…) uvádí sazbu, ale DPH 0 – daň přiznáváte vy.
+
+- Vytěžení i ISDOC to poznají (text „daň odvede zákazník“, „§ 92a“, příznak v ISDOC) a zaškrtnou **Přenesená daňová
+  povinnost**. Doklad se sazbou a nulovou DPH bez příznaku skončí **K kontrole** – příznak zaškrtněte, nebo opravte DPH.
+- Zalistování dá faktuře skupinu DPH **PDP** a řádkům položku DPH podle sazby – kód (PPDP21, PPDP12) určí kombinace skupin.
+  Faktura je bez daně, při zaúčtování se daň přizná na ř. 10 / 11 a uplatní nárok na ř. 43 / 44, v KH oddíl B.1.
+- Kód předmětu plnění pro KH (výchozí 4 = stavební práce) jde změnit na řádku faktury (např. 5 = šrot).
+- Když se celkem zalistovaného konceptu liší od dokladu o víc než 1 Kč, Shanon upozorní a hlášku nechá u dokladu.
+
 ## Druh dokladu a úhrada při nahrání
 
 V **Načíst doklady** (i v aplikaci Portál) jde rovnou zvolit:

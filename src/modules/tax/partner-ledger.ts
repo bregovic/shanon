@@ -15,6 +15,9 @@ import { postingAccount } from "@/modules/gl/setup";
 import { fillFromAres } from "@/modules/gab/ares";
 import { createFromRegistry } from "@/modules/gab/registry-lookup";
 
+/** kód předmětu plnění KH na řádku faktury */
+const KhItem = defineEdt({ id: "InvLineKhItem", kind: "string", label: "@TAX:KhItemCode", maxLength: 4 });
+
 /** Variabilní symbol — jen číslice, do 10 znaků (jako v příkazu k úhradě). */
 export const Vs = defineEdt({ id: "Vs", kind: "string", label: "@TAX:Vs", maxLength: 10, pattern: /^\d{1,10}$/, patternMessage: "@TAX:VsHelp" });
 
@@ -373,6 +376,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       taxGroupId: { edt: refEdt("tax.taxGroup", "@TAX:TaxGroup") },
       itemTaxGroupId: { edt: refEdt("tax.itemTaxGroup", "@TAX:ItemTaxGroup") },
       taxCodeId: { edt: refEdt("tax.taxCode", "@TAX:TaxCode") },
+      /** kód předmětu plnění do KH (PDP: 4 stavební práce, 5 šrot…); prázdné = z kódu DPH */
+      khItemCode: { edt: KhItem, help: "@TAX:KhItemCodeHelp" },
       ...dimFields(),
       amountNet: { edt: Edts.Amount, label: "@TAX:AmountNet", readOnly: true },
       taxAmount: { edt: Edts.Amount, label: "@TAX:TaxAmount", readOnly: true },
@@ -381,7 +386,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     list: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", ...DIM_NAMES, "amountNet", "taxAmount"],
     form: [
       { label: "@SYS:General", fields: ["invoiceId", "itemId", "description", "qty", "unitId", "unitPrice"] },
-      { label: "@GL:Posting", fields: [sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", "amountNet", "taxAmount"] },
+      { label: "@GL:Posting", fields: [sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", "khItemCode", "amountNet", "taxAmount"] },
       { label: "@GL:Dimensions", fields: DIM_NAMES },
     ],
   });
