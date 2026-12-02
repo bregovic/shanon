@@ -13,6 +13,7 @@ import { prisma } from "./db";
 import { provisionTenant } from "./provision";
 import { createCompanyFromRegistry } from "./company-lookup";
 import { inviteLinkFor, unusablePasswordHash } from "./user-invite";
+import { DEMO_COMPANY, seedDemoCompany } from "./demo-seed";
 import { envUrls } from "./system-mail";
 
 /** Dní na přijetí pozvánky, pak se nepoužité demo smaže. */
@@ -33,31 +34,35 @@ export interface DemoInput {
   name: string;
 }
 
-/** Založit zkušební organizaci; vrací odkaz na nastavení hesla (platí jako pozvánka) a název firmy z ARES. */
+/**
+ * Založit zkušební organizaci; vrací odkaz na nastavení hesla (platí jako pozvánka) a název firmy.
+ * S IČO = firma z ARES, bez IČO = ukázková firma s daty (src/server/demo-seed.ts). Zájemce je správce organizace.
+ */
 export async function provisionDemo(input: DemoInput): Promise<{ link: string; companyName: string; tenantCode: string; until: string }> {
   const regNo = String(input.regNo ?? "").replace(/\s/g, "");
   const email = String(input.email ?? "").trim().toLowerCase();
   const name = String(input.name ?? "").trim().slice(0, 120) || email;
-  if (!/^\d{6,8}$/.test(regNo)) throw new UserError("@INT:DemoBadRegNo");
+  if (regNo && !/^\d{6,8}$/.test(regNo)) throw new UserError("@INT:DemoBadRegNo");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new UserError("@SYS:InvalidEmail");
   // e-mail je přihlašovací jméno napříč tenanty — existující účet nepřepisovat
   if (await prisma.sysUser.findUnique({ where: { email } })) throw new UserError("@INT:DemoEmailTaken");
   await cleanupDemos().catch((e) => console.error("úklid dem", e));
 
-  const ico = regNo.padStart(8, "0");
-  const code = `demo-${ico}-${randomBytes(3).toString("hex")}`;
+  const ico = regNo ? regNo.padStart(8, "0") : "";
+  const code = `demo-${ico || "vzor"}-${randomBytes(3).toString("hex")}`;
   const until = new Date(Date.now() + DEMO_DAYS * 86_400_000);
   const { tenant, ctx } = await provisionTenant(prisma, {
     code,
-    name: `Demo ${ico}`,
+    name: ico ? `Demo ${ico}` : DEMO_COMPANY.name,
     adminEmail: email,
     adminPassword: randomBytes(24).toString("base64url"),
     modules: DEMO_MODULES,
-    company: { code: "DEMO", name: `Demo ${ico}`, regNo: ico },
+    company: ico ? { code: "DEMO", name: `Demo ${ico}`, regNo: ico } : DEMO_COMPANY,
   });
   try {
-    // firma z ARES (stejné IČO → údaje se doplní do založené firmy, včetně organizace a DPH)
-    await createCompanyFromRegistry(ctx, ico, prisma);
+    // s IČO: firma z ARES (stejné IČO → údaje se doplní do založené firmy, včetně organizace a DPH); bez IČO ukázková
+    if (ico) await createCompanyFromRegistry(ctx, ico, prisma);
+    else await seedDemoCompany(ctx, prisma);
     const company = await prisma.sysCompany.findFirst({ where: { tenantId: tenant.id }, orderBy: { createdAt: "asc" } });
     const [first, ...rest] = name.split(/\s+/);
     await prisma.sysUser.update({

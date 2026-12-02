@@ -89,6 +89,21 @@ describe("prezentace a žádost o demo", () => {
     expect(notes).toHaveLength(1);
   });
 
+  it("TEST: bez IČO ukázková firma s daty, zájemce správce, pozvánka; smazání celé organizace", async () => {
+    const email = `zajemce-${run}@test.local`;
+    const r = await provisionDemo({ regNo: "", email, name: "Petra Zkušební" });
+    expect(r.link).toMatch(/\/login\/heslo\?t=/);
+    expect([r.companyName, r.tenantCode.startsWith("demo-vzor-")]).toEqual(["Uzeniny Vzor s.r.o.", true]);
+    const t = (await client.sysTenant.findFirst({ where: { code: r.tenantCode }, include: { users: true } }))!;
+    expect([t.demoUntil !== null, t.users.map((u) => [u.email, u.role, u.name, u.passwordSetAt])]).toEqual([true, [[email, "admin", "Petra Zkušební", null]]]);
+    const invoices = await client.arInvoice.findMany({ where: { tenantId: t.id } });
+    expect([invoices.length, invoices.filter((i) => i.status === "posted").length]).toEqual([3, 2]);
+    expect(await client.arCustomer.count({ where: { tenantId: t.id } })).toBe(3);
+    await deleteTenant(t.id);
+    expect(await client.sysTenant.findUnique({ where: { id: t.id } })).toBeNull();
+    expect(await client.arInvoice.count({ where: { tenantId: t.id } })).toBe(0);
+  }, 180_000);
+
   it("TEST: kontrola vstupu, úklid smaže jen nepřijaté demo po termínu, ostrou organizaci ne", async () => {
     await expect(provisionDemo({ regNo: "12", email: "a@b.cz", name: "A" })).rejects.toMatchObject({ label: "@INT:DemoBadRegNo" });
     const owner = `own-${run}@test.local`;

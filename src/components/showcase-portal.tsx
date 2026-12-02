@@ -103,7 +103,7 @@ export function ShowcasePortal({ action, info }: { action: string; info: Showcas
                 <Field label={L.name} required>
                   <Input value={form.name} onChange={(_, d) => setForm((f) => ({ ...f, name: d.value }))} autoComplete="name" />
                 </Field>
-                <Field label={L.regNo} required>
+                <Field label={L.regNo}>
                   <Input value={form.regNo} onChange={(_, d) => setForm((f) => ({ ...f, regNo: d.value }))} inputMode="numeric" maxLength={10} />
                 </Field>
               </div>
@@ -114,7 +114,7 @@ export function ShowcasePortal({ action, info }: { action: string; info: Showcas
               <input className={s.honey} tabIndex={-1} autoComplete="off" aria-hidden value={form.website} onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))} />
               <Checkbox checked={form.consent} onChange={(_, d) => setForm((f) => ({ ...f, consent: !!d.checked }))} label={L.consent} />
               {error && <Text className={s.error}>{error}</Text>}
-              <Button appearance="primary" size="large" disabled={busy || !form.consent || !form.name || !form.email || !form.regNo} onClick={() => void send()} icon={busy ? <Spinner size="tiny" /> : undefined}>
+              <Button appearance="primary" size="large" disabled={busy || !form.consent || !form.name || !form.email} onClick={() => void send()} icon={busy ? <Spinner size="tiny" /> : undefined}>
                 {L.send}
               </Button>
             </>

@@ -79,7 +79,8 @@ export async function showcaseRequest(
   const regNo = String(input.regNo ?? "").replace(/\s/g, "");
   if (name.length < 2) return { ok: false, error: `${t("@INT:ShowcaseName")}: ${t("@SYS:Required")}` };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: t("@SYS:InvalidEmail") };
-  if (!/^\d{6,8}$/.test(regNo)) return { ok: false, error: t("@INT:DemoBadRegNo") };
+  // IČO nepovinné: bez něj dostane zájemce ukázkovou firmu
+  if (regNo && !/^\d{6,8}$/.test(regNo)) return { ok: false, error: t("@INT:DemoBadRegNo") };
   if (!input.consent) return { ok: false, error: t("@INT:ShowcaseConsent") };
   const ipHash = sha(`${l.ctx.tenantId}|${ip}`).slice(0, 32);
   const p = l.portal;
@@ -94,9 +95,9 @@ export async function showcaseRequest(
     client,
   );
   if (fromIp >= Math.min(Number(p.ipHourLimit ?? 10) || 10, 10) || today >= (Number(p.dailyLimit ?? 100) || 100)) return { ok: false, error: t("@INT:ShowcaseTooMany") };
-  const ico = regNo.padStart(8, "0");
-  const ares = await aresByIco(ico).catch(() => null);
-  if (!ares) return { ok: false, error: "Firmu s tímto IČO jsme v ARES nenašli." };
+  const ico = regNo ? regNo.padStart(8, "0") : "";
+  const ares = ico ? await aresByIco(ico).catch(() => null) : null;
+  if (ico && !ares) return { ok: false, error: "Firmu s tímto IČO jsme v ARES nenašli." };
   const secret = randomBytes(24).toString("base64url");
   await inTenant(
     l.ctx,
@@ -105,8 +106,8 @@ export async function showcaseRequest(
         portalId: p.id,
         name,
         email,
-        regNo: ico,
-        companyName: String(ares.name ?? "").slice(0, 120),
+        regNo: ico || null,
+        companyName: (ares ? String(ares.name ?? "") : t("@INT:DemoSampleCompany")).slice(0, 120),
         status: "new",
         tokenHash: sha(secret),
         expiresAt: new Date(Date.now() + CONFIRM_HOURS * 3600_000).toISOString(),
@@ -116,7 +117,7 @@ export async function showcaseRequest(
     client,
   );
   const link = `${publicUrl()}/portal/${encodeURIComponent(tenant)}/${encodeURIComponent(token)}/demo?t=${secret}`;
-  const mail = demoConfirmMail(t, { name, company: String(ares.name ?? ico), link, hours: CONFIRM_HOURS });
+  const mail = demoConfirmMail(t, { name, company: ares ? String(ares.name ?? ico) : t("@INT:DemoSampleCompany"), link, hours: CONFIRM_HOURS });
   const sent = await sendSystemMail({ to: email, ...mail }).catch((e) => {
     console.error("žádost o demo – potvrzovací e-mail", e);
     return false;

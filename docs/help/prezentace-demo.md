@@ -19,11 +19,14 @@ Adresa stránky je v poli **Odkaz pro dodavatele** (Kopírovat / E-mailem) – t
 
 ## Co se stane po kliknutí na Mám zájem
 
-1. Zájemce vyplní jméno, e-mail a IČO a souhlasí se zpracováním údajů. IČO se ověří v ARES.
+1. Zájemce vyplní jméno, e-mail a případně IČO (nepovinné) a souhlasí se zpracováním údajů. IČO se ověří v ARES.
 2. Na e-mail přijde **odkaz k potvrzení** (platí 48 hodin) – bez něj se nic nezaloží, nikdo tak nemůže
    žádat na cizí e-mail.
-3. Po potvrzení se na **testovacím prostředí** založí zkušební organizace s firmou z ARES (sídlo, DIČ, plátcovství
-   DPH, bankovní účty z registru) a zájemci přijde **pozvánka** s odkazem na nastavení hesla.
+3. Po potvrzení se na **testovacím prostředí** založí zkušební organizace a zájemce je v ní správce:
+   - s IČO: jeho firma z ARES (sídlo, DIČ, plátcovství DPH, bankovní účty z registru),
+   - bez IČO: ukázková firma *Uzeniny Vzor s.r.o.* s odběrateli, dodavatelem, položkami do kasy a fakturami.
+
+   Zájemci přijde **pozvánka** s odkazem na nastavení hesla.
 4. Vám přijde upozornění (zvoneček) a žádost je v **[Žádostech o demo](/int/demoRequest)** se stavem.
 
 Pozvánka platí **7 dní**. Kdo ji do té doby nepřijme, tomu se zkušební organizace i s účtem sama smaže.
