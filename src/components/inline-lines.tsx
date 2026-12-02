@@ -536,12 +536,12 @@ export function InlineLines({
       case "bool":
         return <Checkbox checked={!!v} onChange={(_, d) => set(!!d.checked)} aria-label={f.label} />;
       case "date":
-        return <DateInput size="small" lang={lang} value={(v as string) ?? null} onChange={(iso) => set(iso)} {...common} aria-label={f.label} />;
+        return <DateInput size="small" autoComplete="off" lang={lang} value={(v as string) ?? null} onChange={(iso) => set(iso)} {...common} aria-label={f.label} />;
       case "decimal":
       case "int":
-        return <Input size="small" inputMode="decimal" value={v === null || v === undefined ? "" : String(v)} input={{ style: { textAlign: "right" } }} onChange={(_, d) => set(d.value)} {...common} aria-label={f.label} />;
+        return <Input size="small" inputMode="decimal" autoComplete="off" value={v === null || v === undefined ? "" : String(v)} input={{ style: { textAlign: "right" } }} onChange={(_, d) => set(d.value)} {...common} aria-label={f.label} />;
       default:
-        return <Input size="small" style={{ width: "100%" }} value={String(v ?? "")} onChange={(_, d) => set(d.value)} {...common} aria-label={f.label} />;
+        return <Input size="small" autoComplete="off" style={{ width: "100%" }} value={String(v ?? "")} onChange={(_, d) => set(d.value)} {...common} aria-label={f.label} />;
     }
   };
 

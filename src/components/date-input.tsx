@@ -29,6 +29,8 @@ export function DateInput({
   };
   return (
     <Input
+      // datum se píše zkratkami (d, d+1, 1511) — nabídka dřív psaných textů prohlížeče jen překáží
+      autoComplete="off"
       {...rest}
       value={text}
       placeholder={rest.placeholder ?? (lang === "en" ? "dd/mm/yyyy · d = today" : "d.m.rrrr · d = dnes")}
