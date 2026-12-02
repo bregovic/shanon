@@ -60,9 +60,10 @@ V **Načíst doklady** (i v aplikaci Portál) jde rovnou zvolit:
 - **Druh dokladu** — faktura, účtenka, dar (nebo *Rozpoznat* podle obsahu; volba má přednost před vytěžením);
 - **Úhrada** — *K zaplacení* (navrhne se do platebního příkazu), *Zaplaceno* (firemní karta, hotovost — do příkazu nepůjde),
   *Placeno zaměstnancem* (vyberete zaměstnance, doklad se zalistuje na jeho dodavatele pro proplácení). Uživateli se předvolí
-  zaměstnanec se stejným e-mailem.
-  Předvolbu pro všechny jde nastavit v **[Parametrech integrace](/int/parameters)** (Integrace → Nastavení) v poli
-  **Výchozí úhrada načtených dokladů** – např. *Zaplaceno*. Doklady z portálů a pošty se tímto polem neřídí.
+  zaměstnanec se stejným e-mailem (nebo naposledy zvolený).
+  Každému uživateli se předvolí jeho **poslední volba** (úhrada i zaměstnanec). Kdo ještě nevolil, dostane předvolbu
+  z **[Parametrů integrace](/int/parameters)** (Integrace → Nastavení), pole **Výchozí úhrada načtených dokladů** – např.
+  *Zaplaceno*; prázdné = *K úhradě*. Doklady z portálů a pošty se tímto polem neřídí.
 
 Stav úhrady se přenese na přijatou fakturu (pole *Úhrada*) a jde tam změnit.
 
