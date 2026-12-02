@@ -272,3 +272,4 @@ Návod: Nápověda → E-shop."
 - Pravidla: hodnota * = jakákoli jiná, složený sloupec {A}-{B} (klíč řádku z víc sloupců), činnost se hledá v kontraktu řádku.
 - Import čte i starý Excel .xls a datum s časem; řádky dostanou výkaz, který pokrývá období souboru, jinak se založí od nejstaršího do nejnovějšího data.
 - Zadat práci: kontrakt před činností, nabídka činností podle kontraktu (bez práva na Kontrakty se pole nezobrazí)."
+2026-12-02;fix;Vydané faktury;Import ISDOC – falešný rozdíl součtu u faktur v Kč s haléři;;ff84715;"- Import ISDOC přebírá zaokrouhlení z ISDOC a porovnává s částkou k úhradě – hláška „Součet faktury … se liší“ u faktur s haléři (např. 96 648,75 → k úhradě 96 649) byla zbytečná, faktury byly správně."
