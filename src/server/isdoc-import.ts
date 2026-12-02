@@ -125,9 +125,13 @@ async function importOne(data: DataApi, r: OcrResult, write: boolean, report: Im
       taxCodeId: await taxCodeFor(data, rate, "output"),
     });
   }
-  // součet podle ISDOC — rozdíl jen upozorní (zaokrouhlení, sleva na dokladu)
-  const fresh = (await data.get("ar.invoice", String(header.id)))!;
-  if (r.amountGross !== null && Math.abs(Number(fresh.amountGross) - r.amountGross) >= 0.01)
+  // zaokrouhlení podle ISDOC (vystavená faktura už je daná — ne podle pravidla měny v Shanonu)
+  let fresh = (await data.get("ar.invoice", String(header.id)))!;
+  if (r.rounding !== null && r.rounding !== undefined && Number(fresh.roundingAmount ?? 0) !== r.rounding)
+    fresh = await data.update("ar.invoice", String(header.id), { roundingAmount: r.rounding.toFixed(2) });
+  // součet podle ISDOC (k úhradě = s DPH + zaokrouhlení) — rozdíl jen upozorní (sleva na dokladu, jiné DPH)
+  const payable = r.amountGross === null ? null : r.amountGross + (r.rounding ?? 0);
+  if (payable !== null && Math.abs(Number(fresh.amountGross) - payable) >= 0.01)
     report.warnings.push({ row: 1, column: null, message: "@TAX:IsdocTotalDiffers" });
   report.created++;
   return String(header.id);

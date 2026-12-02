@@ -87,6 +87,8 @@ export interface OcrResult {
   amountNet: number | null;
   taxAmount: number | null;
   amountGross: number | null;
+  /** zaokrouhlení celkové částky (ISDOC PayableRoundingAmount) — k úhradě = amountGross + rounding */
+  rounding?: number | null;
   /** tuzemská přenesená daňová povinnost (§ 92a) — daň přizná odběratel; ISDOC i vytěžení */
   reverseCharge?: boolean | null;
   /** khItemCode: kód předmětu plnění PDP (jen z ISDOC) */
