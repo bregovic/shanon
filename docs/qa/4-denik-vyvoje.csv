@@ -257,3 +257,14 @@ Návod: Nápověda → E-shop."
 - Větší QR platba s bílým okrajem podle normy (lépe se čte z papíru i z obrazovky).
 - Dole Vystavil a kontakty z Organizace; u fyzické osoby věta o zápisu v živnostenském rejstříku.
 - Import ISDOC přebírá jednotku řádku; adresa z ARES s částí obce (Praha – Chodov)."
+2026-12-02;feature;Zaměstnanci;Výkaz = fakturační období, dialog Zadat práci;;a50d854;"- Pracovní výkaz je fakturační období společné pro všechny (např. Prosinec 2026) se stavem Otevřený / Uzavřený / Vyfakturovaný; Vyfakturovat z výkazu vystaví fakturu za každý kontrakt.
+- Řádek: datum dnes, popis, činnost (předvyplní se naposledy použitá, klik ukáže všechny); kontrakt se doplní z činnosti, výkaz = nejnovější otevřený.
+- Sazby a částky vidí jen ten, kdo smí číst Kontrakty (formulář, seznam, součty, export, historie).
+- Zaměstnanci → Zadat práci: malý dialog, Enter = další pole a na posledním uložit, datum a činnost zůstanou, vpravo co je za den zadané se součtem hodin; Množství jen u činností v jednotkách."
+2026-12-02;change;Ovládání;Mřížka řádků, proklik bez ztráty záznamu;;e705be2;"- Mřížka řádků dokladu jako tabulka: pole přes celou buňku, jemné čáry mezi sloupci, šířky podle obsahu (datum a čísla úzce, popis bere zbylé místo).
+- Proklik na odkazovaný záznam (kód DPH, partner…) se při neuložených změnách zeptá Uložit / Neukládat / Zpět.
+- Výběr z číselníku a datum bez nabídky dřív psaných textů prohlížeče (u prázdného číselníku vypadala jako nesmysly)."
+2026-12-02;feature;Integrace;Parametry integrace, přenesená daňová povinnost u dokladů;;6670164;"- Integrace → Nastavení → Parametry: výchozí úhrada načtených dokladů a odpovědná osoba (přesunuto z napojení vytěžování, hodnoty se převzaly).
+- Přenesená daňová povinnost (§ 92a): vytěžení i ISDOC ji poznají a zaškrtnou; sazba s DPH 0 bez příznaku jde ke kontrole.
+- Zalistování dá faktuře skupinu DPH PDP a kódy z kombinace skupin (PPDP21), ne natvrdo podle sazby; když celkem konceptu nesedí na doklad, Shanon upozorní.
+- Kód předmětu plnění pro kontrolní hlášení jde změnit na řádku faktury (4 stavební práce, 5 šrot…)."
