@@ -9,6 +9,8 @@ import { createPrisma } from "@/server/db";
 import { listRecords, saveRecord } from "@/server/data";
 import { applyImportMap, detectImportMap, importRecords, readTable, type ImportMapRule } from "@/server/import";
 import { provisionTenant } from "@/server/provision";
+import { unzipFiles, zipFiles } from "@/server/zip";
+import ExcelJS from "exceljs";
 
 const client = createPrisma();
 const run = Date.now().toString(36);
@@ -128,6 +130,31 @@ describe("pravidla importu", () => {
       ["1001", "02.11.2026 20:22", "Oprava DPH", "1"],
       ["1002", "05.11.2026 9:00", "Administrativa", "2.5"],
     ]);
+  });
+
+  it(".xlsx s předponami jmenného prostoru (<x:workbook>, export OpenXML SDK) se přečte; nečitelný soubor = hláška, ne pád", async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Daily report");
+    ws.addRow(["Timesheet ID", "Daily reporting - Hours"]);
+    ws.addRow(["TMS1", 1.5]);
+    const plain = Buffer.from(await wb.xlsx.writeBuffer());
+    // jako export IGS: prvky hlavního jmenného prostoru s předponou x:, vlastnosti s ap:, BOM na začátku
+    const prefixed = zipFiles(
+      unzipFiles(plain).map((f) => {
+        if (!/\.xml$/.test(f.name)) return f;
+        let t = f.data.toString("utf8");
+        const ns = /xmlns="(http:\/\/schemas\.openxmlformats\.org\/(spreadsheetml\/2006\/main|officeDocument\/2006\/extended-properties))"/.exec(t);
+        if (!ns) return f;
+        const p = ns[2].startsWith("spreadsheetml") ? "x" : "ap";
+        t = t.replace(ns[0], `xmlns:${p}="${ns[1]}"`).replace(/<(\/?)([A-Za-z][\w]*)(?=[\s>/])/g, (m, slash, name) => (name.includes(":") ? m : `<${slash}${p}:${name}`));
+        return { name: f.name, data: Buffer.from("\uFEFF" + t, "utf8") };
+      }),
+      { paths: true },
+    );
+    const t = await readTable("igs.xlsx", prefixed);
+    expect([t.headers, t.rows]).toEqual([["Timesheet ID", "Daily reporting - Hours"], [["TMS1", "1.5"]]]);
+    // poškozený sešit: srozumitelná chyba importu
+    await expect(readTable("x.xlsx", zipFiles([{ name: "xl/workbook.xml", data: Buffer.from("<nic/>") }], { paths: true }))).rejects.toMatchObject({ label: "@SYS:ImportUnreadable" });
   });
 
   it("rozpoznání podle hlavičky, * = jinak, složený sloupec, činnost podle kontraktu, výkaz na období souboru", async () => {

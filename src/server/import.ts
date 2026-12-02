@@ -26,6 +26,7 @@ import { forgetReads, getObject, handlersFor, inTenant, type Ctx, type Session }
 import { imageMime, safeFileName } from "./docuref";
 import { defaultStorage, storageFor } from "./storage";
 import { isXls, parseXls } from "./xls";
+import { unzipFiles, zipFiles } from "./zip";
 
 export const IMPORT_MAX_ROWS = 5000;
 
@@ -65,7 +66,7 @@ export interface ImportReport {
 /** UTF-8 (i s BOM), jinak Windows-1250 — tak ukládá CSV český Excel. */
 export function decodeText(buf: Buffer): string {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^﻿/, "");
+    return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^\uFEFF/, "");
   } catch {
     return new TextDecoder("windows-1250").decode(buf);
   }
@@ -136,9 +137,46 @@ export function parseXml(text: string): ImportTable {
   return { headers, rows };
 }
 
+/** Jmenné prostory, jejichž prvky ExcelJS čte bez předpony (core.xml naopak čte s cp: / dc: — ten se nemění). */
+const UNPREFIXED_NS = [
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+  "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties",
+  "http://schemas.openxmlformats.org/package/2006/relationships",
+  "http://schemas.openxmlformats.org/package/2006/content-types",
+];
+
+/**
+ * XML sešitu s předponou jmenného prostoru (`<x:workbook>`, `<ap:Properties>` — exporty z OpenXML SDK, např. IGS)
+ * ExcelJS nepřečte: předponu u kořenového prvku těchto jmenných prostorů odstranit a sešit přebalit.
+ */
+export function unprefixXlsx(buf: Buffer): Buffer {
+  const files = unzipFiles(buf, 2000).map((f) => {
+    if (!/\.(xml|rels)$/i.test(f.name)) return f;
+    const text = f.data.toString("utf8").replace(/^\uFEFF/, "");
+    const root = /<([A-Za-z_][\w.-]*):[A-Za-z_][\w.-]*[\s>/]/.exec(text.replace(/<\?[^>]*\?>/g, ""));
+    const p = root?.[1];
+    const ns = p ? new RegExp(`xmlns:${p}="([^"]*)"`).exec(text)?.[1] : undefined;
+    if (!p || !ns || !UNPREFIXED_NS.includes(ns)) return { name: f.name, data: Buffer.from(text, "utf8") };
+    let out = text.replace(new RegExp(`<(/?)${p}:`, "g"), "<$1");
+    out = /\sxmlns="/.test(out) ? out.replace(new RegExp(`\\sxmlns:${p}="[^"]*"`), "") : out.replace(`xmlns:${p}=`, "xmlns=");
+    return { name: f.name, data: Buffer.from(out, "utf8") };
+  });
+  return zipFiles(files, { paths: true });
+}
+
 export async function parseXlsx(buf: Buffer): Promise<ImportTable> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  let wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  } catch {
+    // nestandardní zápis XML (předpony) — znovu po úpravě, jinak srozumitelná chyba místo pádu stránky
+    wb = new ExcelJS.Workbook();
+    try {
+      await wb.xlsx.load(unprefixXlsx(buf) as unknown as ArrayBuffer);
+    } catch {
+      throw new UserError("@SYS:ImportUnreadable");
+    }
+  }
   const ws = wb.worksheets[0];
   const out: string[][] = [];
   ws?.eachRow({ includeEmpty: false }, (row) => {
