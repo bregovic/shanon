@@ -36,8 +36,9 @@ Sazby a částky (na činnostech i na řádcích výkazů, v součtech, exportu 
 ## Zadávání
 
 - Nejrychleji: **Zaměstnanci → [Zadat práci](/hr/timesheetLine?quick=1)** (nebo tlačítko **Zadat práci** v seznamu Řádky
-  výkazů). Malý dialog: datum (dnes), popis, činnost, hodiny – **Enter** skočí na další pole, na posledním uloží. Datum
-  a činnost zůstanou pro další záznam, vpravo je přehled toho, co máte za den zadáno, se součtem hodin. Množství se ukáže
+  výkazů). Malý dialog: datum (dnes), popis, kontrakt (nabídka činností se podle něj zúží; vidí ho jen ten, kdo smí číst
+  Kontrakty), činnost, hodiny – **Enter** skočí na další pole, na posledním uloží. Datum,
+  kontrakt a činnost zůstanou pro další záznam, vpravo je přehled toho, co máte za den zadáno, se součtem hodin. Množství se ukáže
   jen u činnosti v jednotkách.
 - V mřížce řádků výkazu, nebo v seznamu **[Řádky výkazů](/hr/timesheetLine)** → Nový: **datum** (dnes), **popis**, **činnost**
   a hodiny (nebo množství). Činnost se předvyplní naposledy použitou; klik do pole ukáže všechny činnosti, psaním hledáte.

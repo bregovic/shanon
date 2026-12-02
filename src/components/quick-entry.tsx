@@ -299,13 +299,13 @@ function QuickForm({
               openLabel={openLabel}
               onChange={(name, value, t) => {
                 pv.touch(name);
-                setValues((v) => ({ ...v, [name]: value }));
-                if (t !== undefined) setTitles((x) => ({ ...x, [name]: t }));
+                // pole omezená tímto polem (činnost podle kontraktu) vyčistit — náhled nabídne naposledy použitou, pokud sedí
+                const dependents = def.fields.filter((f) => f.lookupFilter && Object.values(f.lookupFilter).includes(name) && values[f.name] && value !== values[name]).map((f) => f.name);
+                const cleared = Object.fromEntries(dependents.map((n) => [n, null]));
+                setValues((v) => ({ ...v, [name]: value, ...cleared }));
+                setTitles((x) => ({ ...x, ...(t !== undefined ? { [name]: t } : {}), ...Object.fromEntries(dependents.map((n) => [n, ""])) }));
                 setErrors((x) => ({ ...x, [name]: "" }));
-                if (
-                  triggersPreview(def.fields.find((f) => f.name === name)?.kind)
-                )
-                  pv.run({ ...values, [name]: value }, apply);
+                if (triggersPreview(def.fields.find((f) => f.name === name)?.kind)) pv.run({ ...values, [name]: value, ...cleared }, apply);
               }}
             />
             <Text
