@@ -21,6 +21,7 @@ import {
 } from "@fluentui/react-components";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
+import { navigateGuarded } from "./unsaved-guard";
 import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
 import { searchRefs, uploadImageAction } from "@/app/actions";
 import { displayValue, type FieldMeta, refLink } from "@/lib/meta";
@@ -266,7 +267,7 @@ function OpenRef({ href, label }: { href: string; label: string }) {
   return (
     <Tooltip content={label} relationship="label">
       {/* mimo pořadí Tabu: Tab z výběru jde rovnou na další pole */}
-      <Button appearance="subtle" tabIndex={-1} icon={<Open24Regular />} onClick={() => router.push(href)} />
+      <Button appearance="subtle" tabIndex={-1} icon={<Open24Regular />} onClick={() => navigateGuarded(router, href)} />
     </Tooltip>
   );
 }
@@ -301,7 +302,7 @@ export function RefCombobox({
   const openRef = async () => {
     if (!value) return;
     await onBeforeOpen?.();
-    router.push(refLink(f, value));
+    navigateGuarded(router, refLink(f, value));
   };
   const [query, setQuery] = useState(title);
   const [open, setOpen] = useState(false);
