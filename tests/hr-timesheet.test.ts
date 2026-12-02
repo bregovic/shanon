@@ -102,7 +102,10 @@ describe("pracovní výkazy a kontrakty", () => {
     expect(r.errors).toEqual([]);
     expect(r.created).toBe(2);
     const w1 = (await listRecords(T, "hr.timesheetLine", { filter: { externalId: "W-1" } }, client)).rows[0];
-    expect([w1.hours, w1.contractId, w1.activityId, w1.description, w1.timesheetId]).toEqual(["1.25", c.id, dev.id, "Uzávěrka", dec.id]);
+    expect([w1.hours, w1.contractId, w1.activityId, w1.description]).toEqual(["1.25", c.id, dev.id, "Uzávěrka"]);
+    // otevřený je jen prosincový výkaz — listopad nepokrývá, import založí výkaz na období souboru (20. – 21. 11.)
+    const imp = (await getRecord(T, "hr.timesheet", String(w1.timesheetId), client))!;
+    expect([imp.id === dec.id, String(imp.period).slice(0, 10), String(imp.periodTo).slice(0, 10), imp.name]).toEqual([false, "2026-11-20", "2026-11-21", "Listopad 2026"]);
     // opakovaný import aktualizuje podle Id ve zdroji
     const again = await importRecords(T, "hr.timesheetLine", mapped, { dryRun: false, lang: "cs" }, client);
     expect([again.created, again.updated]).toEqual([0, 2]);

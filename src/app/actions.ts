@@ -24,7 +24,7 @@ import { countAllRecords, getObject, getRecord, inTenant, listRecords, previewRe
 import { prisma, withTenant } from "@/server/db";
 import { addNote, countDocuRefs, deleteDocuRef, listDocuRefs, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
-import { applyImportMap, decodeText, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
+import { applyImportMap, decodeText, detectImportMap, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
 import { runMigration, type MigrationReport } from "@/server/migration";
 import { importIssuedIsdoc, importIssuedIsdocMany, isdocXml } from "@/server/isdoc-import";
 import { unzipFiles } from "@/server/zip";
@@ -456,8 +456,18 @@ export async function importAction(form: FormData): Promise<ActionResult<ImportR
       fixed = Object.fromEntries(Object.entries(raw).filter(([k, v]) => def?.fields[k]?.edt.kind === "ref" && /^[0-9a-f-]{36}$/i.test(String(v))).map(([k, v]) => [k, String(v)]));
     }
     // mapování importu z Integrace (soubor z jiného systému)
-    const mapId = String(form.get("mapId") ?? "");
+    let mapId = String(form.get("mapId") ?? "");
     let mapped = table;
+    let mapName: string | undefined;
+    // bez zvoleného mapování: mapování, jehož „Sloupce souboru“ soubor má (Seyfor, IGS…)
+    if (!mapId && s.ctx.modules.has("int") && s.ctx.companyId) {
+      const maps = await inTenant(s.ctx, (sess) => sess.sys().find("int.importMap", { objectId: String(objectId) }, 100, { code: "asc" })).catch(() => []);
+      const hit = detectImportMap(maps, table.headers);
+      if (hit) {
+        mapId = String(hit.id);
+        mapName = `${hit.code} · ${hit.name}`;
+      }
+    }
     if (/^[0-9a-f-]{36}$/i.test(mapId)) {
       const rules = await inTenant(s.ctx, async (sess) => {
         const map = await sess.sys().get("int.importMap", mapId);
@@ -467,6 +477,7 @@ export async function importAction(form: FormData): Promise<ActionResult<ImportR
       mapped = applyImportMap(objectId, table, rules, s.lang);
     }
     const report = await importRecords(s.ctx, objectId, mapped, { dryRun: form.get("dryRun") === "1", lang: s.lang, images: imagesFromUploads(uploads), fixed });
+    if (mapName) report.mapName = mapName;
     if (report.applied) revalidatePath(objectHref(objectId));
     return { ok: true, data: report };
   } catch (e) {
