@@ -300,10 +300,6 @@ export const connection = defineObject({
     // vytěžování dokladů
     model: { edt: Str("OcrModel", "@INT:Model", 60), visibleWhen: OCR },
     dailyLimit: { edt: Edts.Int, label: "@INT:DailyLimit", default: 50, visibleWhen: OCR },
-    /** komu jdou úkoly k dokladům bez původce (dávka, e-mail) */
-    responsible: { edt: Edts.User, label: "@INT:Responsible", visibleWhen: OCR },
-    /** předvolená úhrada na obrazovce Načíst doklady (prázdné = K úhradě, u zaměstnance Placeno zaměstnancem) */
-    importPaymentState: { edt: enumEdt(DocPaymentState), label: "@INT:ImportPaymentState", help: "@INT:ImportPaymentStateHelp", visibleWhen: OCR },
     // pošta (SMTP)
     smtpHost: { edt: Str("SmtpHost", "@INT:SmtpHost", 200), visibleWhen: SMTP },
     smtpPort: { edt: Edts.Int, label: "@INT:SmtpPort", default: 587, visibleWhen: SMTP },
@@ -330,7 +326,7 @@ export const connection = defineObject({
     { label: "@INT:GatewaySimSettings", fields: ["posQr"], visibleWhen: { field: "driver", in: ["gatewaySim"] } },
     { label: "@INT:ScaleSettings", fields: ["scaleProtocol", "scaleSerial", "scaleConfirm", "scaleAutoAddSec", "scaleBeep", "baudRate", "dataBits", "parity", "stopBits"], visibleWhen: { field: "driver", in: ["scaleSerial", "scaleSim"] } },
     { label: "@INT:ApiSettings", fields: ["scopes", "tokenPrefix"], visibleWhen: API },
-    { label: "@INT:OcrSettings", fields: ["apiKey", "model", "dailyLimit", "responsible", "importPaymentState"], visibleWhen: OCR },
+    { label: "@INT:OcrSettings", fields: ["apiKey", "model", "dailyLimit"], visibleWhen: OCR },
     { label: "@INT:IsdsSettings", fields: ["isdsLogin", "isdsPassword"], visibleWhen: ISDS },
     { label: "@INT:MailSettings", fields: ["smtpHost", "smtpPort", "smtpSecurity", "smtpUser", "smtpPassword", "fromEmail", "fromName", "replyTo", "bccSelf", "signature"], visibleWhen: MAIL },
     { label: "@INT:State", fields: ["lastCheckAt", "lastResult"] },
@@ -715,7 +711,31 @@ export const documentLine = defineObject({
 });
 
 /** Výchozí datové služby firmy (ARES, ČNB, ECB) — veřejné, bez klíčů; pošta dokladů přes platformu. */
+/** Parametry integrace (jeden záznam za firmu): zpracování dokladů — výchozí úhrada, komu jdou úkoly. */
+export const parameters = defineObject({
+  id: "int.parameters",
+  table: "int_parameters",
+  label: "@INT:Parameters",
+  labelPlural: "@INT:Parameters",
+  scope: "company",
+  fields: {
+    code: { edt: Edts.Code, mandatory: true, default: "INT", readOnly: true },
+    /** předvolená úhrada na obrazovce Načíst doklady (prázdné = K úhradě, u zaměstnance Placeno zaměstnancem) */
+    importPaymentState: { edt: enumEdt(DocPaymentState), label: "@INT:ImportPaymentState", help: "@INT:ImportPaymentStateHelp" },
+    /** komu jdou úkoly k dokladům bez původce (dávka, e-mail) */
+    responsible: { edt: Edts.User, label: "@INT:Responsible", help: "@INT:ResponsibleHelp" },
+  },
+  titleField: "code",
+  list: ["code", "importPaymentState", "responsible"],
+  form: [
+    { label: "@INT:DocSettings", fields: ["importPaymentState"] },
+    { label: "@SYS:General", fields: ["responsible"] },
+  ],
+  unique: [["code"]],
+});
+
 async function intSetup(data: DataApi) {
+  if (!(await data.find("int.parameters", {}, { take: 1 })).length) await data.create("int.parameters", { code: "INT" });
   // simulátor váhy z testovacího prostředí pryč (skutečná váha má přednost)
   await retireTestScale(data);
   // pošta dokladů: Systémová pošta Shanonu (jméno odesílatele = firma, odpovědi na e-mail organizace) — jen firmě
@@ -746,7 +766,7 @@ export default defineModule({
   // úkoly k dokladům (doplnit údaje, zkontrolovat) jsou pracovní položky Workflow
   dependsOn: ["sys", "wf"],
   enums: [PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
-  objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine],
+  objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters],
   numberSeqs: [{ code: "INTDOC", name: "@INT:Documents", format: "DOK{YY}{#####}", usedFor: "int.document" }],
   setup: intSetup,
   menu: [
@@ -756,6 +776,7 @@ export default defineModule({
     { label: "@INT:Mails", items: [{ object: "int.mail" }] },
     { label: "@INT:Documents", kind: "functions", items: [{ href: "/int/doc-import", label: "@INT:DocImport" }] },
     { label: "@INT:Testing", kind: "functions", items: [{ href: "/int/test-env", label: "@INT:TestEnv" }] },
+    { label: "@SYS:Setup", kind: "setup", items: [{ object: "int.parameters" }] },
   ],
   labels: {
     cs: {
@@ -1255,6 +1276,9 @@ export default defineModule({
       Model: "Model",
       DailyLimit: "Denní limit dokladů",
       Responsible: "Odpovědná osoba",
+      ResponsibleHelp: "Dostává úkoly k dokladům bez původce (dávka vytěžování, e-mail). Doklady z portálu jdou odpovědné osobě portálu.",
+      Parameters: "Parametry",
+      DocSettings: "Načtení dokladů",
       ImportPaymentState: "Výchozí úhrada načtených dokladů",
       ImportPaymentStateHelp: "Předvolí úhradu na obrazovce Načíst doklady (např. Uhrazeno). Prázdné = K úhradě. Doklady z portálů a pošty se neřídí tímto nastavením.",
       DocImportQueued: "uloženo, zpracuje se na pozadí",
@@ -2003,6 +2027,9 @@ export default defineModule({
       Model: "Model",
       DailyLimit: "Daily document limit",
       Responsible: "Responsible person",
+      ResponsibleHelp: "Gets tasks for documents without an originator (capture batch, e-mail). Portal documents go to the portal's responsible person.",
+      Parameters: "Parameters",
+      DocSettings: "Document import",
       ImportPaymentState: "Default payment of loaded documents",
       ImportPaymentStateHelp: "Preselects the payment on the Load documents screen (e.g. Paid). Empty = To pay. Documents from portals and mail are not affected.",
       DocImportQueued: "saved, processing in the background",

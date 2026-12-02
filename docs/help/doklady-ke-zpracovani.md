@@ -30,7 +30,7 @@ summary: Nahrání faktur a dalších dokladů, vytěžení, kontrola, založen�
 
 Po vytěžení převezme doklad [workflow](/wf/definition) **WF-DOKLADY**: připravený doklad (ISDOC nebo vytěžení bez
 výhrad) se zalistuje sám i se založením partnera. Když údaj chybí nebo je nejistý, dostane úkol **Doplnit údaje** ten,
-kdo doklad nahrál (portál → odpovědná osoba portálu, dávka → odpovědná osoba napojení), jinak vlastník firmy. Po doplnění
+kdo doklad nahrál (portál → odpovědná osoba portálu, dávka → odpovědná osoba z Parametrů integrace), jinak vlastník firmy. Po doplnění
 údajů dejte u úkolu **Hotovo** – doklad se znovu zkontroluje a zalistuje; nebo ho zalistujte ručně. Doklady z
 dodavatelského portálu se samy nezalistují. Na vzniklou přijatou fakturu pak naváže schválení (viz [Úkoly](/help/workflow)).
 
@@ -50,8 +50,8 @@ V **Načíst doklady** (i v aplikaci Portál) jde rovnou zvolit:
 - **Úhrada** — *K zaplacení* (navrhne se do platebního příkazu), *Zaplaceno* (firemní karta, hotovost — do příkazu nepůjde),
   *Placeno zaměstnancem* (vyberete zaměstnance, doklad se zalistuje na jeho dodavatele pro proplácení). Uživateli se předvolí
   zaměstnanec se stejným e-mailem.
-  Předvolbu pro všechny jde nastavit v napojení vytěžování (Integrace → Napojení, druh OCR) v poli **Výchozí úhrada
-  načtených dokladů** – např. *Zaplaceno*. Doklady z portálů a pošty se tímto polem neřídí.
+  Předvolbu pro všechny jde nastavit v **[Parametrech integrace](/int/parameters)** (Integrace → Nastavení) v poli
+  **Výchozí úhrada načtených dokladů** – např. *Zaplaceno*. Doklady z portálů a pošty se tímto polem neřídí.
 
 Stav úhrady se přenese na přijatou fakturu (pole *Úhrada*) a jde tam změnit.
 

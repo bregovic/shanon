@@ -437,6 +437,7 @@ model SysCompany {
   intNetPrintJob_company           IntNetPrintJob[]           @relation("IntNetPrintJob_company")
   intImportMap_company             IntImportMap[]             @relation("IntImportMap_company")
   intImportMapLine_company         IntImportMapLine[]         @relation("IntImportMapLine_company")
+  intParameters_company            IntParameters[]            @relation("IntParameters_company")
   shopShop_company                 ShopShop[]                 @relation("ShopShop_company")
   shopCategory_company             ShopCategory[]             @relation("ShopCategory_company")
   shopDelivery_company             ShopDelivery[]             @relation("ShopDelivery_company")
@@ -4628,78 +4629,76 @@ model WhsItemCost {
 
 /// int.connection — generováno z definice objektu
 model IntConnection {
-  id                 String    @id @default(uuid(7)) @db.Uuid
-  tenantId           String    @map("tenant_id") @db.Uuid
-  companyId          String    @map("company_id") @db.Uuid
-  code               String    @db.VarChar(20)
-  name               String    @db.VarChar(120)
-  kind               String    @default("eet") @db.VarChar(40)
-  driver             String    @default("eet2") @db.VarChar(40)
-  registerId         String?   @map("register_id") @db.Uuid
-  active             Boolean   @default(true)
-  pausedByTest       Boolean   @default(false) @map("paused_by_test")
-  liveOnTest         Boolean   @default(false) @map("live_on_test")
-  environment        String?   @default("playground") @db.VarChar(40)
-  unitId             String?   @map("unit_id") @db.VarChar(9)
-  posId              String?   @map("pos_id") @db.VarChar(20)
-  certPassword       String?   @map("cert_password") @db.VarChar(4000)
-  certData           String?   @map("cert_data")
-  certSubject        String?   @map("cert_subject") @db.VarChar(255)
-  certValidTo        DateTime? @map("cert_valid_to") @db.Date
-  isdsLogin          String?   @map("isds_login") @db.VarChar(60)
-  isdsPassword       String?   @map("isds_password") @db.VarChar(4000)
-  paperWidth         String?   @default("80") @map("paper_width") @db.VarChar(40)
-  codePage           String?   @default("cp852") @map("code_page") @db.VarChar(40)
-  printerHost        String?   @map("printer_host") @db.VarChar(120)
-  baudRate           Int?      @default(9600) @map("baud_rate")
-  scaleProtocol      String?   @default("toledo8217") @map("scale_protocol") @db.VarChar(40)
-  scaleSerial        String?   @map("scale_serial") @db.VarChar(60)
-  scaleConfirm       Boolean   @default(true) @map("scale_confirm")
-  scaleBeep          Boolean   @default(true) @map("scale_beep")
-  scaleAutoAddSec    Int?      @default(2) @map("scale_auto_add_sec")
-  dataBits           Int?      @default(8) @map("data_bits")
-  parity             String?   @default("none") @db.VarChar(40)
-  stopBits           Int?      @default(1) @map("stop_bits")
-  openDrawer         Boolean   @default(false) @map("open_drawer")
-  sdpUrl             String?   @map("sdp_url") @db.VarChar(300)
-  sdpHash            String?   @map("sdp_hash") @db.VarChar(64)
-  sdpSeenAt          DateTime? @map("sdp_seen_at")
-  autoPrint          Boolean   @default(false) @map("auto_print")
-  merchantCode       String?   @map("merchant_code") @db.VarChar(20)
-  apiKey             String?   @map("api_key") @db.VarChar(4000)
-  testMode           Boolean   @default(false) @map("test_mode")
-  payMethods         String?   @map("pay_methods") @db.VarChar(200)
-  posQr              Boolean   @default(false) @map("pos_qr")
-  pushUrl            String?   @map("push_url") @db.VarChar(200)
-  affiliateAppId     String?   @map("affiliate_app_id") @db.VarChar(120)
-  affiliateKey       String?   @map("affiliate_key") @db.VarChar(4000)
-  pairingCode        String?   @map("pairing_code") @db.VarChar(20)
-  readerId           String?   @map("reader_id") @db.VarChar(60)
-  scopes             String?   @db.VarChar(400)
-  tokenPrefix        String?   @map("token_prefix") @db.VarChar(40)
-  tokenHash          String?   @map("token_hash") @db.VarChar(64)
-  model              String?   @db.VarChar(60)
-  dailyLimit         Int?      @default(50) @map("daily_limit")
-  responsible        String?   @db.VarChar(36)
-  importPaymentState String?   @map("import_payment_state") @db.VarChar(40)
-  smtpHost           String?   @map("smtp_host") @db.VarChar(200)
-  smtpPort           Int?      @default(587) @map("smtp_port")
-  smtpSecurity       String?   @default("starttls") @map("smtp_security") @db.VarChar(40)
-  smtpUser           String?   @map("smtp_user") @db.VarChar(200)
-  smtpPassword       String?   @map("smtp_password") @db.VarChar(4000)
-  fromEmail          String?   @map("from_email") @db.VarChar(254)
-  fromName           String?   @map("from_name") @db.VarChar(120)
-  replyTo            String?   @map("reply_to") @db.VarChar(254)
-  bccSelf            Boolean   @default(false) @map("bcc_self")
-  signature          String?
-  lastCheckAt        DateTime? @map("last_check_at") @db.Date
-  lastResult         String?   @map("last_result") @db.VarChar(255)
-  ext                Json      @default("{}")
-  version            Int       @default(1)
-  createdAt          DateTime  @default(now()) @map("created_at")
-  createdBy          String?   @map("created_by") @db.Uuid
-  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy          String?   @map("updated_by") @db.Uuid
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  code            String    @db.VarChar(20)
+  name            String    @db.VarChar(120)
+  kind            String    @default("eet") @db.VarChar(40)
+  driver          String    @default("eet2") @db.VarChar(40)
+  registerId      String?   @map("register_id") @db.Uuid
+  active          Boolean   @default(true)
+  pausedByTest    Boolean   @default(false) @map("paused_by_test")
+  liveOnTest      Boolean   @default(false) @map("live_on_test")
+  environment     String?   @default("playground") @db.VarChar(40)
+  unitId          String?   @map("unit_id") @db.VarChar(9)
+  posId           String?   @map("pos_id") @db.VarChar(20)
+  certPassword    String?   @map("cert_password") @db.VarChar(4000)
+  certData        String?   @map("cert_data")
+  certSubject     String?   @map("cert_subject") @db.VarChar(255)
+  certValidTo     DateTime? @map("cert_valid_to") @db.Date
+  isdsLogin       String?   @map("isds_login") @db.VarChar(60)
+  isdsPassword    String?   @map("isds_password") @db.VarChar(4000)
+  paperWidth      String?   @default("80") @map("paper_width") @db.VarChar(40)
+  codePage        String?   @default("cp852") @map("code_page") @db.VarChar(40)
+  printerHost     String?   @map("printer_host") @db.VarChar(120)
+  baudRate        Int?      @default(9600) @map("baud_rate")
+  scaleProtocol   String?   @default("toledo8217") @map("scale_protocol") @db.VarChar(40)
+  scaleSerial     String?   @map("scale_serial") @db.VarChar(60)
+  scaleConfirm    Boolean   @default(true) @map("scale_confirm")
+  scaleBeep       Boolean   @default(true) @map("scale_beep")
+  scaleAutoAddSec Int?      @default(2) @map("scale_auto_add_sec")
+  dataBits        Int?      @default(8) @map("data_bits")
+  parity          String?   @default("none") @db.VarChar(40)
+  stopBits        Int?      @default(1) @map("stop_bits")
+  openDrawer      Boolean   @default(false) @map("open_drawer")
+  sdpUrl          String?   @map("sdp_url") @db.VarChar(300)
+  sdpHash         String?   @map("sdp_hash") @db.VarChar(64)
+  sdpSeenAt       DateTime? @map("sdp_seen_at")
+  autoPrint       Boolean   @default(false) @map("auto_print")
+  merchantCode    String?   @map("merchant_code") @db.VarChar(20)
+  apiKey          String?   @map("api_key") @db.VarChar(4000)
+  testMode        Boolean   @default(false) @map("test_mode")
+  payMethods      String?   @map("pay_methods") @db.VarChar(200)
+  posQr           Boolean   @default(false) @map("pos_qr")
+  pushUrl         String?   @map("push_url") @db.VarChar(200)
+  affiliateAppId  String?   @map("affiliate_app_id") @db.VarChar(120)
+  affiliateKey    String?   @map("affiliate_key") @db.VarChar(4000)
+  pairingCode     String?   @map("pairing_code") @db.VarChar(20)
+  readerId        String?   @map("reader_id") @db.VarChar(60)
+  scopes          String?   @db.VarChar(400)
+  tokenPrefix     String?   @map("token_prefix") @db.VarChar(40)
+  tokenHash       String?   @map("token_hash") @db.VarChar(64)
+  model           String?   @db.VarChar(60)
+  dailyLimit      Int?      @default(50) @map("daily_limit")
+  smtpHost        String?   @map("smtp_host") @db.VarChar(200)
+  smtpPort        Int?      @default(587) @map("smtp_port")
+  smtpSecurity    String?   @default("starttls") @map("smtp_security") @db.VarChar(40)
+  smtpUser        String?   @map("smtp_user") @db.VarChar(200)
+  smtpPassword    String?   @map("smtp_password") @db.VarChar(4000)
+  fromEmail       String?   @map("from_email") @db.VarChar(254)
+  fromName        String?   @map("from_name") @db.VarChar(120)
+  replyTo         String?   @map("reply_to") @db.VarChar(254)
+  bccSelf         Boolean   @default(false) @map("bcc_self")
+  signature       String?
+  lastCheckAt     DateTime? @map("last_check_at") @db.Date
+  lastResult      String?   @map("last_result") @db.VarChar(255)
+  ext             Json      @default("{}")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?   @map("updated_by") @db.Uuid
 
   company                   SysCompany       @relation("IntConnection_company", fields: [companyId], references: [id], onDelete: Restrict)
   register                  PosRegister?     @relation("IntConnection_register", fields: [registerId], references: [id], onDelete: Restrict)
@@ -5313,6 +5312,28 @@ model IntImportMapLine {
   @@index([tenantId, companyId])
   @@index([mapId])
   @@map("int_import_map_line")
+}
+
+/// int.parameters — generováno z definice objektu
+model IntParameters {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  companyId          String   @map("company_id") @db.Uuid
+  code               String   @default("INT") @db.VarChar(20)
+  importPaymentState String?  @map("import_payment_state") @db.VarChar(40)
+  responsible        String?  @db.VarChar(36)
+  ext                Json     @default("{}")
+  version            Int      @default(1)
+  createdAt          DateTime @default(now()) @map("created_at")
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("IntParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("int_parameters")
 }
 
 /// shop.shop — generováno z definice objektu
