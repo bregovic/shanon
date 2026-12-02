@@ -119,7 +119,7 @@ export async function applyExtraction(data: DataApi, doc: RecordData, r: OcrResu
 
 /**
  * Původce dokladu (komu jdou úkoly): portál → jeho odpovědná osoba; jinak kdo doklad nahrál (je-li to uživatel);
- * jinak odpovědná osoba napojení vytěžování; jinak nikdo.
+ * jinak odpovědná osoba z Parametrů integrace; jinak nikdo.
  */
 export async function docOriginator(data: DataApi, doc: RecordData): Promise<string | null> {
   if ((doc.source === "portal" || doc.source === "app") && doc.portalId) {
@@ -128,8 +128,8 @@ export async function docOriginator(data: DataApi, doc: RecordData): Promise<str
   }
   const by = await data.createdBy?.("int.document", String(doc.id));
   if (by) return by;
-  const conn = doc.connectionId ? await data.get("int.connection", String(doc.connectionId)) : null;
-  return (conn?.responsible as string) || null;
+  const [p] = await data.find("int.parameters", {}, { take: 1 });
+  return (p?.responsible as string) || null;
 }
 
 /** Subjekt adresáře podle IČO, jinak DIČ. */
