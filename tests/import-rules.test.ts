@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
 import { listRecords, saveRecord } from "@/server/data";
-import { applyImportMap, detectImportMap, importRecords, readTable, type ImportMapRule } from "@/server/import";
+import { applyImportMap, detectImportMap, importRecords, readTable, withHeaderRow, type ImportMapRule } from "@/server/import";
 import { provisionTenant } from "@/server/provision";
 import { unzipFiles, zipFiles } from "@/server/zip";
 import ExcelJS from "exceljs";
@@ -130,6 +130,23 @@ describe("pravidla importu", () => {
       ["1001", "02.11.2026 20:22", "Oprava DPH", "1"],
       ["1002", "05.11.2026 9:00", "Administrativa", "2.5"],
     ]);
+  });
+
+  it("nadpis nad tabulkou (i sloučená buňka) se přeskočí, Vynechat řádek (Celkem), dlouhý složený klíč = začátek + otisk", () => {
+    const t = withHeaderRow([
+      ["Výkaz práce", "Výkaz práce", "Výkaz práce"],
+      ["2026-11-30", "", ""],
+      ["", "", ""],
+      ["Datum", "Popis činnosti", "Hodiny"],
+      ["2026-11-02", "Velmi dlouhý popis činnosti, který se do klíče řádku celý nevejde, protože má přes šedesát znaků", "2.5"],
+      ["2026-11-03", "Konzultace", "3"],
+      ["Celkem", "", "5.5"],
+    ]);
+    expect(t.headers).toEqual(["Datum", "Popis činnosti", "Hodiny"]);
+    const out = applyImportMap("hr.timesheetLine", t, [rule("column", "{Datum}-{Popis činnosti}", "externalId"), rule("column", "Datum", "date"), rule("column", "Popis činnosti", "description"), rule("skip", null, "date", "Celkem")], "cs");
+    const id = out.headers.indexOf("externalId");
+    expect(out.rows.map((r) => r[id])).toEqual([expect.stringMatching(/^2026-11-02-Velmi dlouhý popis činnosti, který se do~[0-9a-f]{8}$/), "2026-11-03-Konzultace"]);
+    expect(out.rows[0][id]).toHaveLength(60);
   });
 
   it(".xlsx s předponami jmenného prostoru (<x:workbook>, export OpenXML SDK) se přečte; nečitelný soubor = hláška, ne pád", async () => {
