@@ -277,3 +277,4 @@ Návod: Nápověda → E-shop."
 2026-12-02;change;Import;Import víc souborů najednou, Excel z jiných systémů;;1108b6d;"- Import u všech seznamů přijme víc souborů najednou (např. výkazy Seyfor i IGS) – každý soubor má své mapování podle hlavičky, výsledek je po souborech.
 - Excel exportovaný z jiných systémů (zápis s předponami, např. IGS) se přečte; soubor, který přečíst nejde, ohlásí srozumitelnou hlášku místo chyby."
 2026-12-02;change;Integrace;Načíst doklady si pamatuje úhradu;;4982e77;"- Předvolí se poslední volba úhrady a zaměstnance uživatele, jinak výchozí úhrada z Parametrů integrace; Placeno zaměstnancem se samo nenabízí."
+2026-12-02;change;Import;Import výkazů s nadpisem nad tabulkou a řádkem Celkem;;cc2c307;"- Import najde záhlaví tabulky i pod nadpisem (např. „Výkaz práce“ a datum), mapování umí pravidlo Vynechat řádek (Celkem pod tabulkou); dlouhý složený klíč řádku se zkrátí s otiskem."
