@@ -9,6 +9,7 @@ import type { Ctx } from "./data";
 import { extFields } from "./data";
 import type { T } from "./i18n";
 import { FILTER_HELP } from "@/core/filter";
+import { can } from "@/core/security";
 
 export { objectHref, displayValue, type FieldMeta } from "@/lib/meta";
 
@@ -65,7 +66,9 @@ export const hiddenFields = (ctx: Ctx, def: ObjectDef) =>
         // pole funkce jiného modulu (položka v e-shopu) jen se zapnutým modulem
         (f.module && !ctx.modules.has(f.module)) ||
         // dimenze bez aktivní dimenze na daném pořadí se nezobrazuje
-        (f.dimSlot && !ctx.dims?.some((d) => d.slot === f.dimSlot)),
+        (f.dimSlot && !ctx.dims?.some((d) => d.slot === f.dimSlot)) ||
+        // pole jen pro uživatele s právem číst jiný objekt (ceny výkazů → Kontrakty)
+        (f.readWith && !can(ctx.perms, f.readWith, "read")),
     )
     .map(([n]) => n);
 

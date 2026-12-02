@@ -3,29 +3,44 @@ title: Pracovní výkazy a kontrakty
 module: hr
 objects: hr.timesheet, hr.timesheetLine, hr.contract, hr.activity, int.importMap, int.importMapLine
 order: 20
-summary: Kontrakty se sazbami, denní zadávání hodin, import z jiných systémů a fakturace za období.
+summary: Fakturační období, denní zadávání práce, kontrakty se sazbami, import z jiných systémů a fakturace.
 ---
 ## Jednou na začátku
 
-1. **Zaměstnanci → [Zaměstnanci](/hr/employee)**: na kartě zaměstnance vyplňte pole **Uživatel**. Nový výkaz pak předvyplní
-   vaši kartu (jde přepsat na jiného zaměstnance).
+1. **Zaměstnanci → [Zaměstnanci](/hr/employee)**: na kartě zaměstnance vyplňte pole **Uživatel**. Řádky výkazu pak dostanou
+   zaměstnance podle přihlášeného uživatele (jde přepsat).
 2. **[Kontrakty](/hr/contract)**: kontrakt = práce pro odběratele – název, **odběratel**, **měna** (prázdné = účetní měna; cizí
    měna se při zaúčtování faktury přepočte kurzem ČNB), **zaokrouhlení hodin** (výchozí 0,25 = čtvrthodiny, nahoru) a platnost.
 3. V řádcích kontraktu **Činnosti a sazby** vyberte **vaši položku** (např. Mytí podlah, Mytí oken, Účtování závazků) –
    kód, název a **sazba** se doplní z položky (prodejní cena bez DPH); jinou dohodnutou cenu pro zákazníka přepište. Dál
    **fakturovatelná** ano / ne. Faktura z položky vezme DPH a účet tržeb. Pro jednoho odběratele může být víc činností s různými
    sazbami. **Jednotka** = za co je sazba (doplní se z položky): prázdná nebo hodina = vykazují se hodiny; jiná jednotka
-   (m², ks, úkon) = ve výkazu se zadává **množství** a částka = množství × sazba. Činnost s vyplněným zaměstnancem je jen pro něj, prázdné = pro všechny, kdo na kontraktu pracují.
+   (m², ks, úkon) = ve výkazu se zadává **množství** a částka = množství × sazba. Činnost s vyplněným zaměstnancem
+   je jen pro něj, prázdné = pro všechny, kdo na kontraktu pracují.
+
+## Kdo vidí ceny
+
+Sazby a částky (na činnostech i na řádcích výkazů, v součtech, exportu i historii) vidí jen uživatel, který smí číst
+**Kontrakty**. Zaměstnancům dejte v roli právo jen na **Pracovní výkazy**, **Řádky výkazů** (Upravovat) a **Činnosti**
+(Číst) – ne na celý modul Zaměstnanci ani na Kontrakty. Činnost vybírají sami, kontrakt se doplní z ní.
+
+## Fakturační období (výkaz)
+
+**[Pracovní výkazy](/hr/timesheet)** → **Nový**: výkaz = fakturační období společné pro všechny zaměstnance a kontrakty
+(např. *Prosinec 2026*). Stačí datum **Období od** – konec měsíce a název se doplní. Stav:
+
+- **Otevřený** – zadávají se řádky,
+- **Uzavřený** (tlačítko **Uzavřít**) – nové řádky už nepřijme; **Otevřít** ho vrátí,
+- **Vyfakturovaný** – po **Vyfakturovat**.
 
 ## Zadávání
 
-- **[Pracovní výkazy](/hr/timesheet)** → **Nový**: výkaz = zaměstnanec × měsíc. V mřížce řádků zadáváte den, kontrakt,
-  činnost, hodiny a popis (např. 3 h Účtování závazků). Datum, kontrakt a činnost se přenáší z předchozího řádku, Enter = další řádek.
-- U činnosti v jednotkách (např. mytí podlah za m²) vyplňte **Množství** (120 m²); hodiny jsou nepovinné, jen pro přehled času.
-- Sazba, částka a měna se doplní z kontraktu, hodiny se zaokrouhlí podle kontraktu. Nefakturovatelná činnost se ocení svou
-  sazbou, ale do faktury nejde.
-- **[Řádky výkazů](/hr/timesheetLine)** = všechny řádky v jednom seznamu (filtr podle zaměstnance, kontraktu, stavu). Řádek zadaný
-  nebo naimportovaný bez výkazu si výkaz zaměstnance za měsíc najde nebo založí.
+- V mřížce řádků výkazu, nebo v seznamu **[Řádky výkazů](/hr/timesheetLine)** → Nový: **datum** (dnes), **popis**, **činnost**
+  a hodiny (nebo množství). Činnost se předvyplní naposledy použitou; klik do pole ukáže všechny činnosti, psaním hledáte.
+- Řádek bez výkazu dostane **nejnovější otevřený výkaz** (ten, do jehož období datum patří, jinak nejnovější). Když žádný
+  otevřený není, založí se výkaz za měsíc data.
+- Kontrakt se doplní z činnosti, sazba, částka a měna z kontraktu, hodiny se zaokrouhlí podle kontraktu. Nefakturovatelná
+  činnost se ocení svou sazbou, ale do faktury nejde. U činnosti v jednotkách vyplňte **Množství**; hodiny jsou nepovinné.
 
 ## Import z jiných systémů (Jira, cDesk, Excel)
 
@@ -40,6 +55,10 @@ Mapování je obecné – jde použít pro import do kteréhokoli seznamu.
 
 ## Fakturace
 
-**[Kontrakty](/hr/contract)** → označte kontrakty → **Vyfakturovat** → datum *Vyfakturovat práci do*. Za každý kontrakt vznikne
-koncept vydané faktury: řádek za činnost a sazbu se součtem hodin, jen fakturovatelné a dosud nevyfakturované řádky. Řádky
-výkazu dostanou stav **Vyfakturováno** a odkaz na fakturu a už nejdou měnit. Smazáním konceptu faktury se vrátí k fakturaci.
+- **Z výkazu:** [Pracovní výkazy](/hr/timesheet) → **Vyfakturovat** (i víc označených): za každý kontrakt výkazu vznikne koncept
+  vydané faktury – řádek za činnost a sazbu se součtem hodin, jen fakturovatelné a dosud nevyfakturované řádky. Výkaz je pak
+  **Vyfakturovaný**.
+- **Z kontraktu:** [Kontrakty](/hr/contract) → **Vyfakturovat** → datum *Vyfakturovat práci do* – řádky kontraktu ze všech výkazů.
+
+Řádky výkazu dostanou stav **Vyfakturováno** a odkaz na fakturu a už nejdou měnit. Smazáním konceptu faktury se vrátí
+k fakturaci a vyfakturovaný výkaz se vrátí na **Uzavřený**.

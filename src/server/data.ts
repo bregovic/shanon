@@ -173,6 +173,22 @@ const scopeWhere = (ctx: Ctx, def: ObjectDef): RecordData =>
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 
+/** Pole, která uživatel nesmí vidět (`FieldDef.readWith` bez práva číst daný objekt). */
+export function restrictedFields(ctx: Ctx, def: ObjectDef): string[] {
+  return Object.entries(def.fields)
+    .filter(([, f]) => f.readWith && !can(ctx.perms, f.readWith, "read"))
+    .map(([n]) => n);
+}
+
+/** Záznam bez polí, která uživatel nesmí vidět (navenek: UI, export, API). */
+export function hideRestricted(ctx: Ctx, def: ObjectDef, row: RecordData): RecordData {
+  const hide = restrictedFields(ctx, def);
+  if (!hide.length) return row;
+  const out = { ...row };
+  for (const n of hide) delete out[n];
+  return out;
+}
+
 /** Tajné údaje navenek (UI, export, historie) jen jako maska. */
 export function maskSecrets(def: ObjectDef, row: RecordData): RecordData {
   const out = { ...row };
@@ -514,10 +530,11 @@ export class Session {
       d.count({ where }),
     ]);
     // seznam jde do UI a exportu — tajné údaje jen jako maska
-    const out = rows.map((r) => maskSecrets(def, serialize(def, r)));
+    const out = rows.map((r) => hideRestricted(this.ctx, def, maskSecrets(def, serialize(def, r))));
     await this.attachRefTitles(def, out);
     let totals: Record<string, string> | undefined;
-    const sumFields = def.list.filter((f) => def.fields[f]?.edt.kind === "decimal" && !def.fields[f].edt.noTotal);
+    const hidden = restrictedFields(this.ctx, def);
+    const sumFields = def.list.filter((f) => def.fields[f]?.edt.kind === "decimal" && !def.fields[f].edt.noTotal && !hidden.includes(f));
     if (p.totals && sumFields.length) {
       const agg = await d.aggregate({ where, _sum: Object.fromEntries(sumFields.map((f) => [f, true])) });
       totals = Object.fromEntries(sumFields.map((f) => [f, (agg._sum?.[f] ?? new Prisma.Decimal(0)).toFixed(def.fields[f].edt.scale ?? 2)]));
@@ -1024,7 +1041,7 @@ export const getRecord = (ctx: Ctx, objectId: string, id: string, client?: Prism
     async (s) => {
       const r = await s.get(objectId, id);
       if (r) await s.attachRefTitles(getObject(objectId), [r]);
-      return r && maskSecrets(getObject(objectId), r);
+      return r && hideRestricted(ctx, getObject(objectId), maskSecrets(getObject(objectId), r));
     },
     client,
   );
@@ -1046,7 +1063,7 @@ export async function previewRecord(ctx: Ctx, objectId: string, id: string | nul
       throw new PreviewRollback(await s.save(objectId, id, input, { preview: true }));
     }, client);
   } catch (e) {
-    if (e instanceof PreviewRollback) return e.value;
+    if (e instanceof PreviewRollback) return hideRestricted(ctx, getObject(objectId), e.value);
     throw e;
   }
   return {};
@@ -1059,7 +1076,7 @@ export const saveRecord = (
   input: RecordData,
   version?: number,
   client?: PrismaClient,
-) => inTenant(ctx, async (s) => maskSecrets(getObject(objectId), await s.save(objectId, id, input, { version })), client);
+) => inTenant(ctx, async (s) => hideRestricted(ctx, getObject(objectId), maskSecrets(getObject(objectId), await s.save(objectId, id, input, { version }))), client);
 
 export const deleteRecord = (ctx: Ctx, objectId: string, id: string, client?: PrismaClient) =>
   inTenant(ctx, (s) => s.remove(objectId, id), client);

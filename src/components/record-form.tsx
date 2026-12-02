@@ -359,6 +359,12 @@ export function RefCombobox({
           if ((e.ctrlKey || e.metaKey) && value) {
             e.preventDefault();
             void openRef();
+            return;
+          }
+          // klik do pole s hodnotou: text označit a ukázat celou nabídku — psaní hned hledá jinou, Esc / Tab nechá původní
+          if (!disabled) {
+            (e.target as HTMLInputElement).select?.();
+            setOpen(true);
           }
         }}
         title={value ? openLabel : undefined}

@@ -5819,11 +5819,14 @@ model HrTimesheet {
   tenantId      String    @map("tenant_id") @db.Uuid
   companyId     String    @map("company_id") @db.Uuid
   timesheetNum  String    @map("timesheet_num") @db.VarChar(20)
-  employeeId    String?   @map("employee_id") @db.Uuid
-  period        DateTime? @default(now()) @db.Date
+  name          String?   @db.VarChar(120)
+  period        DateTime  @default(now()) @db.Date
+  periodTo      DateTime? @map("period_to") @db.Date
+  status        String    @default("open") @db.VarChar(40)
   totalHours    Decimal?  @map("total_hours") @db.Decimal(9, 2)
   billableHours Decimal?  @map("billable_hours") @db.Decimal(9, 2)
   note          String?   @db.VarChar(255)
+  employeeId    String?   @map("employee_id") @db.Uuid
   ext           Json      @default("{}")
   version       Int       @default(1)
   createdAt     DateTime  @default(now()) @map("created_at")
@@ -5836,7 +5839,6 @@ model HrTimesheet {
   hrTimesheetLine_timesheet HrTimesheetLine[] @relation("HrTimesheetLine_timesheet")
 
   @@unique([tenantId, companyId, timesheetNum])
-  @@unique([tenantId, companyId, employeeId, period])
   @@index([tenantId, companyId])
   @@index([employeeId])
   @@map("hr_timesheet")
@@ -5850,7 +5852,7 @@ model HrTimesheetLine {
   timesheetId String?  @map("timesheet_id") @db.Uuid
   date        DateTime @default(now()) @db.Date
   employeeId  String?  @map("employee_id") @db.Uuid
-  contractId  String   @map("contract_id") @db.Uuid
+  contractId  String?  @map("contract_id") @db.Uuid
   activityId  String?  @map("activity_id") @db.Uuid
   hours       Decimal? @db.Decimal(9, 2)
   qty         Decimal? @db.Decimal(18, 4)
@@ -5874,7 +5876,7 @@ model HrTimesheetLine {
   company   SysCompany   @relation("HrTimesheetLine_company", fields: [companyId], references: [id], onDelete: Restrict)
   timesheet HrTimesheet? @relation("HrTimesheetLine_timesheet", fields: [timesheetId], references: [id], onDelete: Restrict)
   employee  HrEmployee?  @relation("HrTimesheetLine_employee", fields: [employeeId], references: [id], onDelete: Restrict)
-  contract  HrContract   @relation("HrTimesheetLine_contract", fields: [contractId], references: [id], onDelete: Restrict)
+  contract  HrContract?  @relation("HrTimesheetLine_contract", fields: [contractId], references: [id], onDelete: Restrict)
   activity  HrActivity?  @relation("HrTimesheetLine_activity", fields: [activityId], references: [id], onDelete: Restrict)
   unit      InvUnit?     @relation("HrTimesheetLine_unit", fields: [unitId], references: [id], onDelete: Restrict)
   currency  SysCurrency? @relation("HrTimesheetLine_currency", fields: [currencyId], references: [id], onDelete: Restrict)

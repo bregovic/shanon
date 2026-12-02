@@ -46,6 +46,11 @@ export interface FieldDef {
   /** nový záznam nabídne hodnotu, kterou uživatel naposledy uložil (SysLastValue v AX) */
   rememberLast?: boolean;
   /**
+   * Pole vidí jen uživatel s právem číst daný objekt (sazby a částky výkazů → "hr.contract"): bez práva se nevrátí
+   * v záznamu, seznamu, součtech, exportu ani API a formulář / mřížka ho nezobrazí. Obsluhy modulů ho vidí vždy.
+   */
+  readWith?: string;
+  /**
    * tajný údaj (heslo, API klíč, certifikát): v databázi šifrovaně, uživateli
    * se nevrací (jen maska), logika modulu ho čte přes revealSecret()
    */
