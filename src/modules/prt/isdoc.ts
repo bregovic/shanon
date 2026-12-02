@@ -351,6 +351,7 @@ export function parseIsdoc(xml: string): OcrResult {
     amountNet: amt(total, "TaxExclusiveAmount"),
     taxAmount: amt(child(inv, "TaxTotal"), "TaxAmount"),
     amountGross: amt(total, "TaxInclusiveAmount"),
+    rounding: amt(total, "PayableRoundingAmount"),
     lines,
     note: txt(inv, "Note"),
   };

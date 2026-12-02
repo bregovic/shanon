@@ -61,6 +61,19 @@ describe("hromadný import ISDOC do vydaných faktur", () => {
     const [line] = (await listRecords(C, "ar.invoiceLine", { filter: { invoiceId: String(inv.id) } }, client)).rows;
     expect(line.unitId).toBe(hod.id);
   }, 120_000);
+
+  it("zaokrouhlení z ISDOC: s DPH v haléřích + PayableRoundingAmount = k úhradě, bez falešného varování", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
+    const D = (await provisionTenant(client, { code: `t-ibD-${run}`, name: "IBD", adminEmail: `ibd-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ar"], company: { code: "D", name: "Zaokrouhlení" } })).ctx;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.2"><DocumentType>1</DocumentType><ID>2026-7002</ID><IssueDate>2026-11-30</IssueDate><LocalCurrencyCode>CZK</LocalCurrencyCode>
+<AccountingCustomerParty><Party><PartyIdentification><ID>11223344</ID></PartyIdentification><PartyName><Name>Odběratel</Name></PartyName></Party></AccountingCustomerParty>
+<InvoiceLines><InvoiceLine><InvoicedQuantity unitCode="HUR">3.75</InvoicedQuantity><LineExtensionAmount>3375</LineExtensionAmount><UnitPrice>900</UnitPrice><ClassifiedTaxCategory><Percent>21</Percent></ClassifiedTaxCategory><Item><Description>Práce</Description></Item></InvoiceLine></InvoiceLines>
+<LegalMonetaryTotal><TaxExclusiveAmount>3375</TaxExclusiveAmount><TaxInclusiveAmount>4083.75</TaxInclusiveAmount><PayableRoundingAmount>0.25</PayableRoundingAmount><PayableAmount>4084.0</PayableAmount></LegalMonetaryTotal></Invoice>`;
+    const r = await importIssuedIsdocMany(D, [{ name: "d.isdoc", data: Buffer.from(xml) }], false, "cs", client);
+    expect([r.created, r.warnings.filter((w) => /liší|TotalDiffers/.test(w.message))]).toEqual([1, []]);
+    const [inv] = (await listRecords(D, "ar.invoice", {}, client)).rows;
+    expect([inv.amountNet, inv.taxAmount, inv.roundingAmount, inv.amountGross]).toEqual(["3375.00", "708.75", "0.25", "4084.00"]);
+  }, 120_000);
 });
 
 const parseNum = (xml: string) => /<ID>([^<]+)<\/ID>/.exec(xml)![1];
