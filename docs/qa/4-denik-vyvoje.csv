@@ -268,3 +268,7 @@ Návod: Nápověda → E-shop."
 - Přenesená daňová povinnost (§ 92a): vytěžení i ISDOC ji poznají a zaškrtnou; sazba s DPH 0 bez příznaku jde ke kontrole.
 - Zalistování dá faktuře skupinu DPH PDP a kódy z kombinace skupin (PPDP21), ne natvrdo podle sazby; když celkem konceptu nesedí na doklad, Shanon upozorní.
 - Kód předmětu plnění pro kontrolní hlášení jde změnit na řádku faktury (4 stavební práce, 5 šrot…)."
+2026-12-02;feature;Zaměstnanci;Import výkazů z jiných systémů podle pravidel, kontrakt v Zadat práci;;999ba52;"- Integrace → Mapování importu: Sloupce souboru = Import soubor pozná podle hlavičky a mapování vybere sám (Seyfor, IGS…).
+- Pravidla: hodnota * = jakákoli jiná, složený sloupec {A}-{B} (klíč řádku z víc sloupců), činnost se hledá v kontraktu řádku.
+- Import čte i starý Excel .xls a datum s časem; řádky dostanou výkaz, který pokrývá období souboru, jinak se založí od nejstaršího do nejnovějšího data.
+- Zadat práci: kontrakt před činností, nabídka činností podle kontraktu (bez práva na Kontrakty se pole nezobrazí)."
