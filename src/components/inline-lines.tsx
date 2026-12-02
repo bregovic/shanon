@@ -53,19 +53,41 @@ const useStyles = makeStyles({
     zIndex: 1,
     backgroundColor: tokens.colorNeutralBackground2,
     textAlign: "left",
-    padding: "6px 6px",
+    padding: "6px 8px",
     fontWeight: tokens.fontWeightSemibold,
     whiteSpace: "nowrap",
     borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRight: `1px solid ${tokens.colorNeutralStroke3}`,
   },
-  td: { padding: "2px 4px", borderBottom: `1px solid ${tokens.colorNeutralStroke3}`, verticalAlign: "top" },
+  td: { padding: 0, height: "32px", borderBottom: `1px solid ${tokens.colorNeutralStroke3}`, borderRight: `1px solid ${tokens.colorNeutralStroke3}`, verticalAlign: "middle" },
+  /**
+   * Buňka s polem jako v tabulce (AX, Excel): pole vyplní celou buňku bez vlastního rámečku a mezer, sloupce dělí
+   * jen čára mřížky; buňka, ve které se píše, má rámeček barvy aplikace. Platí pro text, číslo, datum, výběr i odkaz.
+   */
+  cell: {
+    "& .fui-Input, & .fui-Combobox, & .fui-Select__select": {
+      border: "none",
+      borderRadius: 0,
+      backgroundColor: "transparent",
+      width: "100%",
+      minWidth: 0,
+      minHeight: "32px",
+      boxShadow: "none",
+    },
+    "& .fui-Select": { width: "100%" },
+    // spodní linka Fluentu při psaní nahrazuje rámeček buňky
+    "& .fui-Input::after, & .fui-Combobox::after": { display: "none" },
+    "& .fui-Input__input, & .fui-Combobox__input": { paddingLeft: "8px", paddingRight: "8px" },
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
+    ":focus-within": { outline: `2px solid ${tokens.colorBrandStroke1}`, outlineOffset: "-2px", backgroundColor: tokens.colorNeutralBackground1 },
+  },
   dirty: { backgroundColor: tokens.colorPaletteYellowBackground1 },
   bad: { backgroundColor: tokens.colorPaletteRedBackground1 },
   newRow: { opacity: 0.85 },
   num: { textAlign: "right" },
   err: { color: tokens.colorPaletteRedForeground1, fontSize: tokens.fontSizeBase200, padding: "0 8px 4px" },
-  total: { fontWeight: tokens.fontWeightSemibold, backgroundColor: tokens.colorNeutralBackground2 },
-  ro: { padding: "6px 4px", whiteSpace: "nowrap" },
+  total: { fontWeight: tokens.fontWeightSemibold, backgroundColor: tokens.colorNeutralBackground2, "& td": { padding: "0 8px" } },
+  ro: { padding: "0 8px", lineHeight: "32px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   open: { boxShadow: `inset 3px 0 0 ${tokens.colorPaletteDarkOrangeBorder2}` },
   warn: { color: tokens.colorPaletteDarkOrangeForeground1, fontWeight: tokens.fontWeightRegular },
   ok: { color: tokens.colorPaletteGreenForeground1, fontWeight: tokens.fontWeightRegular },
@@ -651,7 +673,7 @@ export function InlineLines({
                   </td>
                 )}
                 {columns.map((c, i) => (
-                  <td key={c.key} className={s.td}>
+                  <td key={c.key} className={`${s.td} ${s.cell}`}>
                     {cell(r, c, i)}
                   </td>
                 ))}
