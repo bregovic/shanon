@@ -15,13 +15,18 @@ Po odeslání vznikne v [Adresáři](/gab/subject) člen s adresou, [odběratel]
 1. Stáhněte šablonu polí:
    [Členství – osoba](/sablony/formular-clenstvi-osoba.csv) ·
    [Členství – platí osoba nebo firma (ARES)](/sablony/formular-clenstvi-firma.csv) ·
-   [Přihláška na kurz](/sablony/formular-prihlaska-kurz.csv).
+   [Přihláška na kurz](/sablony/formular-prihlaska-kurz.csv) ·
+   [Přihláška na tábor](/sablony/formular-prihlaska-tabor.csv).
 2. [Integrace → Formuláře](/int/form) → **Nový**: kód (např. CLENSTVI), název, nadpis a úvodní text → Uložit.
 3. Ve formuláři u **Pole formuláře** dejte **Import** a vyberte staženou šablonu.
 4. Pole upravte podle sebe (popisky, povinnost, možnosti výběru, pořadí) – v šabloně jsou jen příklady.
 5. [Integrace → Portály](/int/portal) → portál s účelem **Smlouva**: vyberte **Formulář** a do **Znění smlouvy** vložte svoje podmínky
    (můžete vyjít ze [vzoru znění smlouvy](/sablony/zneni-smlouvy-vzor.txt) – části v [hranatých závorkách] doplňte).
 6. Otevřete adresu portálu a vyzkoušejte vyplnění.
+
+**Tábor, kurz, jednorázová akce:** tarif (položka s délkou období) označte **Jednorázová (bez prodloužení)** – smlouva se po zaplacení
+neprodlužuje. Vzor podmínek tábora (přihláška, platba, storno, zdravotní dokumenty, pravidla pobytu):
+[podmínky tábora](/sablony/podminky-tabor-vzor.txt).
 
 ## Pole formuláře
 

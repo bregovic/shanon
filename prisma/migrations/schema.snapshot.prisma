@@ -2133,6 +2133,7 @@ model InvItem {
   weighed           Boolean  @default(false)
   agreementMonths   Int?     @map("agreement_months")
   agreementPerUnit  Boolean  @default(false) @map("agreement_per_unit")
+  agreementOnce     Boolean  @default(false) @map("agreement_once")
   description       String?
   blocked           Boolean  @default(false)
   image             String?  @db.VarChar(36)

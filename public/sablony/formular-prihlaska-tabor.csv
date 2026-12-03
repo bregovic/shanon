@@ -1,0 +1,27 @@
+﻿sequence;key;label;kind;required;mapping;options;help;width;showIf;defaultValue
+10;oddilZastupce;Zákonný zástupce (objednatel);heading;;form;;;full;;
+20;jmeno;Jméno;text;ano;subject.firstName;;;half;;
+30;prijmeni;Příjmení;text;ano;subject.lastName;;;half;;
+40;email;E-mail;email;ano;subject.email;;Sem přijde potvrzení přihlášky, platební údaje a pokyny k odjezdu.;half;;
+50;telefon;Telefon;phone;ano;subject.phone;;;half;;
+60;ulice;Ulice a číslo;text;ano;address.street;;;half;;
+70;obec;Obec;text;ano;address.city;;;half;;
+80;psc;PSČ;text;ano;address.zipCode;;;half;;
+90;telefon2;Druhý kontakt během tábora;phone;;form;;Druhý rodič nebo osoba, která bude během tábora k zastižení.;half;;
+100;oddilDite;Dítě;heading;;form;;;full;;
+110;diteJmeno;Jméno dítěte;text;ano;form;;;half;;
+120;ditePrijmeni;Příjmení dítěte;text;ano;form;;;half;;
+130;diteNarozeni;Datum narození;date;ano;form;;Tábor je pro děti od 8 do 16 let.;half;;
+140;pojistovna;Zdravotní pojišťovna;select;ano;form;VZP (111) | VoZP (201) | ČPZP (205) | OZP (207) | ZPŠ (209) | ZPMV (211) | RBP (213);;half;;
+150;plavec;Plavání;select;ano;form;plavec | částečný plavec | neplavec;Vodácký výlet je jen pro plavce od 11 let.;half;;
+160;tricko;Velikost trička;select;;form;122–128 | 134–140 | 146–152 | 158–164 | S | M | L;Tričko tábora je v ceně.;half;;
+170;doprava;Doprava na tábor;select;ano;form;autobus z Prahy | vlastní doprava;;half;;autobus z Prahy
+180;sourozenec;Sourozenec na táboře;text;;form;;Jméno sourozence, pokud jede také.;half;;
+190;oddilZdravi;Zdraví;heading;;form;;;full;;
+200;alergie;Alergie, diety a léky;longtext;;form;;Na co je dítě alergické, co nesmí jíst, jaké léky užívá a jak.;full;;
+210;zdravi;Zdravotní omezení a další informace pro vedoucí;longtext;;form;;Cokoli, co by vedoucí měli vědět.;full;;
+220;dokumenty;Při odjezdu předáte: kopii průkazu pojištěnce, posudek o zdravotní způsobilosti dítěte k účasti na zotavovací akci, písemné prohlášení o bezinfekčnosti (ne starší než 1 den) a případné léky s návodem k užívání. Bez posudku a prohlášení dítě odjet nemůže.;info;;form;;;full;;
+230;oddilSouhlasy;Souhlasy;heading;;form;;;full;;
+240;souhlasUdaje;Souhlasím se zpracováním osobních údajů dítěte a zákonného zástupce pro přihlášku a konání tábora.;consent;ano;form;;;full;;
+250;souhlasOsetreni;Souhlasím s ošetřením dítěte zdravotníkem tábora a v případě potřeby s převozem k lékaři.;consent;ano;form;;;full;;
+260;souhlasFoto;Souhlasím s pořizováním fotografií dítěte z tábora a jejich zveřejněním v galerii pro rodiče a na webu tábora.;checkbox;;form;;Nepovinné.;full;;

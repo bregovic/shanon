@@ -57,6 +57,12 @@ describe("prodejní smlouva", () => {
     await expect(runAction(T, "ar.agreement", String(empty.id), "requestPayment", client)).rejects.toMatchObject({ label: "@TAX:AgrNoAmount" });
     await deleteRecord(T, "ar.agreement", String(empty.id), client);
 
+    // jednorázový tarif (tábor): smlouva se neprodlužuje
+    const camp = await saveRecord(T, "inv.item", null, { itemNum: "TABOR", name: "Letní tábor", groupId: g.id, unitId: u.id, salesPrice: "6950", priceInclTax: true, agreementMonths: 1, agreementOnce: true }, undefined, client);
+    const campAgr = await saveRecord(T, "ar.agreement", null, { customerId: cust.id, itemId: camp.id, startDate: plus(0) }, undefined, client);
+    expect([campAgr.autoRenew, campAgr.amount]).toEqual([false, "6950.00"]);
+    await deleteRecord(T, "ar.agreement", String(campAgr.id), client);
+
     const agr = await saveRecord(T, "ar.agreement", null, { customerId: cust.id, itemId: tariff.id, startDate: plus(0) }, undefined, client);
     expect(agr.agreementNum).toMatch(/^SM26\d{5}$/);
     expect([agr.amount, agr.periodMonths, agr.description, agr.status]).toEqual(["10000.00", 12, "Členství roční", "draft"]);
