@@ -45,7 +45,8 @@ async function api(path: string, init: RequestInit = {}, f: Fetch = fetch): Prom
 async function pullAll(objectId: string, f: Fetch): Promise<RecordData[]> {
   const out: RecordData[] = [];
   for (let page = 1; page < 100; page++) {
-    const r = (await api(`${objectId}?page=${page}&pageSize=200&sort=id`, {}, f)) as { rows: RecordData[]; total: number };
+    // první stránka bez `page`: starší API bere `page` jako filtr pole námětu (stránka aplikace)
+    const r = (await api(`${objectId}?pageSize=200&sort=id${page > 1 ? `&page=${page}` : ""}`, {}, f)) as { rows: RecordData[]; total: number };
     out.push(...r.rows);
     if (r.rows.length < 200 || out.length >= r.total) break;
   }
