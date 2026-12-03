@@ -1,6 +1,7 @@
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { defineModule } from "@/core/module";
 import { defineObject } from "@/core/object";
+import { DAT_FIELDS } from "@/core/dat-fields";
 import { checkAllSubjectsVat } from "./vat-registry";
 import { contactSetup } from "./contacts";
 
@@ -179,6 +180,37 @@ export const address = defineObject({
   defaultSort: { field: "city", dir: "asc" },
 });
 
+/**
+ * Účel kontaktu (Fakturace, Nabídky, Informace…): číselník Společných dat – výchozí účely zadané v DAT dostanou všechny
+ * firmy, vlastní účel firmy ostatní nevidí. Příznaky říkají, kam se e-maily s tímto účelem doplní při odeslání dokladu.
+ */
+export const contactPurpose = defineObject({
+  id: "gab.contactPurpose",
+  datLayer: true,
+  table: "gab_contact_purpose",
+  label: "@GAB:Purpose",
+  labelPlural: "@GAB:Purposes",
+  scope: "company",
+  shareable: true,
+  fields: {
+    code: { edt: Edts.Code, mandatory: true },
+    name: { edt: Edts.Name, mandatory: true },
+    forInvoices: { edt: Edts.NoYes, label: "@GAB:ForInvoices", help: "@GAB:ForInvoicesHelp" },
+    forOrders: { edt: Edts.NoYes, label: "@GAB:ForOrders" },
+    forReminders: { edt: Edts.NoYes, label: "@GAB:ForReminders" },
+    forReceipts: { edt: Edts.NoYes, label: "@GAB:ForReceipts" },
+    ...DAT_FIELDS,
+  },
+  titleField: "code",
+  list: ["code", "name", "forInvoices", "forOrders", "forReminders", "forReceipts"],
+  form: [
+    { label: "@SYS:General", fields: ["code", "name"] },
+    { label: "@GAB:PurposeUse", fields: ["forInvoices", "forOrders", "forReminders", "forReceipts"] },
+  ],
+  unique: [["code"]],
+  defaultSort: { field: "code", dir: "asc" },
+});
+
 export const contact = defineObject({
   id: "gab.contact",
   table: "gab_contact",
@@ -190,14 +222,16 @@ export const contact = defineObject({
     subjectId: { edt: SubjectRef, mandatory: true },
     kind: { edt: enumEdt(ContactKind), mandatory: true, default: "email" },
     value: { edt: ContactValue, mandatory: true },
+    contactPurposeId: { edt: refEdt("gab.contactPurpose", "@GAB:Purpose"), help: "@GAB:PurposeHelp" },
+    /** dřívější pevný účel – jen pro převod na číselník (výchozí nastavení modulu), ve formuláři není */
     purpose: { edt: enumEdt(ContactPurpose), default: "business" },
     /** hlavní e-mail / telefon → pole subjektu (doklady, pošta) */
     isPrimary: { edt: Edts.NoYes, label: "@GAB:Primary", help: "@GAB:PrimaryHelp" },
     description: { edt: Edts.Description },
   },
   titleField: "value",
-  list: ["subjectId", "kind", "value", "purpose", "isPrimary", "description"],
-  form: [{ label: "@SYS:General", fields: ["subjectId", "kind", "value", "purpose", "isPrimary", "description"] }],
+  list: ["subjectId", "kind", "value", "contactPurposeId", "isPrimary", "description"],
+  form: [{ label: "@SYS:General", fields: ["subjectId", "kind", "value", "contactPurposeId", "isPrimary", "description"] }],
   indexes: [["subjectId", "kind"]],
   defaultSort: { field: "value", dir: "asc" },
 });
@@ -223,9 +257,10 @@ export default defineModule({
   setup: contactSetup,
   dependsOn: ["sys"],
   enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose],
-  objects: [subject, bankAccount, address, contact],
+  objects: [subject, bankAccount, address, contactPurpose, contact],
   menu: [
     { label: "@GAB:Module", items: [{ object: "gab.subject" }] },
+    { label: "@SYS:Setup", items: [{ object: "gab.contactPurpose" }] },
     { label: "@GAB:Functions", kind: "functions", items: [{ href: "/gab/lookup", label: "@GAB:Lookup" }] },
   ],
   labels: {
@@ -307,6 +342,14 @@ export default defineModule({
       Fax: "Fax",
       OtherContact: "Jiný",
       Purpose: "Účel",
+      Purposes: "Účely kontaktů",
+      PurposeHelp: "Fakturace, Nabídky… – e-maily s účelem pro doklady se při odeslání dokladu doplní jako příjemci.",
+      PurposeUse: "Kam se e-maily doplní",
+      ForInvoices: "Faktury a zálohy",
+      ForInvoicesHelp: "E-maily s tímto účelem dostanou faktury a zálohy odeslané e-mailem.",
+      ForOrders: "Nabídky a objednávky",
+      ForReminders: "Upomínky",
+      ForReceipts: "Účtenky",
       PurposeBusiness: "Firemní",
       PurposePersonal: "Soukromý",
       PurposeInvoice: "Fakturace",
@@ -397,6 +440,14 @@ export default defineModule({
       Fax: "Fax",
       OtherContact: "Other",
       Purpose: "Purpose",
+      Purposes: "Contact purposes",
+      PurposeHelp: "Invoicing, Offers… – e-mails with a document purpose become recipients when a document is sent.",
+      PurposeUse: "Where the e-mails are used",
+      ForInvoices: "Invoices and advances",
+      ForInvoicesHelp: "E-mails with this purpose receive invoices and advances sent by e-mail.",
+      ForOrders: "Offers and orders",
+      ForReminders: "Reminders",
+      ForReceipts: "Receipts",
       PurposeBusiness: "Business",
       PurposePersonal: "Personal",
       PurposeInvoice: "Invoicing",

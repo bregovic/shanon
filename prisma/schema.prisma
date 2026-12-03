@@ -355,6 +355,7 @@ model SysCompany {
   gabSubject_company               GabSubject[]               @relation("GabSubject_company")
   gabBankAccount_company           GabBankAccount[]           @relation("GabBankAccount_company")
   gabAddress_company               GabAddress[]               @relation("GabAddress_company")
+  gabContactPurpose_company        GabContactPurpose[]        @relation("GabContactPurpose_company")
   gabContact_company               GabContact[]               @relation("GabContact_company")
   glParameters_company             GlParameters[]             @relation("GlParameters_company")
   glSystemAccount_company          GlSystemAccount[]          @relation("GlSystemAccount_company")
@@ -1087,29 +1088,60 @@ model GabAddress {
   @@map("gab_address")
 }
 
+/// gab.contactPurpose — generováno z definice objektu
+model GabContactPurpose {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  code         String   @db.VarChar(20)
+  name         String   @db.VarChar(120)
+  forInvoices  Boolean  @default(false) @map("for_invoices")
+  forOrders    Boolean  @default(false) @map("for_orders")
+  forReminders Boolean  @default(false) @map("for_reminders")
+  forReceipts  Boolean  @default(false) @map("for_receipts")
+  datSourceId  String?  @map("dat_source_id") @db.VarChar(36)
+  datLocal     Boolean  @default(false) @map("dat_local")
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  company                   SysCompany   @relation("GabContactPurpose_company", fields: [companyId], references: [id], onDelete: Restrict)
+  gabContact_contactPurpose GabContact[] @relation("GabContact_contactPurpose")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("gab_contact_purpose")
+}
+
 /// gab.contact — generováno z definice objektu
 model GabContact {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  subjectId   String   @map("subject_id") @db.Uuid
-  kind        String   @default("email") @db.VarChar(40)
-  value       String   @db.VarChar(254)
-  purpose     String?  @default("business") @db.VarChar(40)
-  isPrimary   Boolean  @default(false) @map("is_primary")
-  description String?  @db.VarChar(255)
-  ext         Json     @default("{}")
-  version     Int      @default(1)
-  createdAt   DateTime @default(now()) @map("created_at")
-  createdBy   String?  @map("created_by") @db.Uuid
-  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?  @map("updated_by") @db.Uuid
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  subjectId        String   @map("subject_id") @db.Uuid
+  kind             String   @default("email") @db.VarChar(40)
+  value            String   @db.VarChar(254)
+  contactPurposeId String?  @map("contact_purpose_id") @db.Uuid
+  purpose          String?  @default("business") @db.VarChar(40)
+  isPrimary        Boolean  @default(false) @map("is_primary")
+  description      String?  @db.VarChar(255)
+  ext              Json     @default("{}")
+  version          Int      @default(1)
+  createdAt        DateTime @default(now()) @map("created_at")
+  createdBy        String?  @map("created_by") @db.Uuid
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?  @map("updated_by") @db.Uuid
 
-  company SysCompany @relation("GabContact_company", fields: [companyId], references: [id], onDelete: Restrict)
-  subject GabSubject @relation("GabContact_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  company        SysCompany         @relation("GabContact_company", fields: [companyId], references: [id], onDelete: Restrict)
+  subject        GabSubject         @relation("GabContact_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  contactPurpose GabContactPurpose? @relation("GabContact_contactPurpose", fields: [contactPurposeId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([subjectId])
+  @@index([contactPurposeId])
   @@index([tenantId, companyId, subjectId, kind])
   @@map("gab_contact")
 }

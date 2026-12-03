@@ -20,6 +20,7 @@ import { registry } from "@/registry";
 import { renderPdf, renderTextPdf } from "./print-pdf";
 import { getT } from "./i18n";
 import { liveBlocked, usable } from "@/modules/int/live-guard";
+import { purposeEmails } from "@/modules/gab/contacts";
 
 const sysCtx = (ctx: Ctx): Ctx => ({ ...ctx, perms: ADMIN });
 
@@ -49,6 +50,8 @@ async function draftFor(ctx: Ctx, id: string, spec: DraftSpec, client?: PrismaCl
       if (!doc) throw new UserError("@SYS:NotFound");
       const partner = doc.customerId ? await api.get("ar.customer", String(doc.customerId)) : null;
       const subject = partner?.subjectId ? await api.get("gab.subject", String(partner.subjectId)) : null;
+      // příjemci podle účelu kontaktů (Fakturace → faktury a zálohy, účtenky); bez nich e-mail pro doklady / subjektu
+      const byPurpose = subject ? await purposeEmails(api, String(subject.id), spec.objectId === "pos.receipt" ? "forReceipts" : "forInvoices") : [];
       const company = ctx.companyId ? await api.get("sys.company", ctx.companyId) : null;
       const org = (await api.find("org.entity", {}, { take: 1 }).catch(() => []))[0];
       const currency = doc.currencyId ? await api.get("sys.currency", String(doc.currencyId)) : null;
@@ -72,7 +75,7 @@ async function draftFor(ctx: Ctx, id: string, spec: DraftSpec, client?: PrismaCl
       const text = taxDoc ? t("@INT:MailTaxDocBody", params) : tpl(MAIL_FIELDS[kind].body, MAIL_DEFAULTS[kind].body);
       const body = `${text}\n\n${signature}`;
       return {
-        to: String(partner?.docEmail || subject?.email || ""),
+        to: byPurpose.length ? byPurpose.join(", ") : String(partner?.docEmail || subject?.email || ""),
         subject: taxDoc ? t("@INT:MailTaxDocSubject", params) : tpl(MAIL_FIELDS[kind].subject, MAIL_DEFAULTS[kind].subject),
         body,
         num,
