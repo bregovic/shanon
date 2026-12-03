@@ -6130,3 +6130,23 @@ model QaFeedback {
   @@index([issueId])
   @@map("qa_feedback")
 }
+
+/// qa.devReport — generováno z definice objektu
+model QaDevReport {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  runDate   DateTime  @default(now()) @map("run_date") @db.Date
+  title     String    @db.VarChar(255)
+  summary   String?
+  questions String?
+  sentAt    DateTime? @map("sent_at")
+  ext       Json      @default("{}")
+  version   Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?   @map("updated_by") @db.Uuid
+
+  @@index([tenantId])
+  @@map("qa_dev_report")
+}

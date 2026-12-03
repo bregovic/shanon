@@ -46,6 +46,7 @@ function render(l: Layout): { subject: string; html: string; text: string } {
             )
             .join("")}
           ${b.text ? `<div>${esc(b.text)}</div>` : ""}
+          ${(b.items ?? []).map((i) => `<div style="margin:2px 0">✓ ${esc(i)}</div>`).join("")}
           ${b.link ? `<div style="margin-top:6px">${a(b.link.href, b.link.label)}</div>` : ""}
         </div>
       </td></tr>`,
@@ -75,7 +76,7 @@ function render(l: Layout): { subject: string; html: string; text: string } {
     "",
     ...l.intro,
     ...(l.button ? ["", `${l.button.label}: ${l.button.href}`, ...(l.button.note ? [l.button.note] : [])] : []),
-    ...l.blocks.flatMap((b) => ["", b.heading.toUpperCase(), ...(b.rows ?? []).map((r) => `${r.label}: ${r.href ?? r.value}${r.note ? ` (${r.note})` : ""}`), ...(b.text ? [b.text] : []), ...(b.link ? [`${b.link.label}: ${b.link.href}`] : [])]),
+    ...l.blocks.flatMap((b) => ["", b.heading.toUpperCase(), ...(b.rows ?? []).map((r) => `${r.label}: ${r.href ?? r.value}${r.note ? ` (${r.note})` : ""}`), ...(b.text ? [b.text] : []), ...(b.items ?? []).map((i) => `- ${i}`), ...(b.link ? [`${b.link.label}: ${b.link.href}`] : [])]),
     "",
     l.footer,
   ].join("\n");
@@ -223,4 +224,17 @@ export function documentMailHtml(p: { company: string; text: string; contacts: s
   </table>
   <div style="max-width:600px;font-size:11px;color:${C.muted};padding:10px 4px">${escHtml(p.note)}</div>
 </td></tr></table></body></html>`;
+}
+
+/** Zpráva vývoje (noční běh) superuživatelům: souhrn, tlačítko na zprávu, dotazy k rozhodnutí. */
+export function devReportMail(t: T, p: { title: string; date: string; summary: string; questions: string; link: string }) {
+  const paras = (x: string) => x.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return render({
+    subject: t("@QA:DevMailSubject", { date: p.date, title: p.title }),
+    title: p.title,
+    intro: paras(p.summary).slice(0, 60),
+    button: { label: t("@QA:DevMailOpen"), href: p.link },
+    blocks: p.questions.trim() ? [{ heading: t("@QA:DevMailQuestions"), items: paras(p.questions) }] : [],
+    footer: t("@QA:DevMailFooter"),
+  });
 }
