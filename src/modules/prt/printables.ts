@@ -269,7 +269,7 @@ const PANEL = "#f3f5f8";
  * jednotka v hlavičce množství (stejná u všech řádků), prázdný sloupec MJ se nevytiskne; větší QR s normovým okrajem;
  * patička „Vystavil“ a kontakty.
  */
-function invoiceLayout(): PrintLayout {
+export function invoiceLayoutV8(): PrintLayout {
   const v7 = invoiceLayoutV7();
   const drop = new Set(["pay", "iban", "desc", "qr", "qrT", "footLine", "foot"]);
   const elements = v7.elements
@@ -298,6 +298,22 @@ function invoiceLayout(): PrintLayout {
       { id: "footLine", type: "line", x: 15, y: 280, w: 180, h: 1, style: { color: "#d1d5db" } },
       { ...T("issued", 15, 282, 80, 5, "Vystavil: {doc.issuedBy}", { size: 7.5, color: MUTED }), showIf: "doc.issuedBy" },
       T("foot", 95, 282, 100, 5, "{company.email}   {company.phone}   {company.web}", { size: 7.5, color: MUTED, align: "right" }),
+    ],
+  };
+}
+
+/**
+ * Faktura v9 (od 3. 12. 2026): patička na dva řádky – e-mail a telefon, pod nimi web (dlouhá adresa se nezalomí);
+ * patička končí nad spodním okrajem, aby se faktura vešla na jednu stranu i při tisku z prohlížeče.
+ */
+function invoiceLayout(): PrintLayout {
+  const v8 = invoiceLayoutV8();
+  return {
+    ...v8,
+    elements: [
+      ...v8.elements.filter((e) => e.id !== "foot"),
+      T("foot", 95, 281.5, 100, 4.5, "{company.email}   {company.phone}", { size: 7.5, color: MUTED, align: "right" }),
+      T("footWeb", 95, 285.5, 100, 4.5, "{company.web}", { size: 7.5, color: MUTED, align: "right" }),
     ],
   };
 }
@@ -1034,7 +1050,7 @@ export const invoicePrintable: PrintableDef = {
     return [{ name: x.name, mime: "application/xml", data: x.xml }];
   },
   defaultLayout: invoiceLayout,
-  legacyLayouts: [legacyInvoiceLayout(), invoiceLayoutV1(), invoiceLayoutV2(), invoiceLayoutV3(), invoiceLayoutV4(), invoiceLayoutV5(), invoiceLayoutV6(), invoiceLayoutV7()],
+  legacyLayouts: [legacyInvoiceLayout(), invoiceLayoutV1(), invoiceLayoutV2(), invoiceLayoutV3(), invoiceLayoutV4(), invoiceLayoutV5(), invoiceLayoutV6(), invoiceLayoutV7(), invoiceLayoutV8()],
 };
 
 // ---------------------------------------------------------------------------
