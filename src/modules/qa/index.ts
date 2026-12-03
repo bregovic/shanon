@@ -94,6 +94,7 @@ export const DevRequest = defineEnum({
   id: "QaDevRequest",
   label: "@QA:DevRequest",
   values: [
+    { value: "analyze", label: "@QA:DevAnalyze", color: "informative" },
     { value: "program", label: "@QA:DevProgram", color: "brand" },
     { value: "test", label: "@QA:DevTest", color: "warning" },
     { value: "deploy", label: "@QA:DevDeploy", color: "important" },
@@ -256,6 +257,7 @@ export const issue = defineObject({
   ],
   // operativně vývojovému agentovi (jen superuživatel, i hromadně ze seznamu); předá dávka qa.devDispatch
   actions: [
+    { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "process" },
     { id: "devProgram", label: "@QA:DevProgram", bulk: true, adminOnly: true, group: "process" },
     { id: "devTest", label: "@QA:DevTest", bulk: true, adminOnly: true, group: "process" },
     { id: "devDeploy", label: "@QA:DevDeploy", bulk: true, adminOnly: true, group: "process" },
@@ -375,7 +377,14 @@ export const feedback = defineObject({
   unique: [["feedbackNum"]],
   numberSeq: { field: "feedbackNum", seq: "QAFEEDBACK" },
   defaultSort: { field: "feedbackNum", dir: "desc" },
-  actions: [{ id: "createIssue", label: "@QA:FbCreateIssue", when: { field: "issueId", equals: null } }],
+  actions: [
+    { id: "createIssue", label: "@QA:FbCreateIssue", when: { field: "issueId", equals: null } },
+    // vývojový agent nad požadavkem námětu (chybí-li, založí se) – jen superuživatel, i hromadně
+    { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "process" },
+    { id: "devProgram", label: "@QA:DevProgram", bulk: true, adminOnly: true, group: "process" },
+    { id: "devTest", label: "@QA:DevTest", bulk: true, adminOnly: true, group: "process" },
+    { id: "devDeploy", label: "@QA:DevDeploy", bulk: true, adminOnly: true, group: "process" },
+  ],
 });
 
 /**
@@ -441,8 +450,26 @@ export const devReport = defineObject({
 /** stav námětu → label (text upozornění zadavateli) */
 const STATUS_LABEL: Record<string, string> = { new: "New", read: "FbRead", planned: "FbPlanned", done: "Done", rejected: "Rejected" };
 
-/** Požadavek na vývojového agenta: naprogramovat (→ Schváleno k vývoji), otestovat, nasadit (jen otestované → Schváleno k nasazení). */
-async function requestDev(data: DataApi, r: RecordData, kind: "program" | "test" | "deploy") {
+/** Požadavek námětu; chybí-li, založí se (problém = chyba) a námět dostane vazbu a stav Převedeno na požadavek. */
+async function issueOf(data: DataApi, fb: RecordData): Promise<RecordData> {
+  if (fb.issueId) {
+    const have = await data.get("qa.issue", String(fb.issueId));
+    if (have) return have;
+  }
+  const desc = [String(fb.text ?? ""), fb.page ? String(fb.page) : "", `(${String(fb.feedbackNum)}, ${String(fb.author ?? "")})`].filter(Boolean).join("\n");
+  const iss = await data.create("qa.issue", {
+    type: fb.kind === "problem" ? "bug" : "change",
+    title: fb.title,
+    featureId: fb.featureId ?? null,
+    reportedBy: fb.author ?? null,
+    description: desc,
+  });
+  await data.update("qa.feedback", String(fb.id), { issueId: iss.id, status: "planned" });
+  return iss;
+}
+
+/** Požadavek na vývojového agenta: zpracovat (rozbor), naprogramovat (→ Schváleno k vývoji), otestovat, nasadit (jen otestované → Schváleno k nasazení). */
+async function requestDev(data: DataApi, r: RecordData, kind: "analyze" | "program" | "test" | "deploy") {
   const patch: RecordData = { devRequest: kind, devRequestedAt: new Date().toISOString(), devDispatchedAt: null };
   if (kind === "program" && ["new", "analysis", "returned"].includes(String(r.status))) patch.status = "approvedDev";
   if (kind === "deploy") {
@@ -483,6 +510,7 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
     },
     // operativně vývoji: požadavek čeká na předání (dávka qa.devDispatch ho do minuty pošle agentovi)
     actions: {
+      devAnalyze: (ctx, r) => requestDev(ctx.data, r, "analyze"),
       devProgram: (ctx, r) => requestDev(ctx.data, r, "program"),
       devTest: (ctx, r) => requestDev(ctx.data, r, "test"),
       devDeploy: (ctx, r) => requestDev(ctx.data, r, "deploy"),
@@ -568,17 +596,14 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
     actions: {
       // námět → požadavek (problém = chyba), vazba zpět a stav Převedeno na požadavek
       async createIssue(ctx, fb) {
-        const desc = [String(fb.text ?? ""), fb.page ? String(fb.page) : "", `(${String(fb.feedbackNum)}, ${String(fb.author ?? "")})`].filter(Boolean).join("\n");
-        const iss = await ctx.data.create("qa.issue", {
-          type: fb.kind === "problem" ? "bug" : "change",
-          title: fb.title,
-          featureId: fb.featureId ?? null,
-          reportedBy: fb.author ?? null,
-          description: desc,
-        });
-        await ctx.data.update("qa.feedback", String(fb.id), { issueId: iss.id, status: "planned" });
+        const iss = await issueOf(ctx.data, fb);
         return { open: { object: "qa.issue", id: String(iss.id) } };
       },
+      // námět → vývojový agent: akce na požadavku námětu (bez požadavku se založí)
+      devAnalyze: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "analyze"),
+      devProgram: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "program"),
+      devTest: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "test"),
+      devDeploy: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "deploy"),
     },
   },
   "qa.scenario": {
@@ -622,6 +647,7 @@ export default defineModule({
       RelTest: "Na TESTu",
       RelProd: "Na PRODu",
       DevRequest: "Požadavek na vývoj",
+      DevAnalyze: "Zpracovat (rozbor)",
       DevProgram: "Naprogramovat",
       DevTest: "Otestovat",
       DevDeploy: "Nasadit na PROD",
@@ -780,6 +806,7 @@ export default defineModule({
       RelTest: "On TEST",
       RelProd: "On PROD",
       DevRequest: "Development request",
+      DevAnalyze: "Process (analysis)",
       DevProgram: "Develop",
       DevTest: "Test",
       DevDeploy: "Deploy to PROD",

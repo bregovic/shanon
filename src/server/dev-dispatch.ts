@@ -9,7 +9,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "./db";
 import { inTenant, type Ctx } from "./data";
 
-const KINDS = ["program", "test", "deploy"] as const;
+const KINDS = ["analyze", "program", "test", "deploy"] as const;
 
 export function devAgentConfigured(tenantId: string): boolean {
   return !!process.env.SHANON_DEV_FIRE_URL && !!process.env.SHANON_DEV_FIRE_TOKEN && process.env.SHANON_DEV_TENANT_ID === tenantId;
