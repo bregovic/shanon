@@ -163,6 +163,8 @@ export const feature = defineObject({
   labelPlural: "@QA:Features",
   scope: "tenant",
   fields: {
+    /** kopie z PRODu (zrcadlo na TESTu, `src/server/qa-mirror.ts`) — upravuje se jen na PRODu */
+    mirrored: { edt: Edts.NoYes, label: "@QA:Mirrored", help: "@QA:MirroredHelp", readOnly: true },
     code: { edt: Edts.Code, mandatory: true },
     name: { edt: Edts.Name, mandatory: true },
     area: { edt: Text("QaArea", "@QA:Area", 60), aliases: ["modul", "module", "oblast"] },
@@ -171,6 +173,7 @@ export const feature = defineObject({
     description: { edt: Edts.Notes, label: "@QA:DescriptionGroup", aliases: ["popis", "description"] },
   },
   titleField: "code",
+  lockedWhen: { field: "mirrored", equals: true },
   list: ["code", "name", "area", "status", "owner"],
   form: [
     { label: "@SYS:General", fields: ["code", "name", "area", "status", "owner"] },
@@ -223,6 +226,8 @@ export const issue = defineObject({
   labelPlural: "@QA:Issues",
   scope: "tenant",
   fields: {
+    /** kopie z PRODu (zrcadlo na TESTu, `src/server/qa-mirror.ts`) — upravuje se jen na PRODu */
+    mirrored: { edt: Edts.NoYes, label: "@QA:Mirrored", help: "@QA:MirroredHelp", readOnly: true },
     issueNum: { edt: Edts.Code, label: "@QA:IssueNum", mandatory: true },
     type: { edt: enumEdt(IssueType), mandatory: true, default: "change" },
     title: { edt: Edts.Description, label: "@QA:Title", mandatory: true },
@@ -252,9 +257,10 @@ export const issue = defineObject({
     devDispatchedAt: { edt: Edts.DateTime, label: "@QA:DevDispatchedAt", readOnly: true },
   },
   titleField: "issueNum",
+  lockedWhen: { field: "mirrored", equals: true },
   list: ["issueNum", "type", "title", "parentId", "featureId", "priority", "status", "assignedTo", "releaseId", "devRequest", "dueDate", "createdOn"],
   form: [
-    { label: "@SYS:General", fields: ["issueNum", "type", "title", "parentId", "featureId", "scenarioId", "priority", "status", "order"] },
+    { label: "@SYS:General", fields: ["issueNum", "type", "title", "parentId", "featureId", "scenarioId", "priority", "status", "order", "mirrored"] },
     { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "releaseId", "commits", "devRequest", "devRequestedAt", "devDispatchedAt", "createdOn"] },
     { label: "@QA:DescriptionGroup", fields: ["description", "resolution"] },
   ],
@@ -291,6 +297,8 @@ export const issueItem = defineObject({
   labelPlural: "@QA:Items",
   scope: "tenant",
   fields: {
+    /** kopie z PRODu (zrcadlo na TESTu, `src/server/qa-mirror.ts`) — upravuje se jen na PRODu */
+    mirrored: { edt: Edts.NoYes, label: "@QA:Mirrored", help: "@QA:MirroredHelp", readOnly: true },
     issueId: { edt: refEdt("qa.issue", "@QA:Issue"), mandatory: true },
     lineNum: { edt: Edts.Int, label: "@QA:LineNum", readOnly: true },
     text: { edt: Edts.Description, label: "@QA:ItemText", mandatory: true },
@@ -300,6 +308,7 @@ export const issueItem = defineObject({
     note: { edt: Edts.Description, label: "@QA:ItemNote" },
   },
   titleField: "text",
+  lockedWhen: { field: "mirrored", equals: true },
   list: ["lineNum", "text", "status", "fixedAt", "checkedAt", "note"],
   form: [{ label: "@SYS:General", fields: ["issueId", "text", "status", "fixedAt", "checkedAt", "note"] }],
   defaultSort: { field: "lineNum", dir: "asc" },
@@ -313,12 +322,15 @@ export const comment = defineObject({
   labelPlural: "@QA:Discussion",
   scope: "tenant",
   fields: {
+    /** kopie z PRODu (zrcadlo na TESTu, `src/server/qa-mirror.ts`) — upravuje se jen na PRODu */
+    mirrored: { edt: Edts.NoYes, label: "@QA:Mirrored", help: "@QA:MirroredHelp", readOnly: true },
     issueId: { edt: refEdt("qa.issue", "@QA:Issue"), mandatory: true },
     text: { edt: Edts.Notes, label: "@QA:CommentText", mandatory: true, pasteImages: true },
     author: { edt: Text("QaAuthor", "@QA:Author", 120), readOnly: true },
     postedAt: { edt: Edts.TransDate, label: "@QA:PostedAt", readOnly: true },
   },
   titleField: "author",
+  lockedWhen: { field: "mirrored", equals: true },
   list: ["postedAt", "author", "text"],
   form: [{ label: "@QA:Comment", fields: ["issueId", "text", "author", "postedAt"] }],
   defaultSort: { field: "postedAt", dir: "asc" },
@@ -358,6 +370,10 @@ export const feedback = defineObject({
   labelPlural: "@QA:Feedbacks",
   scope: "tenant",
   fields: {
+    /** kopie z PRODu (zrcadlo na TESTu, `src/server/qa-mirror.ts`) — upravuje se jen na PRODu */
+    mirrored: { edt: Edts.NoYes, label: "@QA:Mirrored", help: "@QA:MirroredHelp", readOnly: true },
+    /** založený na TESTu, čeká na odeslání na PROD (zrcadlo) */
+    pushPending: { edt: Edts.NoYes, label: "@QA:PushPending", readOnly: true },
     feedbackNum: { edt: Edts.Code, label: "@QA:FeedbackNum", mandatory: true },
     kind: { edt: enumEdt(FeedbackKind), mandatory: true, default: "idea" },
     title: { edt: Edts.Description, label: "@QA:Title", mandatory: true },
@@ -376,9 +392,10 @@ export const feedback = defineObject({
     releaseId: { edt: refEdt("qa.release", "@QA:Release") },
   },
   titleField: "feedbackNum",
+  lockedWhen: { field: "mirrored", equals: true },
   list: ["feedbackNum", "kind", "title", "featureId", "author", "postedAt", "status", "assignedUserId", "issueId", "releaseId"],
   form: [
-    { label: "@SYS:General", fields: ["feedbackNum", "kind", "title", "text", "featureId", "page", "author"] },
+    { label: "@SYS:General", fields: ["feedbackNum", "kind", "title", "text", "featureId", "page", "author", "mirrored", "pushPending"] },
     { label: "@QA:FbHandling", fields: ["status", "assignedUserId", "postedAt", "issueId", "releaseId", "reply"] },
   ],
   unique: [["feedbackNum"]],
@@ -402,6 +419,8 @@ export const release = defineObject({
   labelPlural: "@QA:Releases",
   scope: "tenant",
   fields: {
+    /** kopie z PRODu (zrcadlo na TESTu, `src/server/qa-mirror.ts`) — upravuje se jen na PRODu */
+    mirrored: { edt: Edts.NoYes, label: "@QA:Mirrored", help: "@QA:MirroredHelp", readOnly: true },
     releaseNum: { edt: Edts.Code, label: "@QA:ReleaseNum", mandatory: true },
     title: { edt: Edts.Description, label: "@QA:Title", mandatory: true },
     status: { edt: enumEdt(ReleaseStatus), mandatory: true, default: "planned" },
@@ -412,6 +431,7 @@ export const release = defineObject({
     notes: { edt: Edts.Notes, label: "@QA:Note" },
   },
   titleField: "releaseNum",
+  lockedWhen: { field: "mirrored", equals: true },
   list: ["releaseNum", "title", "status", "testAt", "testCommit", "prodAt", "prodCommit"],
   form: [
     { label: "@SYS:General", fields: ["releaseNum", "title", "status"] },
@@ -556,6 +576,8 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
     async beforeSave(ctx, d, isNew) {
       const nameOf = (id: unknown) => ctx.users?.find((u) => u.id === id)?.name ?? null;
       const before = isNew || !d.id ? null : await ctx.data.get("qa.feedback", String(d.id));
+      // TEST se zrcadlem PRODu: nový námět odešle dávka qa.mirror na PROD (tam dostane číslo a vrátí se jako kopie)
+      if (isNew && process.env.SHANON_QA_MIRROR_URL && !d.mirrored) d.pushPending = true;
       if (isNew) {
         // zadavatel = přihlášený, nebo vybraný uživatel (námět za někoho jiného)
         if (!d.authorUserId && !d.author) d.authorUserId = ctx.userId;
@@ -634,7 +656,11 @@ export default defineModule({
   ],
   // řada je per firma (číselné řady patří firmě); požadavky jsou sdílené v tenantovi
   // operativní požadavky vývoji (Naprogramovat / Otestovat / Nasadit) → vývojový agent, do minuty (src/server/dev-dispatch.ts)
-  jobs: [{ id: "qa.devDispatch", label: "@QA:DevDispatch", outside: true, default: { recurrence: "minutes", every: 1 }, run: async () => undefined }],
+  jobs: [
+    { id: "qa.devDispatch", label: "@QA:DevDispatch", outside: true, default: { recurrence: "minutes", every: 1 }, run: async () => undefined },
+    // TEST: náměty a požadavky z PRODu (SHANON_QA_MIRROR_URL/KEY/TENANT_ID), nové náměty z TESTu na PROD (src/server/qa-mirror.ts)
+    { id: "qa.mirror", label: "@QA:MirrorJob", outside: true, default: { recurrence: "minutes", every: 2 }, run: async () => undefined },
+  ],
   numberSeqs: [
     { code: "QAISSUE", name: "@QA:Issues", format: "CR{YY}-{####}", usedFor: "qa.issue" },
     { code: "QAFEEDBACK", name: "@QA:Feedbacks", format: "NAM{YY}-{####}", usedFor: "qa.feedback" },
@@ -646,6 +672,10 @@ export default defineModule({
       Feedback: "Námět",
       Feedbacks: "Náměty a zpětná vazba",
       MyFeedbacks: "Moje náměty",
+      Mirrored: "Kopie z PRODu",
+      MirroredHelp: "Záznam se vede na PRODu a sem se každé 2 minuty kopíruje – upravuje se na PRODu (stejná adresa, jen shanon.up.railway.app).",
+      PushPending: "Čeká na odeslání na PROD",
+      MirrorJob: "Náměty a požadavky z PRODu",
       ApprovedDev: "Schváleno k vývoji",
       ApprovedRelease: "Schváleno k nasazení",
       ReleaseStatus: "Stav releasu",
@@ -807,6 +837,10 @@ export default defineModule({
       Feedback: "Suggestion",
       Feedbacks: "Suggestions and feedback",
       MyFeedbacks: "My suggestions",
+      Mirrored: "Copy from PROD",
+      MirroredHelp: "The record lives on PROD and is copied here every 2 minutes – edit it on PROD (same address, on shanon.up.railway.app).",
+      PushPending: "Waiting to be sent to PROD",
+      MirrorJob: "Suggestions and requests from PROD",
       ApprovedDev: "Approved for development",
       ApprovedRelease: "Approved for release",
       ReleaseStatus: "Release status",
