@@ -11,7 +11,7 @@ import { videoUrl } from "./help";
 import { getT } from "./i18n";
 import { showcaseInviteMail } from "./mail-templates";
 import { companyModules } from "./modules";
-import { sendSystemMail } from "./system-mail";
+import { publicUrl, sendSystemMail } from "./system-mail";
 
 /** nejvýš tolik adres v jednom odeslání */
 export const INVITE_MAX = 30;
@@ -42,7 +42,8 @@ export async function showcaseTarget(s: AppSession): Promise<ShowcaseTarget | nu
       title: String(p.title ?? "") || c.name,
       intro: String(p.intro ?? ""),
       features: String(p.showcaseFeatures ?? "").split(/\r?\n/).map((x) => x.replace(/^[-–•*]\s*/, "").trim()).filter(Boolean).slice(0, 12),
-      url: String(p.publicUrl),
+      // adresa portálu se ukládá bez serveru (/zkratka/portal) — do e-mailu vždy celá
+      url: /^https?:\/\//.test(String(p.publicUrl)) ? String(p.publicUrl) : `${publicUrl()}${String(p.publicUrl)}`,
       video: videoUrl(String(p.showcaseVideo ?? "").trim() || undefined),
       cta: String(p.ctaLabel ?? "") || t("@INT:ShowcaseDefaultCta"),
     };

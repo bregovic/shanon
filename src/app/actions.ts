@@ -22,7 +22,7 @@ import { registry } from "@/registry";
 import { clearLoginLock, isAnyAdmin, login, logout, requireSession, setCompany } from "@/server/auth";
 import { countAllRecords, getObject, getRecord, inTenant, listRecords, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
 import { prisma, withTenant } from "@/server/db";
-import { addNote, countDocuRefs, deleteDocuRef, listDocuRefs, setImage, type DocuRefItem } from "@/server/docuref";
+import { addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
 import { applyImportMap, decodeText, detectImportMap, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
 import { runMigration, type MigrationReport } from "@/server/migration";
@@ -1072,6 +1072,28 @@ export async function uploadImageAction(form: FormData): Promise<ActionResult<st
   }
 }
 
+/** Snímek obrazovky vložený do textu (`FieldDef.pasteImages`): příloha záznamu, vrací id souboru pro odkaz v textu. */
+export async function pasteImageAction(form: FormData): Promise<ActionResult<string>> {
+  const s = await requireSession();
+  try {
+    const objectId = String(form.get("objectId"));
+    const id = String(form.get("id"));
+    const field = String(form.get("field"));
+    const def = registry.objects.get(objectId);
+    if (!def?.fields[field]?.pasteImages) throw new UserError("@SYS:NoAccess");
+    const file = form.get("file");
+    if (!(file instanceof File) || !file.size) throw new UserError("@SYS:Required");
+    const data = Buffer.from(await file.arrayBuffer());
+    const mime = imageMime(data);
+    if (!mime) throw new UserError("@SYS:ImageInvalid");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+    const name = file.name && file.name !== "image.png" ? file.name : `snimek-${stamp}.${mime.split("/")[1]}`;
+    return { ok: true, data: await addFile(s.ctx, objectId, id, { name, type: mime, data }) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
 /** Report: parametry → výsledek (sloupce s popisky a řádky). */
 export async function runReportAction(module: string, id: string, params: RecordData) {
   const s = await requireSession();
@@ -1702,7 +1724,7 @@ export async function docImportAction(form: FormData): Promise<ActionResult<{ id
     const emp = String(form.get("employeeId") ?? "");
     if (pay === "employee" && /^[0-9a-f-]{36}$/i.test(emp)) choice.employeeId = emp;
     const doc = await saveRecord(s.ctx, "int.document", null, { fileName: name, target, ...choice });
-    const { addFile } = await import("@/server/docuref");
+
     await addFile(s.ctx, "int.document", String(doc.id), { name, type: file.type, data: Buffer.from(await file.arrayBuffer()) });
     // vytěžení + workflow až po odpovědi (uživatel nečeká); nedoběhne-li (restart), vezme doklad dávka Zpracovat doklady
     if (form.get("extract") === "1") {

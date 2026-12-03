@@ -24,11 +24,14 @@ export async function listNotices(ctx: Ctx, lang: Lang): Promise<{ items: Notice
   const t = await getT(lang, ctx.tenantId);
   return inTenant(ctx, async (s) => {
     const sys = s.sys();
-    // upozornění firmy (bez uživatele) + osobní upozornění přihlášeného
-    const all = [...(await sys.find("sys.notification", { userId: null }, LIMIT, { createdAt: "desc" })), ...(await sys.find("sys.notification", { userId: ctx.userId }, LIMIT, { createdAt: "desc" }))]
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    // upozornění firmy (bez uživatele) + osobní upozornění přihlášeného ze všech firem organizace (odpověď na námět
+    // vzniká ve firmě toho, kdo odpovídá — adresát v ní být nemusí); přečtení osobních také napříč firmami
+    const personal = await s.tx.sysNotification.findMany({ where: { tenantId: ctx.tenantId, userId: ctx.userId }, orderBy: { createdAt: "desc" }, take: LIMIT });
+    const all = [...(await sys.find("sys.notification", { userId: null }, LIMIT, { createdAt: "desc" })), ...personal.map((n) => n as unknown as Record<string, unknown>)]
+      .sort((a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime())
       .slice(0, LIMIT);
-    const read = new Set((await sys.find("sys.notificationRead", { userId: ctx.userId }, 2000)).map((r) => String(r.notificationId)));
+    const reads = await s.tx.sysNotificationRead.findMany({ where: { tenantId: ctx.tenantId, userId: ctx.userId }, select: { notificationId: true }, orderBy: { createdAt: "desc" }, take: 2000 });
+    const read = new Set(reads.map((r) => r.notificationId));
     const items = all.map((n) => {
       let params: Record<string, string> = {};
       try {
@@ -48,8 +51,13 @@ export async function listNotices(ctx: Ctx, lang: Lang): Promise<{ items: Notice
 export async function markNoticesRead(ctx: Ctx, ids: string[]): Promise<void> {
   if (!ctx.companyId || !ids.length) return;
   await inTenant(ctx, async (s) => {
-    const api = s.sys().api();
-    const have = new Set((await api.find("sys.notificationRead", { userId: ctx.userId }, { take: 2000 })).map((r) => String(r.notificationId)));
-    for (const id of ids.slice(0, LIMIT)) if (!have.has(id) && (await api.get("sys.notification", id))) await api.create("sys.notificationRead", { notificationId: id, userId: ctx.userId });
+    const want = ids.filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, LIMIT);
+    const have = new Set((await s.tx.sysNotificationRead.findMany({ where: { tenantId: ctx.tenantId, userId: ctx.userId, notificationId: { in: want } }, select: { notificationId: true } })).map((r) => r.notificationId));
+    // jen upozornění aktuální firmy, nebo osobní (z jakékoli firmy); přečtení patří firmě upozornění
+    const ns = await s.tx.sysNotification.findMany({
+      where: { tenantId: ctx.tenantId, id: { in: want.filter((x) => !have.has(x)) }, OR: [{ companyId: ctx.companyId! }, { userId: ctx.userId }] },
+      select: { id: true, companyId: true },
+    });
+    if (ns.length) await s.tx.sysNotificationRead.createMany({ data: ns.map((n) => ({ tenantId: ctx.tenantId, companyId: n.companyId, notificationId: n.id, userId: ctx.userId, createdBy: ctx.userId })) });
   });
 }

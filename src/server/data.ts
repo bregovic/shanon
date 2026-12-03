@@ -753,6 +753,10 @@ export class Session {
         merged[def.numberSeq.field] = holder
           ? await this.sharedNumber(holder, { usedFor: def.id, code: def.numberSeq.seq })
           : await this.nextNumber({ usedFor: def.id, code: def.numberSeq.seq });
+        // objekt sdílený v organizaci (požadavky, náměty) a řady po firmách: číslo z jiné firmy přeskočit
+        if (def.scope === "tenant" && !holder)
+          for (let i = 0; i < 200 && (await this.sys().find(def.id, { [def.numberSeq.field]: merged[def.numberSeq.field] }, 1)).length; i++)
+            merged[def.numberSeq.field] = await this.nextNumber({ usedFor: def.id, code: def.numberSeq.seq });
       }
       Object.assign(errors, missingMandatory(def, merged));
     } else {

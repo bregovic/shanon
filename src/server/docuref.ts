@@ -189,7 +189,7 @@ export async function addFile(
   if (file.data.length > MAX_FILE_BYTES) throw new UserError("@SYS:FileTooLarge", { max: "10 MB" });
   const storage = defaultStorage();
   const name = safeFileName(file.name);
-  await inTenant(
+  return inTenant(
     ctx,
     async (s) => {
       const key = await storage.put(s.tx, ctx.tenantId, file.data);
@@ -208,6 +208,7 @@ export async function addFile(
         },
       });
       await s.audit(objectId, recordId, "docuref", null, { [`docuref:${r.id}`]: name });
+      return r.id;
     },
     client,
   );
