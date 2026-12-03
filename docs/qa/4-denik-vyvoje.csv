@@ -306,3 +306,8 @@ Návod: Nápověda → E-shop."
 2026-12-03;change;Správa systému;Uživatelé – detail kliknutím;;28aa7c1;"- Kliknutí na řádek v seznamu Uživatelé otevře detail uživatele, jméno je odkaz."
 2026-12-03;change;Přihlášení;Nemůžu se přihlásit – odkaz rovnou uživateli;;84120a4;"- Aktivní uživatel dostane po „Nemůžu se přihlásit“ rovnou e-mail s odkazem na nové heslo (platí 2 dny), správce nic.
 - Neznámý nebo vypnutý účet: zpráva správci jako dřív. Hláška na obrazovce je pro všechny stejná."
+2026-12-03;feature;Portály smluv;Přihlášky na tábor a do oddílu – jednorázové tarify, účet pro platby, pozvánky e-mailem;;db2c7a5;"- Tarif **Jednorázová** (položka): smlouva se po zaplacení neprodlužuje – tábor, kurz, akce. Částka se kontroluje až při vystavení, koncept jde uložit i bez ní.
+- Portál smluv: **Skupina tarifů** (víc portálů v jedné firmě – tábor a členství nabízí každý své) a **Účet pro platby** (QR na portálu, v e-mailu i na smlouvě; účet nese smlouva, záloha i faktury splátek).
+- Smlouva v PDF: odpovědi a znění menším písmem, podpisy hned pod odpověďmi (nezůstanou samy na další straně); obchodní podmínky na jednu stranu A4.
+- Odkaz ke sdílení (portál, e-shop) → **E-mailem**: víc adres oddělených středníkem, každý adresát dostane vlastní e-mail z pošty firmy s tlačítkem (Vyplnit formulář / Nahrát doklad).
+- Vzory v nápovědě: přihláška na tábor, přihláška do oddílu, podmínky tábora a členství."
