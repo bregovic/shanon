@@ -359,8 +359,8 @@ export function drawRichText(doc: Doc, text: string, o: { x: number; w: number; 
  * „1. NÁZEV“ / velkými písmeny tučně. Pro přílohu smlouvy z portálu – sestava smlouvy má na znění jen jednu stranu.
  */
 export async function renderTextPdf(title: string, text: string): Promise<Buffer> {
-  // podmínky co nejúsporněji (běžné znění na jednu stranu A4): okraje 15 mm, písmo 8,5 b.
-  const M = 42;
+  // podmínky co nejúsporněji (běžné znění na jednu stranu A4): okraje 12,7 mm, písmo 8,5 b.
+  const M = 36;
   const doc = new PDFDocument({ size: "A4", margins: { top: M, bottom: M, left: M, right: M }, info: { Title: title, Producer: "Shanon" } });
   doc.registerFont("R", join(FONT_DIR, "DejaVuSans.ttf"));
   doc.registerFont("B", join(FONT_DIR, "DejaVuSans-Bold.ttf"));
@@ -369,12 +369,12 @@ export async function renderTextPdf(title: string, text: string): Promise<Buffer
   const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
   const W = doc.page.width;
   const H = doc.page.height;
-  let y = 56;
+  let y = M;
   if (title) {
-    doc.font("B").fontSize(14).fillColor("#1f2a37").text(title, 56, y, { width: W - 112 });
-    y = doc.y + 10;
+    doc.font("B").fontSize(12).fillColor("#1f2a37").text(title, M, y, { width: W - 2 * M });
+    y = doc.y + 6;
   }
-  drawRichText(doc, text, { x: 56, w: W - 112, size: 9, y0: y, bottom: H - 56, newPage: () => (doc.addPage(), 56) });
+  drawRichText(doc, text, { x: M, w: W - 2 * M, size: 8.5, y0: y, bottom: H - M, newPage: () => (doc.addPage(), M) });
   doc.end();
   return done;
 }
