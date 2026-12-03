@@ -266,16 +266,14 @@ export function UsersView({
                   className={s.row}
                   aria-selected={selected === u.id}
                   style={selected === u.id ? { background: tokens.colorNeutralBackground1Selected } : undefined}
-                  onClick={() => setSelected(u.id)}
-                  onDoubleClick={() => open(u)}
+                  // klik na řádek = výběr (Smazat) a rovnou detail uživatele
+                  onClick={() => (setSelected(u.id), open(u))}
                   onKeyDown={(e) => e.key === "Enter" && open(u)}
                   tabIndex={0}
                 >
                   <TableCell>
-                    {/* jméno = odkaz na úpravu (i na dotykovém displeji) */}
-                    <Button appearance="transparent" size="small" style={{ padding: 0, minWidth: 0, fontWeight: 600 }} onClick={() => open(u)}>
-                      {u.name}
-                    </Button>
+                    {/* jméno jako odkaz (stejně jako v ostatních seznamech); otevírá klik na řádek */}
+                    <span style={{ fontWeight: 600, color: tokens.colorBrandForegroundLink }}>{u.name}</span>
                   </TableCell>
                   <TableCell style={{ whiteSpace: "nowrap" }}>{u.email}</TableCell>
                   <TableCell>
