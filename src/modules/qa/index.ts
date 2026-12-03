@@ -212,17 +212,19 @@ export const issue = defineObject({
     dueDate: { edt: Edts.TransDate, label: "@QA:DueDate" },
     description: { edt: Edts.Notes, label: "@QA:DescriptionGroup", aliases: ["popis", "description"], pasteImages: true },
     resolution: { edt: Edts.Notes, label: "@QA:Resolution" },
+    /** kdy požadavek vznikl (doplní se samo) – řazení od nejnovějších */
+    createdOn: { edt: Edts.DateTime, label: "@QA:CreatedOn", readOnly: true },
   },
   titleField: "issueNum",
-  list: ["issueNum", "type", "title", "parentId", "featureId", "priority", "status", "order", "assignedTo", "dueDate"],
+  list: ["issueNum", "type", "title", "parentId", "featureId", "priority", "status", "order", "assignedTo", "dueDate", "createdOn"],
   form: [
     { label: "@SYS:General", fields: ["issueNum", "type", "title", "parentId", "featureId", "scenarioId", "priority", "status", "order"] },
-    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate"] },
+    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "createdOn"] },
     { label: "@QA:DescriptionGroup", fields: ["description", "resolution"] },
   ],
   unique: [["issueNum"]],
   numberSeq: { field: "issueNum", seq: "QAISSUE" },
-  defaultSort: { field: "priorityRank", dir: "asc" },
+  defaultSort: { field: "createdOn", dir: "desc" },
   // detail: opravy (kontrolní seznam se stavem), dílčí požadavky, diskuze
   lines: [
     { object: "qa.issueItem", field: "issueId", label: "@QA:Items", inline: true, copy: false },
@@ -368,6 +370,7 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
   "qa.issue": {
     async beforeSave(ctx, d, isNew) {
       d.priorityRank = RANK[String(d.priority)] ?? 3;
+      if (isNew && !d.createdOn) d.createdOn = new Date().toISOString();
       // požadavek z námětu k vyzkoušení (UAT) / hotový → upozornění zadavateli námětu
       if (!isNew && d.id && (d.status === "uat" || d.status === "done")) {
         const before = await ctx.data.get("qa.issue", String(d.id));
@@ -499,6 +502,7 @@ export default defineModule({
       Feedback: "Námět",
       Feedbacks: "Náměty a zpětná vazba",
       MyFeedbacks: "Moje náměty",
+      CreatedOn: "Vytvořeno",
       DevReport: "Zpráva vývoje",
       DevReports: "Zprávy vývoje",
       RunDate: "Datum běhu",
@@ -627,6 +631,7 @@ export default defineModule({
       Feedback: "Suggestion",
       Feedbacks: "Suggestions and feedback",
       MyFeedbacks: "My suggestions",
+      CreatedOn: "Created",
       DevReport: "Development report",
       DevReports: "Development reports",
       RunDate: "Run date",
