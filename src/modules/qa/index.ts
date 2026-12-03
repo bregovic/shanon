@@ -259,6 +259,8 @@ export const issue = defineObject({
     { id: "devProgram", label: "@QA:DevProgram", bulk: true, adminOnly: true, group: "process" },
     { id: "devTest", label: "@QA:DevTest", bulk: true, adminOnly: true, group: "process" },
     { id: "devDeploy", label: "@QA:DevDeploy", bulk: true, adminOnly: true, group: "process" },
+    // agent (API) po dokončení: požadavek na vývoj vyřízen
+    { id: "devDone", label: "@QA:DevDone", group: "more" },
   ],
   indexes: [["devRequest", "devDispatchedAt"]],
   unique: [["issueNum"]],
@@ -484,6 +486,9 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
       devProgram: (ctx, r) => requestDev(ctx.data, r, "program"),
       devTest: (ctx, r) => requestDev(ctx.data, r, "test"),
       devDeploy: (ctx, r) => requestDev(ctx.data, r, "deploy"),
+      devDone: async (ctx, r) => {
+        await ctx.data.update("qa.issue", String(r.id), { devRequest: null, devDispatchedAt: null });
+      },
     },
   },
   "qa.issueItem": {
@@ -623,6 +628,7 @@ export default defineModule({
       DevRequestedAt: "Zadáno vývoji",
       DevDispatchedAt: "Předáno vývoji",
       DevDispatch: "Předat požadavky vývoji",
+      DevDone: "Vyřízeno vývojem",
       DevDispatchOff: "Vývojový agent není napojený (SHANON_DEV_FIRE_URL, SHANON_DEV_FIRE_TOKEN).",
       DevDispatched: "Předáno vývoji: {list}",
       DevNotApproved: "Nasadit lze jen požadavek, který prošel testem (FAT, UAT, Schváleno k nasazení).",
@@ -806,6 +812,7 @@ export default defineModule({
       DevRequestedAt: "Requested",
       DevDispatchedAt: "Handed over",
       DevDispatch: "Hand requests over to development",
+      DevDone: "Done by development",
       DevDispatchOff: "The development agent is not connected (SHANON_DEV_FIRE_URL, SHANON_DEV_FIRE_TOKEN).",
       DevDispatched: "Handed over to development: {list}",
       DevNotApproved: "Only a request that passed testing can be deployed (FAT, UAT, Approved for release).",
