@@ -69,7 +69,7 @@ const useStyles = makeStyles({
 });
 
 const money = (v: string) => new Intl.NumberFormat("cs-CZ", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(v));
-const months = (n: number) => (n === 12 ? "rok" : n === 1 ? "měsíc" : n < 5 ? `${n} měsíce` : `${n} měsíců`);
+const months = (n: number) => (n === 12 ? "rok" : n === 6 ? "pololetí" : n === 3 ? "čtvrtletí" : n === 1 ? "měsíc" : n < 5 ? `${n} měsíce` : `${n} měsíců`);
 const date = (s: string) => (s ? s.split("-").reverse().map((x) => String(Number(x))).join(". ") : "");
 
 export function AgreementPortal({ action, info }: { action: string; info: AgreementPortalInfo }) {
