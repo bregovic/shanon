@@ -51,6 +51,12 @@ describe("prodejní smlouva", () => {
     const [grp] = (await listRecords(T, "ar.group", {}, client)).rows;
     const cust = await saveRecord(T, "ar.customer", null, { subjectId: subj.id, groupId: grp.id }, undefined, client);
 
+    // rozpracovaná smlouva bez tarifu a částky se uloží (po výběru partnera se ukládá sama); výzvu bez částky nevystaví
+    const empty = await saveRecord(T, "ar.agreement", null, { customerId: cust.id, startDate: plus(0) }, undefined, client);
+    expect([empty.status, empty.amount]).toEqual(["draft", null]);
+    await expect(runAction(T, "ar.agreement", String(empty.id), "requestPayment", client)).rejects.toMatchObject({ label: "@TAX:AgrNoAmount" });
+    await deleteRecord(T, "ar.agreement", String(empty.id), client);
+
     const agr = await saveRecord(T, "ar.agreement", null, { customerId: cust.id, itemId: tariff.id, startDate: plus(0) }, undefined, client);
     expect(agr.agreementNum).toMatch(/^SM26\d{5}$/);
     expect([agr.amount, agr.periodMonths, agr.description, agr.status]).toEqual(["10000.00", 12, "Členství roční", "draft"]);
