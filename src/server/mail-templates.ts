@@ -13,6 +13,8 @@ interface Block {
   /** řádky „popisek: hodnota“ (hodnota může být odkaz) */
   rows?: { label: string; value: string; href?: string; note?: string }[];
   text?: string;
+  /** odrážky (✓) */
+  items?: string[];
   link?: { label: string; href: string };
 }
 
