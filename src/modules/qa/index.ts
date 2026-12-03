@@ -4,7 +4,7 @@
  * Obdoba Task recorder / Regression suite + backlogu v Lifecycle Services.
  */
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
-import { defineModule, type ObjectHandlers } from "@/core/module";
+import { defineModule, UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { notify } from "@/modules/sys/notify";
 
@@ -67,12 +67,36 @@ export const IssueStatus = defineEnum({
   values: [
     { value: "new", label: "@QA:New", color: "informative" },
     { value: "analysis", label: "@QA:Analysis" },
+    { value: "approvedDev", label: "@QA:ApprovedDev", color: "brand" },
     { value: "development", label: "@QA:Development", color: "warning" },
     { value: "returned", label: "@QA:Returned", color: "danger" },
     { value: "fat", label: "@QA:Fat", color: "brand" },
     { value: "uat", label: "@QA:Uat", color: "important" },
+    { value: "approvedRelease", label: "@QA:ApprovedRelease", color: "important" },
     { value: "done", label: "@QA:Done", color: "success" },
     { value: "rejected", label: "@QA:Rejected", color: "subtle" },
+  ],
+});
+
+/** release: připravuje se → na TESTu → na PRODu */
+export const ReleaseStatus = defineEnum({
+  id: "QaReleaseStatus",
+  label: "@QA:ReleaseStatus",
+  values: [
+    { value: "planned", label: "@QA:RelPlanned", color: "informative" },
+    { value: "test", label: "@QA:RelTest", color: "warning" },
+    { value: "prod", label: "@QA:RelProd", color: "success" },
+  ],
+});
+
+/** operativní požadavek na vývojového agenta (akce superuživatele, i hromadně) */
+export const DevRequest = defineEnum({
+  id: "QaDevRequest",
+  label: "@QA:DevRequest",
+  values: [
+    { value: "program", label: "@QA:DevProgram", color: "brand" },
+    { value: "test", label: "@QA:DevTest", color: "warning" },
+    { value: "deploy", label: "@QA:DevDeploy", color: "important" },
   ],
 });
 
@@ -214,14 +238,29 @@ export const issue = defineObject({
     resolution: { edt: Edts.Notes, label: "@QA:Resolution" },
     /** kdy požadavek vznikl (doplní se samo) – řazení od nejnovějších */
     createdOn: { edt: Edts.DateTime, label: "@QA:CreatedOn", readOnly: true },
+    /** release, ve kterém je (bude) požadavek nasazený */
+    releaseId: { edt: refEdt("qa.release", "@QA:Release") },
+    /** commity řešení (vyplňuje vývoj) – podle nich se skládá release na PROD */
+    commits: { edt: Text("QaCommits", "@QA:Commits", 300), help: "@QA:CommitsHelp" },
+    /** operativní požadavek na vývojového agenta: co udělat, kdy zadáno, kdy předáno (agent po dokončení vymaže) */
+    devRequest: { edt: enumEdt(DevRequest), readOnly: true },
+    devRequestedAt: { edt: Edts.DateTime, label: "@QA:DevRequestedAt", readOnly: true },
+    devDispatchedAt: { edt: Edts.DateTime, label: "@QA:DevDispatchedAt", readOnly: true },
   },
   titleField: "issueNum",
-  list: ["issueNum", "type", "title", "parentId", "featureId", "priority", "status", "order", "assignedTo", "dueDate", "createdOn"],
+  list: ["issueNum", "type", "title", "parentId", "featureId", "priority", "status", "assignedTo", "releaseId", "devRequest", "dueDate", "createdOn"],
   form: [
     { label: "@SYS:General", fields: ["issueNum", "type", "title", "parentId", "featureId", "scenarioId", "priority", "status", "order"] },
-    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "createdOn"] },
+    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "releaseId", "commits", "devRequest", "devRequestedAt", "devDispatchedAt", "createdOn"] },
     { label: "@QA:DescriptionGroup", fields: ["description", "resolution"] },
   ],
+  // operativně vývojovému agentovi (jen superuživatel, i hromadně ze seznamu); předá dávka qa.devDispatch
+  actions: [
+    { id: "devProgram", label: "@QA:DevProgram", bulk: true, adminOnly: true, group: "process" },
+    { id: "devTest", label: "@QA:DevTest", bulk: true, adminOnly: true, group: "process" },
+    { id: "devDeploy", label: "@QA:DevDeploy", bulk: true, adminOnly: true, group: "process" },
+  ],
+  indexes: [["devRequest", "devDispatchedAt"]],
   unique: [["issueNum"]],
   numberSeq: { field: "issueNum", seq: "QAISSUE" },
   defaultSort: { field: "createdOn", dir: "desc" },
@@ -321,17 +360,56 @@ export const feedback = defineObject({
     postedAt: { edt: Edts.TransDate, label: "@QA:PostedAt", readOnly: true },
     issueId: { edt: refEdt("qa.issue", "@QA:Issue"), readOnly: true },
     reply: { edt: Edts.Notes, label: "@QA:FbReply", pasteImages: true },
+    /** kdo je na tahu (schválit zadání, odpovědět na otázku) — dostane upozornění */
+    assignedUserId: { edt: Edts.User, label: "@QA:AssignedTo", help: "@QA:FbAssignedHelp" },
+    releaseId: { edt: refEdt("qa.release", "@QA:Release") },
   },
   titleField: "feedbackNum",
-  list: ["feedbackNum", "kind", "title", "featureId", "author", "postedAt", "status", "issueId"],
+  list: ["feedbackNum", "kind", "title", "featureId", "author", "postedAt", "status", "assignedUserId", "issueId", "releaseId"],
   form: [
     { label: "@SYS:General", fields: ["feedbackNum", "kind", "title", "text", "featureId", "page", "author"] },
-    { label: "@QA:FbHandling", fields: ["status", "postedAt", "issueId", "reply"] },
+    { label: "@QA:FbHandling", fields: ["status", "assignedUserId", "postedAt", "issueId", "releaseId", "reply"] },
   ],
   unique: [["feedbackNum"]],
   numberSeq: { field: "feedbackNum", seq: "QAFEEDBACK" },
   defaultSort: { field: "feedbackNum", dir: "desc" },
   actions: [{ id: "createIssue", label: "@QA:FbCreateIssue", when: { field: "issueId", equals: null } }],
+});
+
+/**
+ * Release: sada požadavků a námětů nasazená spolu — kdy a kterým commitem na TEST a na PROD.
+ * Požadavky a náměty mají `releaseId`; zakládá a doplňuje ho vývoj (i agent přes API).
+ */
+export const release = defineObject({
+  id: "qa.release",
+  table: "qa_release",
+  label: "@QA:Release",
+  labelPlural: "@QA:Releases",
+  scope: "tenant",
+  fields: {
+    releaseNum: { edt: Edts.Code, label: "@QA:ReleaseNum", mandatory: true },
+    title: { edt: Edts.Description, label: "@QA:Title", mandatory: true },
+    status: { edt: enumEdt(ReleaseStatus), mandatory: true, default: "planned" },
+    testCommit: { edt: Text("QaTestCommit", "@QA:TestCommit", 40) },
+    testAt: { edt: Edts.DateTime, label: "@QA:TestAt" },
+    prodCommit: { edt: Text("QaProdCommit", "@QA:ProdCommit", 40) },
+    prodAt: { edt: Edts.DateTime, label: "@QA:ProdAt" },
+    notes: { edt: Edts.Notes, label: "@QA:Note" },
+  },
+  titleField: "releaseNum",
+  list: ["releaseNum", "title", "status", "testAt", "testCommit", "prodAt", "prodCommit"],
+  form: [
+    { label: "@SYS:General", fields: ["releaseNum", "title", "status"] },
+    { label: "@QA:Deployment", fields: ["testCommit", "testAt", "prodCommit", "prodAt"] },
+    { label: "@QA:Note", fields: ["notes"] },
+  ],
+  unique: [["releaseNum"]],
+  numberSeq: { field: "releaseNum", seq: "QARELEASE" },
+  defaultSort: { field: "releaseNum", dir: "desc" },
+  lines: [
+    { object: "qa.issue", field: "releaseId", label: "@QA:Issues", owned: false },
+    { object: "qa.feedback", field: "releaseId", label: "@QA:Feedbacks", owned: false },
+  ],
 });
 
 /**
@@ -361,6 +439,17 @@ export const devReport = defineObject({
 /** stav námětu → label (text upozornění zadavateli) */
 const STATUS_LABEL: Record<string, string> = { new: "New", read: "FbRead", planned: "FbPlanned", done: "Done", rejected: "Rejected" };
 
+/** Požadavek na vývojového agenta: naprogramovat (→ Schváleno k vývoji), otestovat, nasadit (jen otestované → Schváleno k nasazení). */
+async function requestDev(data: DataApi, r: RecordData, kind: "program" | "test" | "deploy") {
+  const patch: RecordData = { devRequest: kind, devRequestedAt: new Date().toISOString(), devDispatchedAt: null };
+  if (kind === "program" && ["new", "analysis", "returned"].includes(String(r.status))) patch.status = "approvedDev";
+  if (kind === "deploy") {
+    if (!["fat", "uat", "approvedRelease"].includes(String(r.status))) throw new UserError("@QA:DevNotApproved");
+    patch.status = "approvedRelease";
+  }
+  await data.update("qa.issue", String(r.id), patch);
+}
+
 /** Testovaný scénář dostane datum, pokud ho tester nevyplnil. */
 const RANK: Record<string, number> = { critical: 1, high: 2, medium: 3, low: 4 };
 /** řešitel požadavků ve vývoji */
@@ -389,6 +478,12 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
       // vývoj bez řešitele = vývojář (Claude)
       // vývoj / vráceno z testu: řeší vývojář (Claude), pokud řešitel není jiný
       if ((d.status === "development" || d.status === "returned") && !d.assignedTo) d.assignedTo = DEVELOPER;
+    },
+    // operativně vývoji: požadavek čeká na předání (dávka qa.devDispatch ho do minuty pošle agentovi)
+    actions: {
+      devProgram: (ctx, r) => requestDev(ctx.data, r, "program"),
+      devTest: (ctx, r) => requestDev(ctx.data, r, "test"),
+      devDeploy: (ctx, r) => requestDev(ctx.data, r, "deploy"),
     },
   },
   "qa.issueItem": {
@@ -430,6 +525,16 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
       // jméno podle vybraného uživatele (ručně psané jméno zůstane, když se uživatel nemění)
       if (d.authorUserId && (isNew ? !d.author : before?.authorUserId !== d.authorUserId)) d.author = nameOf(d.authorUserId) ?? d.author ?? null;
       if (isNew && !d.author) d.author = ctx.userName ?? null;
+      // přiřazení → upozornění přiřazenému (ne tomu, kdo přiřazuje)
+      if (d.assignedUserId && d.assignedUserId !== ctx.userId && (isNew || before?.assignedUserId !== d.assignedUserId) && d.feedbackNum) {
+        await notify(ctx.data, {
+          kind: "info",
+          title: "@QA:FbNotifyAssigned",
+          params: { num: String(d.feedbackNum), title: String(d.title ?? "").slice(0, 80) },
+          href: d.id ? `/qa/feedback/${String(d.id)}` : "/qa/feedback?filter.assignedUserId=me",
+          userId: String(d.assignedUserId),
+        });
+      }
       // odpověď / změna stavu → upozornění zadavateli (ne tomu, kdo odpovídá)
       if (before && d.authorUserId && d.authorUserId !== ctx.userId && (before.reply !== d.reply || before.status !== d.status)) {
         await notify(ctx.data, {
@@ -484,17 +589,20 @@ export default defineModule({
   description: "@QA:ModuleDesc",
   icon: "Beaker",
   dependsOn: ["sys"],
-  enums: [FeatureStatus, TestStage, TestResult, IssueType, Priority, IssueStatus, ItemStatus, ChangeKind, FeedbackKind, FeedbackStatus],
-  objects: [feature, scenario, issue, issueItem, comment, changelog, feedback, devReport],
+  enums: [FeatureStatus, TestStage, TestResult, IssueType, Priority, IssueStatus, ItemStatus, ChangeKind, FeedbackKind, FeedbackStatus, ReleaseStatus, DevRequest],
+  objects: [feature, scenario, issue, issueItem, comment, changelog, feedback, release, devReport],
   menu: [
-    { label: "@QA:Module", items: [{ object: "qa.feedback", href: "/qa/feedback?filter.authorUserId=me", label: "@QA:MyFeedbacks" }, { object: "qa.feedback" }, { object: "qa.issue" }, { object: "qa.scenario" }, { object: "qa.changelog" }, { object: "qa.devReport" }] },
+    { label: "@QA:Module", items: [{ object: "qa.feedback", href: "/qa/feedback?filter.authorUserId=me", label: "@QA:MyFeedbacks" }, { object: "qa.feedback" }, { object: "qa.issue" }, { object: "qa.scenario" }, { object: "qa.release" }, { object: "qa.changelog" }, { object: "qa.devReport" }] },
     { label: "@QA:Module", kind: "functions", items: [{ href: "/qa/aktuality", label: "@QA:News" }] },
     { label: "@SYS:Setup", items: [{ object: "qa.feature" }] },
   ],
   // řada je per firma (číselné řady patří firmě); požadavky jsou sdílené v tenantovi
+  // operativní požadavky vývoji (Naprogramovat / Otestovat / Nasadit) → vývojový agent, do minuty (src/server/dev-dispatch.ts)
+  jobs: [{ id: "qa.devDispatch", label: "@QA:DevDispatch", outside: true, default: { recurrence: "minutes", every: 1 }, run: async () => undefined }],
   numberSeqs: [
     { code: "QAISSUE", name: "@QA:Issues", format: "CR{YY}-{####}", usedFor: "qa.issue" },
     { code: "QAFEEDBACK", name: "@QA:Feedbacks", format: "NAM{YY}-{####}", usedFor: "qa.feedback" },
+    { code: "QARELEASE", name: "@QA:Releases", format: "R{YY}-{###}", usedFor: "qa.release" },
   ],
   labels: {
     cs: {
@@ -502,6 +610,34 @@ export default defineModule({
       Feedback: "Námět",
       Feedbacks: "Náměty a zpětná vazba",
       MyFeedbacks: "Moje náměty",
+      ApprovedDev: "Schváleno k vývoji",
+      ApprovedRelease: "Schváleno k nasazení",
+      ReleaseStatus: "Stav releasu",
+      RelPlanned: "Připravuje se",
+      RelTest: "Na TESTu",
+      RelProd: "Na PRODu",
+      DevRequest: "Požadavek na vývoj",
+      DevProgram: "Naprogramovat",
+      DevTest: "Otestovat",
+      DevDeploy: "Nasadit na PROD",
+      DevRequestedAt: "Zadáno vývoji",
+      DevDispatchedAt: "Předáno vývoji",
+      DevDispatch: "Předat požadavky vývoji",
+      DevDispatchOff: "Vývojový agent není napojený (SHANON_DEV_FIRE_URL, SHANON_DEV_FIRE_TOKEN).",
+      DevDispatched: "Předáno vývoji: {list}",
+      DevNotApproved: "Nasadit lze jen požadavek, který prošel testem (FAT, UAT, Schváleno k nasazení).",
+      Release: "Release",
+      Releases: "Releasy",
+      ReleaseNum: "Číslo releasu",
+      Deployment: "Nasazení",
+      TestCommit: "Commit na TESTu",
+      TestAt: "Na TESTu od",
+      ProdCommit: "Commit na PRODu",
+      ProdAt: "Na PRODu od",
+      Commits: "Commity",
+      CommitsHelp: "Commity řešení (oddělené mezerou) – podle nich se skládá release na PROD.",
+      FbAssignedHelp: "Kdo je na tahu – schválit zadání, odpovědět na otázku. Dostane upozornění.",
+      FbNotifyAssigned: "Námět {num} je přiřazený vám: {title}",
       CreatedOn: "Vytvořeno",
       DevReport: "Zpráva vývoje",
       DevReports: "Zprávy vývoje",
@@ -631,6 +767,34 @@ export default defineModule({
       Feedback: "Suggestion",
       Feedbacks: "Suggestions and feedback",
       MyFeedbacks: "My suggestions",
+      ApprovedDev: "Approved for development",
+      ApprovedRelease: "Approved for release",
+      ReleaseStatus: "Release status",
+      RelPlanned: "In preparation",
+      RelTest: "On TEST",
+      RelProd: "On PROD",
+      DevRequest: "Development request",
+      DevProgram: "Develop",
+      DevTest: "Test",
+      DevDeploy: "Deploy to PROD",
+      DevRequestedAt: "Requested",
+      DevDispatchedAt: "Handed over",
+      DevDispatch: "Hand requests over to development",
+      DevDispatchOff: "The development agent is not connected (SHANON_DEV_FIRE_URL, SHANON_DEV_FIRE_TOKEN).",
+      DevDispatched: "Handed over to development: {list}",
+      DevNotApproved: "Only a request that passed testing can be deployed (FAT, UAT, Approved for release).",
+      Release: "Release",
+      Releases: "Releases",
+      ReleaseNum: "Release number",
+      Deployment: "Deployment",
+      TestCommit: "TEST commit",
+      TestAt: "On TEST since",
+      ProdCommit: "PROD commit",
+      ProdAt: "On PROD since",
+      Commits: "Commits",
+      CommitsHelp: "Commits of the solution (space separated) – the PROD release is assembled from them.",
+      FbAssignedHelp: "Whose turn it is – approve the spec, answer a question. They get a notification.",
+      FbNotifyAssigned: "Suggestion {num} is assigned to you: {title}",
       CreatedOn: "Created",
       DevReport: "Development report",
       DevReports: "Development reports",
