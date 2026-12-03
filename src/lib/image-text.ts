@@ -31,14 +31,14 @@ export function imageTextString(parts: ImageTextPart[]): string {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function imageHtml(id: string, width: number | null) {
-  return `<span data-img="${id}" contenteditable="false" style="box-sizing:border-box;width:${width ?? IMAGE_DEFAULT_WIDTH}px"><img src="/api/files/${id}" alt="" draggable="false"></span>`;
+export function imageHtml(id: string, width: number | null, title = "") {
+  return `<span data-img="${id}" contenteditable="false"${title ? ` title="${esc(title)}"` : ""} style="box-sizing:border-box;width:${width ?? IMAGE_DEFAULT_WIDTH}px"><img src="/api/files/${id}" alt="" draggable="false"></span>`;
 }
 
 /** text → HTML editoru (řádky jako <br>, prázdný konec potřebuje <br> navíc, aby šel kurzor na nový řádek) */
-export function toEditorHtml(text: string): string {
+export function toEditorHtml(text: string, imageTitle = ""): string {
   const html = parseImageText(text)
-    .map((p) => (p.kind === "text" ? esc(p.text).replace(/\n/g, "<br>") : imageHtml(p.id, p.width)))
+    .map((p) => (p.kind === "text" ? esc(p.text).replace(/\n/g, "<br>") : imageHtml(p.id, p.width, imageTitle)))
     .join("");
   return text.endsWith("\n") ? `${html}<br>` : html;
 }

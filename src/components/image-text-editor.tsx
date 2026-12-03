@@ -11,8 +11,10 @@ import { imageHtml, toEditorHtml, toEditorText } from "@/lib/image-text";
 
 const useStyles = makeStyles({
   box: {
+    // pevná výška s posuvníkem: zvětšení snímku nenafukuje pole; pole samo jde zvětšit za spodní okraj
+    height: "260px",
     minHeight: "84px",
-    maxHeight: "70vh",
+    resize: "vertical",
     overflowY: "auto",
     padding: "6px 10px",
     border: `1px solid ${tokens.colorNeutralStroke1}`,
@@ -36,7 +38,6 @@ const useStyles = makeStyles({
       border: `1px solid ${tokens.colorNeutralStroke2}`,
       borderRadius: tokens.borderRadiusMedium,
       backgroundColor: tokens.colorNeutralBackground3,
-      cursor: "zoom-in",
     },
     "& [data-img] img": { display: "block", width: "100%", height: "auto", pointerEvents: "none" },
   },
@@ -49,12 +50,15 @@ export function ImageTextEditor({
   readOnly,
   onChange,
   onImages,
+  imageTitle = "",
 }: {
   value: string;
   readOnly: boolean;
   onChange: (text: string) => void;
   /** nahrát obrázky → id souborů (null = nic nevkládat, chybu ukáže volající) */
   onImages: (files: File[]) => Promise<string[] | null>;
+  /** nápověda nad snímkem (změna velikosti, plná velikost) */
+  imageTitle?: string;
 }) {
   const s = useStyles();
   const ref = useRef<HTMLDivElement>(null);
@@ -63,9 +67,9 @@ export function ImageTextEditor({
   // vnější změna hodnoty (načtení záznamu, zrušení změn) → překreslit; vlastní psaní ne (kurzor by skočil)
   useEffect(() => {
     if (!ref.current || shown.current === value) return;
-    ref.current.innerHTML = toEditorHtml(value);
+    ref.current.innerHTML = toEditorHtml(value, imageTitle);
     shown.current = value;
-  }, [value]);
+  }, [value, imageTitle]);
 
   const emit = () => {
     if (!ref.current) return;
@@ -81,7 +85,7 @@ export function ImageTextEditor({
     const range = sel && sel.rangeCount && ref.current?.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0).cloneRange() : null;
     const ids = await onImages(files);
     if (!ids?.length || !ref.current) return;
-    const frag = document.createRange().createContextualFragment(ids.map((id) => `${imageHtml(id, null)}<br>`).join(""));
+    const frag = document.createRange().createContextualFragment(ids.map((id) => `${imageHtml(id, null, imageTitle)}<br>`).join(""));
     if (range) {
       range.deleteContents();
       range.insertNode(frag);

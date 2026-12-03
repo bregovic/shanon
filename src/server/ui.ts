@@ -180,7 +180,7 @@ export function uiLabels(t: T) {
       open: t("@SYS:Open"),
       duplicate: t("@SYS:DuplicateRecord"),
       unsaved: { title: t("@SYS:UnsavedTitle"), text: t("@SYS:UnsavedText"), save: t("@SYS:Save"), discard: t("@SYS:UnsavedDiscard"), back: t("@SYS:Cancel") },
-      image: { upload: t("@SYS:ImageUpload"), remove: t("@SYS:ImageRemove"), drop: t("@SYS:ImageDrop"), afterSave: t("@SYS:ImageAfterSave"), pasteHint: t("@SYS:PasteHint"), pasteAfterSave: t("@SYS:PasteAfterSave") },
+      image: { upload: t("@SYS:ImageUpload"), remove: t("@SYS:ImageRemove"), drop: t("@SYS:ImageDrop"), afterSave: t("@SYS:ImageAfterSave"), pasteHint: t("@SYS:PasteHint"), pasteAfterSave: t("@SYS:PasteAfterSave"), pasteImageTip: t("@SYS:PasteImageTip") },
     },
     quick: { saveNext: t("@SYS:QuickSaveNext"), close: t("@SYS:Close"), day: t("@SYS:QuickDay"), empty: t("@SYS:QuickEmpty"), hint: t("@SYS:QuickHint"), total: t("@SYS:Total") },
     history: {
