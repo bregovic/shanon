@@ -6068,6 +6068,7 @@ model QaIssue {
   dueDate      DateTime? @map("due_date") @db.Date
   description  String?
   resolution   String?
+  createdOn    DateTime? @map("created_on")
   ext          Json      @default("{}")
   version      Int       @default(1)
   createdAt    DateTime  @default(now()) @map("created_at")
