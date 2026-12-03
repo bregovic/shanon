@@ -208,12 +208,25 @@ const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
  * organizace (odstavce, odkazy jako text), kontakty organizace v patičce. Bez loga a obrázků z cizích adres —
  * poštovní programy je blokují; doklad je v příloze.
  */
+const BUTTON = /^\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)$/;
+
+/** Textová verze: tlačítko „[popisek](odkaz)“ jako „popisek: odkaz“. */
+export const mailPlainText = (text: string) => text.replace(/^\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)$/gm, "$1: $2");
+
 export function documentMailHtml(p: { company: string; text: string; contacts: string[]; note: string }): string {
   const paras = p.text
     .split(/\n{2,}/)
     .map((x) => x.trim())
     .filter(Boolean)
-    .map((x) => `<p style="margin:0 0 14px">${escHtml(x).replace(/\n/g, "<br>")}</p>`)
+    .map((x) => {
+      // odstavec „[popisek](odkaz)“ = tlačítko (odkaz ke sdílení, `share-mail.ts`)
+      const b = BUTTON.exec(x);
+      if (b)
+        return `<p style="margin:6px 0 18px"><a href="${escHtml(b[2])}" style="display:inline-block;background:${C.brand};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:6px">${escHtml(b[1])}</a></p>`;
+      // ostatní odkazy v textu klikací
+      const html = escHtml(x).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:${C.brand}">${u}</a>`);
+      return `<p style="margin:0 0 14px">${html.replace(/\n/g, "<br>")}</p>`;
+    })
     .join("");
   const contacts = p.contacts.filter(Boolean).map(escHtml).join(" &nbsp;·&nbsp; ");
   return `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(p.company)}</title></head>

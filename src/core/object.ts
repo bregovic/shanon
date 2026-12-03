@@ -20,10 +20,20 @@ import type { LabelRef } from "./labels";
  */
 export type ObjectScope = "tenant" | "company";
 
+/** texty odkazu ke sdílení: předmět a text e-mailu ({url}, {company}, {title}), popisek tlačítka v e-mailu */
+export interface ShareTexts {
+  subject: LabelRef;
+  body: LabelRef;
+  button?: LabelRef;
+}
+
 export interface FieldDef {
   edt: Edt;
   /** odkaz ke sdílení: ve formuláři tlačítka Kopírovat a E-mail (předmět a text s {url}, {company}) */
-  share?: { subject: LabelRef; body: LabelRef };
+  share?: ShareTexts & {
+    /** texty podle hodnoty jiného pole (portál podle účelu); hodnota bez textů = výchozí */
+    by?: { field: string; texts: Record<string, ShareTexts> };
+  };
   /** přepíše label typu */
   label?: LabelRef;
   mandatory?: boolean;

@@ -11,10 +11,18 @@ import {
   Button,
   Checkbox,
   Combobox,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
   Dropdown,
   Field,
   Input,
   makeStyles,
+  MessageBar,
+  MessageBarBody,
   Option,
   Textarea,
   tokens,
@@ -24,7 +32,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { navigateGuarded } from "./unsaved-guard";
 import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
-import { pasteImageAction, searchRefs, uploadImageAction } from "@/app/actions";
+import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, uploadImageAction } from "@/app/actions";
 import { displayValue, type FieldMeta, refLink } from "@/lib/meta";
 
 export type Values = Record<string, unknown>;
@@ -94,7 +102,7 @@ export function RecordForm({
                 ) : f.pasteImages && f.kind === "text" ? (
                   <PasteImagesField f={f} value={values[f.name]} error={errors[f.name]} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
                 ) : f.share && values[f.name] ? (
-                  <ShareField f={f} value={String(values[f.name])} />
+                  <ShareField f={f} value={String(values[f.name])} record={record?.id ? { objectId: record.objectId, id: record.id } : null} />
                 ) : fieldAction?.name === f.name && values[f.name] ? (
                   <Field label={f.label} hint={fieldAction.hint}>
                     <Button appearance="transparent" style={{ justifyContent: "flex-start", padding: "0 2px", fontWeight: 600, color: tokens.colorBrandForegroundLink }} onClick={fieldAction.onClick}>
@@ -122,9 +130,10 @@ export function RecordForm({
   );
 }
 
-/** Odkaz ke sdílení: celá adresa, Kopírovat, E-mail (předmět a text z popisků pole). */
-function ShareField({ f, value }: { f: FieldMeta; value: string }) {
+/** Odkaz ke sdílení: celá adresa, Kopírovat, E-mailem (dialog: víc adres, pošta firmy), Otevřít. */
+function ShareField({ f, value, record }: { f: FieldMeta; value: string; record: { objectId: string; id: string } | null }) {
   const [copied, setCopied] = useState(false);
+  const [mail, setMail] = useState(false);
   const url = /^https?:\/\//.test(value) ? value : `${typeof window === "undefined" ? "" : window.location.origin}${value}`;
   const fill = (x: string) => x.replace(/\{url\}/g, url);
   const sh = f.share!;
@@ -143,12 +152,92 @@ function ShareField({ f, value }: { f: FieldMeta; value: string }) {
         >
           {copied ? "✓" : sh.copyLabel}
         </Button>
-        <Button as="a" icon={<Mail20Regular />} href={`mailto:?subject=${encodeURIComponent(fill(sh.subject))}&body=${encodeURIComponent(fill(sh.body))}`}>
-          {sh.mailLabel}
-        </Button>
+        {record ? (
+          <Button icon={<Mail20Regular />} onClick={() => setMail(true)}>
+            {sh.mailLabel}
+          </Button>
+        ) : (
+          <Button as="a" icon={<Mail20Regular />} href={`mailto:?subject=${encodeURIComponent(fill(sh.subject))}&body=${encodeURIComponent(fill(sh.body))}`}>
+            {sh.mailLabel}
+          </Button>
+        )}
         <Button as="a" appearance="subtle" icon={<Open24Regular />} href={url} target="_blank" rel="noopener" aria-label={sh.openLabel} title={sh.openLabel} />
       </div>
+      {mail && record && <ShareMailDialog field={f.name} record={record} labels={sh.dialog} onClose={() => setMail(false)} />}
     </Field>
+  );
+}
+
+/** Poslat odkaz e-mailem: adresy oddělené středníkem, předmět a text předvyplněné serverem; každý adresát zvlášť. */
+function ShareMailDialog({ field, record, labels: L, onClose }: { field: string; record: { objectId: string; id: string }; labels: NonNullable<FieldMeta["share"]>["dialog"]; onClose: () => void }) {
+  const [to, setTo] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(true);
+  const [msg, setMsg] = useState<{ intent: "error" | "success" | "warning"; text: string } | null>(null);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    void shareMailDraftAction(record.objectId, record.id, field).then((r) => {
+      setBusy(false);
+      if (!r.ok || !r.data) return setMsg({ intent: "error", text: r.ok ? "" : r.message });
+      setSubject(r.data.subject);
+      setBody(r.data.body);
+    });
+  }, [record.objectId, record.id, field]);
+  const count = to.split(/[,;\s]+/).filter((x) => x.includes("@")).length;
+  const send = async () => {
+    setBusy(true);
+    setMsg(null);
+    const r = await shareMailSendAction(record.objectId, record.id, field, { to, subject, body });
+    setBusy(false);
+    if (!r.ok || !r.data) return setMsg({ intent: "error", text: r.ok ? "" : r.message });
+    const d = r.data;
+    const lines = [(d.test ? L.sentTest : L.sent).replace("{n}", String(d.sent.length)), ...d.failed.map((x) => `${x.email}: ${x.error}`)];
+    setMsg({ intent: d.failed.length ? "warning" : "success", text: lines.join("\n") });
+    if (!d.failed.length) setDone(true);
+    else setTo(d.failed.map((x) => x.email).join("; "));
+  };
+  return (
+    <Dialog open onOpenChange={(_, d) => !d.open && onClose()}>
+      <DialogSurface style={{ maxWidth: "min(640px, 96vw)" }}>
+        <DialogBody>
+          <DialogTitle>{L.title}</DialogTitle>
+          <DialogContent style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {msg && (
+              <MessageBar intent={msg.intent}>
+                <MessageBarBody style={{ whiteSpace: "pre-line" }}>{msg.text}</MessageBarBody>
+              </MessageBar>
+            )}
+            {!done && (
+              <>
+                <Field label={L.to} hint={count ? `${L.toHint} ${L.count.replace("{n}", String(count))}` : L.toHint} required>
+                  <Textarea value={to} onChange={(_, d) => setTo(d.value)} rows={2} placeholder="jana@example.cz; petr@example.cz" autoFocus />
+                </Field>
+                <Field label={L.subject} required>
+                  <Input value={subject} onChange={(_, d) => setSubject(d.value)} />
+                </Field>
+                <Field label={L.message}>
+                  <Textarea value={body} onChange={(_, d) => setBody(d.value)} rows={9} resize="vertical" />
+                </Field>
+              </>
+            )}
+          </DialogContent>
+          <DialogActions>
+            {!done && (
+              <Button as="a" appearance="subtle" href={`mailto:${encodeURIComponent(to.replace(/\s+/g, ""))}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>
+                {L.mailApp}
+              </Button>
+            )}
+            <Button onClick={onClose}>{L.close}</Button>
+            {!done && (
+              <Button appearance="primary" icon={<Mail20Regular />} disabled={busy || !count || !subject.trim()} onClick={() => void send()}>
+                {L.send}
+              </Button>
+            )}
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
   );
 }
 
