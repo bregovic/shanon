@@ -13,6 +13,8 @@ interface Block {
   /** řádky „popisek: hodnota“ (hodnota může být odkaz) */
   rows?: { label: string; value: string; href?: string; note?: string }[];
   text?: string;
+  /** odrážky (✓) */
+  items?: string[];
   link?: { label: string; href: string };
 }
 
@@ -46,6 +48,7 @@ function render(l: Layout): { subject: string; html: string; text: string } {
             )
             .join("")}
           ${b.text ? `<div>${esc(b.text)}</div>` : ""}
+          ${(b.items ?? []).map((i) => `<div style="margin:2px 0">✓ ${esc(i)}</div>`).join("")}
           ${b.link ? `<div style="margin-top:6px">${a(b.link.href, b.link.label)}</div>` : ""}
         </div>
       </td></tr>`,
@@ -75,7 +78,7 @@ function render(l: Layout): { subject: string; html: string; text: string } {
     "",
     ...l.intro,
     ...(l.button ? ["", `${l.button.label}: ${l.button.href}`, ...(l.button.note ? [l.button.note] : [])] : []),
-    ...l.blocks.flatMap((b) => ["", b.heading.toUpperCase(), ...(b.rows ?? []).map((r) => `${r.label}: ${r.href ?? r.value}${r.note ? ` (${r.note})` : ""}`), ...(b.text ? [b.text] : []), ...(b.link ? [`${b.link.label}: ${b.link.href}`] : [])]),
+    ...l.blocks.flatMap((b) => ["", b.heading.toUpperCase(), ...(b.rows ?? []).map((r) => `${r.label}: ${r.href ?? r.value}${r.note ? ` (${r.note})` : ""}`), ...(b.text ? [b.text] : []), ...(b.items ?? []).map((i) => `- ${i}`), ...(b.link ? [`${b.link.label}: ${b.link.href}`] : [])]),
     "",
     l.footer,
   ].join("\n");
@@ -255,5 +258,23 @@ export function demoInviteMail(t: T, p: { name: string; email: string; company: 
       { heading: t("@SYS:MailHelpHeading"), text: t("@SYS:MailHelpText"), link: { label: t("@SYS:MailHelpCourse"), href: `${p.testUrl}/help/ovladani` } },
     ],
     footer: t("@INT:MailDemoFooter"),
+  });
+}
+
+/** Zvací e-mail na prezentační stránku (Testování a vývoj → Prezentace a pozvánky). */
+export function showcaseInviteMail(
+  t: T,
+  p: { title: string; intro: string; features: string[]; url: string; video: string | null; cta: string; note: string; inviter: string },
+) {
+  return render({
+    subject: t("@QA:InviteSubject", { title: p.title }),
+    title: p.title,
+    intro: [t("@SYS:MailHello"), ...(p.note ? p.note.split(/\r?\n\s*\r?\n/) : []), p.intro || t("@QA:InviteDefaultText"), t("@QA:InviteVideoText")].filter(Boolean),
+    button: { label: p.cta, href: p.url },
+    blocks: [
+      ...(p.video ? [{ heading: t("@QA:InviteVideoHeading"), text: t("@QA:InviteVideoNote"), link: { label: t("@QA:InviteVideoLink"), href: p.video } }] : []),
+      ...(p.features.length ? [{ heading: t("@QA:InviteFeatures"), items: p.features }] : []),
+    ],
+    footer: p.inviter ? t("@QA:InviteFooter", { name: p.inviter }) : t("@INT:MailDemoFooter"),
   });
 }

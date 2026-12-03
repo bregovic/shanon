@@ -29,6 +29,7 @@ import { runMigration, type MigrationReport } from "@/server/migration";
 import { importIssuedIsdoc, importIssuedIsdocMany, isdocXml } from "@/server/isdoc-import";
 import { unzipFiles } from "@/server/zip";
 import { runReport } from "@/server/report";
+import { sendShowcaseInvites, type InviteResult } from "@/server/showcase-invite";
 import { can } from "@/core/security";
 import { fromCents, toCents } from "@/core/money";
 import { openShiftOf, quote, receiptOfClient, receiptPrint, sell, sellOnInvoice, shiftTotals, type ReceiptPrint, type SaleInput, type ScaleLine } from "@/modules/pos/sale";
@@ -1928,6 +1929,16 @@ export async function stationRefreshAction(deviceId: string): Promise<ActionResu
     if (!/^[0-9a-f-]{36}$/.test(deviceId) || !s.ctx.modules.has("int")) throw new UserError("@SYS:InvalidValue");
     await stationRefresh(s.ctx, deviceId);
     return { ok: true, data: null };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Testování a vývoj → Prezentace a pozvánky: zvací e-mail na jednu nebo víc adres (jen superuživatel). */
+export async function sendShowcaseInviteAction(recipients: string, note: string): Promise<ActionResult<InviteResult[]>> {
+  const s = await requireSession();
+  try {
+    return { ok: true, data: await sendShowcaseInvites(s, { recipients, note }) };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }
