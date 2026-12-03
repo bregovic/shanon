@@ -75,6 +75,7 @@ import {
   posDisplayAction,
   posReceiptCustomerAction,
   deleteRecordsAction,
+  runRecordAction,
   type ActionResult,
   type PosReceiptRow,
 } from "@/app/actions";
@@ -750,6 +751,16 @@ export function PosTerminal(p: {
     if (!r.ok) return setError(r.message);
     setRcpts(null);
     afterSale(r.data, row.payment === "card" ? "card" : row.payment === "qr" ? "qr" : "cash");
+  };
+  /** QR platba přišla až po vystavení: účtenka zaplacená dnešním dnem */
+  const markQrPaid = async (id: string, num: string) => {
+    setBusy(true);
+    const r = await safe(runRecordAction("pos.receipt", id, "markPaid"));
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    toast(`${num}: ${L.Paid}`);
+    setReceipt((x) => (x?.id === id ? { ...x, qr: null } : x));
+    if (rcpts) await openReceipts();
   };
   const deleteRcpt = async (row: PosReceiptRow) => {
     if (!window.confirm(L.RcptDeleteConfirm.replace("{num}", row.receiptNum))) return;
@@ -1541,12 +1552,18 @@ export function PosTerminal(p: {
                       <span style={Number(r.paid) < 0 ? { color: tokens.colorPaletteRedForeground1 } : undefined}>{fmt(r.paid)}</span> ·{" "}
                       {r.payment === "card" ? L.Card : r.payment === "qr" ? L.QrPayment : L.Cash}
                       {r.storno && <span style={{ color: tokens.colorNeutralForeground3 }}> · {r.storno === "of" ? L.RcptStornoOf : L.RcptStornoBy}</span>}
+                      {r.payment === "qr" && r.payStatus === "awaiting" && !r.storno && <span style={{ color: tokens.colorPaletteMarigoldForeground1 }}> · {L.PayAwaiting}</span>}
                     </div>
                     {(r.customerName || r.buyer?.name) && <div style={{ color: tokens.colorNeutralForeground3 }}>{r.customerName || r.buyer?.name}</div>}
                   </div>
                   <Button size="small" icon={<Print24Regular />} disabled={busy} onClick={() => void reprint(r.id)}>
                     {L.Print}
                   </Button>
+                  {r.payment === "qr" && r.payStatus === "awaiting" && !r.storno && (
+                    <Button size="small" icon={<Money24Regular />} disabled={busy} onClick={() => void markQrPaid(r.id, r.receiptNum)}>
+                      {L.MarkPaid}
+                    </Button>
+                  )}
                   {!r.storno && (
                     <>
                       <Button size="small" disabled={busy} onClick={() => void openAmend(r)}>
@@ -2099,6 +2116,11 @@ export function PosTerminal(p: {
               )}
             </DialogContent>
             <DialogActions>
+              {receipt?.qr && receipt.id && (
+                <Button icon={<Money24Regular />} disabled={busy} onClick={() => void markQrPaid(receipt.id!, receipt.receiptNum)}>
+                  {L.MarkPaid}
+                </Button>
+              )}
               <Button icon={<Print24Regular />} onClick={() => receipt && printReceipt(receipt)}>
                 {L.PrintReceipt}
               </Button>
