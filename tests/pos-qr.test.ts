@@ -88,4 +88,18 @@ describe("QR platba v pokladně", () => {
     await runAction(P, "bank.statement", String(st2.id), "match", client);
     expect((await listRecords(P, "bank.statementLine", { filter: { statementId: st2.id } }, client)).rows[0].matchKind).toBe("none");
   }, 120_000);
+
+  it("Označit jako zaplacené ručně (z kasy i z detailu účtenky), s datem i bez něj", async () => {
+    await saveRecord(P, "pos.shift", null, { registerId: regId, openingCash: "0" }, undefined, client);
+    const r1 = await api((a) => sell(a, { registerId: regId, payment: "qr", lines: [{ itemId: item, qty: "1" }] }));
+    await runAction(P, "pos.receipt", String(r1.id), "markPaid", client, undefined, { paidDate: "2026-11-25" });
+    const p1 = (await getRecord(P, "pos.receipt", String(r1.id), client))!;
+    expect([p1.payStatus, String(p1.paidDate).slice(0, 10)]).toEqual(["paid", "2026-11-25"]);
+    // bez data (tlačítko v kase) = dnes
+    const r2 = await api((a) => sell(a, { registerId: regId, payment: "qr", lines: [{ itemId: item, qty: "1" }] }));
+    await runAction(P, "pos.receipt", String(r2.id), "markPaid", client);
+    expect((await getRecord(P, "pos.receipt", String(r2.id), client))!.payStatus).toBe("paid");
+    // podruhé nejde (akce je jen u čekající účtenky)
+    await expect(runAction(P, "pos.receipt", String(r2.id), "markPaid", client)).rejects.toMatchObject({ label: "@SYS:Locked" });
+  }, 120_000);
 });
