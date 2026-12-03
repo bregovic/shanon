@@ -2,7 +2,7 @@
  * Registr všech modulů a rozšíření. Nový modul = přidat sem.
  */
 import { buildLabelTable } from "@/core/labels";
-import { buildRegistry } from "@/core/module";
+import { buildRegistry, extensionModule } from "@/core/module";
 import { setAppRegistry } from "@/core/registry-ref";
 import { ADMIN_ONLY } from "@/core/security";
 import gab from "@/modules/gab";
@@ -55,8 +55,9 @@ import hr from "@/modules/hr";
 import { hrHandlers } from "@/modules/hr/handlers";
 import { timesheetHandlers } from "@/modules/hr/timesheet";
 
-export const modules = [sys, prt, org, gab, gl, tax, inv, ar, ap, bank, cash, pos, whs, int, shop, wf, hr, qa];
 export const extensions = [subjectRating];
+/** moduly jádra a moduly rozšíření (vlastní tabulky rozšíření; zapínají se s rozšířením po firmách) */
+export const modules = [sys, prt, org, gab, gl, tax, inv, ar, ap, bank, cash, pos, whs, int, shop, wf, hr, qa, ...extensions.flatMap((x) => extensionModule(x) ?? [])];
 
 // dávkové úlohy modulů (definice vedle logiky, ke které patří)
 sys.jobs = rateJobs;
@@ -98,7 +99,7 @@ for (const o of registry.objects.values()) if (o.adminOnly) ADMIN_ONLY.add(o.id)
 
 /** prefix labelů modulu = id velkými písmeny (gab → @GAB:…) */
 export const labelFiles = [
-  ...modules.map((m) => ({ prefix: m.id.toUpperCase(), labels: m.labels })),
+  ...modules.filter((m) => !m.extension).map((m) => ({ prefix: m.id.toUpperCase(), labels: m.labels })),
   ...extensions.map((x) => ({ prefix: x.labelPrefix, labels: x.labels })),
 ];
 

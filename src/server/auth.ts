@@ -7,10 +7,9 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { DEFAULT_LANG, type Lang } from "@/core/labels";
 import { ADMIN, mergePerms, type Perms } from "@/core/security";
-import { registry } from "@/registry";
 import type { Ctx } from "./data";
 import { prisma, withTenant } from "./db";
-import { companyModules } from "./modules";
+import { companyExtensions, companyModules } from "./modules";
 import { recordLogin } from "./usage";
 
 const COOKIE = "shanon_session";
@@ -103,7 +102,7 @@ export const getSession = cache(async (): Promise<AppSession | null> => {
   if (!token) return null;
   const session = await prisma.sysSession.findUnique({
     where: { id: hash(token) },
-    include: { user: { include: { companies: true, tenant: { include: { modules: true, extensions: true } } } } },
+    include: { user: { include: { companies: true, tenant: { include: { modules: true } } } } },
   });
   if (!session || session.expiresAt < new Date() || !session.user.active) return null;
   const { user } = session;
@@ -120,15 +119,8 @@ export const getSession = cache(async (): Promise<AppSession | null> => {
   const companyId = companies.find((c) => c.id === session.companyId)?.id ?? companies[0]?.id ?? null;
 
   // moduly aktuální firmy (agenda firmy) + jejich závislosti
-  const modules = await companyModules(tenant.id, companyId, tenant.modules.map((m) => m.moduleId));
-  const extensions = new Set(
-    tenant.extensions
-      .map((e) => e.extensionId)
-      .filter((id) => {
-        const x = registry.extensions.get(id);
-        return x && (x.visibility === "public" || x.owner === tenant.id) && x.dependsOn.every((d) => modules.has(d));
-      }),
-  );
+  // + rozšíření zapnutá ve firmě a jejich moduly
+  const { modules, extensions } = await companyExtensions(tenant.id, companyId, await companyModules(tenant.id, companyId, tenant.modules.map((m) => m.moduleId)));
 
   // oprávnění platí pro aktuální firmu (role a správce se přiřazují po firmách)
   const here = companyId ? assigned.get(companyId) : undefined;

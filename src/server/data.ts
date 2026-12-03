@@ -139,6 +139,13 @@ export function extFields(ctx: Pick<Ctx, "extensions">, objectId: string): Recor
   return out;
 }
 
+/** Akce objektu včetně tlačítek zapnutých rozšíření. */
+export function objectActions(ctx: Pick<Ctx, "extensions">, objectId: string): NonNullable<ObjectDef["actions"]> {
+  const own = registry.objects.get(objectId)?.actions ?? [];
+  const ext = [...ctx.extensions].flatMap((id) => registry.extensions.get(id)?.actions?.[objectId] ?? []);
+  return ext.length ? [...own, ...ext] : own;
+}
+
 export function handlersFor(ctx: Ctx, objectId: string): ObjectHandlers[] {
   const list = [...(registry.coreHandlers.get(objectId) ?? [])];
   for (const id of ctx.extensions) {
@@ -923,7 +930,7 @@ export class Session {
       // se zapne ve Správě systému → Moduly; první firma při založení organizace (bez firmy v kontextu) = zadané moduly
       const ids = this.ctx.companyId
         ? [...moduleSet([...registry.modules.values()].filter((m) => m.core || m.starter).map((m) => m.id))]
-        : [...this.ctx.modules].filter((m) => registry.modules.has(m));
+        : [...this.ctx.modules].filter((m) => registry.modules.has(m) && !registry.modules.get(m)!.extension);
       await this.tx.sysCompanyModule.createMany({ data: ids.map((moduleId) => ({ tenantId: this.ctx.tenantId, companyId: String(result.id), moduleId })), skipDuplicates: true });
       const fresh = new Session(this.tx, { ...this.ctx, companyId: String(result.id), modules: new Set(ids), shared: {} }, true);
       await copyDatTemplates(fresh, ids);
@@ -976,7 +983,7 @@ export class Session {
   async action(objectId: string, id: string, actionId: string, file?: ActionFile, checkOnly = false, opts: { workflow?: boolean; input?: RecordData } = {}): Promise<void | ActionOutcome> {
     const def = getObject(objectId);
     assertAccess(this.ctx, def, "write", this.system);
-    const a = def.actions?.find((x) => x.id === actionId);
+    const a = objectActions(this.ctx, objectId).find((x) => x.id === actionId);
     if (a?.module && !this.ctx.modules.has(a.module)) throw new UserError("@SYS:NoAccess");
     if (!a) throw new UserError("@SYS:InvalidValue");
     if (a.adminOnly && !this.ctx.perms.admin && !this.system) throw new UserError("@SYS:NoAccess");
@@ -1015,7 +1022,7 @@ export class Session {
   /** Akce se souborem ke stažení — stačí právo číst záznam. */
   async download(objectId: string, id: string, actionId: string): Promise<DownloadFile> {
     const def = getObject(objectId);
-    const a = def.actions?.find((x) => x.id === actionId && x.download);
+    const a = objectActions(this.ctx, objectId).find((x) => x.id === actionId && x.download);
     if (!a) throw new UserError("@SYS:InvalidValue");
     assertAccess(this.ctx, def, a.downloadNeedsWrite ? "write" : "read", this.system);
     const record = await this.sys().get(objectId, id);
@@ -1163,7 +1170,7 @@ export const downloadFile = (ctx: Ctx, objectId: string, id: string, actionId: s
   inTenant(ctx, (s) => s.download(objectId, id, actionId), client);
 
 export async function runAction(ctx: Ctx, objectId: string, id: string, actionId: string, client?: PrismaClient, file?: ActionFile, input?: RecordData): Promise<void | ActionOutcome> {
-  if (getObject(objectId).actions?.find((x) => x.id === actionId)?.outside) {
+  if (objectActions(ctx, getObject(objectId).id).find((x) => x.id === actionId)?.outside) {
     // síť mimo transakci: oprávnění a podmínky ověří transakce, práci obsluha po krocích
     await inTenant(ctx, (s) => s.action(objectId, id, actionId, file, true), client);
     const { runOutsideAction } = await import("./outside");

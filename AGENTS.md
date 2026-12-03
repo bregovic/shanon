@@ -460,7 +460,15 @@ ta používá stejné komponenty a akce.
 ## Úpravy pro zákazníky
 
 - Nikdy neměnit core kvůli jednomu tenantovi. Úprava = rozšíření v `src/extensions/`
-  (pole do `ext`, labely s prefixem `X…`, události).
+  (`defineExtension`, registrace v `src/registry.ts` → `extensions`), labely s prefixem `X…`.
+- Rozšíření se zapíná **po firmách** (Správa systému → Rozšíření, `sys_company_extension`,
+  `setCompanyExtension`); `ctx.extensions` = zapnutá v aktuální firmě. Vypnutí data nemaže.
+- Co rozšíření umí: `fields` (pole navíc do `ext` objektu core), `handlers` (události),
+  `actions` (tlačítka na objektech core, obsluha v `handlers[objekt].actions`; ukazuje je
+  `objectActions`), `module` (vlastní tabulky, menu, dávky, výchozí nastavení — modul
+  s id = prefix labelů malými písmeny, zapne se s rozšířením). Do tabulek core nepřidávat
+  sloupce kvůli rozšíření. `visibility: "private"` + `owner` = id tenanta → jen pro něj;
+  repo je veřejné, takže v kódu žádná data zákazníka (schémata, účty, texty patří do nastavení).
 
 ## Texty
 

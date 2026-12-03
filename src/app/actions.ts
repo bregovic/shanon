@@ -22,7 +22,7 @@ import { redirect } from "next/navigation";
 import { dependents, UserError, type RecordData } from "@/core/module";
 import { registry } from "@/registry";
 import { clearLoginLock, isAnyAdmin, login, logout, requireSession, setCompany } from "@/server/auth";
-import { countAllRecords, getObject, getRecord, inTenant, listRecords, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
+import { countAllRecords, getObject, getRecord, inTenant, listRecords, objectActions, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
 import { prisma, withTenant } from "@/server/db";
 import { addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
@@ -49,7 +49,7 @@ import { objectHref } from "@/server/ui";
 import { listNotices, markNoticesRead, type NoticeView } from "@/server/notices";
 import { previewPosting, type PostingPreview } from "@/server/posting-preview";
 import { actOnWorkItem, cancelWorkflowRun } from "@/server/workflow-bar";
-import { enableModulesWithSetup } from "@/server/company-modules";
+import { enableModulesWithSetup, setCompanyExtension } from "@/server/company-modules";
 
 export interface FormState {
   message?: string;
@@ -158,18 +158,12 @@ export async function moduleDisablePreviewAction(id: string): Promise<{ id: stri
   return out;
 }
 
+/** Zapnutí / vypnutí rozšíření ve vybrané firmě (Správa systému → Rozšíření). */
 export async function toggleExtensionAction(form: FormData) {
   const s = await requireAdmin();
-  const id = String(form.get("extension"));
-  const x = registry.extensions.get(id);
-  if (!x || (x.visibility !== "public" && x.owner !== s.ctx.tenantId)) return;
-  const tenantId = s.ctx.tenantId;
-  if (form.get("enable") === "1") {
-    if (!x.dependsOn.every((d) => s.ctx.modules.has(d))) return;
-    await prisma.sysTenantExtension.createMany({ data: [{ tenantId, extensionId: id }], skipDuplicates: true });
-  } else {
-    await prisma.sysTenantExtension.deleteMany({ where: { tenantId, extensionId: id } });
-  }
+  const companyId = String(form.get("company"));
+  if (!s.companies.some((c) => c.id === companyId)) return;
+  await setCompanyExtension(s.ctx, companyId, String(form.get("extension")), form.get("enable") === "1", s.lang);
   revalidatePath("/", "layout");
 }
 
@@ -393,7 +387,7 @@ export async function runRecordAction(objectId: string, id: string, actionId: st
     revalidatePath(objectHref(objectId, id));
     // fronta (doklady ke zpracování): další záznam, který čeká; žádný = seznam
     const def = registry.objects.get(objectId);
-    const next = def?.actions?.find((a) => a.id === actionId)?.next;
+    const next = objectActions(s.ctx, objectId).find((a) => a.id === actionId)?.next;
     if (next) {
       const sortField = def!.numberSeq?.field ?? def!.defaultSort?.field ?? "createdAt";
       const n = (await inTenant(s.ctx, (x) => x.api().find(objectId, { [next.field]: { in: next.in } }, { take: 2, orderBy: { [sortField]: "asc" } }))).find((r) => r.id !== id);

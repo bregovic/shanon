@@ -11,7 +11,7 @@ export default async function ModulesPage() {
   const t = await getT(s.lang, s.ctx.tenantId);
   const name = (id: string) => t(registry.modules.get(id)!.label);
 
-  const modules: FeatureRow[] = [...registry.modules.values()].map((m) => {
+  const modules: FeatureRow[] = [...registry.modules.values()].filter((m) => !m.extension).map((m) => {
     const enabled = s.ctx.modules.has(m.id);
     const neededBy = dependents(registry, m.id).filter((d) => s.ctx.modules.has(d));
     return {
@@ -28,29 +28,12 @@ export default async function ModulesPage() {
       ],
     };
   });
-  const extensions: FeatureRow[] = [...registry.extensions.values()]
-    .filter((x) => x.visibility === "public" || x.owner === s.ctx.tenantId)
-    .map((x) => {
-      const enabled = s.ctx.extensions.has(x.id);
-      return {
-        kind: "extension",
-        id: x.id,
-        icon: "Apps",
-        label: t(x.label),
-        description: t(x.description),
-        enabled,
-        canToggle: enabled || x.dependsOn.every((d) => s.ctx.modules.has(d)),
-        notes: [`${t("@SYS:Requires")}: ${x.dependsOn.map(name).join(", ")}`],
-      };
-    });
-
   return (
     <FeatureList
       crumbs={[{ label: t("@SYS:Module"), href: "/sys" }, { label: t("@SYS:Modules") }]}
       sections={[
         // moduly = agenda aktuální firmy (přepínač firmy v hlavičce)
         { title: `${t("@SYS:ModulesOfCompany")} ${s.companies.find((c) => c.id === s.ctx.companyId)?.name ?? ""}`.trim(), rows: modules },
-        { title: t("@SYS:Extensions"), rows: extensions },
       ]}
       labels={{
         enable: t("@SYS:Enable"),

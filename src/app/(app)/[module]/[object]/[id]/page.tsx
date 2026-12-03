@@ -5,7 +5,7 @@ import type { RecordData } from "@/core/module";
 import { coerce } from "@/core/validate";
 import { registry } from "@/registry";
 import { requireSession } from "@/server/auth";
-import { inTenant, getRecord, listRecords } from "@/server/data";
+import { inTenant, getRecord, listRecords, objectActions } from "@/server/data";
 import { duplicateRecord } from "@/server/duplicate";
 import { directPrintObjectIds, printableObjectIds } from "@/server/print";
 import { getT } from "@/server/i18n";
@@ -188,14 +188,14 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
         // tlačítka stojí pořád na stejném místě; mimo svůj stav jsou jen neaktivní
         isNew || !mayWrite
           ? []
-          : (def.actions ?? [])
+          : objectActions(s.ctx, def.id)
               .filter((a) => (!a.module || s.ctx.modules.has(a.module)) && (!a.adminOnly || s.ctx.perms.admin))
               .map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, upload: a.upload, download: a.download, group: a.group ?? (a.download ? "print" : "process"), confirm: a.confirm ? { value: String(record[a.confirm.field] ?? ""), text: t(a.confirm.text) } : undefined, dialog: a.dialog, input: a.input ? { name: a.input.name, label: t(a.input.label) } : undefined, disabled: !actionAllowed(a.when, record) }))
       }
       titleField={def.titleField}
       postingPreview={
         // Náhled dokladu, dokud jde zaúčtovat (pak ukazuje skutečný doklad tlačítko Doklad)
-        !isNew && mayWrite && !!def.postingPreview && (def.actions ?? []).some((a) => a.id === def.postingPreview && actionAllowed(a.when, record))
+        !isNew && mayWrite && !!def.postingPreview && objectActions(s.ctx, def.id).some((a) => a.id === def.postingPreview && actionAllowed(a.when, record))
       }
       lines={lines}
       lang={s.lang}

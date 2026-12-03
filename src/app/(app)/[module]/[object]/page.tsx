@@ -4,7 +4,7 @@ import { ObjectListView } from "@/components/object-list-view";
 import { coerce } from "@/core/validate";
 import { registry } from "@/registry";
 import { requireSession } from "@/server/auth";
-import { getRecord, listRecords } from "@/server/data";
+import { getRecord, listRecords, objectActions } from "@/server/data";
 import { getT } from "@/server/i18n";
 import { fieldsMeta, formGroups, hiddenFields, uiLabels } from "@/server/ui";
 import { can } from "@/core/security";
@@ -108,16 +108,16 @@ export default async function ObjectListPage({ params, searchParams }: { params:
       bulkActions={[
         ...wfBulk,
         ...(can(s.ctx.perms, def.id, "write")
-          ? (def.actions ?? []).filter((a) => a.bulk && !a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, input: a.input ? { name: a.input.name, label: t(a.input.label), kind: a.input.kind } : undefined }))
+          ? objectActions(s.ctx, def.id).filter((a) => a.bulk && !a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, input: a.input ? { name: a.input.name, label: t(a.input.label), kind: a.input.kind } : undefined }))
           : []),
       ]}
       // hromadné stažení souborů vybraných záznamů v ZIP (ISDOC faktur…) – stačí právo číst
-      bulkDownloads={(def.actions ?? []).filter((a) => a.bulk && a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label) }))}
+      bulkDownloads={objectActions(s.ctx, def.id).filter((a) => a.bulk && a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label) }))}
       printDirect={directPrintObjectIds().has(def.id)}
       printHref={s.ctx.modules.has("prt") && printableObjectIds().has(def.id) ? `/print/${def.id}/batch` : undefined}
       printLabel={t("@PRT:Print")}
       printDialog={{ title: t("@PRT:Print"), print: t("@PRT:Print"), pdf: t("@PRT:Pdf"), email: t("@INT:SendByEmail"), newWindow: t("@PRT:OpenNewWindow"), close: t("@PRT:Close") }}
-      emailAction={can(s.ctx.perms, def.id, "write") && (def.actions ?? []).some((a) => a.id === "email" && (!a.module || s.ctx.modules.has(a.module)))}
+      emailAction={can(s.ctx.perms, def.id, "write") && objectActions(s.ctx, def.id).some((a) => a.id === "email" && (!a.module || s.ctx.modules.has(a.module)))}
       bulkDoneLabel={t("@SYS:BulkDone")}
       lang={s.lang}
       labels={uiLabels(t)}

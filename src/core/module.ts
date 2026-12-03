@@ -68,6 +68,8 @@ export interface ModuleDef {
   jobs?: JobDef[];
   /** tisknutelné doklady modulu (Tiskové sestavy, src/core/print.ts) */
   printables?: PrintableDef[];
+  /** modul patří rozšíření (id rozšíření): zapíná se s ním po firmách, v seznamu modulů není */
+  extension?: string;
 }
 
 /**
@@ -228,6 +230,26 @@ export interface ExtensionDef {
   /** pole navíc na objektech core — ukládají se do `ext` */
   fields?: Record<string, Record<string, FieldDef>>;
   handlers?: Record<string, ObjectHandlers>;
+  /**
+   * tlačítka navíc na objektech core (např. „Doplnit partnery“ na deníku); obsluha je v `handlers[objekt].actions`.
+   * Ukážou se jen ve firmách, kde je rozšíření zapnuté.
+   */
+  actions?: Record<string, NonNullable<ObjectDef["actions"]>>;
+  /**
+   * vlastní tabulky, menu, dávky a výchozí nastavení rozšíření (pravidla, nastavení, importy) — běžný modul,
+   * jehož id je `labelPrefix` malými písmeny (XNADACE → xnadace); labely bere z rozšíření. Zapíná se s rozšířením.
+   */
+  module?: Omit<ModuleDef, "id" | "labels" | "label" | "description" | "extension"> & { label?: LabelRef; description?: LabelRef };
+  /** podrobný popis do katalogu (co dělá, jak nastavit) */
+  help?: LabelRef;
+  /** slova pro vyhledávání v katalogu */
+  keywords?: string[];
+}
+
+/** Modul rozšíření (vlastní objekty) jako běžný modul registru. */
+export function extensionModule(x: ExtensionDef): ModuleDef | null {
+  if (!x.module) return null;
+  return { ...x.module, id: x.labelPrefix.toLowerCase(), label: x.module.label ?? x.label, description: x.module.description ?? x.description, labels: { cs: {}, en: {} }, extension: x.id };
 }
 
 export function defineExtension(def: ExtensionDef): ExtensionDef {
@@ -292,8 +314,9 @@ export function buildRegistry(
     }
   }
   for (const x of extensions) {
+    if (reg.extensions.has(x.id)) throw new Error(`Rozšíření ${x.id} je registrováno dvakrát`);
     reg.extensions.set(x.id, x);
-    for (const objectId of [...Object.keys(x.fields ?? {}), ...Object.keys(x.handlers ?? {})]) {
+    for (const objectId of [...Object.keys(x.fields ?? {}), ...Object.keys(x.handlers ?? {}), ...Object.keys(x.actions ?? {})]) {
       if (!reg.objects.has(objectId)) throw new Error(`Rozšíření ${x.id}: neznámý objekt ${objectId}`);
     }
   }

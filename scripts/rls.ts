@@ -26,6 +26,7 @@ export function rlsStatements(): string[] {
     `GRANT SELECT, INSERT, UPDATE, DELETE ON "sys_global_key" TO ${APP_ROLE};`,
     // moduly po firmách — bez RLS (čte se i před výběrem tenanta při přihlášení), kód filtruje tenant_id
     `GRANT SELECT, INSERT, UPDATE, DELETE ON "sys_company_module" TO ${APP_ROLE};`,
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON "sys_company_extension" TO ${APP_ROLE};`,
     // uživatelé: jen čtení neškodných sloupců (pole typu uživatel, jména), nikdy heslo / PIN; jen vlastní tenant.
     // RLS bez FORCE — přihlášení (vlastník tabulky) čte dál bez omezení.
     `REVOKE ALL ON "sys_user" FROM ${APP_ROLE};`,

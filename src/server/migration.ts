@@ -169,7 +169,7 @@ function fieldDoc(def: ObjectDef, name: string, f: FieldDef, lang: Lang): string
 }
 
 const objectsAvailable = () => MIGRATION_OBJECTS.filter((o) => registry.objects.has(o.id));
-const optionalModules = () => [...registry.modules.values()].filter((m) => !m.core);
+const optionalModules = () => [...registry.modules.values()].filter((m) => !m.core && !m.extension);
 
 /** Prázdná šablona s pokyny (pro člověka i agenta, který ji vyplní). */
 export function migrationTemplate(lang: Lang): RecordData {

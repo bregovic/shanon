@@ -14,7 +14,7 @@ import { ADMIN } from "@/core/security";
 import { modules } from "@/registry";
 import { inTenant, type Ctx } from "./data";
 import { prisma, withTenant } from "./db";
-import { companyModules } from "./modules";
+import { companyExtensions, companyModules } from "./modules";
 import type { PrismaClient } from "@/generated/prisma/client";
 
 export const jobDefs = (): Map<string, JobDef> => new Map(modules.flatMap((m) => (m.jobs ?? []).map((j) => [j.id, j] as const)));
@@ -116,7 +116,7 @@ export async function runDueJobs(now = new Date(), client: PrismaClient = prisma
   let count = 0;
   for (const t of await client.sysTenant.findMany({ include: { modules: true, users: { where: { role: "admin" }, take: 1 } } })) {
     const tenantModules = t.modules.map((m) => m.moduleId);
-    const byCompany = new Map<string, Set<string>>();
+    const byCompany = new Map<string, { modules: Set<string>; extensions: Set<string> }>();
     const due = await withTenant(
       t.id,
       // úlohy jen skutečných firem (ne nosných firem virtuálních společností)
@@ -125,8 +125,8 @@ export async function runDueJobs(now = new Date(), client: PrismaClient = prisma
     );
     for (const job of due) {
       // moduly firmy úlohy (agenda firmy)
-      if (!byCompany.has(job.companyId)) byCompany.set(job.companyId, await companyModules(t.id, job.companyId, tenantModules, client));
-      const enabled = byCompany.get(job.companyId)!;
+      if (!byCompany.has(job.companyId)) byCompany.set(job.companyId, await companyExtensions(t.id, job.companyId, await companyModules(t.id, job.companyId, tenantModules, client), client));
+      const { modules: enabled, extensions } = byCompany.get(job.companyId)!;
       const ctx: Ctx = {
         tenantId: t.id,
         companyId: job.companyId,
@@ -135,7 +135,7 @@ export async function runDueJobs(now = new Date(), client: PrismaClient = prisma
         role: "admin",
         perms: ADMIN,
         modules: enabled,
-        extensions: new Set(),
+        extensions,
         lang: "cs",
       };
       const outside = jobDefs().get(job.jobClass)?.outside;
