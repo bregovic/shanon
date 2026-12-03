@@ -213,6 +213,9 @@ export const scenario = defineObject({
   defaultSort: { field: "code", dir: "asc" },
 });
 
+/** vývoj právě nic nevyřizuje (žádný předaný krok) */
+const NO_DEV = { field: "devRequest", equals: null };
+
 export const issue = defineObject({
   id: "qa.issue",
   table: "qa_issue",
@@ -257,12 +260,16 @@ export const issue = defineObject({
   ],
   // operativně vývojovému agentovi (jen superuživatel, i hromadně ze seznamu); předá dávka qa.devDispatch
   actions: [
-    { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "process" },
-    { id: "devProgram", label: "@QA:DevProgram", bulk: true, adminOnly: true, group: "process" },
-    { id: "devTest", label: "@QA:DevTest", bulk: true, adminOnly: true, group: "process" },
-    { id: "devDeploy", label: "@QA:DevDeploy", bulk: true, adminOnly: true, group: "process" },
+    // vývoj (nabídka Vývoj ▾): jen kroky, které ve stavu jdou; nic, dokud vývoj vyřizuje předchozí krok
+    { id: "approveDev", label: "@QA:ApproveDev", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["new", "analysis", "returned"] }, NO_DEV] },
+    { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["new", "analysis", "approvedDev", "returned"] }, NO_DEV] },
+    { id: "devProgram", label: "@QA:DevProgram", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["approvedDev", "returned"] }, NO_DEV] },
+    { id: "devTest", label: "@QA:DevTest", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["fat", "development"] }, NO_DEV] },
+    { id: "approveRelease", label: "@QA:ApproveRelease", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["uat"] }, NO_DEV] },
+    // na PROD jen otestované (na TESTu a prošlé testem)
+    { id: "devDeploy", label: "@QA:DevDeploy", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["uat", "approvedRelease"] }, NO_DEV] },
     // agent (API) po dokončení: požadavek na vývoj vyřízen
-    { id: "devDone", label: "@QA:DevDone", group: "more" },
+    { id: "devDone", label: "@QA:DevDone", group: "more", when: { field: "devRequest", in: ["analyze", "program", "test", "deploy"] } },
   ],
   indexes: [["devRequest", "devDispatchedAt"]],
   unique: [["issueNum"]],
@@ -379,11 +386,8 @@ export const feedback = defineObject({
   defaultSort: { field: "feedbackNum", dir: "desc" },
   actions: [
     { id: "createIssue", label: "@QA:FbCreateIssue", when: { field: "issueId", equals: null } },
-    // vývojový agent nad požadavkem námětu (chybí-li, založí se) – jen superuživatel, i hromadně
-    { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "process" },
-    { id: "devProgram", label: "@QA:DevProgram", bulk: true, adminOnly: true, group: "process" },
-    { id: "devTest", label: "@QA:DevTest", bulk: true, adminOnly: true, group: "process" },
-    { id: "devDeploy", label: "@QA:DevDeploy", bulk: true, adminOnly: true, group: "process" },
+    // vývojový agent: Zpracovat založí požadavek a předá ho k rozboru; další kroky (naprogramovat, test, nasazení) u požadavku
+    { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "dev", when: { field: "issueId", equals: null } },
   ],
 });
 
@@ -473,7 +477,7 @@ async function requestDev(data: DataApi, r: RecordData, kind: "analyze" | "progr
   const patch: RecordData = { devRequest: kind, devRequestedAt: new Date().toISOString(), devDispatchedAt: null };
   if (kind === "program" && ["new", "analysis", "returned"].includes(String(r.status))) patch.status = "approvedDev";
   if (kind === "deploy") {
-    if (!["fat", "uat", "approvedRelease"].includes(String(r.status))) throw new UserError("@QA:DevNotApproved");
+    if (!["uat", "approvedRelease"].includes(String(r.status))) throw new UserError("@QA:DevNotApproved");
     patch.status = "approvedRelease";
   }
   await data.update("qa.issue", String(r.id), patch);
@@ -510,6 +514,8 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
     },
     // operativně vývoji: požadavek čeká na předání (dávka qa.devDispatch ho do minuty pošle agentovi)
     actions: {
+      approveDev: (ctx, r) => ctx.data.update("qa.issue", String(r.id), { status: "approvedDev" }).then(() => undefined),
+      approveRelease: (ctx, r) => ctx.data.update("qa.issue", String(r.id), { status: "approvedRelease" }).then(() => undefined),
       devAnalyze: (ctx, r) => requestDev(ctx.data, r, "analyze"),
       devProgram: (ctx, r) => requestDev(ctx.data, r, "program"),
       devTest: (ctx, r) => requestDev(ctx.data, r, "test"),
@@ -648,6 +654,8 @@ export default defineModule({
       RelProd: "Na PRODu",
       DevRequest: "Požadavek na vývoj",
       DevAnalyze: "Zpracovat (rozbor)",
+      ApproveDev: "Schválit k vývoji",
+      ApproveRelease: "Schválit k nasazení",
       DevProgram: "Naprogramovat",
       DevTest: "Otestovat",
       DevDeploy: "Nasadit na PROD",
@@ -657,7 +665,7 @@ export default defineModule({
       DevDone: "Vyřízeno vývojem",
       DevDispatchOff: "Vývojový agent není napojený (SHANON_DEV_FIRE_URL, SHANON_DEV_FIRE_TOKEN).",
       DevDispatched: "Předáno vývoji: {list}",
-      DevNotApproved: "Nasadit lze jen požadavek, který prošel testem (FAT, UAT, Schváleno k nasazení).",
+      DevNotApproved: "Nasadit lze jen požadavek, který je na TESTu a prošel testem (UAT, Schváleno k nasazení).",
       Release: "Release",
       Releases: "Releasy",
       ReleaseNum: "Číslo releasu",
@@ -807,6 +815,8 @@ export default defineModule({
       RelProd: "On PROD",
       DevRequest: "Development request",
       DevAnalyze: "Process (analysis)",
+      ApproveDev: "Approve for development",
+      ApproveRelease: "Approve for release",
       DevProgram: "Develop",
       DevTest: "Test",
       DevDeploy: "Deploy to PROD",
@@ -816,7 +826,7 @@ export default defineModule({
       DevDone: "Done by development",
       DevDispatchOff: "The development agent is not connected (SHANON_DEV_FIRE_URL, SHANON_DEV_FIRE_TOKEN).",
       DevDispatched: "Handed over to development: {list}",
-      DevNotApproved: "Only a request that passed testing can be deployed (FAT, UAT, Approved for release).",
+      DevNotApproved: "Only a request that is on TEST and passed testing can be deployed (UAT, Approved for release).",
       Release: "Release",
       Releases: "Releases",
       ReleaseNum: "Release number",

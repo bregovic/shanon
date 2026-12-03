@@ -114,7 +114,7 @@ export function uiLabels(t: T) {
       tab: t("@SYS:DimsTab"),
       none: t("@SYS:DimsNone"),
     },
-    groups: { print: t("@SYS:GroupPrint"), inquiry: t("@SYS:GroupInquiry"), more: t("@SYS:GroupMore") },
+    groups: { print: t("@SYS:GroupPrint"), inquiry: t("@SYS:GroupInquiry"), more: t("@SYS:GroupMore"), dev: t("@SYS:GroupDev") },
     posting: {
       preview: t("@SYS:PostingPreview"),
       title: t("@SYS:PostingPreviewTitle"),
