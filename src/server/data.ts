@@ -329,6 +329,43 @@ export class Session {
     };
   }
 
+  /**
+   * Zrcadlo: záznamy z jiného prostředí (TEST ← PROD) zapíše přímo do tabulky se stejným id — bez obsluh, číslování,
+   * zámků a upozornění. Jen pole definice (z JSON API: datum jako text); `extra` = pevné hodnoty (příznak zrcadla).
+   * Stávající záznamy načte jedním dotazem; zapisuje jen změněné. Vrací počty nových a změněných.
+   */
+  async mirrorUpsert(objectId: string, rows: RecordData[], extra: RecordData = {}): Promise<{ new: number; changed: number }> {
+    const def = registry.objects.get(objectId);
+    if (!def || !this.system) throw new UserError("@SYS:InvalidValue");
+    const d = delegate(this.tx, def);
+    forgetReads(this.tx, [objectId]);
+    const ids = rows.map((r) => String(r.id ?? ""));
+    if (ids.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) throw new UserError("@SYS:InvalidValue");
+    const have = new Map((await d.findMany({ where: { id: { in: ids }, tenantId: this.ctx.tenantId } })).map((r) => [String(r.id), r]));
+    const norm = (v: unknown) => (v instanceof Date ? v.toISOString() : v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+    const out = { new: 0, changed: 0 };
+    for (const [n, row] of rows.entries()) {
+      const input: RecordData = { ...extra };
+      for (const [k, f] of Object.entries(def.fields)) {
+        if (k in extra || !(k in row)) continue;
+        const v = row[k];
+        input[k] = v === undefined || v === "" ? null : f.edt.kind === "date" && typeof v === "string" ? v.slice(0, 10) : v;
+      }
+      const values = toDb(def, input);
+      const before = have.get(ids[n]);
+      if (!before) {
+        await d.create({ data: { ...values, id: ids[n], tenantId: this.ctx.tenantId, ...(def.scope === "company" ? { companyId: this.ctx.companyId } : {}), createdBy: this.ctx.userId, updatedBy: this.ctx.userId } });
+        out.new++;
+        continue;
+      }
+      const same = Object.entries(values).every(([k, v]) => norm(v) === norm(before[k]) || (norm(v) !== "" && Number.isFinite(Number(v)) && Number(v) === Number(before[k])));
+      if (same) continue;
+      await d.updateMany({ where: { id: ids[n], tenantId: this.ctx.tenantId }, data: { ...values, updatedBy: this.ctx.userId, version: { increment: 1 } } });
+      out.changed++;
+    }
+    return out;
+  }
+
   api(): DataApi {
     const s = this.sys();
     return {

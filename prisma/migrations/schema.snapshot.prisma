@@ -6064,6 +6064,7 @@ model HrTimesheetLine {
 model QaFeature {
   id          String   @id @default(uuid(7)) @db.Uuid
   tenantId    String   @map("tenant_id") @db.Uuid
+  mirrored    Boolean  @default(false)
   code        String   @db.VarChar(20)
   name        String   @db.VarChar(120)
   area        String?  @db.VarChar(60)
@@ -6120,6 +6121,7 @@ model QaScenario {
 model QaIssue {
   id              String    @id @default(uuid(7)) @db.Uuid
   tenantId        String    @map("tenant_id") @db.Uuid
+  mirrored        Boolean   @default(false)
   issueNum        String    @map("issue_num") @db.VarChar(20)
   type            String    @default("change") @db.VarChar(40)
   title           String    @db.VarChar(255)
@@ -6172,6 +6174,7 @@ model QaIssue {
 model QaIssueItem {
   id        String    @id @default(uuid(7)) @db.Uuid
   tenantId  String    @map("tenant_id") @db.Uuid
+  mirrored  Boolean   @default(false)
   issueId   String    @map("issue_id") @db.Uuid
   lineNum   Int?      @map("line_num")
   text      String    @db.VarChar(255)
@@ -6197,6 +6200,7 @@ model QaIssueItem {
 model QaComment {
   id        String    @id @default(uuid(7)) @db.Uuid
   tenantId  String    @map("tenant_id") @db.Uuid
+  mirrored  Boolean   @default(false)
   issueId   String    @map("issue_id") @db.Uuid
   text      String
   author    String?   @db.VarChar(120)
@@ -6246,6 +6250,8 @@ model QaChangelog {
 model QaFeedback {
   id             String    @id @default(uuid(7)) @db.Uuid
   tenantId       String    @map("tenant_id") @db.Uuid
+  mirrored       Boolean   @default(false)
+  pushPending    Boolean   @default(false) @map("push_pending")
   feedbackNum    String    @map("feedback_num") @db.VarChar(20)
   kind           String    @default("idea") @db.VarChar(40)
   title          String    @db.VarChar(255)
@@ -6283,6 +6289,7 @@ model QaFeedback {
 model QaRelease {
   id         String    @id @default(uuid(7)) @db.Uuid
   tenantId   String    @map("tenant_id") @db.Uuid
+  mirrored   Boolean   @default(false)
   releaseNum String    @map("release_num") @db.VarChar(20)
   title      String    @db.VarChar(255)
   status     String    @default("planned") @db.VarChar(40)

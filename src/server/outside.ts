@@ -32,6 +32,7 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
 const JOBS: Record<string, () => Promise<(ctx: Ctx, client?: PrismaClient) => Promise<string>>> = {
   "int.processDocuments": async () => (await import("./doc-import")).processPendingDocuments,
   "qa.devDispatch": async () => (await import("./dev-dispatch")).dispatchDevRequests,
+  "qa.mirror": async () => (await import("./qa-mirror")).mirrorQa,
 };
 
 export async function runOutsideAction(ctx: Ctx, objectId: string, id: string, actionId: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {

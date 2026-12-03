@@ -500,8 +500,11 @@ ta používá stejné komponenty a akce.
 - **TEST / PROD:** Railway projekt `shanon` má prostředí `test` (https://shanon-test.up.railway.app, vlastní databáze, nasazuje
   z větve `next`) a `production` (https://shanon.up.railway.app, nasazuje z větve `release`). Vývoj = push do `next` → TEST.
   Na PROD až po schválení releasu uživatelem: `git push origin next:release`. Větev `main` je stará PHP verze.
-- **Náměty a požadavky jen na PRODu:** na TESTu je `SHANON_QA_URL` = adresa PRODu a `src/proxy.ts` přesměruje `/qa/…`
-  tam (záznam podle id → jeho seznam; `/qa/prezentace` zůstává na TESTu). Vývojový agent pracuje jen s PRODem.
+- **Náměty a požadavky jen na PRODu, TEST je zrcadlo:** dávka `qa.mirror` (`src/server/qa-mirror.ts`, každé 2 min) na TESTu
+  stáhne přes REST API PRODu oblasti, releasy, požadavky, opravy, diskuzi a náměty se stejnými id (`Session.mirrorUpsert`,
+  bez obsluh; příznak `mirrored` = `lockedWhen`, upravuje se na PRODu) a nový námět z TESTu (`pushPending`) pošle na PROD.
+  Nastavení jen na TESTu: `SHANON_QA_MIRROR_URL`, `SHANON_QA_MIRROR_KEY` (klíč API PRODu), `SHANON_QA_MIRROR_TENANT_ID`.
+  Přesměrování `/qa/…` na PROD (`SHANON_QA_URL` v `src/proxy.ts`) je vypnuté. Vývojový agent pracuje jen s PRODem.
 - **Deník vývoje:** každý release na PROD = řádek(y) v `docs/qa/4-denik-vyvoje.csv` (datum nasazení, druh feature/change/fix,
   oblast, stručně, CR, commit, popis o co jde a jak se to používá) → `qa.changelog`, přehled Aktuality `/qa/aktuality`.
   Zápis se do aplikace dostane sám při nasazení (`scripts/changelog-sync.ts` v `db:deploy`, tenanti s modulem qa, klíč datum + nadpis).
