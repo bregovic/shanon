@@ -2077,14 +2077,15 @@ model InvItemGroup {
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy         String?  @map("updated_by") @db.Uuid
 
-  company           SysCompany    @relation("InvItemGroup_company", fields: [companyId], references: [id], onDelete: Restrict)
-  itemTaxGroup      TaxItemGroup? @relation("InvItemGroup_itemTaxGroup", fields: [itemTaxGroupId], references: [id], onDelete: Restrict)
-  taxCode           TaxCode?      @relation("InvItemGroup_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
-  revenueAccount    GlAccount?    @relation("InvItemGroup_revenueAccount", fields: [revenueAccountId], references: [id], onDelete: Restrict)
-  purchaseTaxCode   TaxCode?      @relation("InvItemGroup_purchaseTaxCode", fields: [purchaseTaxCodeId], references: [id], onDelete: Restrict)
-  costAccount       GlAccount?    @relation("InvItemGroup_costAccount", fields: [costAccountId], references: [id], onDelete: Restrict)
-  invItem_group     InvItem[]     @relation("InvItem_group")
-  invDiscount_group InvDiscount[] @relation("InvDiscount_group")
+  company               SysCompany    @relation("InvItemGroup_company", fields: [companyId], references: [id], onDelete: Restrict)
+  itemTaxGroup          TaxItemGroup? @relation("InvItemGroup_itemTaxGroup", fields: [itemTaxGroupId], references: [id], onDelete: Restrict)
+  taxCode               TaxCode?      @relation("InvItemGroup_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
+  revenueAccount        GlAccount?    @relation("InvItemGroup_revenueAccount", fields: [revenueAccountId], references: [id], onDelete: Restrict)
+  purchaseTaxCode       TaxCode?      @relation("InvItemGroup_purchaseTaxCode", fields: [purchaseTaxCodeId], references: [id], onDelete: Restrict)
+  costAccount           GlAccount?    @relation("InvItemGroup_costAccount", fields: [costAccountId], references: [id], onDelete: Restrict)
+  invItem_group         InvItem[]     @relation("InvItem_group")
+  invDiscount_group     InvDiscount[] @relation("InvDiscount_group")
+  intPortal_tariffGroup IntPortal[]   @relation("IntPortal_tariffGroup")
 
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
@@ -4817,6 +4818,7 @@ model IntPortal {
   purpose          String   @default("documents") @db.VarChar(40)
   agreementTerms   String?  @map("agreement_terms")
   agreementGroupId String?  @map("agreement_group_id") @db.Uuid
+  tariffGroupId    String?  @map("tariff_group_id") @db.Uuid
   formId           String?  @map("form_id") @db.Uuid
   mailAgreement    Boolean  @default(true) @map("mail_agreement")
   showcaseVideo    String?  @map("showcase_video") @db.VarChar(300)
@@ -4861,6 +4863,7 @@ model IntPortal {
 
   company                SysCompany        @relation("IntPortal_company", fields: [companyId], references: [id], onDelete: Restrict)
   agreementGroup         ArGroup?          @relation("IntPortal_agreementGroup", fields: [agreementGroupId], references: [id], onDelete: Restrict)
+  tariffGroup            InvItemGroup?     @relation("IntPortal_tariffGroup", fields: [tariffGroupId], references: [id], onDelete: Restrict)
   form                   IntForm?          @relation("IntPortal_form", fields: [formId], references: [id], onDelete: Restrict)
   register               PosRegister?      @relation("IntPortal_register", fields: [registerId], references: [id], onDelete: Restrict)
   intPortalUpload_portal IntPortalUpload[] @relation("IntPortalUpload_portal")
@@ -4869,6 +4872,7 @@ model IntPortal {
 
   @@index([tenantId, companyId])
   @@index([agreementGroupId])
+  @@index([tariffGroupId])
   @@index([formId])
   @@index([registerId])
   @@map("int_portal")

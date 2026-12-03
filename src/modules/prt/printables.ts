@@ -6,7 +6,7 @@ import { devicePaperRoll, resolvePrintTarget } from "@/modules/int/print-rules";
 import { fromCents, percentOf, toCents, toScaled } from "@/core/money";
 import { vatPayer } from "@/modules/tax/orders";
 import type { DataApi, RecordData } from "@/core/module";
-import { czIban, spayd, textHeading, type PrintField, type PrintLayout, type PrintableDef } from "@/core/print";
+import { czIban, spayd, textHeading, type PrintElement, type PrintField, type PrintLayout, type PrintableDef } from "@/core/print";
 import { paymentQrText } from "@/core/transform";
 import { invoiceIsdoc } from "./isdoc";
 import { addressLine, orgOf } from "@/modules/org";
@@ -1221,7 +1221,26 @@ async function agreementDataset(data: DataApi, companyId: string | null, id: str
   };
 }
 
+/**
+ * Smlouva v4 (od 3. 12. 2026): odpovědi z formuláře a znění menším písmem, nižší blok s podpisy hned pod
+ * odpověďmi – u delší přihlášky (tábor) podpisy nezůstanou samy na další stránce.
+ */
 function agreementLayout(): PrintLayout {
+  const v3 = agreementLayoutV3();
+  const at: Record<string, Partial<PrintElement>> = {
+    form: { style: { size: 8, color: INK, flow: true } },
+    place: { y: 166 },
+    sig1: { y: 180 },
+    sig2: { y: 180 },
+    sig1t: { y: 181, h: 13 },
+    sig2t: { y: 181 },
+    terms: { style: { size: 8, color: INK, flow: true, pageBreak: true } },
+  };
+  return { ...v3, elements: v3.elements.map((e) => (at[e.id] ? { ...e, ...at[e.id] } : e)) };
+}
+
+/** Smlouva v3 (26. 11. – 3. 12. 2026) — neupravené šablony se převedou. */
+export function agreementLayoutV3(): PrintLayout {
   const H = (id: string, x: number, y: number, w: number, text: string, color = MUTED) => T(id, x, y, w, 5, text, { size: 7, bold: true, color });
   return {
     paper: "a4",
@@ -1360,7 +1379,7 @@ export const agreementPrintable: PrintableDef = {
   lineFields: [],
   dataset: agreementDataset,
   defaultLayout: agreementLayout,
-  legacyLayouts: [agreementLayoutV1(), agreementLayoutV2()],
+  legacyLayouts: [agreementLayoutV1(), agreementLayoutV2(), agreementLayoutV3()],
 };
 
 // ---------------------------------------------------------------------------
