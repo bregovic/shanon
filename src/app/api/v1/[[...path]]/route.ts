@@ -41,7 +41,9 @@ async function handle(req: Request, path: string[], method: "GET" | "POST" | "PA
     if (method === "GET" && !id) {
       const u = new URL(req.url);
       const filter: RecordData = {};
-      for (const [k, v] of u.searchParams) if (k in def.fields) filter[k] = v;
+      // stránkování a řazení mají přednost před stejně pojmenovaným polem (námět má pole `page`)
+      const RESERVED = new Set(["page", "pageSize", "sort", "dir", "q"]);
+      for (const [k, v] of u.searchParams) if (k in def.fields && !RESERVED.has(k)) filter[k] = v;
       const r = await listRecords(ctx, objectId, {
         filter,
         q: u.searchParams.get("q") ?? undefined,
