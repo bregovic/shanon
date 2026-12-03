@@ -17,6 +17,13 @@ export function proxy(request: NextRequest) {
     url.pathname = `/eshop/${s[1]}${s[2] ?? ""}`;
     return NextResponse.rewrite(url);
   }
+  // náměty a požadavky se vedou jen na PRODu: na TESTu (SHANON_QA_URL = adresa PRODu) jde Testování a vývoj tam;
+  // záznam podle id na PRODu není (jiná databáze) → jeho seznam; Prezentace a pozvánky zůstává na TESTu
+  const qa = process.env.SHANON_QA_URL;
+  if (qa && (path === "/qa" || path.startsWith("/qa/")) && !path.startsWith("/qa/prezentace")) {
+    const to = path.replace(/^\/qa\/([a-zA-Z]+)\/[0-9a-f-]{36}$/, "/qa/$1");
+    return NextResponse.redirect(new URL(to + request.nextUrl.search, qa));
+  }
   if (!request.cookies.has("shanon_session")) {
     return NextResponse.redirect(new URL("/login", request.url));
   }

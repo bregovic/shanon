@@ -500,6 +500,8 @@ ta používá stejné komponenty a akce.
 - **TEST / PROD:** Railway projekt `shanon` má prostředí `test` (https://shanon-test.up.railway.app, vlastní databáze, nasazuje
   z větve `next`) a `production` (https://shanon.up.railway.app, nasazuje z větve `release`). Vývoj = push do `next` → TEST.
   Na PROD až po schválení releasu uživatelem: `git push origin next:release`. Větev `main` je stará PHP verze.
+- **Náměty a požadavky jen na PRODu:** na TESTu je `SHANON_QA_URL` = adresa PRODu a `src/proxy.ts` přesměruje `/qa/…`
+  tam (záznam podle id → jeho seznam; `/qa/prezentace` zůstává na TESTu). Vývojový agent pracuje jen s PRODem.
 - **Deník vývoje:** každý release na PROD = řádek(y) v `docs/qa/4-denik-vyvoje.csv` (datum nasazení, druh feature/change/fix,
   oblast, stručně, CR, commit, popis o co jde a jak se to používá) → `qa.changelog`, přehled Aktuality `/qa/aktuality`.
   Zápis se do aplikace dostane sám při nasazení (`scripts/changelog-sync.ts` v `db:deploy`, tenanti s modulem qa, klíč datum + nadpis).
