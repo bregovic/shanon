@@ -11,6 +11,7 @@ import { directPrintObjectIds, printableObjectIds } from "@/server/print";
 import { getT } from "@/server/i18n";
 import { fieldsMeta, formGroups, hiddenFields, objectHref, uiLabels } from "@/server/ui";
 import { can } from "@/core/security";
+import { actionAllowed } from "@/core/object";
 import { workflowBar } from "@/server/workflow-bar";
 import type { WorkflowBarLabels } from "@/components/workflow-bar";
 
@@ -189,12 +190,12 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
           ? []
           : (def.actions ?? [])
               .filter((a) => (!a.module || s.ctx.modules.has(a.module)) && (!a.adminOnly || s.ctx.perms.admin))
-              .map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, upload: a.upload, download: a.download, group: a.group ?? (a.download ? "print" : "process"), confirm: a.confirm ? { value: String(record[a.confirm.field] ?? ""), text: t(a.confirm.text) } : undefined, dialog: a.dialog, input: a.input ? { name: a.input.name, label: t(a.input.label) } : undefined, disabled: !!a.when && record[a.when.field] !== a.when.equals }))
+              .map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, upload: a.upload, download: a.download, group: a.group ?? (a.download ? "print" : "process"), confirm: a.confirm ? { value: String(record[a.confirm.field] ?? ""), text: t(a.confirm.text) } : undefined, dialog: a.dialog, input: a.input ? { name: a.input.name, label: t(a.input.label) } : undefined, disabled: !actionAllowed(a.when, record) }))
       }
       titleField={def.titleField}
       postingPreview={
         // Náhled dokladu, dokud jde zaúčtovat (pak ukazuje skutečný doklad tlačítko Doklad)
-        !isNew && mayWrite && !!def.postingPreview && (def.actions ?? []).some((a) => a.id === def.postingPreview && (!a.when || record[a.when.field] === a.when.equals))
+        !isNew && mayWrite && !!def.postingPreview && (def.actions ?? []).some((a) => a.id === def.postingPreview && actionAllowed(a.when, record))
       }
       lines={lines}
       lang={s.lang}

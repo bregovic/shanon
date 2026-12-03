@@ -14,7 +14,7 @@ import { copyDatTemplates, datCompanyId, fillDatFrom, markDatLocal, propagateDat
 import { Prisma } from "@/generated/prisma/client";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { FieldDef, ObjectDef } from "@/core/object";
-import { delegateName } from "@/core/object";
+import { actionAllowed, delegateName } from "@/core/object";
 import {
   UserError,
   type ActionFile,
@@ -918,7 +918,7 @@ export class Session {
     if (a.adminOnly && !this.ctx.perms.admin && !this.system) throw new UserError("@SYS:NoAccess");
     const record = await this.sys().get(objectId, id);
     if (!record) throw new UserError("@SYS:NotFound");
-    if (a.when && record[a.when.field] !== a.when.equals) throw new UserError("@SYS:Locked");
+    if (!actionAllowed(a.when, record)) throw new UserError("@SYS:Locked");
     // záznam čeká ve workflow, které akci zamyká (Zaúčtovat během schvalování) — automatický krok smí
     if (!opts.workflow) await workflowLock(this, objectId, id, actionId);
     if (checkOnly) return;

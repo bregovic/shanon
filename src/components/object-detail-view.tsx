@@ -39,7 +39,7 @@ import { printHref } from "@/lib/station-print";
 import { WorkflowBar, type WorkflowBarLabels } from "./workflow-bar";
 import type { WorkflowBarData } from "@/server/workflow-bar";
 import type { ActionIcon as ActionIconName } from "@/core/object";
-import { Add24Regular, ArrowDownload24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Eye24Regular, MoreHorizontal24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
+import { Add24Regular, ArrowDownload24Regular, Code24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Eye24Regular, MoreHorizontal24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
 import { PostingPreviewDrawer } from "./posting-preview";
 import type { LineDims } from "./dims-dialog";
 import { ChevronDown20Regular, ChevronUp20Regular } from "@fluentui/react-icons";
@@ -128,7 +128,7 @@ export interface ObjectDetailProps {
   autoCreate?: boolean;
   /** text místo řádků u nového dokladu */
   newLinesHint?: string;
-  actions: { id: string; label: string; icon?: ActionIconName; upload?: string; download?: boolean; disabled?: boolean; group?: "process" | "print" | "inquiry" | "more"; confirm?: { value: string; text: string }; dialog?: "markSettle" | "stationDiag"; /** před spuštěním zadat datum (Označit jako zaplacené) */ input?: { name: string; label: string } }[];
+  actions: { id: string; label: string; icon?: ActionIconName; upload?: string; download?: boolean; disabled?: boolean; group?: "process" | "print" | "inquiry" | "more" | "dev"; confirm?: { value: string; text: string }; dialog?: "markSettle" | "stationDiag"; /** před spuštěním zadat datum (Označit jako zaplacené) */ input?: { name: string; label: string } }[];
   /** Náhled dokladu (zaúčtování nanečisto) — dokud jde zaúčtovat */
   postingPreview?: boolean;
   /** pole s číslem / kódem záznamu (souhrn sbalené hlavičky, klik = uložit nový doklad) */
@@ -651,6 +651,8 @@ export function ObjectDetailView(p: ObjectDetailProps) {
               {group("print", p.labels.groups.print, <Print24Regular />, printItems)}
               {group("inquiry", p.labels.groups.inquiry, <Eye24Regular />, inquiryItems)}
               {group("more", p.labels.groups.more, <MoreHorizontal24Regular />, moreItems)}
+              {/* vývoj (agent): jen kroky, které ve stavu záznamu jdou */}
+              {group("dev", p.labels.groups.dev, <Code24Regular />, p.actions.filter((a) => a.group === "dev" && !a.disabled).map(item))}
             </>
           );
         })()}

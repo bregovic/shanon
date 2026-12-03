@@ -225,7 +225,7 @@ export interface ObjectDef {
    * process = tlačítko v liště (Zaúčtovat, Potvrdit…), print = nabídka Tisk (soubory, e-mail),
    * inquiry = nabídka Zobrazit, more = nabídka Další. Výchozí: soubor ke stažení → print, jinak process.
    */
-  actions?: { id: string; label: LabelRef; /** ikona tlačítka (`ActionIcon`); bez ní podle druhu akce */ icon?: ActionIcon; /** před spuštěním dialog se zadáním hodnoty (obsluha ji dostane jako `input[name]`) */ input?: { name: string; label: LabelRef; kind: "date"; /** bez zadání = dnes (akce jde spustit i bez dialogu, např. tlačítkem v kase) */ default?: "$today" }; when?: { field: string; equals: unknown }; upload?: string; download?: boolean; downloadNeedsWrite?: boolean; module?: string; outside?: boolean; bulk?: boolean; group?: ActionGroup; /** jen superuživatel (oprava zaúčtovaného dokladu) */ adminOnly?: boolean; /** po akci v detailu otevřít další záznam ve frontě (pole ∈ hodnoty, podle čísla) */ next?: { field: string; in: string[] }; /** nevratná akce: uživatel musí opsat hodnotu pole (kód firmy) */ confirm?: { field: string; text: LabelRef }; /** akce otevře dialog v detailu (markSettle = Označit k vyrovnání, stationDiag = diagnostika zařízení) */ dialog?: "markSettle" | "stationDiag" }[];
+  actions?: { id: string; label: LabelRef; /** ikona tlačítka (`ActionIcon`); bez ní podle druhu akce */ icon?: ActionIcon; /** před spuštěním dialog se zadáním hodnoty (obsluha ji dostane jako `input[name]`) */ input?: { name: string; label: LabelRef; kind: "date"; /** bez zadání = dnes (akce jde spustit i bez dialogu, např. tlačítkem v kase) */ default?: "$today" }; when?: ActionWhen | ActionWhen[]; upload?: string; download?: boolean; downloadNeedsWrite?: boolean; module?: string; outside?: boolean; bulk?: boolean; group?: ActionGroup; /** jen superuživatel (oprava zaúčtovaného dokladu) */ adminOnly?: boolean; /** po akci v detailu otevřít další záznam ve frontě (pole ∈ hodnoty, podle čísla) */ next?: { field: string; in: string[] }; /** nevratná akce: uživatel musí opsat hodnotu pole (kód firmy) */ confirm?: { field: string; text: LabelRef }; /** akce otevře dialog v detailu (markSettle = Označit k vyrovnání, stationDiag = diagnostika zařízení) */ dialog?: "markSettle" | "stationDiag" }[];
   /** akce, kterou jde spustit nanečisto a ukázat vzniklé účetní zápisy a DPH (Náhled dokladu) */
   postingPreview?: string;
   /** záznam (i jeho řádky) nelze měnit ani mazat, když pole má danou hodnotu */
@@ -236,7 +236,16 @@ export interface ObjectDef {
 export type ActionIcon = "post" | "unpost" | "approve" | "reject" | "send" | "list" | "scan" | "check" | "partner" | "cancel" | "done" | "open" | "refresh" | "calc" | "money" | "link" | "key" | "test" | "copy" | "stock" | "upload" | "print" | "mail" | "run";
 
 /** skupiny akcí v liště formuláře */
-export type ActionGroup = "process" | "print" | "inquiry" | "more";
+export type ActionGroup = "process" | "print" | "inquiry" | "more" | "dev";
+
+/** Podmínka akce: pole = hodnota, nebo pole ∈ hodnoty; víc podmínek v poli = všechny musí platit. */
+export type ActionWhen = { field: string; equals?: unknown; in?: unknown[] };
+
+/** Akce v tomto stavu záznamu jde (podmínka `when` splněná). */
+export function actionAllowed(when: ActionWhen | ActionWhen[] | undefined, record: Record<string, unknown>): boolean {
+  if (!when) return true;
+  return (Array.isArray(when) ? when : [when]).every((w) => (w.in ? w.in.includes(record[w.field] ?? null) : (record[w.field] ?? null) === (w.equals ?? null)));
+}
 
 export const SYSTEM_FIELDS = [
   "id",
