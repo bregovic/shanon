@@ -4,6 +4,10 @@
  * OVĚŘENO na TEM EGE-M (20. 11. 2026, 9600 8N1): cena záznamem 01 → ACK, EOT ENQ → NAK + stav (EOT STX 08 ETX →
  * 09: 31 prázdná, 20 neustálená, 33 zboží už při ceně) → po ustálení 02 ESC 3 ESC 00330 ESC 010000 ESC 003300
  * (0,330 kg × 100,00 = 33,00 Kč). Oficiální specifikace TEM nemáme; jiné kódy stavů podle Mettler / Bizerba.
+ * OVĚŘENO na CAS ER Plus (3. 12. 2026, 9600 7O1 – lichá parita, na 8N1 odpovídá NAK na každý bajt): stejné rámce
+ * (01 → ACK, 04 / 03 → NAK, EOT ENQ → NAK + stav 31 / 20, po ustálení 02 ESC 3 ESC 00094 ESC 010000 ESC 000940),
+ * za každou zprávou navíc 2 kontrolní bajty + CR LF (výměna je zahodí – buffer se před dotazem maže);
+ * po přečteném vážení hlásí stav 00, dokud zboží leží na váze.
  * Změny protokolu jen v tomto souboru, zbytek pokladny pracuje s `Dialog06Message`.
  *
  * Výměna pro jednu položku (řídí vždy pokladna, váha sama nic neposílá):
@@ -43,6 +47,8 @@ export type Dialog06Status = "unstable" | "belowMin" | "overload" | "negative" |
  * 30 pod minimem, 31 záporná / podtížení, 32 přetížení.
  */
 export const STATUS: Record<string, Dialog06Status> = {
+  // CAS ER Plus (ověřeno 3. 12. 2026): 00 po přečteném vážení, dokud zboží leží na váze = čeká se na sundání
+  "00": "noZero",
   "11": "noPrice",
   "20": "unstable",
   "21": "noZero",
