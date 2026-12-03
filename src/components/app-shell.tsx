@@ -13,6 +13,7 @@ import {
   Avatar,
   Button,
   makeStyles,
+  mergeClasses,
   Menu,
   MenuItem,
   MenuList,
@@ -21,7 +22,7 @@ import {
   tokens,
   Tooltip,
 } from "@fluentui/react-components";
-import { Building24Regular, Checkmark24Regular, Home24Regular, QuestionCircle24Regular, Settings24Regular, SignOut24Regular } from "@fluentui/react-icons";
+import { Building24Regular, Checkmark24Regular, Home24Regular, MoreVertical24Regular, QuestionCircle24Regular, Settings24Regular, SignOut24Regular } from "@fluentui/react-icons";
 import { logoutAction, switchCompanyAction } from "@/app/actions";
 import { NotificationBell } from "./notification-bell";
 import { FavoritesMenu } from "./favorites";
@@ -67,11 +68,17 @@ const useStyles = makeStyles({
     borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
     overflowX: "auto",
     scrollbarWidth: "none",
+    "@media (max-width: 700px)": { gap: "4px", padding: "0 8px" },
   },
-  logo: { display: "flex", alignItems: "center", flexShrink: 0 },
+  logo: { display: "flex", alignItems: "center", flexShrink: 0, "& img": { "@media (max-width: 700px)": { maxWidth: "84px", height: "24px" } } },
+  // mobil: v hlavičce jen to nejdůležitější (modul ikonou, firma, zvoneček, profil), zbytek v nabídce ⋯
+  desktopOnly: { "@media (max-width: 700px)": { display: "none" } },
+  mobileOnly: { display: "none", "@media (max-width: 700px)": { display: "inline-flex" } },
+  group: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 },
   search: { width: "280px", flexShrink: 0, "@media (max-width: 700px)": { display: "none" } },
   spacer: { flex: 1, minWidth: "16px" },
-  right: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 },
+  right: { display: "flex", alignItems: "center", gap: "8px", flexShrink: 0, "@media (max-width: 700px)": { gap: "2px" } },
+  avatar: { margin: "0 8px", cursor: "pointer", "@media (max-width: 700px)": { margin: "0 4px" } },
   divider: { width: "1px", height: "20px", backgroundColor: tokens.colorNeutralStroke2, margin: "0 8px" },
   content: { flex: 1, display: "flex", flexDirection: "column", backgroundColor: tokens.colorNeutralBackground2 },
   muted: { color: tokens.colorNeutralForeground3, marginLeft: "8px" },
@@ -93,6 +100,19 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
   const [, start] = useTransition();
   const current = modules.find((m) => path === m.href || path.startsWith(`${m.href}/`));
   const company = companies.find((c) => c.id === companyId);
+
+  const signOut = () =>
+    start(() => {
+      // filtry gridů v relaci prohlížeče patří odhlašovanému uživateli
+      try {
+        sessionStorage.clear();
+      } catch {
+        /* úložiště nedostupné */
+      }
+      // záloha stránek kasy (offline) patří odhlašovanému uživateli
+      void navigator.serviceWorker?.getRegistration("/kasa").then((r) => r?.active?.postMessage("clear")).catch(() => undefined);
+      return logoutAction();
+    });
 
   const switchCompany = (id: string) =>
     start(async () => {
@@ -121,7 +141,7 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
         <Menu>
           <MenuTrigger disableButtonEnhancement>
             <Button appearance="subtle" icon={current ? <ModuleIcon name={current.icon} /> : <Home24Regular />} style={{ fontWeight: 600 }}>
-              {current?.label ?? labels.home}
+              <span className={s.desktopOnly}>{current?.label ?? labels.home}</span>
             </Button>
           </MenuTrigger>
           <MenuPopover>
@@ -143,8 +163,10 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
           </MenuPopover>
         </Menu>
 
-        <FavoritesMenu />
-        <RecentMenu menu={menu} labels={{ title: labels.recent, empty: labels.noRecent }} />
+        <div className={mergeClasses(s.group, s.desktopOnly)}>
+          <FavoritesMenu />
+          <RecentMenu menu={menu} labels={{ title: labels.recent, empty: labels.noRecent }} />
+        </div>
 
         <div className={s.spacer} />
 
@@ -176,35 +198,43 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
             </Menu>
           )}
 
-          <div className={s.divider} />
+          <div className={mergeClasses(s.divider, s.desktopOnly)} />
 
           <NotificationBell labels={labels.notices} lang={labels.lang} />
           <Tooltip content={labels.help} relationship="label">
-            <Button appearance="subtle" icon={<QuestionCircle24Regular />} aria-label={labels.help} onClick={() => router.push("/help")} />
+            <Button className={s.desktopOnly} appearance="subtle" icon={<QuestionCircle24Regular />} aria-label={labels.help} onClick={() => router.push("/help")} />
           </Tooltip>
           <Tooltip content={labels.system} relationship="label">
-            <Button appearance="subtle" icon={<Settings24Regular />} aria-label={labels.system} onClick={() => router.push("/settings")} />
+            <Button className={s.desktopOnly} appearance="subtle" icon={<Settings24Regular />} aria-label={labels.system} onClick={() => router.push("/settings")} />
           </Tooltip>
 
           <Tooltip content={`${labels.settings} · ${user.name} · ${user.email}`} relationship="label">
-            <Avatar color="brand" initials={user.initials} size={32} style={{ margin: "0 8px", cursor: "pointer" }} onClick={() => router.push("/profile")} />
+            <Avatar color="brand" initials={user.initials} size={32} className={s.avatar} onClick={() => router.push("/profile")} />
           </Tooltip>
 
           <Tooltip content={labels.signOut} relationship="label">
-            <Button appearance="subtle" icon={<SignOut24Regular />} onClick={() =>
-                start(() => {
-                  // filtry gridů v relaci prohlížeče patří odhlašovanému uživateli
-                  try {
-                    sessionStorage.clear();
-                  } catch {
-                    /* úložiště nedostupné */
-                  }
-                  // záloha stránek kasy (offline) patří odhlašovanému uživateli
-                  void navigator.serviceWorker?.getRegistration("/kasa").then((r) => r?.active?.postMessage("clear")).catch(() => undefined);
-                  return logoutAction();
-                })
-              } />
+            <Button className={s.desktopOnly} appearance="subtle" icon={<SignOut24Regular />} aria-label={labels.signOut} onClick={signOut} />
           </Tooltip>
+
+          {/* mobil: nápověda, nastavení a odhlášení v nabídce */}
+          <Menu>
+            <MenuTrigger disableButtonEnhancement>
+              <Button className={s.mobileOnly} appearance="subtle" icon={<MoreVertical24Regular />} aria-label={labels.system} />
+            </MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                <MenuItem icon={<QuestionCircle24Regular />} onClick={() => router.push("/help")}>
+                  {labels.help}
+                </MenuItem>
+                <MenuItem icon={<Settings24Regular />} onClick={() => router.push("/settings")}>
+                  {labels.system}
+                </MenuItem>
+                <MenuItem icon={<SignOut24Regular />} onClick={signOut}>
+                  {labels.signOut}
+                </MenuItem>
+              </MenuList>
+            </MenuPopover>
+          </Menu>
         </div>
       </header>
       {/* klíč = firma: po přepnutí firmy se obsah sestaví znovu (mřížky, formuláře, přepínače nesmí držet data předchozí firmy) */}
