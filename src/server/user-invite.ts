@@ -128,14 +128,20 @@ function tooMany(key: string) {
 }
 
 /**
- * „Nemůžu se přihlásit“: zpráva správci se stavem účtu (existuje / aktivní / pozvaný bez hesla / zamčený).
- * Žadateli se odpovídá vždy stejně — odpověď neprozradí, jestli účet existuje.
+ * „Nemůžu se přihlásit“: aktivní účet dostane rovnou odkaz na nové heslo (správce nic); neexistující nebo vypnutý
+ * účet → zpráva správci se stavem účtu. Žadateli se odpovídá vždy stejně — odpověď neprozradí, jestli účet existuje.
  */
 export async function requestLoginHelp(email: string, message: string, ip: string): Promise<void> {
   const key = email.trim().toLowerCase();
   if (!isEmail(key)) throw new UserError("@SYS:InvalidEmail");
   if (tooMany(`ip:${ip}`) || tooMany(`mail:${key}`)) return;
   const user = await prisma.sysUser.findUnique({ where: { email: key }, include: { tenant: true } });
+  // aktivní účet: odkaz na nastavení hesla rovnou uživateli (platnost 2 dny, staré heslo platí do nastavení nového)
+  if (user?.active && isEmail(user.email)) {
+    // chyba pošty se žadateli neukáže (odpověď musí být stejná jako u neexistujícího účtu), jen do logu
+    await sendPasswordLink(user.tenantId, user.id, "reset", { name: "Shanon", email: supportEmail() ?? "" }, user.tenant.name).catch((e) => console.error("odkaz na nové heslo neodešel", e));
+    return;
+  }
   const t = await getT("cs");
   const locked = loginLockMinutes(key);
   const account = !user
