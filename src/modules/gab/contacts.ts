@@ -42,7 +42,48 @@ export async function ensureSubjectContacts(data: DataApi, subj: RecordData) {
  * Výchozí nastavení: subjekty s e-mailem / telefonem bez kontaktu ho dostanou (jednorázově, další běh nic
  * nenajde). Hromadně: kontakty jednou za běh, ne za subjekt.
  */
+/** Výchozí účely kontaktů (kód, název, kam se e-maily doplní) a převod z dřívějšího pevného účelu. */
+const PURPOSES: { code: string; name: string; legacy?: string; flags?: Partial<Record<"forInvoices" | "forOrders" | "forReminders" | "forReceipts", boolean>> }[] = [
+  { code: "FIREMNI", name: "Firemní", legacy: "business" },
+  { code: "SOUKROMY", name: "Soukromý", legacy: "personal" },
+  { code: "FAKTURACE", name: "Fakturace", legacy: "invoice", flags: { forInvoices: true, forReceipts: true } },
+  { code: "DOKLADY", name: "Doklady a upomínky", legacy: "documents", flags: { forReminders: true } },
+  { code: "NABIDKY", name: "Nabídky a objednávky", flags: { forOrders: true } },
+  { code: "INFO", name: "Informace" },
+  { code: "JINY", name: "Jiný", legacy: "other" },
+];
+const LEGACY = new Map(PURPOSES.filter((p) => p.legacy).map((p) => [p.legacy!, p.code]));
+
+/** Účel podle kódu (s převodem dřívějšího pevného účelu); null = číselník ho nemá. */
+async function purposeIdOf(data: DataApi, legacy: unknown): Promise<string | null> {
+  const code = LEGACY.get(String(legacy ?? "")) ?? "FIREMNI";
+  return ((await data.find("gab.contactPurpose", { code }, { take: 1 }))[0]?.id as string) ?? null;
+}
+
+/**
+ * E-maily subjektu pro odeslání dokladu: kontakty druhu e-mail, jejichž účel má daný příznak (Fakturace → faktury).
+ * Prázdné = doklad jde na e-mail pro doklady / e-mail subjektu jako dřív.
+ */
+export async function purposeEmails(data: DataApi, subjectId: string, flag: "forInvoices" | "forOrders" | "forReminders" | "forReceipts"): Promise<string[]> {
+  const purposes = await data.find("gab.contactPurpose", { [flag]: true }, { take: 100 });
+  if (!purposes.length) return [];
+  const list = await data.find("gab.contact", { subjectId, kind: "email", contactPurposeId: { in: purposes.map((p) => p.id) } }, { take: 50, orderBy: { createdAt: "asc" } });
+  return [...new Set(list.map((c) => String(c.value)).filter(Boolean))];
+}
+
 export async function contactSetup(data: DataApi) {
+  // účely kontaktů: chybějící výchozí (podle kódu), pak kontakty bez účelu převést z dřívějšího pevného účelu
+  const have = new Set((await data.find("gab.contactPurpose", {}, { take: 500 })).map((p) => String(p.code)));
+  for (const p of PURPOSES) if (!have.has(p.code)) await data.create("gab.contactPurpose", { code: p.code, name: p.name, ...p.flags });
+  const ids = new Map((await data.find("gab.contactPurpose", { code: { in: PURPOSES.map((p) => p.code) } }, { take: 100 })).map((p) => [String(p.code), String(p.id)]));
+  for (const c of await data.find("gab.contact", { contactPurposeId: null }, { take: 100000 })) {
+    const id = ids.get(LEGACY.get(String(c.purpose ?? "")) ?? "FIREMNI");
+    if (id) await data.update("gab.contact", String(c.id), { contactPurposeId: id });
+  }
+  await subjectContactsSetup(data);
+}
+
+async function subjectContactsSetup(data: DataApi) {
   const subjects = (await data.find("gab.subject", {}, { take: 50000 })).filter((x) => x.email || x.phone);
   if (!subjects.length) return;
   const have = new Map<string, Set<string>>();
@@ -63,7 +104,9 @@ export async function contactSetup(data: DataApi) {
 
 export const contactHandlers: Record<string, ObjectHandlers> = {
   "gab.contact": {
-    async beforeSave(_ctx, d): Promise<ValidationErrors | void> {
+    async beforeSave(ctx, d): Promise<ValidationErrors | void> {
+      // bez účelu: z dřívějšího pevného účelu (import, portál, subjekt), jinak Firemní
+      if (!d.contactPurposeId) d.contactPurposeId = await purposeIdOf(ctx.data, d.purpose);
       d.value = normalize(d.kind, d.value);
       if (!d.value) return { value: "@SYS:Required" };
       if (d.kind === "email" && !EMAIL.test(String(d.value))) return { value: "@SYS:InvalidEmail" };

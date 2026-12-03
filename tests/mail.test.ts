@@ -93,6 +93,16 @@ describe("pošta", () => {
     await runAction(T, "int.mail", out4!.open!.id, "send", client);
     expect((sent.at(-1) as { bcc: string }).bcc).toBe("fakturace@vzor.test, kopie@vzor.test");
 
+    // účely kontaktů: výchozí číselník, e-mail subjektu = Firemní; e-maily s účelem Fakturace dostanou faktury
+    const purposes = (await listRecords(T, "gab.contactPurpose", { pageSize: 50 }, client)).rows;
+    expect(purposes.map((p) => p.code).sort()).toEqual(["DOKLADY", "FAKTURACE", "FIREMNI", "INFO", "JINY", "NABIDKY", "SOUKROMY"]);
+    const byCode = (c: string) => String(purposes.find((p) => p.code === c)!.id);
+    const [infoContact] = (await listRecords(T, "gab.contact", { filter: { subjectId: subj.id } }, client)).rows;
+    expect([infoContact.value, infoContact.contactPurposeId]).toEqual(["info@ulipy.test", byCode("FIREMNI")]);
+    for (const v of ["ucetni@ulipy.test", "sef@ulipy.test"]) await saveRecord(T, "gab.contact", null, { subjectId: subj.id, kind: "email", value: v, contactPurposeId: byCode("FAKTURACE") }, undefined, client);
+    const out5 = await invoiceMailDraft(T, String(inv.id), client);
+    expect((await getRecord(T, "int.mail", out5!.open!.id, client))!.mailTo).toBe("ucetni@ulipy.test, sef@ulipy.test");
+
     // chyba adresy: zůstane koncept s chybou
     const out3 = await invoiceMailDraft(T, String(inv.id), client);
     await saveRecord(T, "int.mail", out3!.open!.id, { mailTo: "spatna-adresa" }, undefined, client);

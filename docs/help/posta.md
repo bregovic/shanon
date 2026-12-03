@@ -1,7 +1,7 @@
 ---
 title: Odesílání dokladů e-mailem
 module: int
-objects: int.mail, int.connection, org.entity
+objects: int.mail, int.connection, org.entity, gab.contactPurpose
 order: 20
 summary: Pošta dokladů (Systémová pošta Shanonu nebo vlastní SMTP), šablona e-mailu v Organizaci, odeslání faktury, zálohy a účtenky s PDF, příznak odeslání, testovací prostředí.
 ---
@@ -36,11 +36,26 @@ pošty (pole *Podpis*) má přednost před podpisem organizace.
 
 1. Na vydané faktuře, záloze nebo **účtence** (i v seznamu účtenek) → **Tisk ▾ → Odeslat e-mailem**. V pokladně rovnou
    po prodeji (zadáte adresu a Odeslat).
-2. Otevře se **koncept**: příjemce z odběratele (pole *E-mail pro doklady*, jinak e-mail v adresáři), předmět a text
+2. Otevře se **koncept**: příjemci = e-maily odběratele s účelem pro doklady (viz níže), jinak pole *E-mail pro doklady*, jinak e-mail v adresáři; předmět a text
    ze šablony a v **Přílohách** PDF dokladu (faktura obsahuje ISDOC).
 3. Upravte příjemce (víc adres oddělte čárkou), kopii nebo text, případně přidejte další přílohu → **Odeslat**.
 4. Na dokladu se vyplní **Odesláno e-mailem** (kdy) a **Odesláno na** (komu). Záznam je v [Odeslané poště](/int/mail)
    a v protokolu napojení.
+
+## Příjemci podle účelu kontaktu
+
+V adresáři má subjekt **kontakty** (e-mail, telefon…) a každý kontakt má **účel** z číselníku [Účely kontaktů](/gab/contactPurpose)
+(Adresář → Nastavení): Firemní, Soukromý, Fakturace, Doklady a upomínky, Nabídky a objednávky, Informace, Jiný. U účelu
+zaškrtnete, kam se jeho e-maily doplní: **Faktury a zálohy**, **Nabídky a objednávky**, **Upomínky**, **Účtenky**
+(výchozí Fakturace = faktury, zálohy a účtenky). Odběratel může mít e-mailů s účelem Fakturace víc – faktura půjde na všechny.
+
+Výchozí účely zadané ve [Společných datech](/system/dat) dostanou všechny firmy; účel, který si firma založí sama, ostatní
+firmy nevidí.
+
+## Kopie odeslaných dokladů
+
+V [Organizaci](/org/entity) ve skupině Šablona e-mailu zapněte **Kopie odeslaných dokladů** a zadejte **E-mail pro kopie**
+(prázdné = e-mail organizace). Každý doklad odeslaný e-mailem pak přijde i tam jako skrytá kopie – vidíte, co a jak odešlo.
 
 ## Testovací prostředí
 
