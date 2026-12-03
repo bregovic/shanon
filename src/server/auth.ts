@@ -155,16 +155,19 @@ export const getSession = cache(async (): Promise<AppSession | null> => {
     : [];
 
   // uživatelé firmy (superuživatelé + přiřazení) — výběr v polích typu uživatel (řešitel úkolu…)
-  const users = companyId
+  // + všichni aktivní uživatelé organizace (pole s `allUsers`) — jeden dotaz
+  const everyone = companyId
     ? await prisma.sysUser.findMany({
-        where: { tenantId: tenant.id, active: true, OR: [{ role: "admin" }, { companies: { some: { companyId } } }] },
-        select: { id: true, name: true, role: true },
+        where: { tenantId: tenant.id, active: true },
+        select: { id: true, name: true, role: true, companies: { where: { companyId }, select: { companyId: true } } },
         orderBy: { name: "asc" },
       })
     : [];
+  const tenantUsers = everyone.map((u) => ({ id: u.id, name: u.name, role: u.role }));
+  const users = everyone.filter((u) => u.role === "admin" || u.companies.length).map((u) => ({ id: u.id, name: u.name, role: u.role }));
 
   return {
-    ctx: { tenantId: tenant.id, userId: user.id, companyId, role: user.role, perms, modules, extensions, lang: (user.lang as Lang) ?? DEFAULT_LANG, dims, userName: user.name, users },
+    ctx: { tenantId: tenant.id, userId: user.id, companyId, role: user.role, perms, modules, extensions, lang: (user.lang as Lang) ?? DEFAULT_LANG, dims, userName: user.name, users, tenantUsers },
     lang: (user.lang as Lang) ?? DEFAULT_LANG,
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
     tenant: { id: tenant.id, name: tenant.name },
