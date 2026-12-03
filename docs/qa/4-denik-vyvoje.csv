@@ -280,3 +280,5 @@ Návod: Nápověda → E-shop."
 2026-12-02;change;Import;Import výkazů s nadpisem nad tabulkou a řádkem Celkem;;cc2c307;"- Import najde záhlaví tabulky i pod nadpisem (např. „Výkaz práce“ a datum), mapování umí pravidlo Vynechat řádek (Celkem pod tabulkou); dlouhý složený klíč řádku se zkrátí s otiskem."
 2026-12-02;change;Vydané faktury;E-mail faktury s výkazem práce v Excelu;;f185250;"- Odeslat e-mailem u faktury přiloží vedle PDF i výkaz práce v Excelu (řádky výkazů vyfakturované do faktury se součtem).
 - Text e-mailu a patička už nevyzývají k odpovědi na e-mail."
+2026-12-03;fix;Pokladna;QR účtenka – Označit jako zaplacené;;6d19019;"- Oprava: v detailu účtenky (Pokladna → Účtenky) akce Označit jako zaplacené končila hláškou Opravte zvýrazněná pole. Teď se otevře dialog s datem zaplacení, předvyplněné je dnešní datum.
+- V kase (Účtenky směny) je u QR účtenky, která čeká na platbu, tlačítko Označit jako zaplacené; je i na obrazovce účtenky hned po prodeji. V seznamu účtenek směny je vidět stav Čeká na platbu."
