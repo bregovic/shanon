@@ -23,7 +23,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { navigateGuarded } from "./unsaved-guard";
 import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
-import { searchRefs, uploadImageAction } from "@/app/actions";
+import { pasteImageAction, searchRefs, uploadImageAction } from "@/app/actions";
 import { displayValue, type FieldMeta, refLink } from "@/lib/meta";
 
 export type Values = Record<string, unknown>;
@@ -90,6 +90,8 @@ export function RecordForm({
               <div key={f.name} data-field={f.name} className={f.kind === "text" || f.image ? s.wide : undefined}>
                 {f.image ? (
                   <ImageField f={f} value={values[f.name] as string | null} record={record} disabled={readOnly} onChange={onChange} />
+                ) : f.pasteImages && f.kind === "text" ? (
+                  <PasteImagesField f={f} value={values[f.name]} error={errors[f.name]} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
                 ) : f.share && values[f.name] ? (
                   <ShareField f={f} value={String(values[f.name])} />
                 ) : fieldAction?.name === f.name && values[f.name] ? (
@@ -405,6 +407,109 @@ export interface ImageLabels {
   remove: string;
   drop: string;
   afterSave: string;
+  pasteHint: string;
+  pasteAfterSave: string;
+}
+
+/** odkazy na snímky v textu: ![popis](/api/files/<id>) */
+const PASTED = /!\[[^\]]*\]\(\/api\/files\/([0-9a-f-]{36})\)/gi;
+
+/**
+ * Text se snímky obrazovky (`FieldDef.pasteImages`): Ctrl+V / přetažení obrázku uloží obrázek jako přílohu záznamu
+ * a na místo kurzoru vloží odkaz; pod polem náhledy (klik = celý obrázek).
+ */
+function PasteImagesField({
+  f,
+  value,
+  error,
+  record,
+  disabled,
+  onChange,
+}: {
+  f: FieldMeta;
+  value: unknown;
+  error?: string;
+  record?: { objectId: string; id: string | null; labels: ImageLabels };
+  disabled: boolean;
+  onChange: (name: string, value: unknown) => void;
+}) {
+  const v = value === null || value === undefined ? "" : String(value);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string>();
+  const L = record?.labels;
+  const ids = [...new Set([...v.matchAll(PASTED)].map((m) => m[1]))];
+  const upload = async (files: File[]) => {
+    const imgs = files.filter((x) => x.type.startsWith("image/"));
+    if (!imgs.length || disabled) return false;
+    if (!record?.id) {
+      setErr(L?.pasteAfterSave);
+      return true;
+    }
+    setBusy(true);
+    setErr(undefined);
+    const el = ref.current;
+    const at = el ? el.selectionStart : v.length;
+    let links = "";
+    for (const file of imgs) {
+      const fd = new FormData();
+      fd.set("objectId", record.objectId);
+      fd.set("id", record.id);
+      fd.set("field", f.name);
+      fd.set("file", file);
+      const r = await pasteImageAction(fd);
+      if (!r.ok) {
+        setErr(r.message);
+        break;
+      }
+      links += `${at > 0 || links ? "\n" : ""}![snímek](/api/files/${r.data})\n`;
+    }
+    setBusy(false);
+    if (links) onChange(f.name, v.slice(0, at) + links + v.slice(at));
+    return true;
+  };
+  return (
+    <Field label={f.label} validationMessage={err ?? error} hint={busy ? "…" : (f.help ?? (disabled ? undefined : record?.id ? L?.pasteHint : L?.pasteAfterSave))}>
+      <div>
+        <Textarea
+          ref={ref}
+          value={v}
+          readOnly={disabled}
+          style={{ width: "100%", ...(disabled ? roStyle : {}) }}
+          resize="vertical"
+          rows={4}
+          onChange={(_, d) => !disabled && onChange(f.name, d.value)}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files];
+            if (files.some((x) => x.type.startsWith("image/"))) {
+              e.preventDefault();
+              void upload(files);
+            }
+          }}
+          onDragOver={(e) => {
+            if (!disabled && [...e.dataTransfer.items].some((x) => x.type.startsWith("image/"))) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            const files = [...e.dataTransfer.files];
+            if (files.some((x) => x.type.startsWith("image/"))) {
+              e.preventDefault();
+              void upload(files);
+            }
+          }}
+        />
+        {ids.length > 0 && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            {ids.map((id) => (
+              <a key={id} href={`/api/files/${id}`} target="_blank" rel="noopener">
+                {/* eslint-disable-next-line @next/next/no-img-element -- soubor za přihlášením, ne statický obrázek */}
+                <img src={`/api/files/${id}`} alt="" style={{ maxWidth: 220, maxHeight: 140, objectFit: "contain", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, background: tokens.colorNeutralBackground3 }} />
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    </Field>
+  );
 }
 
 /** Obrázek záznamu: náhled, nahrání tlačítkem nebo přetažením, odebrání. */

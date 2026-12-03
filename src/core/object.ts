@@ -61,6 +61,11 @@ export interface FieldDef {
    */
   image?: boolean;
   /**
+   * text se snímky obrazovky (jako v DevOps): Ctrl+V / přetažení obrázku do pole uloží obrázek jako přílohu záznamu
+   * a vloží do textu odkaz `![snímek](/api/files/<id>)`; pod polem náhledy. Jen u uloženého záznamu.
+   */
+  pasteImages?: boolean;
+  /**
    * finanční dimenze č. 1–6: popisek = název dimenze tenanta, bez aktivní
    * dimenze se pole nezobrazuje (src/server/ui.ts)
    */

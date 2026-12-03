@@ -8,6 +8,8 @@
  *   POST  /api/v1/<objekt>               založení (JSON)
  *   PATCH /api/v1/<objekt>/<id>          úprava (JSON, jen uvedená pole)
  *   POST  /api/v1/<objekt>/<id>/<akce>   akce záznamu (Zaúčtovat…)
+ *   GET   /api/v1/<objekt>/<id>/attachments   přílohy záznamu (poznámky, soubory, snímky obrazovky)
+ *   GET   /api/v1/files/<id>             obsah souboru přílohy (právo číst záznam, ke kterému patří)
  *
  * Mazání přes API není. Chyby: 400 { error, fields }, 401, 403, 404.
  */
@@ -16,6 +18,7 @@ import { fillLabel, resolveLabel } from "@/core/labels";
 import { labelTable, registry } from "@/registry";
 import { apiContext } from "@/server/api";
 import { getRecord, listRecords, runAction, saveRecord } from "@/server/data";
+import { listDocuRefs, readFile } from "@/server/docuref";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -28,8 +31,13 @@ async function handle(req: Request, path: string[], method: "GET" | "POST" | "PA
   const [objectId, id, action] = path;
   try {
     if (!objectId) return json({ scopes, companyId: ctx.companyId, objects: [...registry.objects.values()].filter((o) => scopes.some((s) => s === o.id || o.id.startsWith(`${s}.`))).map((o) => ({ id: o.id, fields: Object.keys(o.fields) })) });
+    if (objectId === "files" && id && method === "GET") {
+      const f = await readFile(ctx, id);
+      return new Response(new Uint8Array(f.data), { headers: { "Content-Type": f.mime, "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
+    }
     const def = registry.objects.get(objectId);
     if (!def) return json({ error: "Neznámý objekt." }, 404);
+    if (method === "GET" && id && action === "attachments") return json(await listDocuRefs(ctx, objectId, id));
     if (method === "GET" && !id) {
       const u = new URL(req.url);
       const filter: RecordData = {};
