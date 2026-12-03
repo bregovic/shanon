@@ -1,5 +1,6 @@
 "use server";
 
+import { sendShareMail, shareMailDraft, type ShareDraft, type ShareSent } from "@/server/share-mail";
 import { markSettleSave, markSettleView, settleSave, settleView, type MarkView, type SettleView } from "@/server/journal-settle";
 import type { SettleCriteria } from "@/modules/gl/settlement";
 import { isEmail } from "@/core/edt";
@@ -1963,6 +1964,26 @@ export async function sendShowcaseInviteAction(recipients: string, note: string)
   const s = await requireSession();
   try {
     return { ok: true, data: await sendShowcaseInvites(s, { recipients, note }) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Odkaz ke sdílení → Poslat e-mailem: předvyplněný předmět a text. */
+export async function shareMailDraftAction(objectId: string, id: string, field: string): Promise<ActionResult<ShareDraft>> {
+  const s = await requireSession();
+  try {
+    return { ok: true, data: await shareMailDraft(s.ctx, objectId, id, field) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Odkaz ke sdílení → Poslat e-mailem: jedné nebo víc adresám (každé zvlášť), poštou firmy. */
+export async function shareMailSendAction(objectId: string, id: string, field: string, input: { to: string; subject: string; body: string }): Promise<ActionResult<ShareSent>> {
+  const s = await requireSession();
+  try {
+    return { ok: true, data: await sendShareMail(s.ctx, objectId, id, field, input) };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

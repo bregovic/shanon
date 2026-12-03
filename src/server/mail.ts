@@ -14,7 +14,7 @@ import { deliverMail, parseAddresses } from "@/modules/int/mail";
 import { addFile, readFile } from "./docuref";
 import { handlersFor, inTenant, type Ctx } from "./data";
 import { printJob } from "./print";
-import { documentMailHtml } from "./mail-templates";
+import { documentMailHtml, mailPlainText } from "./mail-templates";
 import { fillMail, MAIL_DEFAULTS, MAIL_FIELDS, type MailDocKind } from "@/modules/org/mail-template";
 import { registry } from "@/registry";
 import { renderPdf, renderTextPdf } from "./print-pdf";
@@ -215,7 +215,7 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
   try {
     // napojení bez vlastního jména odesílatele: název firmy
     const c = { ...conn, fromName: conn.fromName || prep.fromName };
-    const messageId = await deliverMail(c, { to: prep.to, cc: prep.cc, subject: String(m.subject), text: String(m.body ?? ""), html: prep.html, attachments }, { testTo: prep.testTo, replyTo: prep.replyTo, testNote: prep.testNote, bcc: prep.bcc });
+    const messageId = await deliverMail(c, { to: prep.to, cc: prep.cc, subject: String(m.subject), text: mailPlainText(String(m.body ?? "")), html: prep.html, attachments }, { testTo: prep.testTo, replyTo: prep.replyTo, testNote: prep.testNote, bcc: prep.bcc });
     const test = conn.driver === "mailTest";
     await inTenant(
       ctx,

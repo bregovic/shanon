@@ -18,7 +18,11 @@ V [Dodavatelské portály](/int/portal) založte portál:
 
 - **Jednoduchá adresa**: v [Organizaci](/org/entity) vyplňte **Zkratku pro veřejné odkazy** (např. `kral`) a u portálu **Adresu portálu** (výchozí `doklady`). Odkaz pak je `…/kral/doklady`. Zkratka je jedinečná v celé aplikaci – obsazenou (jiným subjektem) nebo vyhrazenou (názvy modulů) aplikace odmítne. Jedna firma může mít víc portálů (`/kral/faktury`).
 - Bez zkratky má portál odkaz s tajným klíčem (`/portal/…`); **Další ▾ → Nový odkaz** vytvoří nový klíč a starý přestane platit.
-- U odkazu jsou tlačítka **Kopírovat** a **E-mailem** (otevře e-mail s připraveným textem pro dodavatele) a **Otevřít odkaz**.
+- U odkazu jsou tlačítka **Kopírovat**, **E-mailem** a **Otevřít odkaz**.
+- **E-mailem** otevře okno: do pole **Komu** zadejte jednu nebo víc adres oddělených středníkem, upravte předmět a text a **Odeslat**.
+  Každý adresát dostane vlastní e-mail (adresy ostatních nevidí) z pošty firmy – s hlavičkou firmy a tlačítkem
+  **Nahrát doklad** (u portálu smluv **Vyplnit formulář**). Odeslané e-maily najdete v Poště. Kdo chce poslat ze svého
+  poštovního programu, použije **Otevřít v poštovním programu**.
 - **Nadpis a text** stránky, povolené **druhy dokladů**, **povinné IČO**.
 - **Limity** (ochrana před zahlcením): max. velikost souboru (nejvýš 10 MB), počet souborů najednou, počet souborů za hodinu z jedné adresy a za den celkem.
 

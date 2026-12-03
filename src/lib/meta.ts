@@ -38,7 +38,15 @@ export interface FieldMeta {
   /** výběr omezený hodnotou jiného pole: { pole cíle: pole formuláře } */
   lookupFilter?: Record<string, string>;
   /** odkaz ke sdílení (Kopírovat, E-mail) — přeložený předmět a text */
-  share?: { subject: string; body: string; copyLabel: string; mailLabel: string; openLabel: string };
+  share?: {
+    subject: string;
+    body: string;
+    copyLabel: string;
+    mailLabel: string;
+    openLabel: string;
+    /** dialog Poslat e-mailem (víc adres, pošta firmy) */
+    dialog: { title: string; to: string; toHint: string; subject: string; message: string; send: string; mailApp: string; close: string; sent: string; sentTest: string; count: string };
+  };
 }
 
 export const objectHref = (objectId: string, id?: string) =>

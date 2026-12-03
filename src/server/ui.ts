@@ -55,7 +55,28 @@ function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"]
     visibleWhen: f.visibleWhen,
     gridColumn: f.gridColumn,
     lookupFilter: f.lookupFilter,
-    share: f.share ? { subject: t(f.share.subject), body: t(f.share.body), copyLabel: t("@SYS:CopyLink"), mailLabel: t("@SYS:SendLink"), openLabel: t("@SYS:OpenLink") } : undefined,
+    share: f.share
+      ? {
+          subject: t(f.share.subject),
+          body: t(f.share.body),
+          copyLabel: t("@SYS:CopyLink"),
+          mailLabel: t("@SYS:SendLink"),
+          openLabel: t("@SYS:OpenLink"),
+          dialog: {
+            title: t("@SYS:ShareTitle"),
+            to: t("@SYS:ShareTo"),
+            toHint: t("@SYS:ShareToHint"),
+            subject: t("@SYS:ShareSubject"),
+            message: t("@SYS:ShareMessage"),
+            send: t("@SYS:ShareSend"),
+            mailApp: t("@SYS:ShareMailApp"),
+            close: t("@SYS:Close"),
+            sent: t("@SYS:ShareSent"),
+            sentTest: t("@SYS:ShareSentTest"),
+            count: t("@SYS:ShareCount"),
+          },
+        }
+      : undefined,
   };
 }
 
