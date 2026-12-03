@@ -282,3 +282,21 @@ Návod: Nápověda → E-shop."
 - Text e-mailu a patička už nevyzývají k odpovědi na e-mail."
 2026-12-03;fix;Pokladna;QR účtenka – Označit jako zaplacené;;6d19019;"- Oprava: v detailu účtenky (Pokladna → Účtenky) akce Označit jako zaplacené končila hláškou Opravte zvýrazněná pole. Teď se otevře dialog s datem zaplacení, předvyplněné je dnešní datum.
 - V kase (Účtenky směny) je u QR účtenky, která čeká na platbu, tlačítko Označit jako zaplacené; je i na obrazovce účtenky hned po prodeji. V seznamu účtenek směny je vidět stav Čeká na platbu."
+2026-12-03;feature;Testování a vývoj;Náměty, požadavky a releasy;;aba8bd9;"- Moje náměty: výchozí filtr na vlastní náměty (lze zrušit). Pole Přiřazeno – kdo je na tahu (schválit zadání, odpovědět), dostane upozornění.
+- Snímky obrazovky přímo v textu námětu, požadavku i diskuze: Ctrl+V nebo přetažení, velikost tažením za roh, dvojklik = celý obrázek.
+- Požadavek: Vytvořeno (řazení od nejnovějších), stavy Schváleno k vývoji a Schváleno k nasazení, commity řešení.
+- Releasy: evidence, co šlo kdy a kterým commitem na TEST a na PROD; náměty a požadavky mají pole Release.
+- Zpráva vývoje: souhrn nočního běhu a dotazy k rozhodnutí, odeslání e-mailem superuživatelům.
+- Vývojový agent (jen superuživatel, i hromadně): Zpracovat, Naprogramovat, Otestovat, Nasadit na PROD u požadavků i námětů."
+2026-12-03;fix;Testování a vývoj;Upozornění a číslování;;efb10e9;"- Osobní upozornění (odpověď na námět) vidí adresát ve zvonečku v kterékoli své firmě.
+- Číslo nového požadavku / námětu přeskočí čísla použitá v jiné firmě (dřív chyba duplicitního čísla)."
+2026-12-03;change;Ovládání;Mobil – lišta a hlavička;;14c96a6;"- Na mobilu se tlačítka lišty (Nový, Upravit…) zalomí pod drobečky – jsou vidět bez posouvání.
+- Hlavička na mobilu: modul ikonou, firma, zvoneček, profil; Nápověda, Nastavení a Odhlásit v nabídce ⋯."
+2026-12-03;change;Tiskové sestavy;Faktura v9 – patička na dva řádky;;1cfd594;"- V patičce faktury vpravo e-mail a telefon, pod nimi na samostatném řádku web. Neupravené šablony se převedly samy."
+2026-12-03;feature;Adresář a pošta;Účely kontaktů a kopie odeslaných dokladů;;a5081ff;"- Účely kontaktů jako číselník (Adresář → Nastavení): výchozí ve Společných datech pro všechny firmy, vlastní účel firmy ostatní nevidí. U účelu se zaškrtne, kam se e-maily doplní (faktury a zálohy, nabídky, upomínky, účtenky).
+- Faktura, záloha i účtenka e-mailem jde na všechny e-maily odběratele s účelem Fakturace (jinak E-mail pro doklady).
+- Organizace → Kopie odeslaných dokladů: každý doklad odeslaný e-mailem přijde skrytě i na zadaný e-mail."
+2026-12-03;change;Integrace;Ovladače podle druhu;;50bda19;"- Nové napojení nabízí jen ovladače zvoleného druhu, ovladače pojmenované podle připojení (Web Print, RS-232 / USB, Síť – ePOS-Print, Síť – Server Direct Print)."
+2026-12-03;fix;Pokladna;Váha CAS ER Plus a údaje vážení;;cb6ab7a;"- Ověřená váha CAS ER Plus (Dialog 06, 9600 Bd, 7 bitů, lichá parita): po vážení se zboží sundá bez chyby.
+- Po vyprázdnění nákupu nebo zaplacení zmizí nahoře hmotnost a cena posledního vážení."
+2026-12-03;fix;Smlouvy;Nová smlouva bez chyby po výběru partnera;;c987895;"- Nová smlouva se po výběru odběratele uloží i bez částky (dřív hned „Opravte zvýrazněná pole“); částku hlídá výzva k platbě."
