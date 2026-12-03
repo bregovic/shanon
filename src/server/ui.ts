@@ -51,6 +51,7 @@ function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"]
     secret: f.secret,
     image: f.image,
     pasteImages: f.pasteImages,
+    optionsBy: f.optionsBy,
     visibleWhen: f.visibleWhen,
     gridColumn: f.gridColumn,
     lookupFilter: f.lookupFilter,

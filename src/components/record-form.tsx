@@ -103,7 +103,7 @@ export function RecordForm({
                   </Field>
                 ) : (
                 <FieldInput
-                  f={f}
+                  f={optionsFor(f, values)}
                   where={lookupWhere(f, values)}
                   value={values[f.name]}
                   title={titles[f.name]}
@@ -158,6 +158,15 @@ export function lookupWhere(f: FieldMeta, values: Values): Record<string, string
   const w: Record<string, string> = {};
   for (const [target, src] of Object.entries(f.lookupFilter)) if (values[src] !== null && values[src] !== undefined && values[src] !== "") w[target] = String(values[src]);
   return Object.keys(w).length ? w : undefined;
+}
+
+/** výčet s nabídkou podle jiného pole (`optionsBy`): jen povolené hodnoty (vybraná zůstane, i kdyby nepatřila) */
+function optionsFor(f: FieldMeta, values: Values): FieldMeta {
+  if (!f.optionsBy || !f.options) return f;
+  const allowed = f.optionsBy.values[String(values[f.optionsBy.field] ?? "")];
+  if (!allowed) return f;
+  const cur = String(values[f.name] ?? "");
+  return { ...f, options: f.options.filter((o) => allowed.includes(o.value) || o.value === cur) };
 }
 
 /** pole jen ke čtení: vzhled zamčeného, ale text jde vybrat a kopírovat */
