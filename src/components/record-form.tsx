@@ -410,6 +410,7 @@ export interface ImageLabels {
   afterSave: string;
   pasteHint: string;
   pasteAfterSave: string;
+  pasteImageTip: string;
 }
 
 /**
@@ -461,7 +462,7 @@ function PasteImagesField({
   };
   return (
     <Field label={f.label} validationMessage={err ?? error} hint={busy ? "…" : (f.help ?? (disabled ? undefined : record?.id ? L?.pasteHint : L?.pasteAfterSave))}>
-      <ImageTextEditor value={v} readOnly={disabled} onChange={(t) => onChange(f.name, t)} onImages={upload} />
+      <ImageTextEditor value={v} readOnly={disabled} onChange={(t) => onChange(f.name, t)} onImages={upload} imageTitle={L?.pasteImageTip} />
     </Field>
   );
 }
