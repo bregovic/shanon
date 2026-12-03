@@ -6051,34 +6051,40 @@ model QaScenario {
 
 /// qa.issue — generováno z definice objektu
 model QaIssue {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  tenantId     String    @map("tenant_id") @db.Uuid
-  issueNum     String    @map("issue_num") @db.VarChar(20)
-  type         String    @default("change") @db.VarChar(40)
-  title        String    @db.VarChar(255)
-  featureId    String?   @map("feature_id") @db.Uuid
-  scenarioId   String?   @map("scenario_id") @db.Uuid
-  parentId     String?   @map("parent_id") @db.Uuid
-  priority     String    @default("medium") @db.VarChar(40)
-  status       String    @default("new") @db.VarChar(40)
-  order        Int?
-  priorityRank Int?      @map("priority_rank")
-  reportedBy   String?   @map("reported_by") @db.VarChar(120)
-  assignedTo   String?   @map("assigned_to") @db.VarChar(120)
-  dueDate      DateTime? @map("due_date") @db.Date
-  description  String?
-  resolution   String?
-  createdOn    DateTime? @map("created_on")
-  ext          Json      @default("{}")
-  version      Int       @default(1)
-  createdAt    DateTime  @default(now()) @map("created_at")
-  createdBy    String?   @map("created_by") @db.Uuid
-  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy    String?   @map("updated_by") @db.Uuid
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  issueNum        String    @map("issue_num") @db.VarChar(20)
+  type            String    @default("change") @db.VarChar(40)
+  title           String    @db.VarChar(255)
+  featureId       String?   @map("feature_id") @db.Uuid
+  scenarioId      String?   @map("scenario_id") @db.Uuid
+  parentId        String?   @map("parent_id") @db.Uuid
+  priority        String    @default("medium") @db.VarChar(40)
+  status          String    @default("new") @db.VarChar(40)
+  order           Int?
+  priorityRank    Int?      @map("priority_rank")
+  reportedBy      String?   @map("reported_by") @db.VarChar(120)
+  assignedTo      String?   @map("assigned_to") @db.VarChar(120)
+  dueDate         DateTime? @map("due_date") @db.Date
+  description     String?
+  resolution      String?
+  createdOn       DateTime? @map("created_on")
+  releaseId       String?   @map("release_id") @db.Uuid
+  commits         String?   @db.VarChar(300)
+  devRequest      String?   @map("dev_request") @db.VarChar(40)
+  devRequestedAt  DateTime? @map("dev_requested_at")
+  devDispatchedAt DateTime? @map("dev_dispatched_at")
+  ext             Json      @default("{}")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?   @map("updated_by") @db.Uuid
 
   feature           QaFeature?    @relation("QaIssue_feature", fields: [featureId], references: [id], onDelete: Restrict)
   scenario          QaScenario?   @relation("QaIssue_scenario", fields: [scenarioId], references: [id], onDelete: Restrict)
   parent            QaIssue?      @relation("QaIssue_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  release           QaRelease?    @relation("QaIssue_release", fields: [releaseId], references: [id], onDelete: Restrict)
   qaIssue_parent    QaIssue[]     @relation("QaIssue_parent")
   qaIssueItem_issue QaIssueItem[] @relation("QaIssueItem_issue")
   qaComment_issue   QaComment[]   @relation("QaComment_issue")
@@ -6090,6 +6096,8 @@ model QaIssue {
   @@index([featureId])
   @@index([scenarioId])
   @@index([parentId])
+  @@index([releaseId])
+  @@index([tenantId, devRequest, devDispatchedAt])
   @@map("qa_issue")
 }
 
@@ -6169,35 +6177,66 @@ model QaChangelog {
 
 /// qa.feedback — generováno z definice objektu
 model QaFeedback {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  tenantId     String    @map("tenant_id") @db.Uuid
-  feedbackNum  String    @map("feedback_num") @db.VarChar(20)
-  kind         String    @default("idea") @db.VarChar(40)
-  title        String    @db.VarChar(255)
-  text         String?
-  featureId    String?   @map("feature_id") @db.Uuid
-  page         String?   @db.VarChar(300)
-  status       String    @default("new") @db.VarChar(40)
-  authorUserId String?   @map("author_user_id") @db.VarChar(36)
-  author       String?   @db.VarChar(120)
-  postedAt     DateTime? @map("posted_at") @db.Date
-  issueId      String?   @map("issue_id") @db.Uuid
-  reply        String?
-  ext          Json      @default("{}")
-  version      Int       @default(1)
-  createdAt    DateTime  @default(now()) @map("created_at")
-  createdBy    String?   @map("created_by") @db.Uuid
-  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy    String?   @map("updated_by") @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  feedbackNum    String    @map("feedback_num") @db.VarChar(20)
+  kind           String    @default("idea") @db.VarChar(40)
+  title          String    @db.VarChar(255)
+  text           String?
+  featureId      String?   @map("feature_id") @db.Uuid
+  page           String?   @db.VarChar(300)
+  status         String    @default("new") @db.VarChar(40)
+  authorUserId   String?   @map("author_user_id") @db.VarChar(36)
+  author         String?   @db.VarChar(120)
+  postedAt       DateTime? @map("posted_at") @db.Date
+  issueId        String?   @map("issue_id") @db.Uuid
+  reply          String?
+  assignedUserId String?   @map("assigned_user_id") @db.VarChar(36)
+  releaseId      String?   @map("release_id") @db.Uuid
+  ext            Json      @default("{}")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
 
   feature QaFeature? @relation("QaFeedback_feature", fields: [featureId], references: [id], onDelete: Restrict)
   issue   QaIssue?   @relation("QaFeedback_issue", fields: [issueId], references: [id], onDelete: Restrict)
+  release QaRelease? @relation("QaFeedback_release", fields: [releaseId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, feedbackNum])
   @@index([tenantId])
   @@index([featureId])
   @@index([issueId])
+  @@index([releaseId])
   @@map("qa_feedback")
+}
+
+/// qa.release — generováno z definice objektu
+model QaRelease {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  releaseNum String    @map("release_num") @db.VarChar(20)
+  title      String    @db.VarChar(255)
+  status     String    @default("planned") @db.VarChar(40)
+  testCommit String?   @map("test_commit") @db.VarChar(40)
+  testAt     DateTime? @map("test_at")
+  prodCommit String?   @map("prod_commit") @db.VarChar(40)
+  prodAt     DateTime? @map("prod_at")
+  notes      String?
+  ext        Json      @default("{}")
+  version    Int       @default(1)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?   @map("updated_by") @db.Uuid
+
+  qaIssue_release    QaIssue[]    @relation("QaIssue_release")
+  qaFeedback_release QaFeedback[] @relation("QaFeedback_release")
+
+  @@unique([tenantId, releaseNum])
+  @@index([tenantId])
+  @@map("qa_release")
 }
 
 /// qa.devReport — generováno z definice objektu
