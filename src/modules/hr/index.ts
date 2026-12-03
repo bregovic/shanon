@@ -35,7 +35,7 @@ export const employee = defineObject({
     // dodavatel pro proplácení výdajů (prázdné = při prvním dokladu k proplacení se založí s profilem ZAM)
     vendorId: { edt: refEdt("ap.vendor", "@HR:Vendor"), optionalRef: true, help: "@HR:VendorHelp" },
     /** uživatel systému = tento zaměstnanec (výkaz práce předvyplní „mě“) */
-    userId: { edt: Edts.User, help: "@HR:UserHelp" },
+    userId: { edt: Edts.User, help: "@HR:UserHelp", allUsers: true },
     portalInvitedAt: { edt: Edts.DateTime, label: "@HR:PortalInvitedAt", readOnly: true },
     portalLastLogin: { edt: Edts.DateTime, label: "@HR:PortalLastLogin", readOnly: true },
     note: { edt: Edts.Notes },
@@ -296,7 +296,7 @@ export default defineModule({
       InviteNoEmail: "Zaměstnanec {num} nemá e-mail.",
       InviteNoAccess: "Zaměstnanec {num} nemá přístup do Portálu.",
       InviteSent: "Pozvánka odeslána: {email}",
-      UserHelp: "Uživatel systému, který je tímto zaměstnancem – nový pracovní výkaz mu předvyplní jeho kartu.",
+      UserHelp: "Uživatel systému, který je tímto zaměstnancem – nový pracovní výkaz mu předvyplní jeho kartu. Nabízí všechny uživatele organizace; kdo k firmě nemá přístup, dostane ho při uložení (bez rolí).",
       UserTaken: "Uživatel už je přiřazen jinému zaměstnanci.",
       Hours: "Hodiny",
       StOpen: "K fakturaci",
@@ -382,7 +382,7 @@ export default defineModule({
       InviteNoEmail: "Employee {num} has no e-mail.",
       InviteNoAccess: "Employee {num} has no Portal access.",
       InviteSent: "Invitation sent: {email}",
-      UserHelp: "System user who is this employee – a new timesheet is prefilled with their card.",
+      UserHelp: "System user who is this employee – a new timesheet is prefilled with their card. Offers all users of the organization; a user without access to the company gets it on save (no roles).",
       UserTaken: "The user is already assigned to another employee.",
       Hours: "Hours",
       StOpen: "To invoice",

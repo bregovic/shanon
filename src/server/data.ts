@@ -64,6 +64,8 @@ export interface Ctx {
   dims?: { slot: number; name: string }[];
   /** uživatelé s přístupem k aktuální firmě (výběr v polích typu uživatel) */
   users?: { id: string; name: string; role?: string }[];
+  /** všichni aktivní uživatelé organizace (pole typu uživatel s `FieldDef.allUsers`) */
+  tenantUsers?: { id: string; name: string; role?: string }[];
 }
 
 export interface ListParams {
@@ -543,6 +545,28 @@ export class Session {
   }
 
   /** Filtr pole typu uživatel: „me“ / „já“ = přihlášený, `""` / `!""` = (ne)vyplněno, jinak část jména nebo e-mailu (`!` = ne). */
+  /**
+   * `FieldDef.allUsers`: uživatel vybraný z celé organizace, který k firmě nemá přístup, ho dostane (bez rolí — práva
+   * mu dál nastavuje správce). Smí jen superuživatel nebo správce firmy. Přiřazení jen přes správu (aplikační role
+   * k `sys_user_company` práva nemá).
+   */
+  private async grantCompanyAccess(def: ObjectDef, data: RecordData, merged: RecordData, errors: ValidationErrors) {
+    // kdo k firmě přístup má, ví relace (`Ctx.users`: superuživatelé + přiřazení); bez seznamu (skripty) nic
+    if (!this.ctx.users) return;
+    for (const [name, f] of Object.entries(def.fields)) {
+      if (!f.edt.user || !f.allUsers || !(name in data) || !merged[name]) continue;
+      const userId = String(merged[name]);
+      if (this.ctx.users.some((u) => u.id === userId)) continue;
+      if (this.ctx.role !== "admin" && !this.ctx.perms.companyAdmin) {
+        errors[name] = "@SYS:UserNoCompanyAccess";
+        throw new UserError("@SYS:FixErrors", {}, errors);
+      }
+      // zápis až po potvrzení transakce (inTenant) — jiné spojení uprostřed transakce by čekalo
+      accessGrants.set(this.tx, [...(accessGrants.get(this.tx) ?? []), userId]);
+      this.api().warn?.("@SYS:UserGrantedCompany");
+    }
+  }
+
   private async userWhere(field: string, expr: string): Promise<RecordData | null> {
     const e = expr.trim();
     if (!e) return null;
@@ -810,6 +834,9 @@ export class Session {
     }
     if (Object.keys(errors).length) throw new UserError("@SYS:FixErrors", {}, errors);
 
+    // pole typu uživatel se všemi uživateli organizace (`allUsers`): vybraný bez přístupu k firmě ho dostane (bez rolí)
+    if (!opts.system && !this.system && this.ctx.companyId) await this.grantCompanyAccess(def, data, merged, errors);
+
     // poslední hodnoty uživatele (rememberLast) — jen uložení uživatelem, ne logika modulů
     if (!opts.system && !this.system) await this.rememberLast(def, merged);
 
@@ -980,18 +1007,27 @@ export class Session {
 // Veřejné API (volají server actions a stránky)
 // ---------------------------------------------------------------------------
 
-export function inTenant<T>(ctx: Ctx, fn: (s: Session) => Promise<T>, client?: PrismaClient): Promise<T> {
-  return withTenant(
+/** přístupy k firmě k zapsání po potvrzení transakce (`FieldDef.allUsers`) — transakce → uživatelé */
+const accessGrants = new WeakMap<Tx, string[]>();
+
+export async function inTenant<T>(ctx: Ctx, fn: (s: Session) => Promise<T>, client?: PrismaClient): Promise<T> {
+  let grants: string[] = [];
+  const out = await withTenant(
     ctx.tenantId,
     async (tx) => {
       const s = new Session(tx, ctx.shared || !ctx.companyId ? ctx : { ...ctx, shared: await sharedMap(tx, ctx.tenantId, ctx.companyId) });
-      const out = await fn(s);
+      const res = await fn(s);
       // spouštěče workflow nasbírané během operace (založení, akce) — ve stejné transakci
       await flushWorkflow(s);
-      return out;
+      grants = accessGrants.get(tx) ?? [];
+      return res;
     },
     client ?? prisma,
   );
+  // přiřazení k firmě čte a zapisuje jen správa (aplikační role k sys_user_company práva nemá)
+  if (grants.length && ctx.companyId)
+    await (client ?? prisma).sysUserCompany.createMany({ data: [...new Set(grants)].map((userId) => ({ userId, companyId: ctx.companyId!, tenantId: ctx.tenantId, admin: false, roleIds: [] })), skipDuplicates: true });
+  return out;
 }
 
 /** Sdílené číselníky firmy: objekt → firma virtuální společnosti, kde leží. */
