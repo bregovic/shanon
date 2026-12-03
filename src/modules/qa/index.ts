@@ -332,6 +332,30 @@ export const feedback = defineObject({
   actions: [{ id: "createIssue", label: "@QA:FbCreateIssue", when: { field: "issueId", equals: null } }],
 });
 
+/**
+ * Zpráva vývoje (noční běh): souhrn, co se opravilo a nasadilo na TEST, a dotazy k rozhodnutí. Zakládá ji vývojový agent
+ * přes API; Odeslat e-mailem ji pošle superuživatelům organizace (akce mimo transakci, `src/server/dev-report.ts`).
+ */
+export const devReport = defineObject({
+  id: "qa.devReport",
+  table: "qa_dev_report",
+  label: "@QA:DevReport",
+  labelPlural: "@QA:DevReports",
+  scope: "tenant",
+  fields: {
+    runDate: { edt: Edts.TransDate, label: "@QA:RunDate", mandatory: true, default: "$today" },
+    title: { edt: Edts.Description, label: "@QA:Title", mandatory: true },
+    summary: { edt: Edts.Notes, label: "@QA:DevSummary", pasteImages: true },
+    questions: { edt: Edts.Notes, label: "@QA:DevQuestions", help: "@QA:DevQuestionsHelp" },
+    sentAt: { edt: Edts.DateTime, label: "@QA:SentAt", readOnly: true },
+  },
+  titleField: "title",
+  list: ["runDate", "title", "sentAt"],
+  form: [{ label: "@SYS:General", fields: ["runDate", "title", "summary", "questions", "sentAt"] }],
+  defaultSort: { field: "runDate", dir: "desc" },
+  actions: [{ id: "send", label: "@QA:DevSend", outside: true }],
+});
+
 /** stav námětu → label (text upozornění zadavateli) */
 const STATUS_LABEL: Record<string, string> = { new: "New", read: "FbRead", planned: "FbPlanned", done: "Done", rejected: "Rejected" };
 
@@ -458,9 +482,9 @@ export default defineModule({
   icon: "Beaker",
   dependsOn: ["sys"],
   enums: [FeatureStatus, TestStage, TestResult, IssueType, Priority, IssueStatus, ItemStatus, ChangeKind, FeedbackKind, FeedbackStatus],
-  objects: [feature, scenario, issue, issueItem, comment, changelog, feedback],
+  objects: [feature, scenario, issue, issueItem, comment, changelog, feedback, devReport],
   menu: [
-    { label: "@QA:Module", items: [{ object: "qa.feedback", href: "/qa/feedback?filter.authorUserId=me", label: "@QA:MyFeedbacks" }, { object: "qa.feedback" }, { object: "qa.issue" }, { object: "qa.scenario" }, { object: "qa.changelog" }] },
+    { label: "@QA:Module", items: [{ object: "qa.feedback", href: "/qa/feedback?filter.authorUserId=me", label: "@QA:MyFeedbacks" }, { object: "qa.feedback" }, { object: "qa.issue" }, { object: "qa.scenario" }, { object: "qa.changelog" }, { object: "qa.devReport" }] },
     { label: "@QA:Module", kind: "functions", items: [{ href: "/qa/aktuality", label: "@QA:News" }, { href: "/qa/prezentace", label: "@QA:ShowcaseInvite", superOnly: true }] },
     { label: "@SYS:Setup", items: [{ object: "qa.feature" }] },
   ],
@@ -475,6 +499,18 @@ export default defineModule({
       Feedback: "Námět",
       Feedbacks: "Náměty a zpětná vazba",
       MyFeedbacks: "Moje náměty",
+      DevReport: "Zpráva vývoje",
+      DevReports: "Zprávy vývoje",
+      RunDate: "Datum běhu",
+      DevSummary: "Souhrn",
+      DevQuestions: "Dotazy k rozhodnutí",
+      DevQuestionsHelp: "Co vývoj potřebuje vědět – nejasné náměty, větší změny, konzultace. Prázdné = nic.",
+      SentAt: "Odesláno",
+      DevSend: "Odeslat e-mailem",
+      DevMailSubject: "Shanon – zpráva vývoje {date}: {title}",
+      DevMailQuestions: "Potřebuji vaše rozhodnutí",
+      DevMailOpen: "Otevřít zprávu",
+      DevNoRecipients: "Organizace nemá superuživatele s e-mailem.",
       FeedbackNum: "Číslo",
       FeedbackKind: "Druh",
       FeedbackStatus: "Stav",
@@ -617,6 +653,18 @@ export default defineModule({
       Feedback: "Suggestion",
       Feedbacks: "Suggestions and feedback",
       MyFeedbacks: "My suggestions",
+      DevReport: "Development report",
+      DevReports: "Development reports",
+      RunDate: "Run date",
+      DevSummary: "Summary",
+      DevQuestions: "Questions to decide",
+      DevQuestionsHelp: "What development needs to know – unclear suggestions, larger changes, consultations. Empty = nothing.",
+      SentAt: "Sent",
+      DevSend: "Send by e-mail",
+      DevMailSubject: "Shanon – development report {date}: {title}",
+      DevMailQuestions: "Your decision is needed",
+      DevMailOpen: "Open report",
+      DevNoRecipients: "The organization has no superuser with an e-mail.",
       FeedbackNum: "Number",
       FeedbackKind: "Kind",
       FeedbackStatus: "Status",

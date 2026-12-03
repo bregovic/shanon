@@ -261,6 +261,19 @@ export function demoInviteMail(t: T, p: { name: string; email: string; company: 
   });
 }
 
+/** Zpráva vývoje (noční běh) superuživatelům: souhrn, tlačítko na zprávu, dotazy k rozhodnutí. */
+export function devReportMail(t: T, p: { title: string; date: string; summary: string; questions: string; link: string }) {
+  const paras = (x: string) => x.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return render({
+    subject: t("@QA:DevMailSubject", { date: p.date, title: p.title }),
+    title: p.title,
+    intro: paras(p.summary).slice(0, 60),
+    button: { label: t("@QA:DevMailOpen"), href: p.link },
+    blocks: p.questions.trim() ? [{ heading: t("@QA:DevMailQuestions"), items: paras(p.questions) }] : [],
+    footer: t("@INT:MailDemoFooter"),
+  });
+}
+
 /** Zvací e-mail na prezentační stránku (Testování a vývoj → Prezentace a pozvánky). */
 export function showcaseInviteMail(
   t: T,
