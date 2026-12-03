@@ -1060,7 +1060,7 @@ export const invoicePrintable: PrintableDef = {
 async function advanceDataset(data: DataApi, companyId: string | null, id: string) {
   const adv = await data.get("ar.advance", id);
   if (!adv) throw new Error("not found");
-  const company = await companyData(data, companyId, (adv.currencyId as string) ?? null);
+  const company = await companyData(data, companyId, (adv.currencyId as string) ?? null, (adv.bankAccountId as string) ?? null);
   const cust = await data.get("ar.customer", String(adv.customerId));
   const subj = cust ? await data.get("gab.subject", String(cust.subjectId)) : null;
   const [addr] = subj ? await data.find("gab.address", { subjectId: subj.id }, { take: 1 }) : [];
@@ -1168,7 +1168,7 @@ function termsWithHeading(t: string): string {
 async function agreementDataset(data: DataApi, companyId: string | null, id: string) {
   const agr = await data.get("ar.agreement", id);
   if (!agr) throw new Error("not found");
-  const company = await companyData(data, companyId, (agr.currencyId as string) ?? null);
+  const company = await companyData(data, companyId, (agr.currencyId as string) ?? null, (agr.bankAccountId as string) ?? null);
   const cust = await data.get("ar.customer", String(agr.customerId));
   const subj = cust ? await data.get("gab.subject", String(cust.subjectId)) : null;
   const addrs = subj ? await data.find("gab.address", { subjectId: subj.id }, { take: 5 }) : [];

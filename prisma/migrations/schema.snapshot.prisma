@@ -2474,6 +2474,7 @@ model ArAgreement {
   dueDate        DateTime? @map("due_date") @db.Date
   vs             String?   @db.VarChar(10)
   cardNumber     String?   @map("card_number") @db.VarChar(40)
+  bankAccountId  String?   @map("bank_account_id") @db.Uuid
   orderId        String?   @map("order_id") @db.Uuid
   advanceId      String?   @map("advance_id") @db.Uuid
   blockedDate    DateTime? @map("blocked_date") @db.Date
@@ -2494,6 +2495,7 @@ model ArAgreement {
   customer                      ArCustomer            @relation("ArAgreement_customer", fields: [customerId], references: [id], onDelete: Restrict)
   item                          InvItem?              @relation("ArAgreement_item", fields: [itemId], references: [id], onDelete: Restrict)
   currency                      SysCurrency?          @relation("ArAgreement_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  bankAccount                   BankAccount?          @relation("ArAgreement_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   order                         ArOrder?              @relation("ArAgreement_order", fields: [orderId], references: [id], onDelete: Restrict)
   advance                       ArAdvance?            @relation("ArAgreement_advance", fields: [advanceId], references: [id], onDelete: Restrict)
   paymentLog                    IntLog?               @relation("ArAgreement_paymentLog", fields: [paymentLogId], references: [id], onDelete: Restrict)
@@ -2509,6 +2511,7 @@ model ArAgreement {
   @@index([customerId])
   @@index([itemId])
   @@index([currencyId])
+  @@index([bankAccountId])
   @@index([orderId])
   @@index([advanceId])
   @@index([paymentLogId])
@@ -2787,6 +2790,7 @@ model ArAdvance {
   dueDate       DateTime? @map("due_date") @db.Date
   currencyId    String?   @map("currency_id") @db.Uuid
   vs            String?   @db.VarChar(10)
+  bankAccountId String?   @map("bank_account_id") @db.Uuid
   description   String?   @db.VarChar(255)
   amount        Decimal   @db.Decimal(18, 2)
   taxCodeId     String?   @map("tax_code_id") @db.Uuid
@@ -2809,6 +2813,7 @@ model ArAdvance {
   customer                            ArCustomer            @relation("ArAdvance_customer", fields: [customerId], references: [id], onDelete: Restrict)
   order                               ArOrder?              @relation("ArAdvance_order", fields: [orderId], references: [id], onDelete: Restrict)
   currency                            SysCurrency?          @relation("ArAdvance_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  bankAccount                         BankAccount?          @relation("ArAdvance_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   taxCode                             TaxCode?              @relation("ArAdvance_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
   agreement                           ArAgreement?          @relation("ArAdvance_agreement", fields: [agreementId], references: [id], onDelete: Restrict)
   glJournalSettlement_customerAdvance GlJournalSettlement[] @relation("GlJournalSettlement_customerAdvance")
@@ -2822,6 +2827,7 @@ model ArAdvance {
   @@index([customerId])
   @@index([orderId])
   @@index([currencyId])
+  @@index([bankAccountId])
   @@index([taxCodeId])
   @@index([agreementId])
   @@map("ar_advance")
@@ -3102,6 +3108,7 @@ model ApAgreement {
   dueDate        DateTime? @map("due_date") @db.Date
   vs             String?   @db.VarChar(10)
   cardNumber     String?   @map("card_number") @db.VarChar(40)
+  bankAccountId  String?   @map("bank_account_id") @db.Uuid
   orderId        String?   @map("order_id") @db.Uuid
   advanceId      String?   @map("advance_id") @db.Uuid
   blockedDate    DateTime? @map("blocked_date") @db.Date
@@ -3122,6 +3129,7 @@ model ApAgreement {
   vendor                    ApVendor          @relation("ApAgreement_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   item                      InvItem?          @relation("ApAgreement_item", fields: [itemId], references: [id], onDelete: Restrict)
   currency                  SysCurrency?      @relation("ApAgreement_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  bankAccount               BankAccount?      @relation("ApAgreement_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   order                     ApOrder?          @relation("ApAgreement_order", fields: [orderId], references: [id], onDelete: Restrict)
   advance                   ApAdvance?        @relation("ApAgreement_advance", fields: [advanceId], references: [id], onDelete: Restrict)
   paymentLog                IntLog?           @relation("ApAgreement_paymentLog", fields: [paymentLogId], references: [id], onDelete: Restrict)
@@ -3135,6 +3143,7 @@ model ApAgreement {
   @@index([vendorId])
   @@index([itemId])
   @@index([currencyId])
+  @@index([bankAccountId])
   @@index([orderId])
   @@index([advanceId])
   @@index([paymentLogId])
@@ -3408,6 +3417,7 @@ model ApAdvance {
   dueDate       DateTime? @map("due_date") @db.Date
   currencyId    String?   @map("currency_id") @db.Uuid
   vs            String?   @db.VarChar(10)
+  bankAccountId String?   @map("bank_account_id") @db.Uuid
   description   String?   @db.VarChar(255)
   amount        Decimal   @db.Decimal(18, 2)
   taxCodeId     String?   @map("tax_code_id") @db.Uuid
@@ -3430,6 +3440,7 @@ model ApAdvance {
   vendor                            ApVendor              @relation("ApAdvance_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   order                             ApOrder?              @relation("ApAdvance_order", fields: [orderId], references: [id], onDelete: Restrict)
   currency                          SysCurrency?          @relation("ApAdvance_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  bankAccount                       BankAccount?          @relation("ApAdvance_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   taxCode                           TaxCode?              @relation("ApAdvance_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
   agreement                         ApAgreement?          @relation("ApAdvance_agreement", fields: [agreementId], references: [id], onDelete: Restrict)
   glJournalSettlement_vendorAdvance GlJournalSettlement[] @relation("GlJournalSettlement_vendorAdvance")
@@ -3442,6 +3453,7 @@ model ApAdvance {
   @@index([vendorId])
   @@index([orderId])
   @@index([currencyId])
+  @@index([bankAccountId])
   @@index([taxCodeId])
   @@index([agreementId])
   @@map("ap_advance")
@@ -3588,12 +3600,17 @@ model BankAccount {
   glJournal_offsetBankAccount     GlJournal[]          @relation("GlJournal_offsetBankAccount")
   glJournalLine_bankAccount       GlJournalLine[]      @relation("GlJournalLine_bankAccount")
   glJournalLine_offsetBankAccount GlJournalLine[]      @relation("GlJournalLine_offsetBankAccount")
+  arAgreement_bankAccount         ArAgreement[]        @relation("ArAgreement_bankAccount")
   arInvoice_bankAccount           ArInvoice[]          @relation("ArInvoice_bankAccount")
+  arAdvance_bankAccount           ArAdvance[]          @relation("ArAdvance_bankAccount")
+  apAgreement_bankAccount         ApAgreement[]        @relation("ApAgreement_bankAccount")
+  apAdvance_bankAccount           ApAdvance[]          @relation("ApAdvance_bankAccount")
   bankAccountMethod_bankAccount   BankAccountMethod[]  @relation("BankAccountMethod_bankAccount")
   bankStatement_bankAccount       BankStatement[]      @relation("BankStatement_bankAccount")
   bankPaymentMethod_bankAccount   BankPaymentMethod[]  @relation("BankPaymentMethod_bankAccount")
   bankPaymentOrder_bankAccount    BankPaymentOrder[]   @relation("BankPaymentOrder_bankAccount")
   posRegister_qrBankAccount       PosRegister[]        @relation("PosRegister_qrBankAccount")
+  intPortal_bankAccount           IntPortal[]          @relation("IntPortal_bankAccount")
 
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
@@ -4826,6 +4843,7 @@ model IntPortal {
   purpose          String   @default("documents") @db.VarChar(40)
   agreementTerms   String?  @map("agreement_terms")
   agreementGroupId String?  @map("agreement_group_id") @db.Uuid
+  bankAccountId    String?  @map("bank_account_id") @db.Uuid
   tariffGroupId    String?  @map("tariff_group_id") @db.Uuid
   formId           String?  @map("form_id") @db.Uuid
   mailAgreement    Boolean  @default(true) @map("mail_agreement")
@@ -4871,6 +4889,7 @@ model IntPortal {
 
   company                SysCompany        @relation("IntPortal_company", fields: [companyId], references: [id], onDelete: Restrict)
   agreementGroup         ArGroup?          @relation("IntPortal_agreementGroup", fields: [agreementGroupId], references: [id], onDelete: Restrict)
+  bankAccount            BankAccount?      @relation("IntPortal_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   tariffGroup            InvItemGroup?     @relation("IntPortal_tariffGroup", fields: [tariffGroupId], references: [id], onDelete: Restrict)
   form                   IntForm?          @relation("IntPortal_form", fields: [formId], references: [id], onDelete: Restrict)
   register               PosRegister?      @relation("IntPortal_register", fields: [registerId], references: [id], onDelete: Restrict)
@@ -4880,6 +4899,7 @@ model IntPortal {
 
   @@index([tenantId, companyId])
   @@index([agreementGroupId])
+  @@index([bankAccountId])
   @@index([tariffGroupId])
   @@index([formId])
   @@index([registerId])

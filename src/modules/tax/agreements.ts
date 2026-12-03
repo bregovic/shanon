@@ -118,6 +118,8 @@ export function agreementObject(m: string, L: (k: string) => string, partnerId: 
       vs: { edt: defineEdt({ id: "AgrVs", kind: "string", label: "@TAX:Vs", maxLength: 10, pattern: /^\d{0,10}$/ }), help: "@TAX:AgrVsHelp" },
       /** číslo členské karty (fitness, klub) */
       cardNumber: { edt: defineEdt({ id: "AgrCardNumber", kind: "string", label: "@TAX:AgrCardNumber", maxLength: 40, transform: "trim" }) },
+      /** náš účet pro platby smlouvy (QR na záloze, faktury splátek); prázdné = výchozí účet firmy */
+      bankAccountId: { edt: refEdt("bank.account", "@TAX:OurBankAccount"), optionalRef: true },
       orderId: { edt: refEdt(`${m}.order`, L("Order")), readOnly: true },
       advanceId: { edt: refEdt(`${m}.advance`, L("Advance")), readOnly: true },
       blockedDate: { edt: Edts.TransDate, label: "@TAX:AgrBlockedDate", readOnly: true },
@@ -134,7 +136,7 @@ export function agreementObject(m: string, L: (k: string) => string, partnerId: 
     titleRef: partnerId,
     list: ["agreementNum", partnerId, "itemId", "amount", "periodMonths", "startDate", "paidUntil", "dueDate", "status"],
     form: [
-      { label: "@TAX:Header", fields: ["agreementNum", partnerId, "itemId", "description", "status", "vs", "cardNumber"] },
+      { label: "@TAX:Header", fields: ["agreementNum", partnerId, "itemId", "description", "status", "vs", "cardNumber", "bankAccountId"] },
       { label: "@TAX:AgrTerm", fields: ["quantity", "amount", "currencyId", "periodMonths", "startDate", "startOnPayment", "endDate", "autoRenew"] },
       { label: "@TAX:AgrPayment", fields: ["paidUntil", "periodFrom", "periodTo", "dueDate", "orderId", "advanceId", "blockedDate", "paymentLogId"] },
       { label: "@TAX:AgrSigned", fields: ["signedAt", "formText", "terms", "notes"] },
@@ -257,6 +259,7 @@ export async function requestAgreementPayment(data: DataApi, docs: AgreementDocs
     issueDate: today,
     dueDate: addDays(today, prm.dueDays),
     agreementId: agr.id,
+    bankAccountId: agr.bankAccountId ?? null,
   });
   await data.update(docs.agreement, String(agr.id), {
     status: agr.status === "active" ? "active" : "awaiting",
@@ -536,7 +539,7 @@ export async function invoiceScheduleLine(data: DataApi, docs: AgreementDocs, li
   const inv = await invoiceFromOrder(data, docs, o);
   const due = addDays(today, prm.dueDays);
   const taxDate = line.paymentDate ? String(line.paymentDate).slice(0, 10) : today;
-  await data.update(docs.cfg.header, String(inv.id), { vs: agr.vs ?? null, dueDate: due, taxDate, agreementId: agr.id });
+  await data.update(docs.cfg.header, String(inv.id), { vs: agr.vs ?? null, dueDate: due, taxDate, agreementId: agr.id, ...(agr.bankAccountId ? { bankAccountId: agr.bankAccountId } : {}) });
   await postInvoice(data, data.companyId ?? null, docs.cfg, (await data.get(docs.cfg.header, String(inv.id)))!);
   await data.update(docs.agreementLine, String(line.id), { status: "invoiced", invoiceId: inv.id, dueDate: due });
   await data.update(docs.agreement, String(agr.id), { dueDate: due });
