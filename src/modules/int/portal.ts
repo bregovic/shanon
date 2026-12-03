@@ -4,7 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
-import { SHOP_PATHS } from "@/lib/reserved-paths";
+import { SHOP_PATHS, isPublicSlug, suggestSlug } from "@/lib/reserved-paths";
 
 /** Nový tajný klíč odkazu (24 bajtů, base64url). */
 export const newPortalToken = () => randomBytes(24).toString("base64url");
@@ -50,6 +50,14 @@ export const portalHandlers: Record<string, ObjectHandlers> = {
     async beforeSave(ctx, d) {
       if (!d.token) d.token = newPortalToken();
       if (d.slug) d.slug = String(d.slug).trim().toLowerCase();
+      // bez adresy: z názvu portálu (jiný portál firmy ji mít nesmí)
+      if (!d.slug && d.name) {
+        const taken = new Set((await ctx.data.find("int.portal", {}, { take: 200 })).filter((p) => p.id !== d.id).map((p) => String(p.slug ?? "")));
+        for (let n = 1; n < 50 && !d.slug; n++) {
+          const cand = suggestSlug(String(d.name), n);
+          if (!taken.has(cand) && !SHOP_PATHS.has(cand)) d.slug = cand;
+        }
+      }
       // adresy e-shopu (/<zkratka>/kosik…) portál obsadit nesmí
       if (d.slug && SHOP_PATHS.has(String(d.slug))) return { slug: "@INT:SlugTaken" };
       const simple = await simplePath(ctx.data, d.slug);
@@ -66,6 +74,18 @@ export const portalHandlers: Record<string, ObjectHandlers> = {
     },
     /** jednoduchá adresa je jedinečná v celé aplikaci */
     async afterSave(ctx, d) {
+      // organizace bez zkratky: vygenerovat z názvu (krátká adresa /<zkratka>/<portál>); uložení organizace přepočte odkazy portálů
+      if (d.slug && ctx.data.claimGlobalKey) {
+        const [ent] = await ctx.data.find("org.entity", {}, { take: 1 }).catch(() => [] as RecordData[]);
+        const name = String(ent?.tradeName || ent?.legalName || "");
+        if (ent && !ent.publicSlug && name)
+          for (let n = 1; n < 50; n++) {
+            const cand = suggestSlug(name, n);
+            if (!isPublicSlug(cand) || !(await ctx.data.claimGlobalKey("entity", cand, String(ent.id)))) continue;
+            await ctx.data.update("org.entity", String(ent.id), { publicSlug: cand });
+            break;
+          }
+      }
       const simple = await simplePath(ctx.data, d.slug);
       if (ctx.data.claimGlobalKey && !(await ctx.data.claimGlobalKey("portal", simple, String(d.id))))
         throw new UserError("@INT:SlugTaken", { url: `/${simple}` }, { slug: "@INT:SlugTaken" });

@@ -17,7 +17,8 @@ summary: Veřejná stránka, kam dodavatelé nahrají faktury, zálohy a objedn�
 V [Dodavatelské portály](/int/portal) založte portál:
 
 - **Jednoduchá adresa**: v [Organizaci](/org/entity) vyplňte **Zkratku pro veřejné odkazy** (např. `kral`) a u portálu **Adresu portálu** (výchozí `doklady`). Odkaz pak je `…/kral/doklady`. Zkratka je jedinečná v celé aplikaci – obsazenou (jiným subjektem) nebo vyhrazenou (názvy modulů) aplikace odmítne. Jedna firma může mít víc portálů (`/kral/faktury`).
-- Bez zkratky má portál odkaz s tajným klíčem (`/portal/…`); **Další ▾ → Nový odkaz** vytvoří nový klíč a starý přestane platit.
+- Když zkratka chybí, při uložení portálu se vytvoří sama z názvu organizace bez právní formy (Monstergym s.r.o. → `monstergym`, obsazená → `monstergym-2`); prázdná Adresa portálu se doplní z názvu portálu. Obojí jde v Organizaci a u portálu přepsat.
+- Starý odkaz s tajným klíčem (`/portal/…`) platí dál; **Další ▾ → Nový odkaz** vytvoří nový klíč a starý přestane platit.
 - U odkazu jsou tlačítka **Kopírovat**, **E-mailem** a **Otevřít odkaz**.
 - **E-mailem** otevře okno: do pole **Komu** zadejte jednu nebo víc adres oddělených středníkem, upravte předmět a text a **Odeslat**.
   Každý adresát dostane vlastní e-mail (adresy ostatních nevidí) z pošty firmy – s hlavičkou firmy a tlačítkem
