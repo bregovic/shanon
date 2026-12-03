@@ -658,8 +658,9 @@ export default defineModule({
   // operativní požadavky vývoji (Naprogramovat / Otestovat / Nasadit) → vývojový agent, do minuty (src/server/dev-dispatch.ts)
   jobs: [
     { id: "qa.devDispatch", label: "@QA:DevDispatch", outside: true, default: { recurrence: "minutes", every: 1 }, run: async () => undefined },
-    // TEST: náměty a požadavky z PRODu (SHANON_QA_MIRROR_URL/KEY/TENANT_ID), nové náměty z TESTu na PROD (src/server/qa-mirror.ts)
-    { id: "qa.mirror", label: "@QA:MirrorJob", outside: true, default: { recurrence: "minutes", every: 2 }, run: async () => undefined },
+    // TEST: náměty a požadavky z PRODu (SHANON_QA_MIRROR_URL/KEY/TENANT_ID), nové náměty z TESTu na PROD (src/server/qa-mirror.ts);
+    // úloha se zakládá vypnutá v každé firmě — zapnout jen v jedné (data jsou společná organizaci)
+    { id: "qa.mirror", label: "@QA:MirrorJob", outside: true, default: { recurrence: "minutes", every: 2, active: false }, run: async () => undefined },
   ],
   numberSeqs: [
     { code: "QAISSUE", name: "@QA:Issues", format: "CR{YY}-{####}", usedFor: "qa.issue" },
