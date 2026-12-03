@@ -209,8 +209,14 @@ async function agreementParams(data: DataApi, docs: AgreementDocs) {
  * Výzva k platbě na další období: objednávka s jedním řádkem (tarif) a záloha na její částku.
  * Období navazuje na zaplacené (jinak od začátku smlouvy, nejdřív dnes).
  */
+/** částka za období musí být vyplněná, než smlouva vystaví výzvu nebo kalendář */
+function needAmount(agr: RecordData) {
+  if (!agr.amount || toCents(String(agr.amount)) <= BigInt(0)) throw new UserError("@TAX:AgrNoAmount");
+}
+
 export async function requestAgreementPayment(data: DataApi, docs: AgreementDocs, agr: RecordData, today = iso(new Date())) {
   if (agr.status === "ended") throw new UserError("@GL:Locked");
+  needAmount(agr);
   if ((await agreementParams(data, docs)).schedule) {
     await requestSchedulePayment(data, docs, agr, today);
     return { order: null as unknown as RecordData, advance: null as unknown as RecordData };
@@ -361,7 +367,9 @@ export function agreementHandlers(docs: AgreementDocs): Record<string, ObjectHan
           if ((await ctx.data.find(docs.agreement, { vs: d.vs }, { take: 2 })).some((x) => x.id !== d.id)) return { vs: "@TAX:AgrVsTaken" };
         }
         if (d.endDate && d.startDate && String(d.endDate) < String(d.startDate)) return { endDate: "@SYS:InvalidValue" };
-        if (!d.amount || toCents(d.amount) <= BigInt(0)) return { amount: "@SYS:Required" };
+        // rozpracovaná smlouva se uloží i bez částky (po výběru partnera se sama uloží kvůli číslu – dřív hned
+        // hlásila „Opravte zvýrazněná pole“); částku hlídá výzva k platbě / aktivace (needAmount)
+        if (d.status && d.status !== "draft" && (!d.amount || toCents(d.amount) <= BigInt(0))) return { amount: "@SYS:Required" };
         if (isNew && !d.currencyId && d[pf]) {
           const p = await ctx.data.get(docs.cfg.partnerObject, String(d[pf]));
           d.currencyId = p?.currencyId ?? (await accountingCurrencyId(ctx.data, ctx.companyId));
@@ -457,6 +465,7 @@ const dmy = (s: string) => s.split("-").reverse().join(". ").replace(/\b0(\d)\./
 
 /** Doplní kalendář splátek: do konce smlouvy, bez konce na rok dopředu od poslední splátky. */
 export async function ensureSchedule(data: DataApi, docs: AgreementDocs, agr: RecordData, today = iso(new Date())) {
+  needAmount(agr);
   const lines = await data.find(docs.agreementLine, { agreementId: agr.id }, { take: 1000, orderBy: { lineNum: "asc" } });
   const months = Math.max(1, Number(agr.periodMonths ?? 1));
   const end = agr.endDate ? String(agr.endDate).slice(0, 10) : null;
@@ -586,6 +595,7 @@ export async function recordAgreementPayment(data: DataApi, agr: RecordData, p: 
  */
 export async function activateSchedule(data: DataApi, docs: AgreementDocs, agr: RecordData, today = iso(new Date()), paymentDate: string | null = null) {
   if (agr.status === "ended") throw new UserError("@GL:Locked");
+  needAmount(agr);
   // začátek od první platby: dosud nevystavený kalendář se přestaví od dneška
   if (agr.startOnPayment && !(await data.find(docs.agreementLine, { agreementId: agr.id, status: { in: ["toInvoice", "invoiced", "paid"] } }, { take: 1 })).length) {
     for (const ln of await data.find(docs.agreementLine, { agreementId: agr.id }, { take: 1000 })) await data.remove(docs.agreementLine, String(ln.id));
