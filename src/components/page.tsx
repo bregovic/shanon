@@ -22,8 +22,10 @@ const useStyles = makeStyles({
     overflowX: "auto",
     scrollbarWidth: "none",
     whiteSpace: "nowrap",
-    "@media (max-width: 768px)": { padding: "6px 12px" },
+    // mobil: tlačítka se zalomí pod drobečky (posun lišty do strany nikdo nečeká – Nový nebyl vidět)
+    "@media (max-width: 768px)": { padding: "6px 12px", flexWrap: "wrap", overflowX: "visible", whiteSpace: "normal", rowGap: "4px" },
   },
+  crumbs: { "@media (max-width: 768px)": { flexBasis: "100%", minWidth: 0 } },
   content: {
     flex: 1,
     padding: "24px",
@@ -33,7 +35,7 @@ const useStyles = makeStyles({
     minHeight: 0,
     "@media (max-width: 768px)": { padding: "12px", gap: "12px" },
   },
-  spacer: { flex: 1 },
+  spacer: { flex: 1, "@media (max-width: 768px)": { display: "none" } },
 });
 
 export function ActionBar({ children }: { children: React.ReactNode }) {
@@ -55,8 +57,9 @@ export function PageContent({ children, style }: { children: React.ReactNode; st
 /** Drobečková navigace: poslední položka je aktuální stránka. */
 export function Crumbs({ items }: { items: { label: string; href?: string }[] }) {
   const router = useRouter();
+  const s = useStyles();
   return (
-    <Breadcrumb size="medium">
+    <Breadcrumb size="medium" className={s.crumbs}>
       {items.map((it, i) => (
         <Fragment key={i}>
           <BreadcrumbItem>
