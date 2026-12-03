@@ -311,3 +311,4 @@ Návod: Nápověda → E-shop."
 - Smlouva v PDF: odpovědi a znění menším písmem, podpisy hned pod odpověďmi (nezůstanou samy na další straně); obchodní podmínky na jednu stranu A4.
 - Odkaz ke sdílení (portál, e-shop) → **E-mailem**: víc adres oddělených středníkem, každý adresát dostane vlastní e-mail z pošty firmy s tlačítkem (Vyplnit formulář / Nahrát doklad).
 - Vzory v nápovědě: přihláška na tábor, přihláška do oddílu, podmínky tábora a členství."
+2026-12-03;fix;Portály smluv;Tarif po pololetích;;f865b4e;"Tarif s obdobím 6 měsíců se na portálu ukazuje jako „za pololetí“ (3 měsíce „za čtvrtletí“). Vzor podmínek členství v oddíle upravený podle stanov Pionýra: vznik členství registrací, registrace na kalendářní rok, vyloučení s odvoláním."
