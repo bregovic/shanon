@@ -490,6 +490,11 @@ export function PosTerminal(p: {
   const [lines, setLines] = useState<Line[]>([]);
   // ověřená váha (Dialog 06): klepnutí na vážené zboží pošle cenu za kg do váhy, panel Váha převezme výsledek
   const { driver: vDriver, state: vState } = useVerifiedScale(p.verifiedScale ?? null);
+  // prázdný nákup (vyprázdnění, smazání řádku, po zaplacení) → hmotnost a cena posledního vážení nahoře zmizí
+  const lastWeighed = !!vState?.lastAdded;
+  useEffect(() => {
+    if (!lines.length && lastWeighed) void vDriver?.forgetLast();
+  }, [lines.length, lastWeighed, vDriver]);
   const verified = !!p.verifiedScale;
 
   // zadání množství / hmotnosti: nový řádek (idx = null) nebo úprava řádku nákupu
