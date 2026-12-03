@@ -28,6 +28,15 @@ describe("Dialog 06 — kodek (předběžné rámce)", () => {
     const r = parseDialog06([0x02, 0x30, 0x32, 0x1b, 0x33, 0x1b, 0x30, 0x30, 0x33, 0x33, 0x30, 0x1b, 0x30, 0x31, 0x30, 0x30, 0x30, 0x30, 0x1b, 0x30, 0x30, 0x33, 0x33, 0x30, 0x30, 0x03]);
     expect(r?.msg).toMatchObject({ kind: "data", weight: "0.330", unitPrice: "100.00", total: "33.00" });
   });
+  it("skutečné odpovědi CAS ER Plus (7O1): vážení i stavy s kontrolními bajty a CR LF za zprávou", () => {
+    const tail = [0x03, 0x6d, 0x0d, 0x0a];
+    const r = parseDialog06([...bytes(STX, "02", ESC, "3", ESC, "00094", ESC, "010000", ESC, "000940", ETX), 0x15, 0x51, 0x0d, 0x0a]);
+    expect(r?.msg).toMatchObject({ kind: "data", weight: "0.094", unitPrice: "100.00", total: "9.40" });
+    expect(parseDialog06([...bytes(STX, "09", ESC, "31", ETX), ...tail])?.msg).toMatchObject({ kind: "status", status: "belowMin" });
+    expect(parseDialog06([...bytes(STX, "09", ESC, "20", ETX), ...tail])?.msg).toMatchObject({ kind: "status", status: "unstable" });
+    // po přečteném vážení, zboží pořád na váze
+    expect(parseDialog06([...bytes(STX, "09", ESC, "00", ETX), ...tail])?.msg).toMatchObject({ kind: "status", status: "noZero", code: "00" });
+  });
   it("stav, ACK, nedokončená zpráva", () => {
     expect(parseDialog06(bytes(STX, "09", ESC, "32", ETX))?.msg).toMatchObject({ kind: "status", status: "overload", code: "32" });
     expect(parseDialog06(bytes(STX, "09", ESC, "21", ETX))?.msg).toMatchObject({ kind: "status", status: "noZero", code: "21" });
