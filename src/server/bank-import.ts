@@ -114,6 +114,7 @@ export async function importStatementsBulk(s: AppSession, file: { name: string; 
           amount: fromCents(l.cents),
           vs: l.vs && /^\d{1,10}$/.test(l.vs) ? l.vs : null,
           counterAccount: l.counterAccount?.slice(0, 60) ?? null,
+          counterName: ("counterName" in l ? l.counterName : null)?.slice(0, 100) ?? null,
           message: l.message,
         });
       }

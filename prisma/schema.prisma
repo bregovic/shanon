@@ -1627,6 +1627,9 @@ model GlJournalLine {
   taxAmount           Decimal?  @map("tax_amount") @db.Decimal(18, 2)
   taxExtra            Decimal?  @map("tax_extra") @db.Decimal(18, 2)
   taxDocNum           String?   @map("tax_doc_num") @db.VarChar(20)
+  counterAccount      String?   @map("counter_account") @db.VarChar(60)
+  counterName         String?   @map("counter_name") @db.VarChar(100)
+  statementLineId     String?   @map("statement_line_id") @db.Uuid
   ext                 Json      @default("{}")
   version             Int       @default(1)
   createdAt           DateTime  @default(now()) @map("created_at")
@@ -1650,6 +1653,7 @@ model GlJournalLine {
   taxCode                         TaxCode?              @relation("GlJournalLine_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
   taxGroup                        TaxGroup?             @relation("GlJournalLine_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
   itemTaxGroup                    TaxItemGroup?         @relation("GlJournalLine_itemTaxGroup", fields: [itemTaxGroupId], references: [id], onDelete: Restrict)
+  statementLine                   BankStatementLine?    @relation("GlJournalLine_statementLine", fields: [statementLineId], references: [id], onDelete: Restrict)
   glJournalSettlement_journalLine GlJournalSettlement[] @relation("GlJournalSettlement_journalLine")
 
   @@index([tenantId, companyId])
@@ -1668,6 +1672,7 @@ model GlJournalLine {
   @@index([taxCodeId])
   @@index([taxGroupId])
   @@index([itemTaxGroupId])
+  @@index([statementLineId])
   @@map("gl_journal_line")
 }
 
@@ -3697,6 +3702,7 @@ model BankStatementLine {
   vs                String?  @db.VarChar(10)
   counterAccount    String?  @map("counter_account") @db.VarChar(255)
   message           String?  @db.VarChar(140)
+  counterName       String?  @map("counter_name") @db.VarChar(140)
   matchKind         String?  @default("none") @map("match_kind") @db.VarChar(40)
   customerTransId   String?  @map("customer_trans_id") @db.Uuid
   vendorTransId     String?  @map("vendor_trans_id") @db.Uuid
@@ -3716,19 +3722,20 @@ model BankStatementLine {
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy         String?  @map("updated_by") @db.Uuid
 
-  company         SysCompany       @relation("BankStatementLine_company", fields: [companyId], references: [id], onDelete: Restrict)
-  statement       BankStatement    @relation("BankStatementLine_statement", fields: [statementId], references: [id], onDelete: Restrict)
-  customerTrans   ArTrans?         @relation("BankStatementLine_customerTrans", fields: [customerTransId], references: [id], onDelete: Restrict)
-  vendorTrans     ApTrans?         @relation("BankStatementLine_vendorTrans", fields: [vendorTransId], references: [id], onDelete: Restrict)
-  customerAdvance ArAdvance?       @relation("BankStatementLine_customerAdvance", fields: [customerAdvanceId], references: [id], onDelete: Restrict)
-  vendorAdvance   ApAdvance?       @relation("BankStatementLine_vendorAdvance", fields: [vendorAdvanceId], references: [id], onDelete: Restrict)
-  offsetAccount   GlAccount?       @relation("BankStatementLine_offsetAccount", fields: [offsetAccountId], references: [id], onDelete: Restrict)
-  customer        ArCustomer?      @relation("BankStatementLine_customer", fields: [customerId], references: [id], onDelete: Restrict)
-  vendor          ApVendor?        @relation("BankStatementLine_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
-  posReceipt      PosReceipt?      @relation("BankStatementLine_posReceipt", fields: [posReceiptId], references: [id], onDelete: Restrict)
-  agreement       ArAgreement?     @relation("BankStatementLine_agreement", fields: [agreementId], references: [id], onDelete: Restrict)
-  postingRule     BankPostingRule? @relation("BankStatementLine_postingRule", fields: [postingRuleId], references: [id], onDelete: Restrict)
-  journal         GlJournal?       @relation("BankStatementLine_journal", fields: [journalId], references: [id], onDelete: Restrict)
+  company                     SysCompany       @relation("BankStatementLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  statement                   BankStatement    @relation("BankStatementLine_statement", fields: [statementId], references: [id], onDelete: Restrict)
+  customerTrans               ArTrans?         @relation("BankStatementLine_customerTrans", fields: [customerTransId], references: [id], onDelete: Restrict)
+  vendorTrans                 ApTrans?         @relation("BankStatementLine_vendorTrans", fields: [vendorTransId], references: [id], onDelete: Restrict)
+  customerAdvance             ArAdvance?       @relation("BankStatementLine_customerAdvance", fields: [customerAdvanceId], references: [id], onDelete: Restrict)
+  vendorAdvance               ApAdvance?       @relation("BankStatementLine_vendorAdvance", fields: [vendorAdvanceId], references: [id], onDelete: Restrict)
+  offsetAccount               GlAccount?       @relation("BankStatementLine_offsetAccount", fields: [offsetAccountId], references: [id], onDelete: Restrict)
+  customer                    ArCustomer?      @relation("BankStatementLine_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  vendor                      ApVendor?        @relation("BankStatementLine_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  posReceipt                  PosReceipt?      @relation("BankStatementLine_posReceipt", fields: [posReceiptId], references: [id], onDelete: Restrict)
+  agreement                   ArAgreement?     @relation("BankStatementLine_agreement", fields: [agreementId], references: [id], onDelete: Restrict)
+  postingRule                 BankPostingRule? @relation("BankStatementLine_postingRule", fields: [postingRuleId], references: [id], onDelete: Restrict)
+  journal                     GlJournal?       @relation("BankStatementLine_journal", fields: [journalId], references: [id], onDelete: Restrict)
+  glJournalLine_statementLine GlJournalLine[]  @relation("GlJournalLine_statementLine")
 
   @@index([tenantId, companyId])
   @@index([statementId])

@@ -14,10 +14,26 @@
  *    v hlavičce a zůstatek se musí dopočítat (`checkStatement`).
  */
 
+/**
+ * Účet protistrany z řádku 075: 16 číslic = předčíslí (6) + číslo (10); kód banky je v poli konstantního symbolu
+ * (pozice 74–77, formát 00BBBBKSYM — ověřeno na výpisech KB). Bez čísla null.
+ */
+export function counterAccountOf(digits: string, bank: string): string | null {
+  const d = digits.replace(/\D/g, "").padStart(16, "0");
+  const prefix = d.slice(0, 6).replace(/^0+/, "");
+  const num = d.slice(6).replace(/^0+/, "");
+  if (!num) return null;
+  const code = /^\d{4}$/.test(bank) && bank !== "0000" ? bank : "";
+  return `${prefix ? `${prefix}-` : ""}${num}${code ? `/${code}` : ""}`;
+}
+
 export interface GpcLine {
   /** pořadí ve výpisu od 1 */
   lineNum: number;
+  /** účet protistrany: předčíslí-číslo/kód banky */
   counterAccount: string | null;
+  /** název protistrany (GPC: 20 znaků doplňujícího údaje) */
+  counterName?: string | null;
   vs: string | null;
   /** haléře se znaménkem: + příchozí, − odchozí */
   cents: bigint;
@@ -82,7 +98,8 @@ export function parseGpc(text: string): GpcStatement[] {
       const amount = cents(row.slice(49, 60));
       cur.lines.push({
         lineNum: cur.lines.length + 1,
-        counterAccount: clean(row.slice(19, 35)),
+        counterAccount: counterAccountOf(row.slice(19, 35), row.slice(73, 77)),
+        counterName: row.slice(97, 117).trim() || null,
         vs: clean(row.slice(61, 71)),
         cents: incoming ? amount : -amount,
         date: d ?? cur.date,
@@ -137,7 +154,7 @@ export function gpcHeader(o: { account: string; name: string; num: string; date:
 }
 
 /** Testovací řádek 075 (transakce). */
-export function gpcLine(o: { counter: string; cents: bigint; vs: string; date: string; message: string }) {
+export function gpcLine(o: { counter: string; cents: bigint; vs: string; date: string; message: string; bank?: string }) {
   const ddmmyy = (iso: string) => `${iso.slice(8, 10)}${iso.slice(5, 7)}${iso.slice(2, 4)}`;
   const a = o.cents < BigInt(0) ? -o.cents : o.cents;
   return (
@@ -148,7 +165,8 @@ export function gpcLine(o: { counter: string; cents: bigint; vs: string; date: s
     a.toString().padStart(11, "0") +
     (o.cents < BigInt(0) ? "1" : "2") +
     o.vs.padStart(10, "0") +
-    "0".repeat(20) + // KS + SS (neověřené pozice)
+    `00${(o.bank ?? "0000").padStart(4, "0")}0000` + // KS: 00 + kód banky protiúčtu + symbol
+    "0".repeat(10) + // SS
     ddmmyy(o.date) +
     o.message.padEnd(20).slice(0, 20)
   ).padEnd(128);

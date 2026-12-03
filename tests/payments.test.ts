@@ -23,7 +23,7 @@ function gpc(num: string, opening: string, lines: { amount: string; vs: string; 
   const o = c(opening);
   return [
     gpcHeader({ account, name: "Firma", num, date: "2026-11-14", opening: o, closing: o + credit - debit, debit, credit }),
-    ...lines.map((l, i) => gpcLine({ counter: "998877" + i, cents: cents[i], vs: l.vs, date: "2026-11-14", message: l.msg })),
+    ...lines.map((l, i) => gpcLine({ counter: "998877" + i, cents: cents[i], vs: l.vs, date: "2026-11-14", message: l.msg, bank: "0800" })),
   ].join("\r\n");
 }
 
@@ -143,6 +143,9 @@ describe("hromadný import výpisů", () => {
     const feeJ = (await getRecord(T, "bank.statementLine", String(fee.id), client))!.journalId;
     expect((await rows(T, "gl.journalLine", { journalId: feeJ })).map((l) => [l.debit, l.accountType, l.accountId, l.offsetType, l.offsetBankAccountId])).toEqual([["50.00", "ledger", popl.offsetAccountId, "bank", bank.id]]);
     await expect(runAction(T, "bank.statementLine", String(fee.id), "createJournal", client)).rejects.toMatchObject({ label: "@BANK:LineInJournal" });
+    // protistrana z výpisu (účet s kódem banky, název) a odkaz na řádek výpisu i v deníku
+    expect([fee.counterAccount, fee.counterName]).toEqual(["9988770/0800", fee.message]);
+    expect((await rows(T, "gl.journalLine", { journalId: feeJ })).map((l) => [l.counterAccount, l.counterName, l.statementLineId])).toEqual([["9988770/0800", fee.message, fee.id]]);
 
     // náhled zápisů výpisu před deníkem: banka MD / odběratel D, nic se neuloží
     const { previewPosting } = await import("@/server/posting-preview");
@@ -243,5 +246,15 @@ describe("výpis v CSV podle specifikace", () => {
     // nesedí součty → chyba, nic se neuloží
     const bad = kb("23.11.2026", "24.11.2026", "9999", "1", ["23.11.2026;;;;5;CZK;;;;;;;"]);
     expect((await importStatementsBulk(session, { name: "y.csv", data: bad }))[0].status).toBe("error");
+  });
+});
+
+describe("GPC – účet protistrany", () => {
+  it("předčíslí, číslo a kód banky z pole konstantního symbolu", async () => {
+    const { counterAccountOf } = await import("@/modules/bank/gpc");
+    expect(counterAccountOf("0000008436263561", "5500")).toBe("8436263561/5500");
+    expect(counterAccountOf("6701002207801322", "0800")).toBe("670100-2207801322/0800");
+    expect(counterAccountOf("0000000000000000", "0100")).toBeNull();
+    expect(counterAccountOf("0000000528064002", "0000")).toBe("528064002");
   });
 });

@@ -230,6 +230,9 @@ export async function journalFromStatement(data: DataApi, st: RecordData, t: (r:
       offsetBankAccountId: st.bankAccountId,
       text: [l.vs ? `VS ${l.vs}` : null, l.message].filter(Boolean).join(" · ").slice(0, 255) || null,
       vs: l.vs ?? null,
+      counterAccount: l.counterAccount ?? null,
+      counterName: l.counterName ?? null,
+      statementLineId: l.id,
       debit: amt < zero ? fromCents(-amt) : null,
       credit: amt > zero ? fromCents(amt) : null,
     };

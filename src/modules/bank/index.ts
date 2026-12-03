@@ -285,6 +285,8 @@ export const statementLine = defineObject({
     vs: { edt: Vs },
     counterAccount: { edt: Edts.Description, label: "@BANK:CounterAccount" },
     message: { edt: Text100 },
+    /** název protistrany z výpisu (GPC doplňující údaj, CSV sloupec názvu protiúčtu) */
+    counterName: { edt: Text100, label: "@BANK:TgCounterName" },
     matchKind: { edt: enumEdt(MatchKind), readOnly: true, default: "none" },
     customerTransId: { edt: refEdt("ar.trans", "@BANK:CustomerTrans") },
     vendorTransId: { edt: refEdt("ap.trans", "@BANK:VendorTrans") },
@@ -307,7 +309,7 @@ export const statementLine = defineObject({
   // v mřížce jen příznak párování; vazby (faktura, záloha) v detailu řádku
   list: ["lineNum", "date", "amount", "vs", "counterAccount", "message", "matchKind", "offsetAccountId", "journalId"],
   form: [
-    { label: "@SYS:General", fields: ["statementId", "lineNum", "date", "amount", "vs", "counterAccount", "message"] },
+    { label: "@SYS:General", fields: ["statementId", "lineNum", "date", "amount", "vs", "counterAccount", "counterName", "message"] },
     { label: "@BANK:Matching", fields: ["matchKind", "customerTransId", "vendorTransId", "customerAdvanceId", "vendorAdvanceId", "customerId", "vendorId", "posReceiptId", "offsetAccountId", "postingRuleId", "journalId"] },
   ],
   defaultSort: { field: "lineNum", dir: "asc" },

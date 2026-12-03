@@ -555,9 +555,10 @@ export const journal = defineObject({
       details: [
         {
           label: "@SYS:General",
-          fields: ["vs", "settleStatus", "currencyId", "taxGroupId", "itemTaxGroupId", "taxCodeId", "taxAmount", "taxDocNum"],
+          fields: ["vs", "settleStatus", "currencyId", "counterAccount", "counterName", "statementLineId", "taxGroupId", "itemTaxGroupId", "taxCodeId", "taxAmount", "taxDocNum"],
           sections: [
             { label: "", fields: ["vs", "settleStatus", "currencyId"] },
+            { label: "@GL:Counterparty", fields: ["counterAccount", "counterName", "statementLineId"] },
             { label: "@TAX:VatTab", fields: ["taxGroupId", "itemTaxGroupId", "taxCodeId", "taxAmount", "taxDocNum"] },
           ],
         },
@@ -622,6 +623,10 @@ export const journalLine = defineObject({
     taxExtra: { edt: Edts.Amount, label: "@GL:TaxExtra", readOnly: true },
     /** číslo daňového dokladu partnera (KH), prázdné = číslo dokladu */
     taxDocNum: { edt: Edts.Code, label: "@TAX:TaxDocNum" },
+    // řádek z bankovního výpisu: kdo platil / komu se platilo a odkaz na řádek výpisu
+    counterAccount: { edt: defineEdt({ id: "GlCounterAccount", kind: "string", label: "@GL:CounterAccount", maxLength: 60 }), readOnly: true },
+    counterName: { edt: defineEdt({ id: "GlCounterName", kind: "string", label: "@GL:CounterName", maxLength: 100 }), readOnly: true },
+    statementLineId: { edt: refEdt("bank.statementLine", "@GL:StatementLine"), optionalRef: true, readOnly: true },
   },
   titleField: "text",
   defaultSort: { field: "lineNum", dir: "asc" },
@@ -650,6 +655,7 @@ export const journalLine = defineObject({
     { label: "@SYS:General", fields: ["journalId", "date", "voucherNum", "accountType", "accountId", "customerId", "vendorId", "bankAccountId", "cashDeskId", "text", "debit", "credit", "currencyId", "vs"] },
     { label: "@TAX:VatTab", fields: ["taxGroupId", "itemTaxGroupId", "taxCodeId", "taxAmount", "taxDocNum"] },
     { label: "@GL:Offset", fields: ["offsetType", "offsetAccountId", "offsetCustomerId", "offsetVendorId", "offsetBankAccountId", "offsetCashDeskId"] },
+    { label: "@GL:Counterparty", fields: ["counterAccount", "counterName", "statementLineId"] },
     { label: "@GL:Dimensions", fields: DIM_NAMES },
     { label: "@GL:OffsetDimensions", fields: OFFSET_DIM_NAMES },
   ],
@@ -758,6 +764,10 @@ export default defineModule({
       AkCash: "Pokladna",
       Offset: "Protiúčet",
       Vs: "VS",
+      Counterparty: "Protistrana z výpisu",
+      CounterAccount: "Účet protistrany",
+      CounterName: "Název protistrany",
+      StatementLine: "Řádek výpisu",
       CheckResult: "Ověření",
       Validate: "Ověřit",
       CheckOk: "V pořádku: {n} dokladů, MD {debit} = D {credit}.",
@@ -1021,6 +1031,10 @@ export default defineModule({
       AkCash: "Cash",
       Offset: "Offset account",
       Vs: "Var. symbol",
+      Counterparty: "Counterparty from statement",
+      CounterAccount: "Counterparty account",
+      CounterName: "Counterparty name",
+      StatementLine: "Statement line",
       CheckResult: "Validation",
       Validate: "Validate",
       CheckOk: "OK: {n} vouchers, debit {debit} = credit {credit}.",
