@@ -85,6 +85,14 @@ describe("pošta", () => {
     expect(isdocFromFile(m.attachments[0].filename, m.attachments[0].content)).toBeTruthy();
     expect((await getRecord(T, "int.mail", out2!.open!.id, client))!.messageId).toBe("<m1@smtp.test>");
 
+    // kopie odeslaných dokladů (Organizace): skrytě i na e-mail pro kopie
+    const [orgNow] = (await listRecords(T, "org.entity", {}, client)).rows;
+    await saveRecord(T, "org.entity", String(orgNow.id), { ...orgNow, docCopy: true, docCopyEmail: "kopie@vzor.test" }, orgNow.version as number, client);
+    const out4 = await invoiceMailDraft(T, String(inv.id), client);
+    await saveRecord(T, "int.mail", out4!.open!.id, { mailTo: "a@ulipy.test" }, undefined, client);
+    await runAction(T, "int.mail", out4!.open!.id, "send", client);
+    expect((sent.at(-1) as { bcc: string }).bcc).toBe("fakturace@vzor.test, kopie@vzor.test");
+
     // chyba adresy: zůstane koncept s chybou
     const out3 = await invoiceMailDraft(T, String(inv.id), client);
     await saveRecord(T, "int.mail", out3!.open!.id, { mailTo: "spatna-adresa" }, undefined, client);

@@ -197,7 +197,9 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
       const html = documentMailHtml({ company: name, text: String(m.body ?? ""), contacts: [addr, org?.phone as string, org?.email as string, org?.web as string].filter(Boolean) as string[], note: t("@INT:MailFooterNote", { company: name }) });
       // testovací prostředí: zprávu dostane přihlášený uživatel
       const me = conn.driver === "mailTest" ? await s.tx.sysUser.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { email: true } }) : null;
-      return { m, conn, to, cc, refs: refs.map((r) => r.id), html, fromName: name, replyTo: (org?.email as string) || null, testTo: me?.email ?? null, testNote: t("@INT:MailTestFor", { to: to.join(", ") }) };
+      // kopie odeslaných dokladů (Organizace): skrytě na e-mail pro kopie, jinak e-mail organizace
+      const copyTo = org?.docCopy ? String(org.docCopyEmail || org.email || "").trim() : "";
+      return { m, conn, to, cc, refs: refs.map((r) => r.id), html, fromName: name, replyTo: (org?.email as string) || null, testTo: me?.email ?? null, testNote: t("@INT:MailTestFor", { to: to.join(", ") }), bcc: copyTo && !to.includes(copyTo) ? [copyTo] : [] };
     },
     client,
   );
@@ -210,7 +212,7 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
   try {
     // napojení bez vlastního jména odesílatele: název firmy
     const c = { ...conn, fromName: conn.fromName || prep.fromName };
-    const messageId = await deliverMail(c, { to: prep.to, cc: prep.cc, subject: String(m.subject), text: String(m.body ?? ""), html: prep.html, attachments }, { testTo: prep.testTo, replyTo: prep.replyTo, testNote: prep.testNote });
+    const messageId = await deliverMail(c, { to: prep.to, cc: prep.cc, subject: String(m.subject), text: String(m.body ?? ""), html: prep.html, attachments }, { testTo: prep.testTo, replyTo: prep.replyTo, testNote: prep.testNote, bcc: prep.bcc });
     const test = conn.driver === "mailTest";
     await inTenant(
       ctx,

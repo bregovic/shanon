@@ -39,6 +39,8 @@ export interface DeliverOptions {
   replyTo?: string | null;
   /** text poznámky pro testovací zprávu (v jazyce uživatele) */
   testNote?: string;
+  /** skrytá kopie (kopie odeslaných dokladů z Organizace) */
+  bcc?: string[];
 }
 
 function transport(conn: RecordData) {
@@ -66,7 +68,7 @@ const sender = (conn: RecordData) => {
 export async function deliverMail(conn: RecordData, m: OutgoingMail, o: DeliverOptions = {}): Promise<string> {
   const replyTo = (conn.replyTo as string) || o.replyTo || undefined;
   if (conn.driver === "system")
-    return sendPlatformMail({ to: m.to, cc: m.cc, subject: m.subject, text: m.text, html: m.html, fromName: (conn.fromName as string) || undefined, replyTo, attachments: m.attachments });
+    return sendPlatformMail({ to: m.to, cc: m.cc, bcc: o.bcc, subject: m.subject, text: m.text, html: m.html, fromName: (conn.fromName as string) || undefined, replyTo, attachments: m.attachments });
   if (conn.driver === "mailTest") {
     if (!o.testTo || !systemMailConfigured()) return `test-${Date.now()}@shanon.local`;
     const note = o.testNote ?? `Testovací prostředí — zpráva byla určena pro: ${m.to.join(", ")}`;
@@ -85,7 +87,7 @@ export async function deliverMail(conn: RecordData, m: OutgoingMail, o: DeliverO
     from,
     to: m.to,
     cc: m.cc.length ? m.cc : undefined,
-    bcc: conn.bccSelf ? String(conn.fromEmail) : undefined,
+    bcc: [...(conn.bccSelf ? [String(conn.fromEmail)] : []), ...(o.bcc ?? [])].filter((x, i, a) => x && a.indexOf(x) === i).join(", ") || undefined,
     replyTo,
     subject: m.subject,
     text: m.text,
