@@ -13,6 +13,7 @@ import { orderHandlers, releaseOrder, vatPayer } from "./orders";
 import { AgreementLineStatus, AgreementMode, AgreementStatus, agreementDeleteHooks, agreementHandlers, agreementLineObject, agreementObject, agreementParamFields, invoiceScheduleLine, runAgreements, type AgreementDocs } from "./agreements";
 import { postingAccount } from "@/modules/gl/setup";
 import { fillFromAres } from "@/modules/gab/ares";
+import { docEmailToPurpose } from "@/modules/gab/contacts";
 import { createFromRegistry } from "@/modules/gab/registry-lookup";
 
 /** kód předmětu plnění KH na řádku faktury */
@@ -246,7 +247,9 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       paymentMethodId: { edt: refEdt("bank.paymentMethod", "@TAX:PaymentMethod"), optionalRef: true },
       /** výchozí účtovací profil dokladů partnera (prázdné = z parametrů) */
       postingProfileId: { edt: refEdt(id("postingProfile"), "@TAX:PostingProfile") },
-      /** kam posílat doklady e-mailem (prázdné = e-mail subjektu v adresáři) */
+      /** komu posílat doklady: typ kontaktu (Fakturace) = všechny e-maily subjektu s tímto typem; prázdné = podle účelů kontaktů */
+      docPurposeId: { edt: refEdt("gab.contactPurpose", "@TAX:DocPurpose"), help: "@TAX:DocPurposeHelp" },
+      /** dřívější jedna adresa pro doklady — výchozí nastavení ji převede na kontakt s typem (`docEmailToPurpose`) */
       docEmail: { edt: Edts.Email, label: "@TAX:DocEmail" },
       blocked: { edt: Edts.NoYes, label: "@GL:Blocked" },
     },
@@ -254,7 +257,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     list: ["accountNum", "subjectId", "regNo", "groupId", "currencyId", "paymentTermId", "blocked"],
     form: [
       { label: "@SYS:General", fields: ["accountNum", "subjectId", "regNo", "groupId", "taxGroupId", "postingProfileId", "blocked"] },
-      { label: L("Terms"), fields: ["currencyId", "paymentTermId", "paymentMethodId", "bankAccountId", "docEmail"] },
+      { label: L("Terms"), fields: ["currencyId", "paymentTermId", "paymentMethodId", "bankAccountId", "docPurposeId"] },
       { label: "@GL:DefaultDims", fields: ["dim1", "dim2", "dim3", "dim4", "dim5", "dim6"] },
     ],
     // import: podle čísla, subjektu, nebo jen podle IČO (opakovaný import partnera nezdvojí)
@@ -724,6 +727,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
           const fu = tp?.taxOfficeVendorId ? await data.get(partner.id, String(tp.taxOfficeVendorId)) : null;
           if (fu && !fu.postingProfileId) await data.update(partner.id, String(fu.id), { postingProfileId: profileIds.get(sp.taxOfficeProfile) });
         }
+        // dřívější „E-mail pro doklady“ → kontakt subjektu s typem pro doklady
+        await docEmailToPurpose(data, partner.id);
         if ((await data.find(group.id, {}, { take: 1 })).length) return;
         const acc = (num: string) => postingAccount(data, num);
         const summary = await acc(groupDefaults.summary);

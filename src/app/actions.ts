@@ -9,6 +9,7 @@ import { printJob, recentDocs } from "@/server/print";
 import { queueStationPrint, stationClaim, stationConnect, stationDiagnostics, stationRefresh, stationSetup, type StationDiagnostics } from "@/server/station";
 import { createCompanyFromRegistry } from "@/server/company-lookup";
 import { createFromRegistry, lookupRegistry, type RegistryHit } from "@/modules/gab/registry-lookup";
+import { partnerEmails } from "@/modules/gab/contacts";
 import { disableTestEnv, enableTestEnv, testEnvState, type TestEnvState } from "@/modules/int/test-env";
 import { basketForBox, boxByCode, closeBasket, openBaskets, saveBasket, type BasketView } from "@/modules/pos/basket";
 import { duplicateRecord, type DuplicateResult } from "@/server/duplicate";
@@ -629,7 +630,7 @@ export async function posInvoiceAction(input: SaleInput): Promise<ActionResult<{
       const inv = await sellOnInvoice(api, sale);
       const c = await api.get("ar.customer", String(inv.customerId));
       const subj = c?.subjectId ? await api.get("gab.subject", String(c.subjectId)) : null;
-      return { id: String(inv.id), invoiceNum: String(inv.invoiceNum), amount: String(inv.amountGross), dueDate: String(inv.dueDate ?? "").slice(0, 10), email: String(c?.docEmail || subj?.email || "") };
+      return { id: String(inv.id), invoiceNum: String(inv.invoiceNum), amount: String(inv.amountGross), dueDate: String(inv.dueDate ?? "").slice(0, 10), email: (await partnerEmails(api, c, subj, "forInvoices")).join(", ") };
     });
     return { ok: true, data };
   } catch (e) {

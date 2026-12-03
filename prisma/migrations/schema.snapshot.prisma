@@ -1110,6 +1110,8 @@ model GabContactPurpose {
 
   company                   SysCompany   @relation("GabContactPurpose_company", fields: [companyId], references: [id], onDelete: Restrict)
   gabContact_contactPurpose GabContact[] @relation("GabContact_contactPurpose")
+  arCustomer_docPurpose     ArCustomer[] @relation("ArCustomer_docPurpose")
+  apVendor_docPurpose       ApVendor[]   @relation("ApVendor_docPurpose")
 
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
@@ -2396,6 +2398,7 @@ model ArCustomer {
   bankAccountId    String?  @map("bank_account_id") @db.Uuid
   paymentMethodId  String?  @map("payment_method_id") @db.Uuid
   postingProfileId String?  @map("posting_profile_id") @db.Uuid
+  docPurposeId     String?  @map("doc_purpose_id") @db.Uuid
   docEmail         String?  @map("doc_email") @db.VarChar(254)
   blocked          Boolean  @default(false)
   ext              Json     @default("{}")
@@ -2414,6 +2417,7 @@ model ArCustomer {
   bankAccount                   GabBankAccount?        @relation("ArCustomer_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   paymentMethod                 BankPaymentMethod?     @relation("ArCustomer_paymentMethod", fields: [paymentMethodId], references: [id], onDelete: Restrict)
   postingProfile                ArPostingProfile?      @relation("ArCustomer_postingProfile", fields: [postingProfileId], references: [id], onDelete: Restrict)
+  docPurpose                    GabContactPurpose?     @relation("ArCustomer_docPurpose", fields: [docPurposeId], references: [id], onDelete: Restrict)
   glJournal_offsetCustomer      GlJournal[]            @relation("GlJournal_offsetCustomer")
   glJournalLine_customer        GlJournalLine[]        @relation("GlJournalLine_customer")
   glJournalLine_offsetCustomer  GlJournalLine[]        @relation("GlJournalLine_offsetCustomer")
@@ -2442,6 +2446,7 @@ model ArCustomer {
   @@index([bankAccountId])
   @@index([paymentMethodId])
   @@index([postingProfileId])
+  @@index([docPurposeId])
   @@map("ar_customer")
 }
 
@@ -3020,6 +3025,7 @@ model ApVendor {
   bankAccountId    String?  @map("bank_account_id") @db.Uuid
   paymentMethodId  String?  @map("payment_method_id") @db.Uuid
   postingProfileId String?  @map("posting_profile_id") @db.Uuid
+  docPurposeId     String?  @map("doc_purpose_id") @db.Uuid
   docEmail         String?  @map("doc_email") @db.VarChar(254)
   blocked          Boolean  @default(false)
   ext              Json     @default("{}")
@@ -3038,6 +3044,7 @@ model ApVendor {
   bankAccount                   GabBankAccount?        @relation("ApVendor_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   paymentMethod                 BankPaymentMethod?     @relation("ApVendor_paymentMethod", fields: [paymentMethodId], references: [id], onDelete: Restrict)
   postingProfile                ApPostingProfile?      @relation("ApVendor_postingProfile", fields: [postingProfileId], references: [id], onDelete: Restrict)
+  docPurpose                    GabContactPurpose?     @relation("ApVendor_docPurpose", fields: [docPurposeId], references: [id], onDelete: Restrict)
   glJournal_offsetVendor        GlJournal[]            @relation("GlJournal_offsetVendor")
   glJournalLine_vendor          GlJournalLine[]        @relation("GlJournalLine_vendor")
   glJournalLine_offsetVendor    GlJournalLine[]        @relation("GlJournalLine_offsetVendor")
@@ -3067,6 +3074,7 @@ model ApVendor {
   @@index([bankAccountId])
   @@index([paymentMethodId])
   @@index([postingProfileId])
+  @@index([docPurposeId])
   @@map("ap_vendor")
 }
 

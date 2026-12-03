@@ -449,6 +449,8 @@ export default defineModule({
     cs: {
       Isdoc: "ISDOC",
       DocEmail: "E-mail pro doklady",
+      DocPurpose: "Kontakty pro doklady",
+      DocPurposeHelp: "Typ kontaktu z adresáře (např. Fakturace) – doklady jdou na všechny e-maily subjektu s tímto typem. Prázdné = podle účelů kontaktů.",
       EmailedAt: "Odesláno e-mailem",
       EmailedTo: "Odesláno na",
       AdvanceTaxDoc: "Daňový doklad k platbě",
@@ -763,6 +765,8 @@ export default defineModule({
     en: {
       Isdoc: "ISDOC",
       DocEmail: "E-mail for documents",
+      DocPurpose: "Contacts for documents",
+      DocPurposeHelp: "Contact type from the address book (e.g. Invoicing) – documents go to all e-mails of the subject with this type. Empty = by contact purposes.",
       EmailedAt: "Sent by e-mail",
       EmailedTo: "Sent to",
       AdvanceTaxDoc: "Tax document for payment",

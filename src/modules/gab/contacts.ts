@@ -71,6 +71,45 @@ export async function purposeEmails(data: DataApi, subjectId: string, flag: "for
   return [...new Set(list.map((c) => String(c.value)).filter(Boolean))];
 }
 
+type PurposeFlag = "forInvoices" | "forOrders" | "forReminders" | "forReceipts";
+
+/**
+ * Příjemci dokladu partnera (odběratel / dodavatel): typ kontaktu na partnerovi (`docPurposeId`) → účel podle druhu
+ * dokladu → dřívější e-mail pro doklady → e-mail subjektu.
+ */
+export async function partnerEmails(data: DataApi, partner: RecordData | null, subject: RecordData | null, flag: PurposeFlag): Promise<string[]> {
+  if (subject && partner?.docPurposeId) {
+    const list = await data.find("gab.contact", { subjectId: subject.id, kind: "email", contactPurposeId: partner.docPurposeId }, { take: 50, orderBy: { createdAt: "asc" } });
+    const emails = [...new Set(list.map((c) => String(c.value)).filter(Boolean))];
+    if (emails.length) return emails;
+  }
+  if (subject) {
+    const by = await purposeEmails(data, String(subject.id), flag);
+    if (by.length) return by;
+  }
+  const one = String(partner?.docEmail || subject?.email || "").trim();
+  return one ? [one] : [];
+}
+
+/** Výchozí nastavení: „E-mail pro doklady“ partnera → kontakt subjektu s typem Fakturace a ten typ na partnerovi. */
+export async function docEmailToPurpose(data: DataApi, partnerObject: string) {
+  const partners = (await data.find(partnerObject, { docPurposeId: null }, { take: 50000 })).filter((p) => p.docEmail && p.subjectId);
+  if (!partners.length) return;
+  const [inv] = await data.find("gab.contactPurpose", { code: "FAKTURACE" }, { take: 1 });
+  if (!inv) return;
+  const contacts = await data.find("gab.contact", { subjectId: { in: [...new Set(partners.map((p) => String(p.subjectId)))] }, kind: "email" }, { take: 100000 });
+  const have = new Set(contacts.map((c) => `${String(c.subjectId)}|${String(c.value).toLowerCase()}|${String(c.contactPurposeId ?? "")}`));
+  for (const p of partners) {
+    const email = String(p.docEmail).trim();
+    const key = `${String(p.subjectId)}|${email.toLowerCase()}|${String(inv.id)}`;
+    if (!have.has(key)) {
+      await data.create("gab.contact", { subjectId: p.subjectId, kind: "email", value: email, contactPurposeId: inv.id, description: "E-mail pro doklady" });
+      have.add(key);
+    }
+    await data.update(partnerObject, String(p.id), { docPurposeId: inv.id });
+  }
+}
+
 export async function contactSetup(data: DataApi) {
   // účely kontaktů: chybějící výchozí (podle kódu), pak kontakty bez účelu převést z dřívějšího pevného účelu
   const have = new Set((await data.find("gab.contactPurpose", {}, { take: 500 })).map((p) => String(p.code)));
