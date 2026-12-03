@@ -6,6 +6,7 @@
  * Každá komunikace s vnější službou se zapíše do protokolu int.log.
  */
 import { isdsOwnBox } from "./isds";
+import { DRIVERS } from "./driver-kinds";
 import { checkDocument, docOriginator, listDocumentFull, TARGETS } from "./documents";
 import { testOpenAi } from "./ocr";
 import { randomUUID } from "node:crypto";
@@ -48,17 +49,7 @@ import {
   type EetResult,
 } from "./eet";
 
-export const DRIVERS: Record<string, string[]> = {
-  ocr: ["openai", "openaiTest"],
-  mail: ["system", "smtp", "mailTest"],
-  isds: ["isds", "isdsTest"],
-  eet: ["eet2", "eetSimulator"],
-  printer: ["browser", "escposSerial", "escposUsb", "escposNet", "escposSdp"],
-  payment: ["manual", "sumup", "simulator", "comgate", "gatewaySim"],
-  scale: ["scaleSerial", "scaleSim"],
-  api: ["rest"],
-  service: ["ares", "cnb", "ecb", "vies", "dphreg"],
-};
+export { DRIVERS } from "./driver-kinds";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const clip = (s: string, n = 250) =>
@@ -591,7 +582,8 @@ export const intHandlers: Record<string, ObjectHandlers> = {
       if (d.printerHost) d.printerHost = String(d.printerHost).trim().replace(/\.+$/, "") || null;
       // druh s jediným ovladačem (EET, API) ho dostane sám
       const allowed = DRIVERS[String(d.kind)] ?? [];
-      if (!allowed.includes(String(d.driver)) && allowed.length === 1)
+      // ovladač jiného druhu (změna druhu ve formuláři) → první ovladač druhu; nabídka formuláře je stejná (optionsBy)
+      if (!allowed.includes(String(d.driver)) && allowed.length)
         d.driver = allowed[0];
       if (!allowed.includes(String(d.driver))) e.driver = "@INT:WrongDriver";
       if (d.kind === "eet" && d.driver === "eetSimulator") {

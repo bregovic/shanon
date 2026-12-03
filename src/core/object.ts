@@ -65,6 +65,8 @@ export interface FieldDef {
    * a vloží do textu odkaz `![snímek](/api/files/<id>)`; pod polem náhledy. Jen u uloženého záznamu.
    */
   pasteImages?: boolean;
+  /** výčet: nabídka podle hodnoty jiného pole (ovladač podle druhu napojení); hodnota bez záznamu = celá nabídka */
+  optionsBy?: { field: string; values: Record<string, string[]> };
   /**
    * finanční dimenze č. 1–6: popisek = název dimenze tenanta, bez aktivní
    * dimenze se pole nezobrazuje (src/server/ui.ts)

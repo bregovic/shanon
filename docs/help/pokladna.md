@@ -24,7 +24,7 @@ summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a 
 - **Sada položek** (Pokladna → Nastavení → [Sady položek](/pos/itemSet)): zboží, které má pokladna na první záložce
   (např. váha 1 maso, váha 2 sýry), v pořadí podle sloupce Pořadí. Sadu vyberete na kartě pokladny (pole **Sada položek**),
   jedna sada může patřit víc pokladnám. Hledání a záložky kategorií v kase dál nabízí celý sortiment.
-- **Zásuvka** (horní lišta kasy): otevře pokladní zásuvku bez tisku – jen u tiskárny ESC/POS (USB, sériová, Epson v síti,
+- **Zásuvka** (horní lišta kasy): otevře pokladní zásuvku bez tisku – jen u tiskárny ESC/POS (USB, sériová, síťová ePOS-Print,
   Server Direct Print) se zapnutým **Otevírat pokladní zásuvku**. Po platbě hotově se zásuvka otevírá sama.
   Každé takové otevření (bez prodeje) se zapíše do **Pokladna → Otevření zásuvky** – čas, pokladna, směna a kdo
   otevíral; najdete je i na kartě směny a jejich počet v průběžném přehledu směny.
@@ -74,34 +74,34 @@ summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a 
 
 Termotiskárnu ESC/POS (např. Epson TM-m30III) připojenou kabelem USB k tabletu s Androidem kasa ovládá přímo z Chrome:
 
-1. [Integrace → Napojení](/int/connection) → **Nový**: druh **Tiskárna**, ovladač **ESC/POS přes USB – tablet (Chrome)**, papír 80 / 58 mm,
+1. [Integrace → Napojení](/int/connection) → **Nový**: druh **Tiskárna**, ovladač **USB – přímo z prohlížeče (WebUSB, ESC/POS)**, papír 80 / 58 mm,
    kódová stránka PC852 (čeština). Volitelně **Tisknout účtenku automaticky** a otevírání zásuvky.
 2. Na tabletu otevřete kasu, ťukněte na **Připojit tiskárnu** a v nabídce vyberte tiskárnu. Chrome si ji pamatuje, příště se tiskne hned.
 
 Když se po připojení kabelu nabídne jiná aplikace (třeba tisková služba Epson), nenastavujte ji jako výchozí pro toto zařízení –
 tiskárnu by si vzala a kasa by ji neviděla.
 
-## Tiskárna Epson v síti (tablet bez kabelu)
+## Síťová tiskárna – ePOS-Print (tablet bez kabelu)
 
 Epson TM se síťovým portem (LAN) kasa na tabletu ovládá přes síť, bez kabelu k tabletu. Pokladní zásuvka zůstává
 zapojená v tiskárně (zdířka se symbolem zásuvky).
 
 1. Zjistěte IP adresu tiskárny: vypněte ji, podržte **Feed** a zapněte – vytiskne nastavení sítě (IP Address). V routeru jí
    nastavte pevnou adresu (rezervace DHCP), ať se nemění.
-2. [Integrace → Napojení](/int/connection) → **Nový**: druh **Tiskárna**, ovladač **Epson v síti (ePOS) – tablet (Chrome)**,
+2. [Integrace → Napojení](/int/connection) → **Nový**: druh **Tiskárna**, ovladač **Síť – ePOS-Print na IP adresu tiskárny**,
    **IP adresa tiskárny**, papír 80 mm, kódová stránka PC852, **Otevírat pokladní zásuvku**, případně **Tisknout účtenku automaticky**.
 3. Na tabletu (ve stejné Wi-Fi) jednou otevřete v Chrome `https://<IP tiskárny>` a potvrďte certifikát tiskárny
    (**Rozšířené → Pokračovat**). Pak v kase **Připojit tiskárnu**; když se Chrome zeptá na přístup k zařízením v místní síti, povolte ho.
 
 Když tiskárna neodpovídá, kasa to napíše – zkontrolujte, že je zapnutá a tablet je ve stejné síti, případně znovu potvrďte certifikát.
 
-## Tiskárna Epson přes Shanon (Server Direct Print)
+## Síťová tiskárna – Server Direct Print
 
 Tiskárna se sama každých pár vteřin zeptá Shanonu, jestli má co tisknout – tablet ani prohlížeč s ní nemluví
 (žádný certifikát tiskárny, žádné upozornění „Není zabezpečené“, tisknout jde z jakéhokoli zařízení). Tiskárna potřebuje internet;
 účtenka vyjede s malým zpožděním (podle intervalu).
 
-1. [Integrace → Napojení](/int/connection) → **Nový**: druh **Tiskárna**, ovladač **Epson přes Shanon (Server Direct Print)**,
+1. [Integrace → Napojení](/int/connection) → **Nový**: druh **Tiskárna**, ovladač **Síť – Server Direct Print (tiskárna si tisk stahuje sama)**,
    **Pokladna**, papír 80 mm, PC852, **Otevírat pokladní zásuvku**, **Tisknout účtenku automaticky**. Po uložení je v napojení
    **Adresa pro tiskárnu** (tlačítko Kopírovat).
 2. Na počítači ve stejné síti otevřete Web Config tiskárny (`https://<IP tiskárny>`), přihlaste se jako správce,
@@ -115,7 +115,7 @@ Adresa obsahuje tajný klíč – kdo ji zná, může na tiskárnu posílat tisk
 
 Váha se připojuje k počítači pokladny kabelem RS-232 nebo USB (převodník na sériový port) a čte se přímo z prohlížeče (Chrome nebo Edge).
 
-1. [Integrace → Napojení](/int/connection) → **Nový**: druh **Pokladní váha**, ovladač **Váha na sériovém portu**. Vyberte **protokol** a parametry portu podle nastavení na váze:
+1. [Integrace → Napojení](/int/connection) → **Nový**: druh **Pokladní váha**, ovladač **RS-232 / USB – sériový port**. Vyberte **protokol** a parametry portu podle nastavení na váze:
    - **Mettler Toledo 8217 a kompatibilní** — pokladna pošle „W“, váha vrátí hmotnost,
    - **CAS ECR a kompatibilní** — dotaz ENQ / DC1 (u vah CAS typ rozhraní ECR, obvykle 9600 baud, 7 bitů, sudá parita),
    - **Plynulé posílání** — váha sama stále posílá hmotnost (řádky ST/US).

@@ -31,6 +31,7 @@ export interface FieldMeta {
   /** obrázek (hodnota = id souboru, /api/files/<id>) */
   image?: boolean;
   pasteImages?: boolean;
+  optionsBy?: { field: string; values: Record<string, string[]> };
   visibleWhen?: { field: string; in: unknown[] };
   /** mřížka řádků: sdílený sloupec vzájemně se vylučujících polí */
   gridColumn?: string;
