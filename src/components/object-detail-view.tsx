@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import {
   Button,
   Dialog,
+  Field,
   Input,
   DialogActions,
   DialogBody,
@@ -31,6 +32,7 @@ import {
   Text,
 } from "@fluentui/react-components";
 import { actionIcon } from "./action-icon";
+import { DateInput } from "./date-input";
 import { PrintDialog, type PrintDialogLabels } from "./print-dialog";
 import { printInFrame } from "@/lib/print-frame";
 import { printHref } from "@/lib/station-print";
@@ -126,7 +128,7 @@ export interface ObjectDetailProps {
   autoCreate?: boolean;
   /** text místo řádků u nového dokladu */
   newLinesHint?: string;
-  actions: { id: string; label: string; icon?: ActionIconName; upload?: string; download?: boolean; disabled?: boolean; group?: "process" | "print" | "inquiry" | "more"; confirm?: { value: string; text: string }; dialog?: "markSettle" | "stationDiag" }[];
+  actions: { id: string; label: string; icon?: ActionIconName; upload?: string; download?: boolean; disabled?: boolean; group?: "process" | "print" | "inquiry" | "more"; confirm?: { value: string; text: string }; dialog?: "markSettle" | "stationDiag"; /** před spuštěním zadat datum (Označit jako zaplacené) */ input?: { name: string; label: string } }[];
   /** Náhled dokladu (zaúčtování nanečisto) — dokud jde zaúčtovat */
   postingPreview?: boolean;
   /** pole s číslem / kódem záznamu (souhrn sbalené hlavičky, klik = uložit nový doklad) */
@@ -457,16 +459,22 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   // nevratná akce s potvrzením opsáním hodnoty (Smazat firmu s daty)
   const [typed, setTyped] = useState<{ id: string; label: string; value: string; text: string; input: string } | null>(null);
   const [dialog, setDialog] = useState<"markSettle" | "stationDiag" | null>(null);
-  const act = (actionId: string) => {
+  // akce se zadáním data (Označit jako zaplacené): dialog s předvyplněným dneškem
+  const [ask, setAsk] = useState<{ id: string; label: string; name: string; fieldLabel: string; value: string | null } | null>(null);
+  const act = (actionId: string, input?: Record<string, string>) => {
     const a = p.actions.find((x) => x.id === actionId);
     // akce s vlastním dialogem (Označit k vyrovnání)
     if (a?.dialog) return setDialog(a.dialog);
+    if (a?.input && !input) {
+      const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date());
+      return setAsk({ id: a.id, label: a.label, name: a.input.name, fieldLabel: a.input.label, value: today });
+    }
     if (a?.confirm && typed?.id !== actionId) return setTyped({ id: a.id, label: a.label, value: a.confirm.value, text: a.confirm.text, input: "" });
     setTyped(null);
     return start(async () => {
       // rozepsané změny (např. příjemce v konceptu e-mailu) uložit, ať akce pracuje s nimi
       if (dirtyRef.current && !p.readOnly && !(await doSave(values, false))) return;
-      const res = await runRecordAction(p.objectId, p.id!, actionId);
+      const res = await runRecordAction(p.objectId, p.id!, actionId, input);
       if (res.ok && res.data?.warnings?.length) toast(res.data.warnings.join(" · "), "warning");
       if (res.ok && res.data?.message) toast(res.data.message, res.data.warn ? "warning" : "success");
       if (!res.ok) setMessage({ intent: "error", text: res.message });
@@ -769,6 +777,32 @@ export function ObjectDetailView(p: ObjectDetailProps) {
               <Button onClick={() => setTyped(null)}>{p.labels.actions.cancel ?? "Zpět"}</Button>
               <Button appearance="primary" disabled={!typed || typed.input.trim() !== typed.value || busy} onClick={() => typed && act(typed.id)}>
                 {typed?.label}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
+      <Dialog open={!!ask} onOpenChange={(_, d) => !d.open && setAsk(null)}>
+        <DialogSurface>
+          <DialogBody>
+            <DialogTitle>{ask?.label}</DialogTitle>
+            <DialogContent>
+              <Field label={ask?.fieldLabel} required>
+                <DateInput value={ask?.value ?? null} onChange={(v) => setAsk((x) => (x ? { ...x, value: v } : x))} autoFocus />
+              </Field>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={() => setAsk(null)}>{p.labels.actions.cancel}</Button>
+              <Button
+                appearance="primary"
+                disabled={!ask?.value || busy}
+                onClick={() => {
+                  const a = ask!;
+                  setAsk(null);
+                  act(a.id, { [a.name]: a.value! });
+                }}
+              >
+                {ask?.label}
               </Button>
             </DialogActions>
           </DialogBody>

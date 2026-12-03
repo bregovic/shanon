@@ -380,11 +380,13 @@ export async function cancelWorkflowAction(instanceId: string, objectId: string,
   }
 }
 
-export async function runRecordAction(objectId: string, id: string, actionId: string): Promise<ActionResult<{ open?: string; warnings?: string[]; message?: string; warn?: boolean } | undefined>> {
+export async function runRecordAction(objectId: string, id: string, actionId: string, input?: Record<string, string>): Promise<ActionResult<{ open?: string; warnings?: string[]; message?: string; warn?: boolean } | undefined>> {
   const s = await requireSession();
   try {
     const wctx = { ...s.ctx, warnings: [] as string[] };
-    const out = await runAction(wctx, objectId, id, actionId);
+    // zadání akce (datum zaplacení…): jen prosté hodnoty
+    const clean = input && typeof input === "object" ? Object.fromEntries(Object.entries(input).map(([k, v]) => [String(k).slice(0, 40), String(v ?? "").slice(0, 40)])) : undefined;
+    const out = await runAction(wctx, objectId, id, actionId, undefined, undefined, clean);
     const warnings = wctx.warnings.length ? wctx.warnings : undefined;
     revalidatePath(objectHref(objectId, id));
     // fronta (doklady ke zpracování): další záznam, který čeká; žádný = seznam

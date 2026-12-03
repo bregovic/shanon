@@ -367,7 +367,7 @@ export const receipt = defineObject({
     // opravná (záporná) účtenka v otevřené směně pokladny: vrátí zboží na sklad, do EET jde se zápornou tržbou
     { id: "storno", label: "@POS:Storno", icon: "cancel" },
     // QR platba zaplacená jinak než spárováním výpisu
-    { id: "markPaid", label: "@POS:MarkPaid", icon: "money", when: { field: "payStatus", equals: "awaiting" }, input: { name: "paidDate", label: "@POS:PaidDate", kind: "date" } },
+    { id: "markPaid", label: "@POS:MarkPaid", icon: "money", when: { field: "payStatus", equals: "awaiting" }, input: { name: "paidDate", label: "@POS:PaidDate", kind: "date", default: "$today" } },
     { id: "email", label: "@INT:SendByEmail", outside: true, module: "int", group: "print" },
     // ISDOC pro import do účetnictví (i hromadně ze seznamu v ZIP)
     { id: "isdoc", label: "@TAX:Isdoc", download: true, bulk: true, module: "prt", group: "print" },

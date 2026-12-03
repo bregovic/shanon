@@ -937,7 +937,8 @@ export class Session {
     // akce se zadáním hodnoty: povinná, datum ve tvaru RRRR-MM-DD
     let input: RecordData | undefined;
     if (a.input) {
-      const v = String(opts.input?.[a.input.name] ?? "").slice(0, 10);
+      let v = String(opts.input?.[a.input.name] ?? "").slice(0, 10);
+      if (!v && a.input.default === "$today") v = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date());
       if (a.input.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new UserError("@SYS:FixErrors", {}, { [a.input.name]: "@SYS:Required" });
       input = { [a.input.name]: v };
     }
