@@ -303,3 +303,6 @@ Návod: Nápověda → E-shop."
 2026-12-03;change;Testování a vývoj;Nabídka Vývoj podle stavu požadavku;;9420f8e;"- U požadavku je v liště nabídka Vývoj s kroky jen podle stavu: Schválit k vývoji, Zpracovat (rozbor), Naprogramovat, Otestovat, Schválit k nasazení, Nasadit na PROD.
 - Nasadit na PROD jde jen u požadavku, který je na TESTu a prošel testem; během vyřizování vývojem se kroky nenabízejí.
 - U námětu Zpracovat založí požadavek a předá ho k rozboru, další kroky se dělají u požadavku."
+2026-12-03;change;Správa systému;Uživatelé – detail kliknutím;;28aa7c1;"- Kliknutí na řádek v seznamu Uživatelé otevře detail uživatele, jméno je odkaz."
+2026-12-03;change;Přihlášení;Nemůžu se přihlásit – odkaz rovnou uživateli;;84120a4;"- Aktivní uživatel dostane po „Nemůžu se přihlásit“ rovnou e-mail s odkazem na nové heslo (platí 2 dny), správce nic.
+- Neznámý nebo vypnutý účet: zpráva správci jako dřív. Hláška na obrazovce je pro všechny stejná."
