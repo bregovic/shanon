@@ -493,6 +493,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       dueDate: { edt: Edts.TransDate, label: "@TAX:DueDate" },
       currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
       vs: { edt: Vs },
+      /** náš účet pro platbu zálohy (QR); prázdné = výchozí účet firmy */
+      bankAccountId: { edt: refEdt("bank.account", "@TAX:OurBankAccount"), optionalRef: true },
       description: { edt: Edts.Description },
       amount: { edt: Edts.Amount, label: "@TAX:AdvanceAmount", mandatory: true },
       /** sazba DPH zálohy — plátce DPH přizná daň z přijaté platby (daňový doklad k platbě) */
@@ -511,7 +513,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     list: ["advanceNum", ...(sp.externalNum ? ["externalNum"] : []), partnerId, "issueDate", "dueDate", "vs", "currencyId", "amount", "paidAmount", "settledAmount", "status"],
     form: [
       { label: "@TAX:Header", fields: ["advanceNum", ...(sp.externalNum ? ["externalNum"] : []), partnerId, "orderId", "agreementId", "description"] },
-      { label: "@TAX:Dates", fields: ["issueDate", "dueDate", "currencyId", "vs"] },
+      { label: "@TAX:Dates", fields: ["issueDate", "dueDate", "currencyId", "vs", ...(sp.side === 1 ? ["bankAccountId"] : [])] },
       { label: "@TAX:Amounts", fields: ["amount", "paidAmount", "settledAmount", "status"] },
       { label: "@TAX:AdvanceVat", fields: ["taxCodeId", "taxDocNum", "taxDate", "taxBase", "taxAmount"] },
     ],

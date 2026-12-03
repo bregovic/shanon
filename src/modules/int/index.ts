@@ -583,6 +583,8 @@ export const portal = defineObject({
     /** smlouva: znění, které zájemce potvrzuje (uloží se ke smlouvě), skupina nových odběratelů */
     agreementTerms: { edt: Edts.Notes, label: "@INT:PortalAgreementTerms", help: "@INT:PortalAgreementTermsHelp" },
     agreementGroupId: { edt: refEdt("ar.group", "@INT:PortalAgreementGroup"), optionalRef: true },
+    /** účet pro platby z portálu (QR, smlouva, záloha, faktury splátek); prázdné = výchozí účet firmy */
+    bankAccountId: { edt: refEdt("bank.account", "@INT:PortalBankAccount"), optionalRef: true, help: "@INT:PortalBankAccountHelp" },
     /** jen tarify z této skupiny položek (víc portálů smluv v jedné firmě); prázdné = všechny tarify */
     tariffGroupId: { edt: refEdt("inv.itemGroup", "@INT:PortalTariffGroup"), optionalRef: true, help: "@INT:PortalTariffGroupHelp" },
     /** formulář s údaji člena (Integrace → Formuláře) */
@@ -637,7 +639,7 @@ export const portal = defineObject({
     { label: "@SYS:General", fields: ["name", "active", "purpose", "slug", "publicUrl", "responsible"] },
     { label: "@INT:PortalPage", fields: ["title", "intro"] },
     { label: "@INT:PortalDesign", fields: ["logo", "logoBadge", "logoSize", "logoAlign", "accentColor", "accent2Color", "background", "backgroundImage", "corners", "showCompany", "footer"] },
-    { label: "@INT:PortalAgreement", fields: ["formId", "agreementTerms", "tariffGroupId", "agreementGroupId", "mailAgreement"], visibleWhen: { field: "purpose", in: ["agreement"] } },
+    { label: "@INT:PortalAgreement", fields: ["formId", "agreementTerms", "tariffGroupId", "bankAccountId", "agreementGroupId", "mailAgreement"], visibleWhen: { field: "purpose", in: ["agreement"] } },
     { label: "@INT:PortalDisplay", fields: ["registerId"], visibleWhen: { field: "purpose", in: ["display"] } },
     { label: "@INT:PortalKinds", fields: ["allowInvoice", "allowAdvance", "allowOrder", "allowOther", "requireRegNo", "autoExtract"], visibleWhen: { field: "purpose", in: ["documents"] } },
     { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees"], visibleWhen: { field: "purpose", in: ["documents"] } },
@@ -1188,6 +1190,8 @@ export default defineModule({
       PortalAgreementTerms: "Znění smlouvy",
       PortalAgreementTermsHelp: "Text, který zájemce na portálu čte a potvrzuje. Uloží se ke smlouvě. Tarify = položky s vyplněnou délkou období.",
       PortalTariffGroup: "Skupina tarifů",
+      PortalBankAccount: "Účet pro platby",
+      PortalBankAccountHelp: "Na tento účet ukazuje QR platba z portálu i v e-mailu a smlouvě. Prázdné = výchozí účet firmy.",
       PortalTariffGroupHelp: "Portál nabídne jen tarify z této skupiny položek (např. tábor a členství na dvou portálech). Prázdné = všechny tarify firmy.",
       PortalAgreementGroup: "Skupina nových odběratelů",
       PortalAgrTariff: "Vyberte tarif.",
@@ -1955,6 +1959,8 @@ export default defineModule({
       PortalAgreementTerms: "Agreement terms",
       PortalAgreementTermsHelp: "Text the applicant reads and confirms on the portal. Stored with the agreement. Tariffs = items with a period length.",
       PortalTariffGroup: "Tariff group",
+      PortalBankAccount: "Account for payments",
+      PortalBankAccountHelp: "The payment QR on the portal, in the e-mail and the agreement points to this account. Empty = default company account.",
       PortalTariffGroupHelp: "The portal offers only tariffs from this item group (e.g. camp and membership on two portals). Empty = all tariffs of the company.",
       PortalAgreementGroup: "Group for new customers",
       PortalAgrTariff: "Choose a tariff.",

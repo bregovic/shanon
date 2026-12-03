@@ -351,6 +351,7 @@ export async function agreementPortalSubmit(tenantId: string, token: string, inp
         customerId: customer.id,
         itemId: tariff.id,
         startDate: start,
+        bankAccountId: p.bankAccountId ?? null,
         signedAt: new Date().toISOString(),
         terms,
         ...agreementExtra,
@@ -363,7 +364,7 @@ export async function agreementPortalSubmit(tenantId: string, token: string, inp
       if (!advance) {
         const a2 = (await api.get("ar.agreement", String(agr.id)))!;
         const [first] = await api.find("ar.agreementLine", { agreementId: agr.id, status: "planned" }, { take: 1, orderBy: { lineNum: "asc" } });
-        const co = await companyData(api, l.ctx.companyId, (a2.currencyId as string) ?? null);
+        const co = await companyData(api, l.ctx.companyId, (a2.currencyId as string) ?? null, (a2.bankAccountId as string) ?? null);
         const amount = String(first?.amount ?? a2.amount ?? "0");
         const vs = String(a2.vs ?? "");
         const dueDate = String(a2.dueDate ?? "").slice(0, 10);
