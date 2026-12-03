@@ -300,3 +300,6 @@ Návod: Nápověda → E-shop."
 2026-12-03;fix;Pokladna;Váha CAS ER Plus a údaje vážení;;cb6ab7a;"- Ověřená váha CAS ER Plus (Dialog 06, 9600 Bd, 7 bitů, lichá parita): po vážení se zboží sundá bez chyby.
 - Po vyprázdnění nákupu nebo zaplacení zmizí nahoře hmotnost a cena posledního vážení."
 2026-12-03;fix;Smlouvy;Nová smlouva bez chyby po výběru partnera;;c987895;"- Nová smlouva se po výběru odběratele uloží i bez částky (dřív hned „Opravte zvýrazněná pole“); částku hlídá výzva k platbě."
+2026-12-03;change;Testování a vývoj;Nabídka Vývoj podle stavu požadavku;;9420f8e;"- U požadavku je v liště nabídka Vývoj s kroky jen podle stavu: Schválit k vývoji, Zpracovat (rozbor), Naprogramovat, Otestovat, Schválit k nasazení, Nasadit na PROD.
+- Nasadit na PROD jde jen u požadavku, který je na TESTu a prošel testem; během vyřizování vývojem se kroky nenabízejí.
+- U námětu Zpracovat založí požadavek a předá ho k rozboru, další kroky se dělají u požadavku."
