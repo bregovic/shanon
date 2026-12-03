@@ -356,6 +356,8 @@ export function agreementHandlers(docs: AgreementDocs): Record<string, ObjectHan
               d.amount = (docs.sales ? pos(it.priceGross) : pos(it.purchasePrice)) ?? pos(it.salesPrice);
             }
             if (it.agreementMonths && isNew) d.periodMonths = it.agreementMonths;
+            // jednorázový tarif (tábor, kurz): bez automatického prodloužení
+            if (it.agreementOnce && isNew) d.autoRenew = false;
             if (!d.description) d.description = it.name;
           }
         }
