@@ -49,13 +49,14 @@ import shop from "@/modules/shop";
 import { shopHandlers } from "@/modules/shop/handlers";
 import { nonPayerHandlers, taxRefs } from "@/modules/tax/non-payer";
 import subjectRating from "@/extensions/subject-rating";
+import dary from "@/extensions/dary";
 import wf from "@/modules/wf";
 import { wfHandlers } from "@/modules/wf/work";
 import hr from "@/modules/hr";
 import { hrHandlers } from "@/modules/hr/handlers";
 import { timesheetHandlers } from "@/modules/hr/timesheet";
 
-export const extensions = [subjectRating];
+export const extensions = [subjectRating, dary];
 /** moduly jádra a moduly rozšíření (vlastní tabulky rozšíření; zapínají se s rozšířením po firmách) */
 export const modules = [sys, prt, org, gab, gl, tax, inv, ar, ap, bank, cash, pos, whs, int, shop, wf, hr, qa, ...extensions.flatMap((x) => extensionModule(x) ?? [])];
 

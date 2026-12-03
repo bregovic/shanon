@@ -394,8 +394,8 @@ export async function runRecordAction(objectId: string, id: string, actionId: st
       return { ok: true, data: { open: n ? objectHref(objectId, String(n.id)) : objectHref(objectId), warnings } };
     }
     // akce může otevřít vzniklý záznam (koncept e-mailu…)
-    if (out?.href && out.href.startsWith("/")) return { ok: true, data: { open: out.href, warnings } };
     const msg = out?.message ? { message: out.message, warn: !!out.warn } : {};
+    if (out?.href && out.href.startsWith("/")) return { ok: true, data: { open: out.href, warnings, ...msg } };
     return { ok: true, data: out?.open ? { open: objectHref(out.open.object, out.open.id), warnings, ...msg } : warnings || out?.message ? { warnings, ...msg } : undefined };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);

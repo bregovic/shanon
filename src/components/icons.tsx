@@ -2,6 +2,7 @@
 
 import {
   Apps24Regular,
+  Gift24Regular,
   BuildingShop24Regular,
   PeopleMoney24Regular,
   BookNumber24Regular,
@@ -36,6 +37,7 @@ const MODULE_ICONS: Record<string, React.ComponentType> = {
   PlugConnected: PlugConnected24Regular,
   TaskList: TaskListLtr24Regular,
   People: People24Regular,
+  Gift: Gift24Regular,
 };
 
 export function ModuleIcon({ name }: { name: string }) {

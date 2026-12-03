@@ -495,6 +495,9 @@ model SysCompany {
   hrActivity_company               HrActivity[]               @relation("HrActivity_company")
   hrTimesheet_company              HrTimesheet[]              @relation("HrTimesheet_company")
   hrTimesheetLine_company          HrTimesheetLine[]          @relation("HrTimesheetLine_company")
+  xdarParameters_company           XdarParameters[]           @relation("XdarParameters_company")
+  xdarRule_company                 XdarRule[]                 @relation("XdarRule_company")
+  xdarPayment_company              XdarPayment[]              @relation("XdarPayment_company")
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -1233,9 +1236,11 @@ model GlDimension {
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy   String?  @map("updated_by") @db.Uuid
 
-  company                    SysCompany         @relation("GlDimension_company", fields: [companyId], references: [id], onDelete: Restrict)
-  glDimensionValue_dimension GlDimensionValue[] @relation("GlDimensionValue_dimension")
-  glDimensionRule_dimension  GlDimensionRule[]  @relation("GlDimensionRule_dimension")
+  company                         SysCompany         @relation("GlDimension_company", fields: [companyId], references: [id], onDelete: Restrict)
+  glDimensionValue_dimension      GlDimensionValue[] @relation("GlDimensionValue_dimension")
+  glDimensionRule_dimension       GlDimensionRule[]  @relation("GlDimensionRule_dimension")
+  xdarParameters_purposeDimension XdarParameters[]   @relation("XdarParameters_purposeDimension")
+  xdarRule_dimension              XdarRule[]         @relation("XdarRule_dimension")
 
   @@unique([tenantId, companyId, code])
   @@unique([tenantId, companyId, position])
@@ -1368,6 +1373,9 @@ model GlAccount {
   whsParameters_lossAccount           WhsParameters[]        @relation("WhsParameters_lossAccount")
   whsParameters_gainAccount           WhsParameters[]        @relation("WhsParameters_gainAccount")
   whsParameters_scrapAccount          WhsParameters[]        @relation("WhsParameters_scrapAccount")
+  xdarParameters_incomingAccount      XdarParameters[]       @relation("XdarParameters_incomingAccount")
+  xdarRule_account                    XdarRule[]             @relation("XdarRule_account")
+  xdarPayment_account                 XdarPayment[]          @relation("XdarPayment_account")
 
   @@unique([tenantId, companyId, accountNum])
   @@index([tenantId, companyId])
@@ -2319,16 +2327,17 @@ model ArGroup {
   updatedAt           DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy           String?  @map("updated_by") @db.Uuid
 
-  company                    SysCompany             @relation("ArGroup_company", fields: [companyId], references: [id], onDelete: Restrict)
-  receivableAccount          GlAccount              @relation("ArGroup_receivableAccount", fields: [receivableAccountId], references: [id], onDelete: Restrict)
-  revenueAccount             GlAccount?             @relation("ArGroup_revenueAccount", fields: [revenueAccountId], references: [id], onDelete: Restrict)
-  taxGroup                   TaxGroup?              @relation("ArGroup_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
-  taxCode                    TaxCode?               @relation("ArGroup_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
-  advanceAccount             GlAccount?             @relation("ArGroup_advanceAccount", fields: [advanceAccountId], references: [id], onDelete: Restrict)
-  paymentTerm                TaxPaymentTerm?        @relation("ArGroup_paymentTerm", fields: [paymentTermId], references: [id], onDelete: Restrict)
-  arPostingProfileLine_group ArPostingProfileLine[] @relation("ArPostingProfileLine_group")
-  arCustomer_group           ArCustomer[]           @relation("ArCustomer_group")
-  intPortal_agreementGroup   IntPortal[]            @relation("IntPortal_agreementGroup")
+  company                      SysCompany             @relation("ArGroup_company", fields: [companyId], references: [id], onDelete: Restrict)
+  receivableAccount            GlAccount              @relation("ArGroup_receivableAccount", fields: [receivableAccountId], references: [id], onDelete: Restrict)
+  revenueAccount               GlAccount?             @relation("ArGroup_revenueAccount", fields: [revenueAccountId], references: [id], onDelete: Restrict)
+  taxGroup                     TaxGroup?              @relation("ArGroup_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
+  taxCode                      TaxCode?               @relation("ArGroup_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
+  advanceAccount               GlAccount?             @relation("ArGroup_advanceAccount", fields: [advanceAccountId], references: [id], onDelete: Restrict)
+  paymentTerm                  TaxPaymentTerm?        @relation("ArGroup_paymentTerm", fields: [paymentTermId], references: [id], onDelete: Restrict)
+  arPostingProfileLine_group   ArPostingProfileLine[] @relation("ArPostingProfileLine_group")
+  arCustomer_group             ArCustomer[]           @relation("ArCustomer_group")
+  intPortal_agreementGroup     IntPortal[]            @relation("IntPortal_agreementGroup")
+  xdarParameters_customerGroup XdarParameters[]       @relation("XdarParameters_customerGroup")
 
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
@@ -2453,6 +2462,7 @@ model ArCustomer {
   shopShop_customer             ShopShop[]             @relation("ShopShop_customer")
   hrContract_customer           HrContract[]           @relation("HrContract_customer")
   hrTimesheetLine_customer      HrTimesheetLine[]      @relation("HrTimesheetLine_customer")
+  xdarPayment_customer          XdarPayment[]          @relation("XdarPayment_customer")
 
   @@unique([tenantId, companyId, accountNum])
   @@unique([tenantId, companyId, subjectId])
@@ -6353,4 +6363,109 @@ model QaDevReport {
 
   @@index([tenantId])
   @@map("qa_dev_report")
+}
+
+/// xdar.parameters — generováno z definice objektu
+model XdarParameters {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  companyId          String   @map("company_id") @db.Uuid
+  purposeDimensionId String?  @map("purpose_dimension_id") @db.Uuid
+  incomingAccountId  String?  @map("incoming_account_id") @db.Uuid
+  customerGroupId    String?  @map("customer_group_id") @db.Uuid
+  nameCase           String   @default("capsToTitle") @map("name_case") @db.VarChar(40)
+  ext                Json     @default("{}")
+  version            Int      @default(1)
+  createdAt          DateTime @default(now()) @map("created_at")
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?  @map("updated_by") @db.Uuid
+
+  company          SysCompany   @relation("XdarParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+  purposeDimension GlDimension? @relation("XdarParameters_purposeDimension", fields: [purposeDimensionId], references: [id], onDelete: Restrict)
+  incomingAccount  GlAccount?   @relation("XdarParameters_incomingAccount", fields: [incomingAccountId], references: [id], onDelete: Restrict)
+  customerGroup    ArGroup?     @relation("XdarParameters_customerGroup", fields: [customerGroupId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([purposeDimensionId])
+  @@index([incomingAccountId])
+  @@index([customerGroupId])
+  @@map("xdar_parameters")
+}
+
+/// xdar.rule — generováno z definice objektu
+model XdarRule {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  code        String   @db.VarChar(20)
+  name        String   @db.VarChar(120)
+  priority    Int?     @default(10)
+  active      Boolean  @default(true)
+  source      String   @default("vs") @db.VarChar(40)
+  start       Int      @default(1)
+  length      Int?
+  value       String?  @db.VarChar(40)
+  direction   String   @default("any") @db.VarChar(40)
+  partnerType String?  @map("partner_type") @db.VarChar(40)
+  accountId   String?  @map("account_id") @db.Uuid
+  dimensionId String?  @map("dimension_id") @db.Uuid
+  dimValue    String?  @map("dim_value") @db.VarChar(20)
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company   SysCompany   @relation("XdarRule_company", fields: [companyId], references: [id], onDelete: Restrict)
+  account   GlAccount?   @relation("XdarRule_account", fields: [accountId], references: [id], onDelete: Restrict)
+  dimension GlDimension? @relation("XdarRule_dimension", fields: [dimensionId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@index([accountId])
+  @@index([dimensionId])
+  @@map("xdar_rule")
+}
+
+/// xdar.payment — generováno z definice objektu
+model XdarPayment {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  journalLineId   String    @map("journal_line_id") @db.VarChar(36)
+  journalId       String?   @map("journal_id") @db.VarChar(36)
+  journalNum      String?   @map("journal_num") @db.VarChar(20)
+  statementLineId String?   @map("statement_line_id") @db.VarChar(36)
+  date            DateTime? @db.Date
+  amount          Decimal?  @db.Decimal(18, 2)
+  direction       String?   @db.VarChar(40)
+  vs              String?   @db.VarChar(10)
+  counterAccount  String?   @map("counter_account") @db.VarChar(60)
+  counterName     String?   @map("counter_name") @db.VarChar(100)
+  customerId      String?   @map("customer_id") @db.Uuid
+  partnerType     String?   @map("partner_type") @db.VarChar(40)
+  accountId       String?   @map("account_id") @db.Uuid
+  purpose         String?   @db.VarChar(20)
+  newCustomer     Boolean   @default(false) @map("new_customer")
+  status          String    @default("check") @db.VarChar(40)
+  message         String?   @db.VarChar(500)
+  applied         String?   @db.VarChar(500)
+  ext             Json      @default("{}")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?   @map("updated_by") @db.Uuid
+
+  company  SysCompany  @relation("XdarPayment_company", fields: [companyId], references: [id], onDelete: Restrict)
+  customer ArCustomer? @relation("XdarPayment_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  account  GlAccount?  @relation("XdarPayment_account", fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, journalLineId])
+  @@index([tenantId, companyId])
+  @@index([customerId])
+  @@index([accountId])
+  @@map("xdar_payment")
 }
