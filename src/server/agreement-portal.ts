@@ -250,8 +250,9 @@ async function formAnswers(api: Api, formId: string, answers: Record<string, unk
   };
 }
 
-async function tariffsOf(api: Parameters<typeof requestAgreementPayment>[0]): Promise<AgreementTariff[]> {
-  const items = await api.find("inv.item", { agreementMonths: { gt: 0 }, blocked: false }, { take: 50, orderBy: { agreementMonths: "asc" } });
+/** Tarify portálu: položky s délkou období; má-li portál skupinu tarifů, jen z ní (víc portálů v jedné firmě – tábor, členství). */
+async function tariffsOf(api: Parameters<typeof requestAgreementPayment>[0], groupId?: unknown): Promise<AgreementTariff[]> {
+  const items = await api.find("inv.item", { agreementMonths: { gt: 0 }, blocked: false, ...(groupId ? { groupId: String(groupId) } : {}) }, { take: 50, orderBy: { agreementMonths: "asc" } });
   const pos = (v: unknown) => (v !== null && v !== undefined && v !== "" && Number(v) > 0 ? String(v) : null);
   return items
     .map((it) => ({ id: String(it.id), name: String(it.name ?? ""), price: pos(it.priceGross) ?? pos(it.salesPrice) ?? "", months: Number(it.agreementMonths), description: String(it.description ?? ""), perUnit: !!it.agreementPerUnit }))
@@ -265,7 +266,7 @@ export async function agreementPortalInfo(tenantId: string, token: string, clien
   const { tariffs, form, cardPay } = await inTenant(
     l.ctx,
     async (s) => ({
-      tariffs: await tariffsOf(s.sys().api()),
+      tariffs: await tariffsOf(s.sys().api(), l.portal.tariffGroupId),
       form: l.portal.formId ? await portalForm(s.sys().api(), String(l.portal.formId)) : null,
       cardPay: await cardPayAvailable(s.sys().api()),
     }),
@@ -317,7 +318,7 @@ export async function agreementPortalSubmit(tenantId: string, token: string, inp
       const fromIp = (await api.find("int.portalUpload", { portalId: p.id, ipHash, at: { gte: hourAgo } }, { take: 1000 })).length;
       if (fromIp >= Number(p.ipHourLimit ?? 10)) return { ok: false, error: t("@INT:PortalAgrLimit") };
 
-      const tariffs = await tariffsOf(api);
+      const tariffs = await tariffsOf(api, p.tariffGroupId);
       if (!tariffs.length) return reject(t("@INT:PortalAgrNoTariff"));
       const tariff = tariffs.find((x) => x.id === input.tariffId);
       if (!tariff) return reject(t("@INT:PortalAgrTariff"));

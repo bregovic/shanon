@@ -359,7 +359,9 @@ export function drawRichText(doc: Doc, text: string, o: { x: number; w: number; 
  * „1. NÁZEV“ / velkými písmeny tučně. Pro přílohu smlouvy z portálu – sestava smlouvy má na znění jen jednu stranu.
  */
 export async function renderTextPdf(title: string, text: string): Promise<Buffer> {
-  const doc = new PDFDocument({ size: "A4", margins: { top: 56, bottom: 56, left: 56, right: 56 }, info: { Title: title, Producer: "Shanon" } });
+  // podmínky co nejúsporněji (běžné znění na jednu stranu A4): okraje 15 mm, písmo 8,5 b.
+  const M = 42;
+  const doc = new PDFDocument({ size: "A4", margins: { top: M, bottom: M, left: M, right: M }, info: { Title: title, Producer: "Shanon" } });
   doc.registerFont("R", join(FONT_DIR, "DejaVuSans.ttf"));
   doc.registerFont("B", join(FONT_DIR, "DejaVuSans-Bold.ttf"));
   const chunks: Buffer[] = [];

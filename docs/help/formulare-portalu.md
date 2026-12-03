@@ -16,7 +16,8 @@ Po odeslání vznikne v [Adresáři](/gab/subject) člen s adresou, [odběratel]
    [Členství – osoba](/sablony/formular-clenstvi-osoba.csv) ·
    [Členství – platí osoba nebo firma (ARES)](/sablony/formular-clenstvi-firma.csv) ·
    [Přihláška na kurz](/sablony/formular-prihlaska-kurz.csv) ·
-   [Přihláška na tábor](/sablony/formular-prihlaska-tabor.csv).
+   [Přihláška na tábor](/sablony/formular-prihlaska-tabor.csv) ·
+   [Přihláška do oddílu (celoroční činnost)](/sablony/formular-prihlaska-oddil.csv).
 2. [Integrace → Formuláře](/int/form) → **Nový**: kód (např. CLENSTVI), název, nadpis a úvodní text → Uložit.
 3. Ve formuláři u **Pole formuláře** dejte **Import** a vyberte staženou šablonu.
 4. Pole upravte podle sebe (popisky, povinnost, možnosti výběru, pořadí) – v šabloně jsou jen příklady.
@@ -26,7 +27,10 @@ Po odeslání vznikne v [Adresáři](/gab/subject) člen s adresou, [odběratel]
 
 **Tábor, kurz, jednorázová akce:** tarif (položka s délkou období) označte **Jednorázová (bez prodloužení)** – smlouva se po zaplacení
 neprodlužuje. Vzor podmínek tábora (přihláška, platba, storno, zdravotní dokumenty, pravidla pobytu):
-[podmínky tábora](/sablony/podminky-tabor-vzor.txt).
+[podmínky tábora](/sablony/podminky-tabor-vzor.txt), [podmínky členství v oddíle](/sablony/podminky-oddil-vzor.txt).
+
+**Víc portálů smluv v jedné firmě** (tábor, členství): tarify dejte do různých skupin položek a u portálu vyberte **Skupinu tarifů** –
+portál pak nabídne jen ty své.
 
 ## Pole formuláře
 

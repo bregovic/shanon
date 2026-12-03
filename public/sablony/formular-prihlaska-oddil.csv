@@ -1,0 +1,21 @@
+﻿sequence;key;label;kind;required;mapping;options;help;width;showIf;defaultValue
+10;oddilZastupce;Zákonný zástupce;heading;;form;;;full;;
+20;jmeno;Jméno;text;ano;subject.firstName;;;half;;
+30;prijmeni;Příjmení;text;ano;subject.lastName;;;half;;
+40;email;E-mail;email;ano;subject.email;;Sem posíláme informace o schůzkách, výpravách a platbách.;half;;
+50;telefon;Telefon;phone;ano;subject.phone;;;half;;
+60;ulice;Ulice a číslo;text;ano;address.street;;;half;;
+70;obec;Obec;text;ano;address.city;;;half;;
+80;psc;PSČ;text;ano;address.zipCode;;;half;;
+90;oddilDite;Dítě (člen oddílu);heading;;form;;;full;;
+100;diteJmeno;Jméno dítěte;text;ano;form;;;half;;
+110;ditePrijmeni;Příjmení dítěte;text;ano;form;;;half;;
+120;diteNarozeni;Datum narození;date;ano;form;;;half;;
+130;skola;Škola a třída;text;;form;;Nepovinné – pomůže nám s rozdělením do skupinek.;half;;
+140;pojistovna;Zdravotní pojišťovna;select;ano;form;VZP (111) | VoZP (201) | ČPZP (205) | OZP (207) | ZPŠ (209) | ZPMV (211) | RBP (213);;half;;
+150;odchod;Odchod ze schůzky;select;ano;form;odchází samo | vyzvedává;Odchází dítě po schůzce samo, nebo si ho někdo vyzvedává?;half;;
+160;vyzvedava;Kdo dítě vyzvedává;text;;form;;Jména osob, které mohou dítě vyzvednout.;full;odchod=vyzvedává;
+170;zdravi;Zdravotní omezení, alergie, léky;longtext;;form;;Co by vedoucí měli vědět.;full;;
+180;oddilSouhlasy;Souhlasy;heading;;form;;;full;;
+190;souhlasUdaje;Souhlasím se zpracováním osobních údajů dítěte a zákonného zástupce pro členství a činnost oddílu (členská evidence).;consent;ano;form;;;full;;
+200;souhlasFoto;Souhlasím s pořizováním fotografií dítěte z oddílové činnosti a jejich zveřejněním na webu a v galerii oddílu.;checkbox;;form;;Nepovinné.;full;;

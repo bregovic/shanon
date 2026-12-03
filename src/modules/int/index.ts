@@ -583,6 +583,8 @@ export const portal = defineObject({
     /** smlouva: znění, které zájemce potvrzuje (uloží se ke smlouvě), skupina nových odběratelů */
     agreementTerms: { edt: Edts.Notes, label: "@INT:PortalAgreementTerms", help: "@INT:PortalAgreementTermsHelp" },
     agreementGroupId: { edt: refEdt("ar.group", "@INT:PortalAgreementGroup"), optionalRef: true },
+    /** jen tarify z této skupiny položek (víc portálů smluv v jedné firmě); prázdné = všechny tarify */
+    tariffGroupId: { edt: refEdt("inv.itemGroup", "@INT:PortalTariffGroup"), optionalRef: true, help: "@INT:PortalTariffGroupHelp" },
     /** formulář s údaji člena (Integrace → Formuláře) */
     formId: { edt: refEdt("int.form", "@INT:PortalForm"), help: "@INT:PortalFormHelp" },
     mailAgreement: { edt: Edts.NoYes, label: "@INT:PortalMailAgreement", default: true, help: "@INT:PortalMailAgreementHelp" },
@@ -629,7 +631,7 @@ export const portal = defineObject({
     { label: "@SYS:General", fields: ["name", "active", "purpose", "slug", "publicUrl", "responsible"] },
     { label: "@INT:PortalPage", fields: ["title", "intro"] },
     { label: "@INT:PortalDesign", fields: ["logo", "logoBadge", "logoSize", "logoAlign", "accentColor", "accent2Color", "background", "backgroundImage", "corners", "showCompany", "footer"] },
-    { label: "@INT:PortalAgreement", fields: ["formId", "agreementTerms", "agreementGroupId", "mailAgreement"], visibleWhen: { field: "purpose", in: ["agreement"] } },
+    { label: "@INT:PortalAgreement", fields: ["formId", "agreementTerms", "tariffGroupId", "agreementGroupId", "mailAgreement"], visibleWhen: { field: "purpose", in: ["agreement"] } },
     { label: "@INT:PortalDisplay", fields: ["registerId"], visibleWhen: { field: "purpose", in: ["display"] } },
     { label: "@INT:PortalKinds", fields: ["allowInvoice", "allowAdvance", "allowOrder", "allowOther", "requireRegNo", "autoExtract"], visibleWhen: { field: "purpose", in: ["documents"] } },
     { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees"], visibleWhen: { field: "purpose", in: ["documents"] } },
@@ -1172,6 +1174,8 @@ export default defineModule({
       PortalAgreement: "Smlouva",
       PortalAgreementTerms: "Znění smlouvy",
       PortalAgreementTermsHelp: "Text, který zájemce na portálu čte a potvrzuje. Uloží se ke smlouvě. Tarify = položky s vyplněnou délkou období.",
+      PortalTariffGroup: "Skupina tarifů",
+      PortalTariffGroupHelp: "Portál nabídne jen tarify z této skupiny položek (např. tábor a členství na dvou portálech). Prázdné = všechny tarify firmy.",
       PortalAgreementGroup: "Skupina nových odběratelů",
       PortalAgrTariff: "Vyberte tarif.",
       PortalAgrName: "Vyplňte jméno a příjmení.",
@@ -1930,6 +1934,8 @@ export default defineModule({
       PortalAgreement: "Agreement",
       PortalAgreementTerms: "Agreement terms",
       PortalAgreementTermsHelp: "Text the applicant reads and confirms on the portal. Stored with the agreement. Tariffs = items with a period length.",
+      PortalTariffGroup: "Tariff group",
+      PortalTariffGroupHelp: "The portal offers only tariffs from this item group (e.g. camp and membership on two portals). Empty = all tariffs of the company.",
       PortalAgreementGroup: "Group for new customers",
       PortalAgrTariff: "Choose a tariff.",
       PortalAgrName: "Fill in first and last name.",
