@@ -944,6 +944,8 @@ model OrgEntity {
   mailReceiptSubject String?  @map("mail_receipt_subject") @db.VarChar(255)
   mailReceiptBody    String?  @map("mail_receipt_body")
   mailSignature      String?  @map("mail_signature")
+  docCopy            Boolean  @default(false) @map("doc_copy")
+  docCopyEmail       String?  @map("doc_copy_email") @db.VarChar(254)
   ext                Json     @default("{}")
   version            Int      @default(1)
   createdAt          DateTime @default(now()) @map("created_at")

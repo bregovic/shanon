@@ -98,6 +98,8 @@ export async function sendSystemMail(m: SystemMail): Promise<boolean> {
 export interface PlatformMail {
   to: string[];
   cc?: string[];
+  /** skrytá kopie (kopie odeslaných dokladů) */
+  bcc?: string[];
   subject: string;
   text: string;
   html?: string;
@@ -129,6 +131,7 @@ export async function sendPlatformMail(m: PlatformMail): Promise<string> {
         from: sender,
         to: m.to,
         ...(m.cc?.length ? { cc: m.cc } : {}),
+        ...(m.bcc?.length ? { bcc: m.bcc } : {}),
         subject: m.subject,
         text: m.text,
         ...(m.html ? { html: m.html } : {}),
@@ -152,6 +155,6 @@ export async function sendPlatformMail(m: PlatformMail): Promise<string> {
     greetingTimeout: 10_000,
     socketTimeout: 30_000,
   });
-  const info = await t.sendMail({ from: sender, to: m.to, cc: m.cc, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html, attachments: m.attachments });
+  const info = await t.sendMail({ from: sender, to: m.to, cc: m.cc, bcc: m.bcc, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html, attachments: m.attachments });
   return String(info.messageId ?? "");
 }
