@@ -82,17 +82,6 @@ export function nearestHoliday(rules: HolidayRule[], day: string, within = 45): 
 /** Sobota nebo neděle. */
 export const isWeekend = (day: string) => [0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
 
-/** Pracovní den = není víkend ani svátek (`holidays` = data svátků). */
-export const isWorkday = (day: string, holidays: ReadonlySet<string> | ReadonlyMap<string, string>) => !isWeekend(day) && !holidays.has(day);
-
-/** Nejbližší pracovní den ve směru (+1 další, −1 předchozí); den sám, je-li pracovní. */
-export function workdayFrom(day: string, dir: 1 | -1, holidays: ReadonlySet<string> | ReadonlyMap<string, string>): string {
-  let d = day;
-  for (let i = 0; i < 14 && !isWorkday(d, holidays); i++) d = addDays(d, dir);
-  return d;
-}
-
-/** Výchozí svátky (Česko, zákon č. 245/2000 Sb.; Velký pátek od 2016). */
 export const DEFAULT_HOLIDAYS: HolidayRule[] = [
   { country: "CZ", month: 1, day: 1, name: "Den obnovy samostatného českého státu, Nový rok" },
   { country: "CZ", easterOffset: -2, fromYear: 2016, name: "Velký pátek" },

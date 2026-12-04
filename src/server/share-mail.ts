@@ -5,6 +5,7 @@
  */
 import "server-only";
 import { isEmail } from "@/core/edt";
+import { can } from "@/core/security";
 import { UserError, type RecordData } from "@/core/module";
 import type { FieldDef } from "@/core/object";
 import { mailingListEmails } from "@/modules/gab/mailing-list";
@@ -26,8 +27,9 @@ export async function subjectEmails(ctx: Ctx, subjectId: string): Promise<{ name
   return { name: String(s.name ?? ""), emails: [...new Set(all)] };
 }
 
-/** E-maily distribučního seznamu (bez odhlášených). */
+/** E-maily distribučního seznamu (bez odhlášených) — jen s právem číst seznamy, jinak chyba. */
 export async function listEmails(ctx: Ctx, listId: string): Promise<{ name: string; emails: string[] }> {
+  if (!can(ctx.perms, "gab.mailingList", "read")) throw new UserError("@SYS:NoAccess");
   return inTenant(ctx, (s) => mailingListEmails(s.sys().api(), listId));
 }
 

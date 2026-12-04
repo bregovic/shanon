@@ -57,11 +57,15 @@ export function adultBornBy(today = pragueDay(new Date())): string {
 
 const isAdult = (birthDate: unknown, today?: string) => !!birthDate && String(birthDate).slice(0, 10) <= adultBornBy(today);
 
-/** Vydry, které dosáhly 18 let → Bobr. Vrací počet přesunutých. */
+/**
+ * Vydry, které dosáhly 18 let → Bobr. Vrací počet přesunutých. Stačí 18. narozeniny za poslední měsíc
+ * (starší přesune už uložení záznamu, `beforeSave`), aby dávka nečetla celý adresář.
+ */
 export async function promoteAdults(data: DataApi, today?: string): Promise<number> {
   const born = adultBornBy(today);
+  const from = new Date(Date.parse(`${born}T12:00:00Z`) - 31 * 86_400_000).toISOString().slice(0, 10);
   let n = 0;
-  for (const s of await data.find("gab.subject", { birthDate: { lte: born } }, { take: 100_000 })) {
+  for (const s of await data.find("gab.subject", { birthDate: { gte: from, lte: born } }, { take: 100_000 })) {
     if ((s.ext as RecordData | undefined)?.xfgtTroop !== "vydra") continue;
     await data.update("gab.subject", String(s.id), { xfgtTroop: "bobr" });
     n++;

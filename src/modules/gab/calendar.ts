@@ -37,7 +37,6 @@ const Attendees = defineEdt({ id: "GabEventAttendees", kind: "string", label: "@
 const CalColor = defineEdt({ id: "GabCalendarColor", kind: "string", label: "@GAB:CalendarColor", maxLength: 7, pattern: /^#[0-9a-fA-F]{6}$/, patternMessage: "@GAB:CalendarColorHelp" });
 
 const REPEATS = { field: "repeat", in: ["daily", "weekly", "monthly", "yearly"] };
-const REPEAT_KINDS = ["daily", "weekly", "monthly", "yearly"];
 
 export const calendar = defineObject({
   id: "gab.calendar",
@@ -106,7 +105,7 @@ export const event = defineObject({
   // upravené výskyty řady: smažou se s ní
   lines: [{ object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] }],
   actions: [
-    { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: { field: "repeat", in: REPEAT_KINDS }, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
+    { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
     { id: "ics", label: "@GAB:EventDownloadIcs", download: true },
   ],

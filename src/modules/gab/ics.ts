@@ -200,14 +200,16 @@ export function buildIcs(events: CalEvent[], o: IcsOptions = {}): string {
     if (e.description) lines.push(`DESCRIPTION:${esc(e.description)}`);
     const repeat = e.repeat ?? "none";
     if (repeat !== "none" && (e.repeatBy ?? "date") !== "date" && (repeat === "monthly" || repeat === "yearly")) {
-      // víkend / svátek RRULE nevyjádří: výskyty na 5 let dopředu jako RDATE (bez prvního = DTSTART)
-      const occ = occurrences(e, start, new Date(start.getTime() + 5 * 366 * 86_400_000), o.holidays).slice(1, 100);
+      // víkend / svátek RRULE nevyjádří: výskyty na 5 let dopředu jako RDATE (bez prvního = DTSTART; vynechané řeší EXDATE)
+      const occ = occurrences({ ...e, skip: null }, start, new Date(start.getTime() + 5 * 366 * 86_400_000), o.holidays).slice(1, 100);
       if (occ.length) lines.push(e.allDay ? `RDATE;VALUE=DATE:${occ.map((x) => dateValue(pragueDay(x.start))).join(",")}` : `RDATE:${occ.map((x) => utcStamp(x.start)).join(",")}`);
     } else if (repeat !== "none") {
       const parts = [`FREQ=${repeat.toUpperCase()}`];
       if ((Number(e.repeatEvery) || 1) > 1) parts.push(`INTERVAL=${Math.floor(Number(e.repeatEvery))}`);
       if (e.repeatUntil) parts.push(`UNTIL=${utcStamp(pragueToUtc(...(e.repeatUntil.split("-").map(Number) as [number, number, number]), 23, 59, 59))}`);
       lines.push(`RRULE:${parts.join(";")}`);
+    }
+    if (repeat !== "none") {
       // jednotlivě upravené výskyty: vynechat (upravená kopie je samostatná událost)
       const p = pragueParts(start);
       for (const d of e.skip ?? []) {

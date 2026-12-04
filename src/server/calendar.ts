@@ -110,7 +110,16 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   if (invalid.length) throw new UserError("@SYS:ShareInvalid", { list: invalid.slice(0, 5).join(", ") });
   if (!emails.length && !ev.listId) throw new UserError("@GAB:EventNoInvitees");
   const ce = toCalEvent(ev);
-  const [withSkip, holidays] = await inTenant(ctx, async (s) => [(await withSkips(s.sys().api(), [ev]))[0], await companyHolidays(s.sys().api())] as const, client);
+  // řada + její upravené výskyty (samostatné události, řada je vynechá) v jedné příloze
+  const [events, holidays] = await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const kids = (await api.find("gab.event", { parentId: id }, { take: 1000 })).filter((k) => !k.cancelled);
+      return [[...(await withSkips(api, [ev])), ...kids.map(toCalEvent)], await companyHolidays(api)] as const;
+    },
+    client,
+  );
   const when = whenText(ce, ctx.lang);
   const p = { title: ce.title, when, place: ce.location ? `\n${t("@GAB:EventLocation")}: ${ce.location}` : "", description: ce.description ?? "" };
   const fill = (x: string) => x.replace(/\{(\w+)\}/g, (m, k: string) => (p as Record<string, string>)[k] ?? m);
@@ -133,7 +142,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       ),
     client,
   );
-  await addFile({ ...ctx, perms: ADMIN }, "int.mail", mailId, { name: lang(ctx) === "en" ? "invitation.ics" : "pozvanka.ics", type: "text/calendar", data: Buffer.from(buildIcs([withSkip], { holidays })) }, client);
+  await addFile({ ...ctx, perms: ADMIN }, "int.mail", mailId, { name: lang(ctx) === "en" ? "invitation.ics" : "pozvanka.ics", type: "text/calendar", data: Buffer.from(buildIcs([...events], { holidays })) }, client);
   const r = await sendMailRecord(ctx, mailId, client, { separately: true });
   await inTenant(ctx, (s) => s.sys().api().update("gab.event", id, { invitedAt: new Date().toISOString() }), client);
   return r;

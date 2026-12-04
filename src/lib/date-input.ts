@@ -65,9 +65,13 @@ export function parseDateTimeInput(text: string, current?: string | null, today 
   const cur = current ? pragueParts(new Date(current)) : null;
   const tokens = s.split(/\s+/);
   const timeOnly = tokens.length === 1 && s.includes(":") ? parseTime(s) : undefined;
-  const time = timeOnly ?? (tokens.length > 1 ? parseTime(tokens[tokens.length - 1]) : undefined);
-  if (tokens.length > 1 && !time) return undefined;
-  const day = timeOnly ? (cur ? `${cur.y}-${cur.m}-${cur.d}` : parseDateInput("d", today)) : parseDateInput((time ? tokens.slice(0, -1) : tokens).join(" "), today);
+  // čas za mezerou: „9“, „930“, „9:30“, „9.30“ — ne rok ani měsíc za datem s tečkou („15. 11. 2026“, „15. 11“)
+  const last = tokens[tokens.length - 1];
+  const timeLike = tokens.length > 1 && (/^\d{1,2}[:.]\d{2}$/.test(last) || (/^\d{1,4}$/.test(last) && !tokens[tokens.length - 2].endsWith(".")));
+  let time = timeOnly ?? (timeLike ? parseTime(last) : undefined);
+  let day = timeOnly ? (cur ? `${cur.y}-${cur.m}-${cur.d}` : parseDateInput("d", today)) : parseDateInput((time ? tokens.slice(0, -1) : tokens).join(" "), today);
+  // „d + 1“: poslední číslo nebylo čas
+  if (!day && time && !timeOnly) [time, day] = [undefined, parseDateInput(s, today)];
   if (!day) return undefined;
   const [y, m, d] = day.split("-").map(Number);
   const [h, mi] = time ?? (cur ? [cur.h, cur.mi] : [0, 0]);

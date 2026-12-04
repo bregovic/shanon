@@ -46,6 +46,9 @@ describe("zadání data a času (pražský čas)", () => {
     ["d+1", "2026-11-15T13:30:00.000Z", "16.11.2026 14:30"],
     ["16:45", "2026-11-20T08:00:00.000Z", "20.11.2026 16:45"],
     ["d", null, "15.11.2026 0:00"],
+    ["15. 11. 2025", null, "15.11.2025 0:00"],
+    ["15. 11. 2025 9:15", null, "15.11.2025 9:15"],
+    ["d + 1", null, "16.11.2026 0:00"],
   ])("%s (dosud %s) → %s", (input, cur, out) => expect(prg(parseDateTimeInput(input, cur, today))).toBe(out));
   it("letní čas a neplatné", () => {
     expect(parseDateTimeInput("15.7.2026 9:00", null, today)).toBe("2026-07-15T07:00:00.000Z");

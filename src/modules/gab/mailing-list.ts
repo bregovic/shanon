@@ -57,10 +57,10 @@ async function subjectEmail(data: DataApi, subjectId: string): Promise<string> {
   return c ? String(c.value) : "";
 }
 
-/** Adresy seznamu bez odhlášených (malými písmeny, bez duplicit). */
+/** Adresy seznamu bez odhlášených (malými písmeny, bez duplicit); neaktivní seznam nemá žádné. */
 export async function mailingListEmails(data: DataApi, listId: string): Promise<{ name: string; emails: string[] }> {
   const list = await data.get("gab.mailingList", listId);
-  if (!list) return { name: "", emails: [] };
+  if (!list || list.active === false) return { name: String(list?.name ?? ""), emails: [] };
   const members = await data.find("gab.mailingListMember", { listId, unsubscribed: false }, { take: 100_000 });
   const emails = members.map((m) => String(m.email ?? "").trim().toLowerCase()).filter(isEmail);
   return { name: String(list.name ?? ""), emails: [...new Set(emails)] };

@@ -780,13 +780,13 @@ export function importTemplate(
   return "\uFEFF" + [head, ...body].join("\r\n") + "\r\n";
 }
 
-/** Hodnota záznamu do šablony s daty — v tom tvaru, který import přijme zpět (odkaz „kód · název“, výčet popiskem). */
 /** Definice objektu i s poli zapnutých rozšíření (import, šablona, export) — hodnoty rozšíření jsou v `ext`. */
 export function withExtFields(ctx: Pick<Ctx, "extensions">, def: ObjectDef): ObjectDef {
   const xf = extFields(ctx, def.id);
   return Object.keys(xf).length ? { ...def, fields: { ...def.fields, ...xf } } : def;
 }
 
+/** Hodnota záznamu do šablony s daty — v tom tvaru, který import přijme zpět (odkaz „kód · název“, výčet popiskem). */
 function templateCell(f: FieldDef, r: RecordData, name: string, lang: Lang): string {
   // pole rozšíření je v `ext` (vlastní pole objektu má v řádku klíč vždy)
   const v = r[name] !== undefined ? r[name] : (r.ext as RecordData | undefined)?.[name];

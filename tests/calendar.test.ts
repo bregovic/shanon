@@ -34,6 +34,10 @@ describe("kalendář – opakování podle víkendu a svátku", () => {
     // .ics: víkend / svátek jako RDATE, vynechaný výskyt u data jako EXDATE
     expect(buildIcs([{ title: "x", allDay: true, start: pragueToUtc(2026, 9, 12).toISOString(), repeat: "yearly", repeatBy: "weekend" }])).toContain("RDATE;VALUE=DATE:20270911,");
     expect(buildIcs([{ title: "x", allDay: true, start: pragueToUtc(2026, 9, 12).toISOString(), repeat: "yearly", skip: ["2027-09-12"] }])).toContain("EXDATE;VALUE=DATE:20270912");
+    // upravený první výskyt řady podle víkendu: DTSTART vynechat, další roky zůstanou
+    const first = buildIcs([{ title: "x", allDay: true, start: pragueToUtc(2026, 9, 12).toISOString(), repeat: "yearly", repeatBy: "weekend", skip: ["2026-09-12"] }]);
+    expect(first).toContain("RDATE;VALUE=DATE:20270911,");
+    expect(first).toContain("EXDATE;VALUE=DATE:20260912");
   });
 });
 
@@ -174,6 +178,11 @@ describe("kalendář – databáze", () => {
     await saveRecord(T, "int.connection", null, { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true }, undefined, client);
     const list = await saveRecord(T, "gab.mailingList", null, { name: "Vedoucí" }, undefined, client);
     for (const email of ["jana@oddil.cz", "petr@oddil.cz"]) await saveRecord(T, "gab.mailingListMember", null, { listId: list.id, email }, undefined, client);
+    const { listEmails } = await import("@/server/share-mail");
+    await expect(listEmails({ ...T, perms: { admin: false, levels: {} } as never }, String(list.id))).rejects.toThrow();
+    const off = await saveRecord(T, "gab.mailingList", null, { name: "Starý", active: false }, undefined, client);
+    await saveRecord(T, "gab.mailingListMember", null, { listId: off.id, email: "x@oddil.cz" }, undefined, client);
+    expect((await listEmails(T, String(off.id))).emails).toEqual([]);
     await saveRecord(T, "gab.event", String(ev.id), { listId: list.id, attendees: "host@jinde.cz" }, undefined, client);
     const r = await sendEventInvite(T, String(ev.id), client);
     expect(r?.message).toContain("3");

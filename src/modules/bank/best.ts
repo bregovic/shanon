@@ -81,6 +81,7 @@ export function parseBest(content: string): GpcStatement[] {
 }
 
 const FIXED = /\.(okm|kmo|gpc|abo|txt)$/i;
+const MAX_UNZIPPED = 20 * 1024 * 1024;
 
 /**
  * Výpisy z pevně formátovaného souboru: BEST (KB) nebo GPC; ZIP z bankovnictví (víc denních .okm)
@@ -90,7 +91,9 @@ export function parseFixedStatements(buf: Buffer): GpcStatement[] {
   if (buf[0] === 0x50 && buf[1] === 0x4b) {
     let files: Record<string, Uint8Array>;
     try {
-      files = unzipSync(new Uint8Array(buf));
+      // jen výpisy a rozumná velikost (ochrana před „zip bombou“)
+      let total = 0;
+      files = unzipSync(new Uint8Array(buf), { filter: (f) => FIXED.test(f.name) && f.originalSize <= MAX_UNZIPPED && (total += f.originalSize) <= MAX_UNZIPPED });
     } catch {
       return [];
     }

@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Card, makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { Add20Regular, ArrowRepeatAll16Regular, CalendarLtr20Regular, ChevronLeft20Regular, ChevronRight20Regular } from "@fluentui/react-icons";
+import { isWeekend } from "@/lib/holidays";
 import { pragueDay, pragueToUtc } from "@/modules/gab/ics";
 import type { CalItem } from "@/server/calendar";
 import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
@@ -205,7 +206,7 @@ export function CalendarMonth({
           ))}
           {days.map((d) => {
             const list = byDay.get(d) ?? [];
-            const weekend = [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
+            const weekend = isWeekend(d);
             const free = weekend || !!holidays[d];
             return (
               <div key={d} className={mergeClasses(s.cell, weekend && s.weekend, d.slice(0, 7) !== month && s.other)} onClick={() => router.push(newHref(d))}>

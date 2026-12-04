@@ -12,9 +12,10 @@ function fillFromSubject(subj: RecordData, d: RecordData) {
   if (!d.phone && subj.phone) d.phone = subj.phone;
 }
 
-/** Další osobní číslo ve firmě: nejvyšší číselné + 1 se stejným počtem číslic (žádné → 0001). */
+/** Další osobní číslo ve firmě: nejvyšší číselné + 1 se stejným počtem číslic (žádné → 0001); z DB jen horní konec řazení. */
 async function nextPersonalNum(data: DataApi): Promise<string> {
-  const nums = (await data.find("hr.employee", {}, { take: 100_000 })).map((e) => String(e.personalNum ?? "")).filter((n) => /^\d+$/.test(n));
+  const top = await data.find("hr.employee", {}, { take: 200, orderBy: { personalNum: "desc" } });
+  const nums = top.map((e) => String(e.personalNum ?? "")).filter((n) => /^\d+$/.test(n));
   const max = nums.reduce((a, n) => (Number(n) > Number(a) ? n : a), "0000");
   return String(Number(max) + 1).padStart(max.length, "0");
 }
