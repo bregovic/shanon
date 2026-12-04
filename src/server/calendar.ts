@@ -6,8 +6,10 @@ import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
 import { ADMIN, can } from "@/core/security";
-import { toCalEvent } from "@/modules/gab/calendar";
+import { toCalEvent, withSkips } from "@/modules/gab/calendar";
+import { companyHolidays } from "@/modules/gab/holidays";
 import { buildIcs, occurrences, pragueDay, pragueToUtc } from "@/modules/gab/ics";
+import { holidaysInYear } from "@/lib/holidays";
 import { addFile } from "./docuref";
 import { inTenant, type Ctx } from "./data";
 import { getT } from "./i18n";
@@ -26,11 +28,12 @@ export interface CalItem {
   repeat: boolean;
 }
 
-/** Výskyty událostí firmy v [from, to), seřazené. Bez práva číst události = null. */
+/** Výskyty událostí firmy v [from, to), seřazené (zrušené a nahrazené výskyty ne). Bez práva číst události = null. */
 export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<CalItem[] | null> {
   if (!ctx.modules.has("gab") || !ctx.companyId || !can(ctx.perms, "gab.event", "read")) return null;
   return inTenant(ctx, async (s) => {
     const api = s.sys().api();
+    const holidays = await companyHolidays(api);
     const cals = new Map((await api.find("gab.calendar", {}, { take: 100 })).map((c) => [String(c.id), c]));
     // opakované vždy (rozvinou se), jednorázové jen kolem rozmezí (dlouhé akce do měsíce zpět)
     const rows = await api.find(
@@ -39,9 +42,11 @@ export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<Cal
       { take: 5000 },
     );
     const out: CalItem[] = [];
-    for (const r of rows) {
+    const live = rows.filter((r) => !r.cancelled);
+    const events = await withSkips(api, live);
+    for (const [i, r] of live.entries()) {
       const cal = cals.get(String(r.calendarId));
-      for (const o of occurrences(toCalEvent(r), from, to))
+      for (const o of occurrences(events[i], from, to, holidays))
         out.push({
           id: String(r.id),
           title: String(r.title),
@@ -56,6 +61,15 @@ export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<Cal
     }
     return out.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, "cs"));
   });
+}
+
+/** Svátky země firmy ve dnech [from, to] (YYYY-MM-DD → název) pro měsíční pohled. */
+export async function holidayDays(ctx: Ctx, from: string, to: string): Promise<Record<string, string>> {
+  if (!ctx.modules.has("gab") || !ctx.companyId) return {};
+  const rules = await inTenant(ctx, (s) => companyHolidays(s.sys().api()));
+  const out: Record<string, string> = {};
+  for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) for (const [d, name] of holidaysInYear(rules, rules[0]?.country ?? "", y)) if (d >= from && d <= to) out[d] = name;
+  return out;
 }
 
 /** Přehled: akce od dneška dva týdny dopředu, které ještě neskončily (+ pražský dnešek a zítřek pro popisky). */
@@ -96,6 +110,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   if (invalid.length) throw new UserError("@SYS:ShareInvalid", { list: invalid.slice(0, 5).join(", ") });
   if (!emails.length && !ev.listId) throw new UserError("@GAB:EventNoInvitees");
   const ce = toCalEvent(ev);
+  const [withSkip, holidays] = await inTenant(ctx, async (s) => [(await withSkips(s.sys().api(), [ev]))[0], await companyHolidays(s.sys().api())] as const, client);
   const when = whenText(ce, ctx.lang);
   const p = { title: ce.title, when, place: ce.location ? `\n${t("@GAB:EventLocation")}: ${ce.location}` : "", description: ce.description ?? "" };
   const fill = (x: string) => x.replace(/\{(\w+)\}/g, (m, k: string) => (p as Record<string, string>)[k] ?? m);
@@ -118,7 +133,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       ),
     client,
   );
-  await addFile({ ...ctx, perms: ADMIN }, "int.mail", mailId, { name: lang(ctx) === "en" ? "invitation.ics" : "pozvanka.ics", type: "text/calendar", data: Buffer.from(buildIcs([ce])) }, client);
+  await addFile({ ...ctx, perms: ADMIN }, "int.mail", mailId, { name: lang(ctx) === "en" ? "invitation.ics" : "pozvanka.ics", type: "text/calendar", data: Buffer.from(buildIcs([withSkip], { holidays })) }, client);
   const r = await sendMailRecord(ctx, mailId, client, { separately: true });
   await inTenant(ctx, (s) => s.sys().api().update("gab.event", id, { invitedAt: new Date().toISOString() }), client);
   return r;

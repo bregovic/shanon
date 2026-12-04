@@ -2,7 +2,7 @@ import { CalendarMonth } from "@/components/calendar-view";
 import { ModuleUnavailable } from "@/components/unavailable";
 import { pragueDay, pragueToUtc } from "@/modules/gab/ics";
 import { requireSession } from "@/server/auth";
-import { calendarItems } from "@/server/calendar";
+import { calendarItems, holidayDays } from "@/server/calendar";
 import { getT } from "@/server/i18n";
 import { calendarLabels } from "./labels";
 
@@ -26,7 +26,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [ly, lm, ld] = days[days.length - 1].split("-").map(Number);
   const from = pragueToUtc(gridStart.getUTCFullYear(), gridStart.getUTCMonth() + 1, gridStart.getUTCDate());
   const to = pragueToUtc(ly, lm, ld + 1);
-  const items = (await calendarItems(s.ctx, from, to)) ?? [];
+  const [items, holidays] = await Promise.all([calendarItems(s.ctx, from, to), holidayDays(s.ctx, days[0], days[days.length - 1])]);
   const loc = s.lang === "en" ? "en-GB" : "cs-CZ";
   const shift = (n: number) => new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
   const weekdays = days.slice(0, 7).map((d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc, { timeZone: "UTC", weekday: "short" }));
@@ -38,7 +38,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       today={today}
       days={days}
       weekdays={weekdays}
-      items={items}
+      items={items ?? []}
+      holidays={holidays}
       prev={shift(-1)}
       next={shift(1)}
       L={calendarLabels(t)}

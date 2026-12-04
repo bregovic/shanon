@@ -4,7 +4,8 @@ import { defineObject } from "@/core/object";
 import { DAT_FIELDS } from "@/core/dat-fields";
 import { checkAllSubjectsVat } from "./vat-registry";
 import { contactSetup } from "./contacts";
-import { calendar, calendarSetup, event, EventRepeat } from "./calendar";
+import { calendar, calendarSetup, event, EventRepeat, EventRepeatBy } from "./calendar";
+import { holiday, holidaySetup } from "./holidays";
 import { mailingList, mailingListMember } from "./mailing-list";
 
 export const SubjectType = defineEnum({
@@ -275,13 +276,14 @@ export default defineModule({
   setup: async (data) => {
     await contactSetup(data);
     await calendarSetup(data, (l) => (l === "@GAB:CalendarCompany" ? "Firemní kalendář" : l));
+    await holidaySetup(data);
   },
   dependsOn: ["sys"],
-  enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat],
-  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, mailingList, mailingListMember],
+  enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat, EventRepeatBy],
+  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, mailingList, mailingListMember, holiday],
   menu: [
     { label: "@GAB:Module", items: [{ object: "gab.subject" }, { href: "/gab/month", label: "@GAB:CalendarView" }, { object: "gab.event" }, { object: "gab.mailingList" }] },
-    { label: "@SYS:Setup", items: [{ object: "gab.contactPurpose" }, { object: "gab.calendar" }] },
+    { label: "@SYS:Setup", items: [{ object: "gab.contactPurpose" }, { object: "gab.calendar" }, { object: "gab.holiday" }] },
     { label: "@GAB:Functions", kind: "functions", items: [{ href: "/gab/lookup", label: "@GAB:Lookup" }] },
   ],
   labels: {
@@ -389,6 +391,27 @@ export default defineModule({
       RepeatMonthly: "Měsíčně",
       RepeatYearly: "Ročně",
       RepeatEvery: "Každých",
+      RepeatBy: "Termín v dalších letech",
+      RepeatByDate: "Stejné datum",
+      RepeatByWeekend: "Stejný víkend v měsíci",
+      RepeatByHoliday: "Stejně ke svátku",
+      RepeatByHelp: "Víkend: kolikátý víkend v měsíci (např. 2. víkend v září). Svátek: stejný počet dní od nejbližšího svátku (např. pátek před Velikonocemi).",
+      EventParent: "Opakovaná událost",
+      EventOccurrenceDay: "Den výskytu",
+      EventOccurrences: "Upravené výskyty",
+      EventEditOccurrence: "Upravit jeden výskyt",
+      EventNoOccurrence: "V den {date} událost nenastává.",
+      EventCancelled: "Zrušeno",
+      EventCancelledHelp: "Zrušená událost (nebo jeden výskyt) se v kalendáři neukazuje.",
+      Holiday: "Svátek",
+      Holidays: "Svátky",
+      HolidayMonth: "Měsíc",
+      HolidayDay: "Den",
+      EasterOffset: "Dní od Velikonoc",
+      EasterOffsetHelp: "Pohyblivý svátek: počet dní od velikonoční neděle (Velký pátek −2, Velikonoční pondělí 1).",
+      FromYear: "Od roku",
+      ToYear: "Do roku",
+      HolidayNeedsDate: "Zadejte měsíc a den, nebo počet dní od Velikonoc.",
       RepeatEveryHelp: "Např. 2 + Týdně = každý druhý týden.",
       RepeatUntil: "Opakovat do",
       RepeatUntilHelp: "Prázdné = bez konce.",
@@ -564,6 +587,27 @@ export default defineModule({
       RepeatMonthly: "Monthly",
       RepeatYearly: "Yearly",
       RepeatEvery: "Every",
+      RepeatBy: "Date in later periods",
+      RepeatByDate: "Same date",
+      RepeatByWeekend: "Same weekend of the month",
+      RepeatByHoliday: "Relative to a holiday",
+      RepeatByHelp: "Weekend: the n-th weekend of the month (e.g. 2nd weekend of September). Holiday: same number of days from the nearest holiday (e.g. Friday before Easter).",
+      EventParent: "Recurring event",
+      EventOccurrenceDay: "Occurrence day",
+      EventOccurrences: "Changed occurrences",
+      EventEditOccurrence: "Edit one occurrence",
+      EventNoOccurrence: "The event does not occur on {date}.",
+      EventCancelled: "Cancelled",
+      EventCancelledHelp: "A cancelled event (or occurrence) is not shown in the calendar.",
+      Holiday: "Holiday",
+      Holidays: "Holidays",
+      HolidayMonth: "Month",
+      HolidayDay: "Day",
+      EasterOffset: "Days from Easter",
+      EasterOffsetHelp: "Movable holiday: days from Easter Sunday (Good Friday −2, Easter Monday 1).",
+      FromYear: "From year",
+      ToYear: "To year",
+      HolidayNeedsDate: "Enter month and day, or days from Easter.",
       RepeatEveryHelp: "E.g. 2 + Weekly = every other week.",
       RepeatUntil: "Repeat until",
       RepeatUntilHelp: "Empty = no end.",

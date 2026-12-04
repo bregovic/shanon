@@ -3,6 +3,39 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildIcs, occurrences, parseIcs, pragueDay, pragueToUtc } from "@/modules/gab/ics";
+import { DEFAULT_HOLIDAYS } from "@/lib/holidays";
+
+const days = (o: { start: Date }[]) => o.map((x) => pragueDay(x.start));
+
+describe("kalendář – opakování podle víkendu a svátku", () => {
+  it("víkend: 2. víkend v září (sobota i neděle) drží pořadí víkendu, ne datum", () => {
+    // so 12. 9. 2026 = 2. sobota září
+    const sat = occurrences({ title: "Drakiáda", allDay: true, start: pragueToUtc(2026, 9, 12).toISOString(), repeat: "yearly", repeatBy: "weekend" }, new Date("2026-01-01"), new Date("2030-01-01"));
+    expect(days(sat)).toEqual(["2026-09-12", "2027-09-11", "2028-09-09", "2029-09-08"]);
+    // ne 13. 9. 2026 → neděle téhož víkendu
+    const sun = occurrences({ title: "x", allDay: true, start: pragueToUtc(2026, 9, 13).toISOString(), repeat: "yearly", repeatBy: "weekend" }, new Date("2026-01-01"), new Date("2028-01-01"));
+    expect(days(sun)).toEqual(["2026-09-13", "2027-09-12"]);
+    // pátek před posledním víkendem měsíce, měsíčně
+    const fri = occurrences({ title: "x", start: pragueToUtc(2026, 1, 30, 17).toISOString(), repeat: "monthly", repeatBy: "weekend" }, new Date("2026-01-01"), new Date("2026-04-01"));
+    expect(days(fri)).toEqual(["2026-01-30", "2026-02-27", "2026-03-27"]);
+  });
+
+  it("svátek: pátek před Velikonocemi i den po pevném svátku, upravené výskyty vynechá", () => {
+    const cz = DEFAULT_HOLIDAYS;
+    // čt 2. 4. 2026 = den před Velkým pátkem (3. 4. 2026)
+    const easter = occurrences({ title: "Velikonoční výprava", allDay: true, start: pragueToUtc(2026, 4, 2).toISOString(), repeat: "yearly", repeatBy: "holiday" }, new Date("2026-01-01"), new Date("2029-01-01"), cz);
+    expect(days(easter)).toEqual(["2026-04-02", "2027-03-25", "2028-04-13"]);
+    // 29. 10. = den po 28. říjnu
+    const oct = occurrences({ title: "x", allDay: true, start: pragueToUtc(2026, 10, 29).toISOString(), repeat: "yearly", repeatBy: "holiday" }, new Date("2026-01-01"), new Date("2028-01-01"), cz);
+    expect(days(oct)).toEqual(["2026-10-29", "2027-10-29"]);
+    // bez svátků = stejné datum; vynechaný výskyt
+    const plain = occurrences({ title: "x", allDay: true, start: pragueToUtc(2026, 4, 2).toISOString(), repeat: "yearly", repeatBy: "holiday", skip: ["2027-04-02"] }, new Date("2026-01-01"), new Date("2029-01-01"));
+    expect(days(plain)).toEqual(["2026-04-02", "2028-04-02"]);
+    // .ics: víkend / svátek jako RDATE, vynechaný výskyt u data jako EXDATE
+    expect(buildIcs([{ title: "x", allDay: true, start: pragueToUtc(2026, 9, 12).toISOString(), repeat: "yearly", repeatBy: "weekend" }])).toContain("RDATE;VALUE=DATE:20270911,");
+    expect(buildIcs([{ title: "x", allDay: true, start: pragueToUtc(2026, 9, 12).toISOString(), repeat: "yearly", skip: ["2027-09-12"] }])).toContain("EXDATE;VALUE=DATE:20270912");
+  });
+});
 
 describe("kalendář – opakování a .ics", () => {
   it("pražský čas: zimní i letní posun", () => {
@@ -153,5 +186,23 @@ describe("kalendář – databáze", () => {
     const after = await getRecord(T, "gab.event", String(ev.id), client);
     expect(after?.invitedAt).toBeTruthy();
     expect(Number(after?.sequence)).toBeGreaterThan(0);
+
+    // svátky z výchozího nastavení, opakování ke svátku, jeden výskyt upravený a jeden zrušený
+    const hol = (await listRecords(T, "gab.holiday", { pageSize: 50 }, client)).rows;
+    expect(hol.length).toBeGreaterThanOrEqual(13);
+    const trip = await saveRecord(T, "gab.event", null, { title: "Velikonoční výprava", allDay: true, start: pragueToUtc(2027, 3, 25).toISOString(), repeat: "yearly", repeatBy: "holiday" }, undefined, client);
+    const range = async () => (await calendarItems(T, new Date("2027-01-01"), new Date("2030-01-01")))!.filter((o) => o.title.startsWith("Velikonoční")).map((o) => pragueDay(new Date(o.start)));
+    expect(await range()).toEqual(["2027-03-25", "2028-04-13", "2029-03-29"]);
+    const editOcc = (date: string) =>
+      inTenant(T, async (s) => calendarHandlers["gab.event"].actions!.editOccurrence(s.sys().eventCtx("gab.event"), trip, undefined, { date }), client);
+    const moved = await editOcc("2028-04-13");
+    expect(await editOcc("2028-04-13")).toEqual(moved);
+    await expect(editOcc("2028-04-14")).rejects.toThrow();
+    await saveRecord(T, "gab.event", moved!.open!.id, { start: pragueToUtc(2028, 4, 12).toISOString(), end: pragueToUtc(2028, 4, 12, 23, 59).toISOString() }, undefined, client);
+    const gone = await editOcc("2029-03-29");
+    await saveRecord(T, "gab.event", gone!.open!.id, { cancelled: true }, undefined, client);
+    expect(await range()).toEqual(["2027-03-25", "2028-04-12"]);
+    const holidays = await (await import("@/server/calendar")).holidayDays(T, "2027-03-01", "2027-03-31");
+    expect(holidays).toEqual({ "2027-03-26": "Velký pátek", "2027-03-29": "Velikonoční pondělí" });
   });
 });

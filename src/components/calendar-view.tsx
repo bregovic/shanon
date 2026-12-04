@@ -60,6 +60,9 @@ const useStyles = makeStyles({
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
   },
   other: { backgroundColor: tokens.colorNeutralBackground2, color: tokens.colorNeutralForeground3 },
+  weekend: { backgroundColor: tokens.colorNeutralBackground2 },
+  numFree: { color: tokens.colorPaletteRedForeground1 },
+  holiday: { fontSize: "11px", color: tokens.colorPaletteRedForeground1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   num: { fontSize: "12px", fontWeight: 600, padding: "2px 4px", alignSelf: "flex-start", borderRadius: "10px" },
   numToday: { backgroundColor: tokens.colorBrandBackground, color: tokens.colorNeutralForegroundOnBrand },
   chip: {
@@ -146,6 +149,7 @@ export function CalendarMonth({
   days,
   weekdays,
   items,
+  holidays = {},
   prev,
   next,
   L,
@@ -159,6 +163,8 @@ export function CalendarMonth({
   days: string[];
   weekdays: string[];
   items: CalItem[];
+  /** svátky země firmy: den → název */
+  holidays?: Record<string, string>;
   prev: string;
   next: string;
   L: CalendarLabels;
@@ -199,9 +205,16 @@ export function CalendarMonth({
           ))}
           {days.map((d) => {
             const list = byDay.get(d) ?? [];
+            const weekend = [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
+            const free = weekend || !!holidays[d];
             return (
-              <div key={d} className={mergeClasses(s.cell, d.slice(0, 7) !== month && s.other)} onClick={() => router.push(newHref(d))}>
-                <span className={mergeClasses(s.num, d === today && s.numToday)}>{Number(d.slice(8))}</span>
+              <div key={d} className={mergeClasses(s.cell, weekend && s.weekend, d.slice(0, 7) !== month && s.other)} onClick={() => router.push(newHref(d))}>
+                <span className={mergeClasses(s.num, free && s.numFree, d === today && s.numToday)}>{Number(d.slice(8))}</span>
+                {holidays[d] && (
+                  <span className={s.holiday} title={holidays[d]}>
+                    {holidays[d]}
+                  </span>
+                )}
                 {list.map((it, i) => (
                   <Link
                     key={`${it.id}-${i}`}

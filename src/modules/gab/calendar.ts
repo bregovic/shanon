@@ -5,7 +5,8 @@
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
 import { defineObject } from "@/core/object";
-import { buildIcs, parseIcs, type CalEvent, type Repeat } from "./ics";
+import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
+import { companyHolidays } from "./holidays";
 
 export const EventRepeat = defineEnum({
   id: "GabEventRepeat",
@@ -19,6 +20,16 @@ export const EventRepeat = defineEnum({
   ],
 });
 
+export const EventRepeatBy = defineEnum({
+  id: "GabEventRepeatBy",
+  label: "@GAB:RepeatBy",
+  values: [
+    { value: "date", label: "@GAB:RepeatByDate" },
+    { value: "weekend", label: "@GAB:RepeatByWeekend" },
+    { value: "holiday", label: "@GAB:RepeatByHoliday" },
+  ],
+});
+
 const EventTitle = defineEdt({ id: "GabEventTitle", kind: "string", label: "@GAB:EventTitle", maxLength: 200 });
 const EventPlace = defineEdt({ id: "GabEventPlace", kind: "string", label: "@GAB:EventLocation", maxLength: 200 });
 const EventUid = defineEdt({ id: "GabEventUid", kind: "string", label: "@GAB:EventUid", maxLength: 200 });
@@ -26,6 +37,7 @@ const Attendees = defineEdt({ id: "GabEventAttendees", kind: "string", label: "@
 const CalColor = defineEdt({ id: "GabCalendarColor", kind: "string", label: "@GAB:CalendarColor", maxLength: 7, pattern: /^#[0-9a-fA-F]{6}$/, patternMessage: "@GAB:CalendarColorHelp" });
 
 const REPEATS = { field: "repeat", in: ["daily", "weekly", "monthly", "yearly"] };
+const REPEAT_KINDS = ["daily", "weekly", "monthly", "yearly"];
 
 export const calendar = defineObject({
   id: "gab.calendar",
@@ -73,6 +85,11 @@ export const event = defineObject({
     repeat: { edt: enumEdt(EventRepeat), mandatory: true, default: "none" },
     repeatEvery: { edt: Edts.Int, label: "@GAB:RepeatEvery", default: 1, help: "@GAB:RepeatEveryHelp", visibleWhen: REPEATS },
     repeatUntil: { edt: Edts.TransDate, label: "@GAB:RepeatUntil", help: "@GAB:RepeatUntilHelp", visibleWhen: REPEATS },
+    repeatBy: { edt: enumEdt(EventRepeatBy), default: "date", help: "@GAB:RepeatByHelp", visibleWhen: { field: "repeat", in: ["monthly", "yearly"] } },
+    // jednotlivě upravený výskyt opakované události: kopie s odkazem na řadu a původním dnem (řada ho vynechá)
+    parentId: { edt: refEdt("gab.event", "@GAB:EventParent"), readOnly: true },
+    occurrenceDate: { edt: Edts.TransDate, label: "@GAB:EventOccurrenceDay", readOnly: true },
+    cancelled: { edt: Edts.NoYes, label: "@GAB:EventCancelled", help: "@GAB:EventCancelledHelp" },
     // pro kalendáře pozvaných: stejné UID + vyšší SEQUENCE = změna téže události
     uid: { edt: EventUid, readOnly: true },
     sequence: { edt: Edts.Int, label: "@GAB:EventSequence", readOnly: true, default: 0 },
@@ -81,12 +98,15 @@ export const event = defineObject({
   titleField: "title",
   list: ["start", "end", "title", "location", "calendarId", "repeat", "subjectId", "price"],
   form: [
-    { label: "@GAB:Event", fields: ["title", "calendarId", "allDay", "start", "end", "location", "subjectId", "price", "description"] },
-    { label: "@GAB:EventRepeat", fields: ["repeat", "repeatEvery", "repeatUntil"] },
+    { label: "@GAB:Event", fields: ["title", "calendarId", "allDay", "start", "end", "location", "subjectId", "price", "cancelled", "description"] },
+    { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
+  // upravené výskyty řady: smažou se s ní
+  lines: [{ object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] }],
   actions: [
+    { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: { field: "repeat", in: REPEAT_KINDS }, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
     { id: "ics", label: "@GAB:EventDownloadIcs", download: true },
   ],
@@ -106,8 +126,18 @@ export function toCalEvent(r: RecordData): CalEvent {
     repeat: ((r.repeat as string) || "none") as Repeat,
     repeatEvery: Number(r.repeatEvery) || 1,
     repeatUntil: r.repeatUntil ? String(r.repeatUntil).slice(0, 10) : null,
+    repeatBy: ((r.repeatBy as string) || "date") as RepeatBy,
     sequence: Number(r.sequence) || 0,
   };
+}
+
+/** Řada + dny jejích upravených výskytů (vynechají se), pro výpočet výskytů a .ics. */
+export async function withSkips(data: DataApi, rows: RecordData[]): Promise<CalEvent[]> {
+  const series = rows.filter((r) => (r.repeat ?? "none") !== "none").map((r) => r.id);
+  const kids = series.length ? await data.find("gab.event", { parentId: { in: series } }, { take: 20000 }) : [];
+  const skip = new Map<string, string[]>();
+  for (const k of kids) if (k.occurrenceDate) skip.set(String(k.parentId), [...(skip.get(String(k.parentId)) ?? []), String(k.occurrenceDate).slice(0, 10)]);
+  return rows.map((r) => ({ ...toCalEvent(r), skip: skip.get(String(r.id)) ?? null }));
 }
 
 /** Výchozí kalendář firmy (založí se v nastavení modulu). */
@@ -172,8 +202,8 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
     },
     downloads: {
       async exportIcs(ctx, cal) {
-        const events = await ctx.data.find("gab.event", { calendarId: cal.id }, { take: 20000 });
-        return { name: `${fileName(String(cal.name))}.ics`, mime: "text/calendar; charset=utf-8", data: buildIcs(events.map(toCalEvent), { name: String(cal.name) }) };
+        const events = (await ctx.data.find("gab.event", { calendarId: cal.id }, { take: 20000 })).filter((e) => !e.cancelled);
+        return { name: `${fileName(String(cal.name))}.ics`, mime: "text/calendar; charset=utf-8", data: buildIcs(await withSkips(ctx.data, events), { name: String(cal.name), holidays: await companyHolidays(ctx.data) }) };
       },
     },
   },
@@ -184,12 +214,34 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
       if (d.end && d.start && new Date(String(d.end)).getTime() < new Date(String(d.start)).getTime()) return { end: "@GAB:EventEndBeforeStart" } as ValidationErrors;
       if (d.repeatUntil && d.start && String(d.repeatUntil).slice(0, 10) < new Date(String(d.start)).toISOString().slice(0, 10)) return { repeatUntil: "@GAB:EventUntilBeforeStart" } as ValidationErrors;
       if (!d.repeat) d.repeat = "none";
+      if (!d.repeatBy) d.repeatBy = "date";
       // změna už rozeslané události: vyšší pořadí, aby ji kalendáře pozvaných přepsaly
       if (!isNew && d.invitedAt) d.sequence = (Number(d.sequence) || 0) + 1;
     },
+    actions: {
+      /** Upravit jeden výskyt: kopie výskytu daného dne (řada ho vynechá); už upravený se jen otevře. */
+      async editOccurrence(ctx, e, _file, input) {
+        const day = String(input?.date ?? "").slice(0, 10);
+        const [have] = await ctx.data.find("gab.event", { parentId: e.id, occurrenceDate: day }, { take: 1 });
+        if (have) return { open: { object: "gab.event", id: String(have.id) } };
+        const [y, m, d] = day.split("-").map(Number);
+        const from = new Date(Date.UTC(y, m - 1, d - 1));
+        const occ = occurrences(toCalEvent(e), from, new Date(Date.UTC(y, m - 1, d + 2)), await companyHolidays(ctx.data)).find((o) => pragueDay(o.start) === day);
+        if (!occ) throw new UserError("@GAB:EventNoOccurrence", { date: `${d}. ${m}. ${y}` });
+        const copy = await ctx.data.create("gab.event", {
+          ...Object.fromEntries(["title", "calendarId", "allDay", "location", "description", "subjectId", "price", "listId", "attendees"].map((f) => [f, e[f] ?? null])),
+          start: occ.start.toISOString(),
+          end: occ.end.toISOString(),
+          repeat: "none",
+          parentId: e.id,
+          occurrenceDate: day,
+        });
+        return { open: { object: "gab.event", id: String(copy.id) } };
+      },
+    },
     downloads: {
       async ics(ctx, e) {
-        return { name: `${fileName(String(e.title))}.ics`, mime: "text/calendar; charset=utf-8", data: buildIcs([toCalEvent(e)]) };
+        return { name: `${fileName(String(e.title))}.ics`, mime: "text/calendar; charset=utf-8", data: buildIcs(await withSkips(ctx.data, [e]), { holidays: await companyHolidays(ctx.data) }) };
       },
     },
   },

@@ -1212,42 +1212,49 @@ model GabCalendar {
 
 /// gab.event — generováno z definice objektu
 model GabEvent {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  tenantId    String    @map("tenant_id") @db.Uuid
-  companyId   String    @map("company_id") @db.Uuid
-  title       String    @db.VarChar(200)
-  calendarId  String?   @map("calendar_id") @db.Uuid
-  allDay      Boolean   @default(false) @map("all_day")
-  start       DateTime
-  end         DateTime?
-  location    String?   @db.VarChar(200)
-  description String?
-  subjectId   String?   @map("subject_id") @db.Uuid
-  price       Decimal?  @db.Decimal(18, 2)
-  listId      String?   @map("list_id") @db.Uuid
-  attendees   String?   @db.VarChar(1000)
-  repeat      String    @default("none") @db.VarChar(40)
-  repeatEvery Int?      @default(1) @map("repeat_every")
-  repeatUntil DateTime? @map("repeat_until") @db.Date
-  uid         String?   @db.VarChar(200)
-  sequence    Int?      @default(0)
-  invitedAt   DateTime? @map("invited_at")
-  ext         Json      @default("{}")
-  version     Int       @default(1)
-  createdAt   DateTime  @default(now()) @map("created_at")
-  createdBy   String?   @map("created_by") @db.Uuid
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?   @map("updated_by") @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  title          String    @db.VarChar(200)
+  calendarId     String?   @map("calendar_id") @db.Uuid
+  allDay         Boolean   @default(false) @map("all_day")
+  start          DateTime
+  end            DateTime?
+  location       String?   @db.VarChar(200)
+  description    String?
+  subjectId      String?   @map("subject_id") @db.Uuid
+  price          Decimal?  @db.Decimal(18, 2)
+  listId         String?   @map("list_id") @db.Uuid
+  attendees      String?   @db.VarChar(1000)
+  repeat         String    @default("none") @db.VarChar(40)
+  repeatEvery    Int?      @default(1) @map("repeat_every")
+  repeatUntil    DateTime? @map("repeat_until") @db.Date
+  repeatBy       String?   @default("date") @map("repeat_by") @db.VarChar(40)
+  parentId       String?   @map("parent_id") @db.Uuid
+  occurrenceDate DateTime? @map("occurrence_date") @db.Date
+  cancelled      Boolean   @default(false)
+  uid            String?   @db.VarChar(200)
+  sequence       Int?      @default(0)
+  invitedAt      DateTime? @map("invited_at")
+  ext            Json      @default("{}")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
 
-  company  SysCompany      @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
-  calendar GabCalendar?    @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
-  subject  GabSubject?     @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
-  list     GabMailingList? @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
+  company         SysCompany      @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
+  calendar        GabCalendar?    @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
+  subject         GabSubject?     @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  list            GabMailingList? @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
+  parent          GabEvent?       @relation("GabEvent_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  gabEvent_parent GabEvent[]      @relation("GabEvent_parent")
 
   @@index([tenantId, companyId])
   @@index([calendarId])
   @@index([subjectId])
   @@index([listId])
+  @@index([parentId])
   @@map("gab_event")
 }
 
@@ -1303,6 +1310,29 @@ model GabMailingListMember {
   @@index([listId])
   @@index([subjectId])
   @@map("gab_mailing_list_member")
+}
+
+/// gab.holiday — generováno z definice objektu
+model GabHoliday {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  country      String   @default("CZ") @db.VarChar(2)
+  name         String   @db.VarChar(120)
+  month        Int?
+  day          Int?
+  easterOffset Int?     @map("easter_offset")
+  fromYear     Int?     @map("from_year")
+  toYear       Int?     @map("to_year")
+  active       Boolean  @default(true)
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  @@index([tenantId])
+  @@map("gab_holiday")
 }
 
 /// gl.parameters — generováno z definice objektu
