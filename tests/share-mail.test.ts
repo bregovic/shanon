@@ -37,3 +37,37 @@ describe("rozesílací seznam z adresáře", () => {
     expect([...r.emails].sort()).toEqual(["hlavni@oddil.cz", "jana@oddil.cz", "petr@oddil.cz"]);
   });
 });
+
+describe("hromadná zpráva s rozesílacím seznamem", () => {
+  it("každý adresát vlastní zprávu (řádky Adresáti), portál předvyplní adresáty ze seznamu", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, listRecords, getRecord } = await import("@/server/data");
+    const { sendMailRecord } = await import("@/server/mail-list");
+    const { shareMailDraft } = await import("@/server/share-mail");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-list-${run}`, name: "L", adminEmail: `list-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "ar", "int"], company: { code: "L", name: "Oddíl" } })).ctx;
+    await saveRecord(T, "int.connection", null, { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true }, undefined, client);
+    const list = await saveRecord(T, "gab.subject", null, { name: "Vedoucí", type: "person" }, undefined, client);
+    for (const value of ["jana@oddil.cz", "petr@oddil.cz"]) await saveRecord(T, "gab.contact", null, { subjectId: list.id, kind: "email", value }, undefined, client);
+
+    // kopie se seznamem nejde
+    const bad = await saveRecord(T, "int.mail", null, { subject: "Schůzka", body: "Ahoj", listId: list.id, mailCc: "x@oddil.cz" }, undefined, client);
+    await expect(sendMailRecord(T, String(bad.id), client)).rejects.toMatchObject({ label: "@INT:MailListCc" });
+
+    const m = await saveRecord(T, "int.mail", null, { subject: "Schůzka", body: "Ahoj", listId: list.id, mailTo: "Jana@oddil.cz; host@jinde.cz" }, undefined, client);
+    const r = await sendMailRecord(T, String(m.id), client);
+    expect(r?.message).toContain("3");
+    const kids = (await listRecords(T, "int.mail", { filter: { parentId: String(m.id) }, pageSize: 50 }, client)).rows;
+    expect(kids.map((k) => String(k.mailTo)).sort()).toEqual(["host@jinde.cz", "jana@oddil.cz", "petr@oddil.cz"]);
+    expect(kids.every((k) => k.status === "sent")).toBe(true);
+    expect((await getRecord(T, "int.mail", String(m.id), client))?.status).toBe("sent");
+
+    // portál: rozesílací seznam = výchozí adresáti odkazu E-mailem
+    const portal = await saveRecord(T, "int.portal", null, { name: "Členství", mailListId: list.id }, undefined, client);
+    const d = await shareMailDraft(T, "int.portal", String(portal.id), "publicUrl");
+    expect(d.to.split("; ").sort()).toEqual(["jana@oddil.cz", "petr@oddil.cz"]);
+  });
+});
+

@@ -1050,7 +1050,9 @@ model GabSubject {
   arCustomer_subject       ArCustomer[]       @relation("ArCustomer_subject")
   apVendor_subject         ApVendor[]         @relation("ApVendor_subject")
   cashVoucher_subject      CashVoucher[]      @relation("CashVoucher_subject")
+  intPortal_mailList       IntPortal[]        @relation("IntPortal_mailList")
   intDocument_subject      IntDocument[]      @relation("IntDocument_subject")
+  intMail_list             IntMail[]          @relation("IntMail_list")
 
   @@index([tenantId, companyId])
   @@map("gab_subject")
@@ -4887,6 +4889,7 @@ model IntPortal {
   name             String   @db.VarChar(120)
   active           Boolean  @default(true)
   purpose          String   @default("documents") @db.VarChar(40)
+  mailListId       String?  @map("mail_list_id") @db.Uuid
   agreementTerms   String?  @map("agreement_terms")
   agreementGroupId String?  @map("agreement_group_id") @db.Uuid
   bankAccountId    String?  @map("bank_account_id") @db.Uuid
@@ -4934,6 +4937,7 @@ model IntPortal {
   updatedBy        String?  @map("updated_by") @db.Uuid
 
   company                SysCompany        @relation("IntPortal_company", fields: [companyId], references: [id], onDelete: Restrict)
+  mailList               GabSubject?       @relation("IntPortal_mailList", fields: [mailListId], references: [id], onDelete: Restrict)
   agreementGroup         ArGroup?          @relation("IntPortal_agreementGroup", fields: [agreementGroupId], references: [id], onDelete: Restrict)
   bankAccount            BankAccount?      @relation("IntPortal_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   tariffGroup            InvItemGroup?     @relation("IntPortal_tariffGroup", fields: [tariffGroupId], references: [id], onDelete: Restrict)
@@ -4944,6 +4948,7 @@ model IntPortal {
   intDemoRequest_portal  IntDemoRequest[]  @relation("IntDemoRequest_portal")
 
   @@index([tenantId, companyId])
+  @@index([mailListId])
   @@index([agreementGroupId])
   @@index([bankAccountId])
   @@index([tariffGroupId])
@@ -5177,6 +5182,8 @@ model IntMail {
   companyId    String    @map("company_id") @db.Uuid
   mailTo       String?   @map("mail_to") @db.VarChar(500)
   mailCc       String?   @map("mail_cc") @db.VarChar(500)
+  listId       String?   @map("list_id") @db.Uuid
+  parentId     String?   @map("parent_id") @db.Uuid
   subject      String    @db.VarChar(250)
   body         String?
   status       String    @default("draft") @db.VarChar(40)
@@ -5194,10 +5201,15 @@ model IntMail {
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?   @map("updated_by") @db.Uuid
 
-  company    SysCompany     @relation("IntMail_company", fields: [companyId], references: [id], onDelete: Restrict)
-  connection IntConnection? @relation("IntMail_connection", fields: [connectionId], references: [id], onDelete: Restrict)
+  company        SysCompany     @relation("IntMail_company", fields: [companyId], references: [id], onDelete: Restrict)
+  list           GabSubject?    @relation("IntMail_list", fields: [listId], references: [id], onDelete: Restrict)
+  parent         IntMail?       @relation("IntMail_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  connection     IntConnection? @relation("IntMail_connection", fields: [connectionId], references: [id], onDelete: Restrict)
+  intMail_parent IntMail[]      @relation("IntMail_parent")
 
   @@index([tenantId, companyId])
+  @@index([listId])
+  @@index([parentId])
   @@index([connectionId])
   @@map("int_mail")
 }

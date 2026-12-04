@@ -1,0 +1,79 @@
+/**
+ * Odeslání e-mailu z Odeslané pošty (akce Odeslat). S rozesílacím seznamem (`int.mail.listId`, záznam adresáře
+ * s e-mailovými kontakty) dostane každý adresát vlastní zprávu: řádky Adresáti (`parentId`) se založí, odešlou
+ * jednotlivě a hromadná zpráva je Odeslaná, až když odešly všechny. Opakované Odeslat pošle jen neodeslané.
+ * Bez seznamu obyčejné `sendMail`.
+ */
+import "server-only";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
+import { parseAddresses } from "@/modules/int/mail";
+import { inTenant, type Ctx } from "./data";
+import { getT } from "./i18n";
+import { sendMail } from "./mail";
+import { subjectEmails } from "./share-mail";
+
+/** nejvýš tolik adresátů jedné hromadné zprávy */
+export const LIST_MAX = 300;
+
+export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
+  const m = await inTenant(ctx, (s) => s.sys().api().get("int.mail", id), client);
+  if (!m) throw new UserError("@SYS:NotFound");
+  if (!m.listId) {
+    await sendMail(ctx, id, client);
+    return undefined;
+  }
+  if (m.status === "sent") throw new UserError("@SYS:Locked");
+  if (String(m.mailCc ?? "").trim()) throw new UserError("@INT:MailListCc");
+  const list = await subjectEmails(ctx, String(m.listId));
+  const emails = [...new Set([...parseAddresses(m.mailTo).map((x) => x.toLowerCase()), ...list.emails])];
+  if (!emails.length) throw new UserError("@INT:MailNoRecipient");
+  if (emails.length > LIST_MAX) throw new UserError("@INT:MailListTooMany", { n: String(emails.length), max: String(LIST_MAX) });
+
+  // řádky Adresáti: chybějící založit (text podle hromadné zprávy), neodeslané odeslat
+  const pending = await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const have = await api.find("int.mail", { parentId: id }, { take: LIST_MAX + 50 });
+      const byEmail = new Map(have.map((r) => [String(r.mailTo).toLowerCase(), r]));
+      const out: [string, string][] = [];
+      for (const email of emails) {
+        const r = byEmail.get(email);
+        if (r?.status === "sent") continue;
+        const data = { mailTo: email, subject: m.subject, body: m.body, reference: m.reference || m.subject, sourceObject: m.sourceObject, sourceId: m.sourceId, connectionId: m.connectionId } as RecordData;
+        if (r) {
+          await api.update("int.mail", String(r.id), data);
+          out.push([email, String(r.id)]);
+        } else out.push([email, String((await api.create("int.mail", { ...data, status: "draft", parentId: id } as RecordData)).id)]);
+      }
+      return out;
+    },
+    client,
+  );
+
+  const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
+  const failed: string[] = [];
+  for (const [email, mailId] of pending) {
+    try {
+      await sendMail(ctx, mailId, client);
+    } catch (e) {
+      failed.push(`${email} (${e instanceof UserError ? t(e.label, e.params) : e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+  const total = emails.length;
+  await inTenant(
+    ctx,
+    (s) =>
+      s.sys().api().update(
+        "int.mail",
+        id,
+        failed.length
+          ? { error: t("@INT:MailListPartial", { sent: String(total - failed.length), total: String(total), failed: failed.slice(0, 5).join(", ") }).slice(0, 250) }
+          : { status: "sent", sentAt: new Date().toISOString(), error: null },
+      ),
+    client,
+  );
+  if (failed.length) throw new UserError("@INT:MailListPartial", { sent: String(total - failed.length), total: String(total), failed: failed.slice(0, 5).join(", ") });
+  return { message: t("@INT:MailListSent", { n: String(total) }) };
+}

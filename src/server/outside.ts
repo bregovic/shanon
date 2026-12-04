@@ -16,7 +16,8 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   "ar.invoice:email": async () => (await import("./mail")).invoiceMailSend,
   "ar.advance:email": async () => (await import("./mail")).advanceMailSend,
   "pos.receipt:email": async () => (await import("./mail")).receiptMailSend,
-  "int.mail:send": async () => (await import("./mail")).sendMail,
+  // s rozesílacím seznamem každému adresátovi zvlášť (řádky Adresáti)
+  "int.mail:send": async () => (await import("./mail-list")).sendMailRecord,
   // zpráva vývoje (noční běh) superuživatelům organizace
   "qa.devReport:send": async () => (await import("./dev-report")).sendDevReport,
   // pozvánka do aplikace Portál (systémová pošta)

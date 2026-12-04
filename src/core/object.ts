@@ -35,6 +35,8 @@ export interface FieldDef {
   share?: ShareTexts & {
     /** texty podle hodnoty jiného pole (portál podle účelu); hodnota bez textů = výchozí */
     by?: { field: string; texts: Record<string, ShareTexts> };
+    /** pole záznamu s rozesílacím seznamem (odkaz na `gab.subject`): jeho e-maily předvyplní adresáty */
+    listField?: string;
   };
   /** přepíše label typu */
   label?: LabelRef;

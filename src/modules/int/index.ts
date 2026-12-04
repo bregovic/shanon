@@ -382,6 +382,10 @@ export const mail = defineObject({
     // povinné až při odeslání (koncept bez e-mailu partnera se doplní ručně)
     mailTo: { edt: Str("MailTo", "@INT:MailTo", 500) },
     mailCc: { edt: Str("MailCc", "@INT:MailCc", 500) },
+    /** rozesílací seznam (záznam adresáře s e-maily kontaktů): každý adresát dostane vlastní zprávu (řádky Adresáti) */
+    listId: { edt: refEdt("gab.subject", "@INT:MailList"), optionalRef: true, help: "@INT:MailListHelp" },
+    /** zpráva jednomu adresátovi z rozesílacího seznamu → hromadná zpráva */
+    parentId: { edt: refEdt("int.mail", "@INT:MailParent"), readOnly: true },
     subject: { edt: Str("MailSubject", "@INT:Subject", 250), mandatory: true },
     body: { edt: Edts.Notes, label: "@INT:Body" },
     status: { edt: enumEdt(MailStatus), mandatory: true, default: "draft", readOnly: true },
@@ -396,9 +400,10 @@ export const mail = defineObject({
   titleField: "subject",
   list: ["subject", "mailTo", "reference", "status", "sentAt", "error"],
   form: [
-    { label: "@INT:Mail", fields: ["mailTo", "mailCc", "subject", "body"] },
-    { label: "@INT:State", fields: ["status", "connectionId", "reference", "sentAt", "messageId", "error"] },
+    { label: "@INT:Mail", fields: ["mailTo", "listId", "mailCc", "subject", "body"] },
+    { label: "@INT:State", fields: ["status", "connectionId", "reference", "parentId", "sentAt", "messageId", "error"] },
   ],
+  lines: [{ object: "int.mail", field: "parentId", label: "@INT:MailRecipients", owned: false }],
   defaultSort: { field: "createdAt", dir: "desc" },
   actions: [{ id: "send", label: "@INT:Send", outside: true, when: { field: "status", equals: "draft" } }],
   lockedWhen: { field: "status", equals: "sent" },
@@ -594,6 +599,8 @@ export const portal = defineObject({
     name: { edt: Edts.Name, mandatory: true },
     active: { edt: Edts.NoYes, label: "@INT:PortalActive", default: true },
     purpose: { edt: enumEdt(PortalPurpose), mandatory: true, default: "documents" },
+    /** rozesílací seznam (záznam adresáře): výchozí adresáti odkazu E-mailem */
+    mailListId: { edt: refEdt("gab.subject", "@INT:MailList"), optionalRef: true, help: "@INT:PortalMailListHelp" },
     /** smlouva: znění, které zájemce potvrzuje (uloží se ke smlouvě), skupina nových odběratelů */
     agreementTerms: { edt: Edts.Notes, label: "@INT:PortalAgreementTerms", help: "@INT:PortalAgreementTermsHelp" },
     agreementGroupId: { edt: refEdt("ar.group", "@INT:PortalAgreementGroup"), optionalRef: true },
@@ -615,6 +622,7 @@ export const portal = defineObject({
     /** druhá část jednoduché adresy /<zkratka organizace>/<slug> (výchozí „doklady“) */
     slug: { edt: defineEdt({ id: "IntPortalSlug", kind: "string", label: "@INT:PortalSlug", maxLength: 40, pattern: /^[a-z0-9][a-z0-9-]{0,39}$/, patternMessage: "@ORG:PublicSlugHelp", transform: "lower" }), default: "doklady" },
     publicUrl: { edt: Str("IntPortalUrl", "@INT:PortalUrl", 200), readOnly: true, share: {
+        listField: "mailListId",
         subject: "@INT:PortalMailSubject",
         body: "@INT:PortalMailBody",
         button: "@INT:PortalMailButton",
@@ -654,7 +662,7 @@ export const portal = defineObject({
   titleField: "name",
   list: ["name", "active", "publicUrl", "autoExtract", "dailyLimit"],
   form: [
-    { label: "@SYS:General", fields: ["name", "active", "purpose", "slug", "publicUrl", "responsible"] },
+    { label: "@SYS:General", fields: ["name", "active", "purpose", "slug", "publicUrl", "mailListId", "responsible"] },
     { label: "@INT:PortalPage", fields: ["title", "intro"] },
     { label: "@INT:PortalDesign", fields: ["logo", "logoBadge", "logoSize", "logoAlign", "accentColor", "accent2Color", "background", "backgroundImage", "corners", "showCompany", "footer"] },
     { label: "@INT:PortalAgreement", fields: ["formId", "agreementTerms", "tariffGroupId", "bankAccountId", "agreementGroupId", "mailAgreement"], visibleWhen: { field: "purpose", in: ["agreement"] } },
@@ -1324,6 +1332,15 @@ export default defineModule({
       Mail: "E-mail",
       Mails: "Odeslaná pošta",
       MailTo: "Komu",
+      MailList: "Rozesílací seznam",
+      MailListHelp: "Záznam adresáře, jehož e-mailové kontakty dostanou zprávu – každý adresát vlastní (o ostatních neví). Lze kombinovat s adresami v Komu.",
+      PortalMailListHelp: "Záznam adresáře (např. Vedoucí), jehož e-maily se předvyplní při rozeslání odkazu E-mailem.",
+      MailParent: "Hromadná zpráva",
+      MailRecipients: "Adresáti",
+      MailListCc: "U rozesílacího seznamu se kopie nepoužívá – adresy dejte do Komu.",
+      MailListTooMany: "Rozesílací seznam má {n} adres, najednou lze nejvýš {max}.",
+      MailListPartial: "Odesláno {sent} z {total}. Nepodařilo se: {failed}. Odeslat znovu pošle jen neodeslané.",
+      MailListSent: "Odesláno {n} adresátům.",
       MailCc: "Kopie",
       Subject: "Předmět",
       Body: "Text",
@@ -2145,6 +2162,15 @@ export default defineModule({
       Mail: "E-mail",
       Mails: "Sent mail",
       MailTo: "To",
+      MailList: "Mailing list",
+      MailListHelp: "A directory record whose e-mail contacts receive the message – each recipient gets their own copy. Can be combined with addresses in To.",
+      PortalMailListHelp: "A directory record (e.g. Leaders) whose e-mails are prefilled when sending the link by e-mail.",
+      MailParent: "Bulk message",
+      MailRecipients: "Recipients",
+      MailListCc: "Copies are not used with a mailing list – put the addresses into To.",
+      MailListTooMany: "The mailing list has {n} addresses, at most {max} can be sent at once.",
+      MailListPartial: "Sent {sent} of {total}. Failed: {failed}. Sending again sends only the unsent ones.",
+      MailListSent: "Sent to {n} recipients.",
       MailCc: "Cc",
       Subject: "Subject",
       Body: "Text",

@@ -32,6 +32,8 @@ export interface ShareDraft {
   subject: string;
   body: string;
   url: string;
+  /** předvyplnění adresáti z rozesílacího seznamu záznamu (`share.listField`) */
+  to: string;
 }
 
 export interface ShareSent {
@@ -100,7 +102,10 @@ export async function shareMailDraft(ctx: Ctx, objectId: string, id: string, fie
   const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
   const company = await companyName(ctx);
   const p = { url, company, title: String(rec.title || rec.name || company) };
-  return { subject: fill(t(texts.subject), p), body: fill(t(texts.body), p), url };
+  // rozesílací seznam na záznamu (portál: Vedoucí…) = výchozí adresáti; bez práva na adresář prázdné
+  const listId = shareField(objectId, field).share!.listField ? String(rec[shareField(objectId, field).share!.listField!] ?? "") : "";
+  const to = listId ? ((await subjectEmails(ctx, listId).catch(() => null))?.emails ?? []).join("; ") : "";
+  return { subject: fill(t(texts.subject), p), body: fill(t(texts.body), p), url, to };
 }
 
 /** Odeslání: každému adresátovi vlastní e-mail z pošty firmy; výsledek po adresách. */

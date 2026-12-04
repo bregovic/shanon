@@ -182,6 +182,7 @@ function ShareMailDialog({ field, record, labels: L, onClose }: { field: string;
       if (!r.ok || !r.data) return setMsg({ intent: "error", text: r.ok ? "" : r.message });
       setSubject(r.data.subject);
       setBody(r.data.body);
+      if (r.data.to) setTo(r.data.to);
     });
   }, [record.objectId, record.id, field]);
   const count = to.split(/[,;\s]+/).filter((x) => x.includes("@")).length;
