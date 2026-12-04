@@ -47,7 +47,15 @@ export interface LineBalance {
 const useStyles = makeStyles({
   wrap: { overflow: "auto", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, backgroundColor: tokens.colorNeutralBackground1 },
   // pevné rozvržení: krátké sloupce drží svou šířku, zbylé místo dostane text
-  table: { borderCollapse: "collapse", tableLayout: "fixed", fontSize: tokens.fontSizeBase200 },
+  table: {
+    borderCollapse: "collapse",
+    tableLayout: "fixed",
+    fontSize: tokens.fontSizeBase200,
+    // Dimenze a Smazat u řádku jen pod myší / u řádku, ve kterém se píše (dotykové displeje vždy)
+    "& td.row-tools > *": { opacity: 0, transitionProperty: "opacity", transitionDuration: tokens.durationFaster },
+    "& tr:hover td.row-tools > *, & tr:focus-within td.row-tools > *": { opacity: 1 },
+    "@media (hover: none)": { "& td.row-tools > *": { opacity: 1 } },
+  },
   sortable: { cursor: "pointer", userSelect: "none", ":hover": { backgroundColor: tokens.colorNeutralBackground2Hover } },
   filter: { display: "flex", gap: "8px", alignItems: "center", marginBottom: "6px" },
   th: {
@@ -782,7 +790,7 @@ export function InlineLines({
                     {cell(r, c, i)}
                   </td>
                 ))}
-                <td className={s.td} style={{ whiteSpace: "nowrap" }}>
+                <td className={`${s.td} row-tools`} style={{ whiteSpace: "nowrap" }}>
                   {!readOnly && dims && labels.dims && (
                     <Tooltip content={`${labels.dims.button} (Ctrl+Shift+D)`} relationship="label">
                       <Button size="small" appearance="subtle" tabIndex={-1} icon={<Tag20Regular />} onClick={() => setDimRow(r.key)} />
