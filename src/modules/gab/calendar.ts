@@ -44,7 +44,7 @@ export const calendar = defineObject({
   form: [{ label: "@GAB:Calendar", fields: ["name", "isDefault", "color", "description"] }],
   defaultSort: { field: "name", dir: "asc" },
   // události patří kalendáři: přidat, upravit i importovat (Excel / CSV) přímo tady, smažou se s kalendářem
-  lines: [{ object: "gab.event", field: "calendarId", label: "@GAB:Events", columns: ["start", "end", "title", "location", "repeat", "subjectId"] }],
+  lines: [{ object: "gab.event", field: "calendarId", label: "@GAB:Events", columns: ["start", "end", "title", "location", "repeat", "subjectId", "price"] }],
   actions: [
     { id: "importIcs", label: "@GAB:CalendarImport", upload: ".ics,text/calendar" },
     { id: "exportIcs", label: "@GAB:CalendarExport", download: true },
@@ -62,10 +62,11 @@ export const event = defineObject({
     calendarId: { edt: refEdt("gab.calendar", "@GAB:Calendar"), help: "@GAB:EventCalendarHelp" },
     allDay: { edt: Edts.NoYes, label: "@GAB:EventAllDay" },
     start: { edt: Edts.DateTime, label: "@GAB:EventStart", mandatory: true },
-    end: { edt: Edts.DateTime, label: "@GAB:EventEnd", help: "@GAB:EventEndHelp" },
+    end: { edt: Edts.DateTime, label: "@GAB:EventEnd", help: "@GAB:EventEndHelp", aliases: ["konec akce", "do", "end"] },
     location: { edt: EventPlace },
     description: { edt: Edts.Notes },
-    subjectId: { edt: refEdt("gab.subject", "@GAB:EventSubject"), help: "@GAB:EventSubjectHelp" },
+    subjectId: { edt: refEdt("gab.subject", "@GAB:EventSubject"), help: "@GAB:EventSubjectHelp", aliases: ["týká se", "tyka se", "organizátor", "organizer"] },
+    price: { edt: Edts.Price, label: "@GAB:EventPrice", help: "@GAB:EventPriceHelp", aliases: ["cena", "price"] },
     // pozvaní: rozesílací seznam (záznam adresáře s e-maily kontaktů) a / nebo adresy
     listId: { edt: refEdt("gab.subject", "@GAB:EventList"), help: "@GAB:EventListHelp" },
     attendees: { edt: Attendees, help: "@GAB:EventAttendeesHelp" },
@@ -78,9 +79,9 @@ export const event = defineObject({
     invitedAt: { edt: Edts.DateTime, label: "@GAB:EventInvitedAt", readOnly: true },
   },
   titleField: "title",
-  list: ["start", "title", "location", "calendarId", "repeat", "subjectId"],
+  list: ["start", "end", "title", "location", "calendarId", "repeat", "subjectId", "price"],
   form: [
-    { label: "@GAB:Event", fields: ["title", "calendarId", "allDay", "start", "end", "location", "subjectId", "description"] },
+    { label: "@GAB:Event", fields: ["title", "calendarId", "allDay", "start", "end", "location", "subjectId", "price", "description"] },
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatEvery", "repeatUntil"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
   ],

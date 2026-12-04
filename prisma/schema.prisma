@@ -1223,6 +1223,7 @@ model GabEvent {
   location    String?   @db.VarChar(200)
   description String?
   subjectId   String?   @map("subject_id") @db.Uuid
+  price       Decimal?  @db.Decimal(18, 2)
   listId      String?   @map("list_id") @db.Uuid
   attendees   String?   @db.VarChar(1000)
   repeat      String    @default("none") @db.VarChar(40)

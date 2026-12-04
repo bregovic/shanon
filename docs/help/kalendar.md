@@ -18,7 +18,8 @@ s vlastní barvou; událost bez vybraného kalendáře přijde do výchozího.
 - **Začátek / Konec** – prázdný konec = hodina; **Celý den** = celé dny bez času.
 - **Opakování** – denně, týdně, měsíčně, ročně, „každých N“ (2 + Týdně = každý druhý týden) a **Opakovat do**.
   Schůzka v 9:00 zůstane v 9:00 i po změně času. Měsíční opakování 31. dne vynechá kratší měsíce.
-- **Týká se** – záznam adresáře, ke kterému událost patří.
+- **Organizátor** – kdo akci pořádá (záznam adresáře).
+- **Cena** – cena akce pro účastníka (nepovinné).
 
 ## Pozvánka e-mailem
 
