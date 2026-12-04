@@ -498,6 +498,10 @@ model SysCompany {
   xdarParameters_company           XdarParameters[]           @relation("XdarParameters_company")
   xdarRule_company                 XdarRule[]                 @relation("XdarRule_company")
   xdarPayment_company              XdarPayment[]              @relation("XdarPayment_company")
+  xdarRequest_company              XdarRequest[]              @relation("XdarRequest_company")
+  xdarRequestPayment_company       XdarRequestPayment[]       @relation("XdarRequestPayment_company")
+  xdarImportBatch_company          XdarImportBatch[]          @relation("XdarImportBatch_company")
+  xdarImportLine_company           XdarImportLine[]           @relation("XdarImportLine_company")
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -2463,6 +2467,7 @@ model ArCustomer {
   hrContract_customer           HrContract[]           @relation("HrContract_customer")
   hrTimesheetLine_customer      HrTimesheetLine[]      @relation("HrTimesheetLine_customer")
   xdarPayment_customer          XdarPayment[]          @relation("XdarPayment_customer")
+  xdarRequest_customer          XdarRequest[]          @relation("XdarRequest_customer")
 
   @@unique([tenantId, companyId, accountNum])
   @@unique([tenantId, companyId, subjectId])
@@ -6459,13 +6464,160 @@ model XdarPayment {
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy       String?   @map("updated_by") @db.Uuid
 
-  company  SysCompany  @relation("XdarPayment_company", fields: [companyId], references: [id], onDelete: Restrict)
-  customer ArCustomer? @relation("XdarPayment_customer", fields: [customerId], references: [id], onDelete: Restrict)
-  account  GlAccount?  @relation("XdarPayment_account", fields: [accountId], references: [id], onDelete: Restrict)
+  company                    SysCompany           @relation("XdarPayment_company", fields: [companyId], references: [id], onDelete: Restrict)
+  customer                   ArCustomer?          @relation("XdarPayment_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  account                    GlAccount?           @relation("XdarPayment_account", fields: [accountId], references: [id], onDelete: Restrict)
+  xdarRequestPayment_payment XdarRequestPayment[] @relation("XdarRequestPayment_payment")
 
   @@unique([tenantId, companyId, journalLineId])
   @@index([tenantId, companyId])
   @@index([customerId])
   @@index([accountId])
   @@map("xdar_payment")
+}
+
+/// xdar.request — generováno z definice objektu
+model XdarRequest {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  requestNum     String?   @map("request_num") @db.VarChar(20)
+  status         String    @default("waiting") @db.VarChar(40)
+  message        String?   @db.VarChar(500)
+  externalId     String?   @map("external_id") @db.VarChar(80)
+  source         String?   @db.VarChar(200)
+  requestedAt    DateTime? @map("requested_at") @db.Date
+  docType        String?   @map("doc_type") @db.VarChar(80)
+  kind           String    @default("single") @db.VarChar(40)
+  personType     String    @default("person") @map("person_type") @db.VarChar(40)
+  firstName      String?   @map("first_name") @db.VarChar(60)
+  lastName       String?   @map("last_name") @db.VarChar(60)
+  donorName      String    @map("donor_name") @db.VarChar(120)
+  birthDate      DateTime? @map("birth_date") @db.Date
+  regNo          String?   @map("reg_no") @db.VarChar(12)
+  street         String?   @db.VarChar(120)
+  city           String?   @db.VarChar(80)
+  zip            String?   @db.VarChar(10)
+  country        String?   @default("CZ") @db.VarChar(2)
+  email          String?   @db.VarChar(254)
+  bankAccount    String?   @map("bank_account") @db.VarChar(60)
+  vs             String?   @db.VarChar(10)
+  periodFrom     DateTime? @map("period_from") @db.Date
+  periodTo       DateTime? @map("period_to") @db.Date
+  giftDate       DateTime? @map("gift_date") @db.Date
+  expectedAmount Decimal?  @map("expected_amount") @db.Decimal(18, 2)
+  currency       String?   @db.VarChar(3)
+  frequency      String?   @db.VarChar(40)
+  months         Int?
+  showOnWeb      Boolean   @default(false) @map("show_on_web")
+  showInReport   Boolean   @default(false) @map("show_in_report")
+  showAmount     Boolean   @default(false) @map("show_amount")
+  customerId     String?   @map("customer_id") @db.Uuid
+  matchedAmount  Decimal?  @map("matched_amount") @db.Decimal(18, 2)
+  rowHash        String?   @map("row_hash") @db.VarChar(64)
+  notes          String?
+  ext            Json      @default("{}")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
+
+  company                    SysCompany           @relation("XdarRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
+  customer                   ArCustomer?          @relation("XdarRequest_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  xdarRequestPayment_request XdarRequestPayment[] @relation("XdarRequestPayment_request")
+  xdarImportLine_request     XdarImportLine[]     @relation("XdarImportLine_request")
+
+  @@unique([tenantId, companyId, externalId])
+  @@index([tenantId, companyId])
+  @@index([customerId])
+  @@map("xdar_request")
+}
+
+/// xdar.requestPayment — generováno z definice objektu
+model XdarRequestPayment {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  requestId      String    @map("request_id") @db.Uuid
+  paymentId      String    @map("payment_id") @db.Uuid
+  date           DateTime? @db.Date
+  amount         Decimal?  @db.Decimal(18, 2)
+  vs             String?   @db.VarChar(10)
+  counterAccount String?   @map("counter_account") @db.VarChar(60)
+  manual         Boolean   @default(false)
+  reason         String?   @db.VarChar(255)
+  linkedBy       String?   @map("linked_by") @db.VarChar(120)
+  linkedAt       DateTime? @map("linked_at")
+  ext            Json      @default("{}")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
+
+  company SysCompany  @relation("XdarRequestPayment_company", fields: [companyId], references: [id], onDelete: Restrict)
+  request XdarRequest @relation("XdarRequestPayment_request", fields: [requestId], references: [id], onDelete: Restrict)
+  payment XdarPayment @relation("XdarRequestPayment_payment", fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, paymentId])
+  @@index([tenantId, companyId])
+  @@index([requestId])
+  @@index([paymentId])
+  @@map("xdar_request_payment")
+}
+
+/// xdar.importBatch — generováno z definice objektu
+model XdarImportBatch {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  fileName  String?   @map("file_name") @db.VarChar(200)
+  loadedAt  DateTime? @map("loaded_at")
+  summary   String?   @db.VarChar(500)
+  applied   Boolean   @default(false)
+  ext       Json      @default("{}")
+  version   Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?   @map("updated_by") @db.Uuid
+
+  company              SysCompany       @relation("XdarImportBatch_company", fields: [companyId], references: [id], onDelete: Restrict)
+  xdarImportLine_batch XdarImportLine[] @relation("XdarImportLine_batch")
+
+  @@index([tenantId, companyId])
+  @@map("xdar_import_batch")
+}
+
+/// xdar.importLine — generováno z definice objektu
+model XdarImportLine {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  batchId    String   @map("batch_id") @db.Uuid
+  rowNum     Int?     @map("row_num")
+  status     String   @default("new") @db.VarChar(40)
+  apply      Boolean  @default(false)
+  externalId String?  @map("external_id") @db.VarChar(80)
+  donorName  String?  @map("donor_name") @db.VarChar(120)
+  vs         String?  @db.VarChar(10)
+  message    String?  @db.VarChar(1000)
+  values     String?
+  requestId  String?  @map("request_id") @db.Uuid
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company SysCompany      @relation("XdarImportLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  batch   XdarImportBatch @relation("XdarImportLine_batch", fields: [batchId], references: [id], onDelete: Restrict)
+  request XdarRequest?    @relation("XdarImportLine_request", fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([batchId])
+  @@index([requestId])
+  @@map("xdar_import_line")
 }

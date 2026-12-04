@@ -148,5 +148,92 @@ describe("Dary – zpracování bankovního deníku", () => {
     expect(B.extensions.has("dary")).toBe(false);
     await expect(listRecords(B, "xdar.payment", {}, client)).rejects.toThrow();
     await expect(runAction(B, "gl.journal", journalId, "xdarProcess", client)).rejects.toThrow();
+
+    // ---- etapa 2: žádosti o dar (import z webového formuláře, párování, ruční připojení) ----
+    const H = "ID žádosti;Datum a čas žádosti;Doklad;Typ dárce;Jméno;Příjmení;Název firmy nebo organizace;IČO;Ulice a číslo popisné;Obec;PSČ;E-mail;Částka;Měna;Četnost;Variabilní symbol;Číslo účtu odesílatele;Datum daru;Jméno na webu";
+    const csv = (lines: string[]) => ({ name: "zadosti.csv", data: Buffer.from([H, ...lines].join("\r\n")) });
+    const ROWS = [
+      // A1: PO, VS i účet sedí na platbu 402123
+      "A1;2026-11-28 10:00;potvrzení o daru;právnická osoba;;;ALFA TRADE S.R.O.;12345678;Hlavní 1;Praha;11000;;1000;CZK;jednorázově;402123;1111/0800;;ano",
+      // A2: známá FO jen podle VS
+      "A2;2026-11-28 11:00;potvrzení o daru;fyzická osoba;Známá;Dárkyně;;;Polní 2;Brno;60200;;500;CZK;jednorázově;501123;;;ne",
+      // A3: VS ukazuje na 500888, účet na platbu 501123 → ke kontrole
+      "A3;2026-11-28 12:00;potvrzení o daru;fyzická osoba;Petr;Malý;;;;Ostrava;;;100;CZK;jednorázově;500888;5555/0300;;ne",
+      // A4: souhrnná (měsíčně) — platby přijdou až po importu
+      "A4;2026-11-29 09:00;potvrzení o daru;fyzická osoba;Eva;Měsíční;;;;Plzeň;;;1000;CZK;měsíčně;1100000376;;;ano",
+      // chyby: bez jména, duplicitní ID
+      "A5;2026-11-29 10:00;potvrzení o daru;fyzická osoba;;;;;;;;;100;CZK;jednorázově;123;;;ne",
+      "A1;2026-11-28 10:00;potvrzení o daru;právnická osoba;;;ALFA TRADE S.R.O.;12345678;Hlavní 1;Praha;11000;;1000;CZK;jednorázově;402123;1111/0800;;ano",
+    ];
+    const batch = await save("xdar.importBatch", {});
+    const loaded = await runAction(T, "xdar.importBatch", String(batch.id), "load", client, csv(ROWS));
+    expect(loaded && loaded.message).toBe("Nové 4, beze změny 0, změněné 0, chybné 2.");
+    const il = await rows("xdar.importLine", { batchId: batch.id });
+    expect(il.find((l) => l.rowNum === 6)!.message).toBe("chybí jméno nebo název dárce");
+    expect(il.find((l) => l.rowNum === 7)!.message).toBe("stejná žádost už je na řádku 2");
+    expect((await runAction(T, "xdar.importBatch", String(batch.id), "apply", client))!.message).toBe("Založeno 4 žádostí, aktualizováno 0.");
+    const req = async () => new Map((await rows("xdar.request")).map((r) => [String(r.externalId), r]));
+    let R = await req();
+    expect([R.get("A1")!.donorName, R.get("A1")!.personType, R.get("A1")!.periodFrom, R.get("A4")!.kind, R.get("A1")!.showOnWeb]).toEqual(["Alfa Trade s.r.o.", "organization", "2026-11-21", "summary", true]);
+
+    // opakovaný import: shodné přeskočí, změnu ukáže a zapíše jen s potvrzením
+    const batch2 = await save("xdar.importBatch", {});
+    await runAction(T, "xdar.importBatch", String(batch2.id), "load", client, csv([ROWS[0], ROWS[1].replace("Polní 2", "Polní 22")]));
+    const il2 = await rows("xdar.importLine", { batchId: batch2.id });
+    expect(il2.map((l) => l.status)).toEqual(["same", "changed"]);
+    expect(il2[1].message).toBe("Ulice: Polní 2 → Polní 22");
+    await runAction(T, "xdar.importBatch", String(batch2.id), "apply", client);
+    expect((await req()).get("A2")!.street).toBe("Polní 2");
+    const batch3 = await save("xdar.importBatch", {});
+    await runAction(T, "xdar.importBatch", String(batch3.id), "load", client, csv([ROWS[1].replace("Polní 2", "Polní 22")]));
+    const [ch] = await rows("xdar.importLine", { batchId: batch3.id });
+    await save("xdar.importLine", { apply: true }, String(ch.id));
+    await runAction(T, "xdar.importBatch", String(batch3.id), "apply", client);
+    expect((await req()).get("A2")!.street).toBe("Polní 22");
+
+    // párování: A1 a A2 spárované, A3 ke kontrole (VS ↔ účet), A4 čeká (platby ještě nejsou)
+    for (const r of (await req()).values()) await runAction(T, "xdar.request", String(r.id), "match", client);
+    R = await req();
+    expect([R.get("A1")!.status, R.get("A1")!.matchedAmount, R.get("A1")!.customerId]).toEqual(["matched", "1000.00", po.customerId]);
+    expect([R.get("A2")!.status, R.get("A2")!.customerId]).toEqual(["matched", knownCust.id]);
+    expect(R.get("A3")!.status).toBe("review");
+    expect(String(R.get("A3")!.message)).toContain("VS ukazuje na platbu 2026-12-01 100.00, účet na 2026-12-01 500.00");
+    expect(R.get("A4")!.status).toBe("waiting");
+    // karta dárce doplněná z žádosti (adresa, IČO)
+    const alfa = (await getRecord(T, "gab.subject", String(poCust.subjectId), client))!;
+    expect(alfa.regNo).toBe("12345678");
+    expect((await rows("gab.address", { subjectId: alfa.id })).map((a) => a.city)).toEqual(["Praha"]);
+
+    // banka až po importu: dvě platby měsíčního dárce → souhrnná žádost 1 500 Kč
+    const L2 = [
+      { amount: "1000", vs: "1100000376", counter: "8888", bank: "0100", name: "EVA MESICNI" },
+      { amount: "500", vs: "1100000376", counter: "8888", bank: "0100", name: "EVA MESICNI" },
+    ];
+    const c2 = L2.map((l) => c(l.amount));
+    const sum2 = c2.reduce((a2, x) => a2 + x, BigInt(0));
+    const body2 = [gpcHeader({ account: "123456789", name: "Nadace", num: "2", date: "2026-12-02", opening: credit - debit, closing: credit - debit + sum2, debit: BigInt(0), credit: sum2 }), ...L2.map((l, i) => gpcLine({ counter: l.counter, bank: l.bank, cents: c2[i], vs: l.vs, date: "2026-12-02", message: l.name }))].join("\r\n");
+    await importStatementsBulk(session, { name: "vypis2.gpc", data: Buffer.from(body2) });
+    const st2 = (await rows("bank.statement", { bankAccountId: bank.id })).find((x) => x.statementNum === "002")!;
+    await runAction(T, "bank.statement", String(st2.id), "createJournal", client);
+    await runAction(T, "gl.journal", String((await getRecord(T, "bank.statement", String(st2.id), client))!.journalId), "xdarProcess", client);
+    await runAction(T, "xdar.request", String(R.get("A4")!.id), "match", client);
+    const a4 = (await req()).get("A4")!;
+    expect([a4.status, a4.matchedAmount]).toEqual(["matched", "1500.00"]);
+    expect((await rows("xdar.requestPayment", { requestId: a4.id })).map((l) => l.amount).sort()).toEqual(["1000.00", "500.00"]);
+    // opakované párování nic nezdvojí
+    await runAction(T, "xdar.request", String(a4.id), "match", client);
+    expect((await rows("xdar.requestPayment", { requestId: a4.id })).length).toBe(2);
+
+    // ruční připojení k žádosti ke kontrole: kdo a kdy; platba jiné žádosti nejde
+    const a3 = R.get("A3")!;
+    const pay500888 = p.get("500888")!;
+    await save("xdar.requestPayment", { requestId: a3.id, paymentId: pay500888.id, reason: "Ověřeno telefonem" });
+    const [man] = await rows("xdar.requestPayment", { requestId: a3.id });
+    expect([man.manual, man.amount, man.reason, !!man.linkedAt]).toEqual([true, "100.00", "Ověřeno telefonem", true]);
+    expect((await req()).get("A3")!.status).toBe("matched");
+    await expect(save("xdar.requestPayment", { requestId: R.get("A2")!.id, paymentId: pay500888.id })).rejects.toThrow();
+    // storno uvolní platby
+    await runAction(T, "xdar.request", String(a3.id), "cancel", client);
+    expect([(await req()).get("A3")!.status, (await rows("xdar.requestPayment", { requestId: a3.id })).length]).toEqual(["cancelled", 0]);
   });
 });

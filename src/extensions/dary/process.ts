@@ -9,36 +9,11 @@
 import { UserError, type ActionOutcome, type DataApi, type EventContext, type RecordData } from "@/core/module";
 import { toCents } from "@/core/money";
 import { dimField } from "@/modules/gl/dimensions";
+import { accountIdentity, donorName, LEGAL } from "./model";
+
+export { accountIdentity, donorName };
 
 type T = EventContext["t"];
-
-/** Účet pro porovnání: 16 číslic (předčíslí + číslo) a kód banky, pokud je známý. Z IBAN CZ i z „pp-nnn/bbbb“. */
-export function accountIdentity(v: unknown): { digits: string; bank: string } | null {
-  const raw = String(v ?? "").replace(/\s/g, "").toUpperCase();
-  if (!raw) return null;
-  if (/^CZ\d{22}$/.test(raw)) return { digits: raw.slice(8).replace(/^0+/, ""), bank: raw.slice(4, 8) };
-  const [left, bank = ""] = raw.split("/");
-  const [prefix, num] = left.includes("-") ? left.split("-") : ["", left];
-  if (!/^\d*$/.test(prefix) || !/^\d+$/.test(num ?? "")) return null;
-  const digits = (prefix.padStart(6, "0") + num.padStart(10, "0")).replace(/^0+/, "");
-  return digits ? { digits, bank: /^\d{4}$/.test(bank) ? bank : "" } : null;
-}
-
-const LEGAL = /\b(s\.\s?r\.\s?o\.?|spol\.|a\.\s?s\.?|z\.\s?s\.?|z\.\s?ú\.?|o\.\s?p\.\s?s\.?|v\.\s?o\.\s?s\.?|k\.\s?s\.?|s\.\s?p\.?|o\.\s?s\.?)(?=\s|,|$)/giu;
-
-/**
- * Jméno dárce z výpisu: bez krajních a zdvojených mezer; celé velkými písmeny → první písmena slov velká
- * (zkratky právních forem malými). Smíšená velikost zůstává, diakritika vždy.
- */
-export function donorName(v: unknown, capsToTitle = true): string {
-  const s = String(v ?? "").replace(/\s+/g, " ").trim();
-  const letters = s.replace(/[^\p{L}]/gu, "");
-  if (!capsToTitle || letters.length < 2 || letters !== letters.toUpperCase()) return s;
-  return s
-    .toLocaleLowerCase("cs")
-    .replace(/(^|[\s\-.,(/])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toLocaleUpperCase("cs"))
-    .replace(LEGAL, (m) => m.toLocaleLowerCase("cs"));
-}
 
 /** Právnická osoba podle názvu (právní forma, „nadace“, „fond“…), když typ neurčí pravidlo. */
 const looksLikeOrganization = (name: string) => new RegExp(LEGAL.source, "iu").test(name) || /\b(nadace|nadační|fond|spolek|společnost|obec|město|škola|ústav|banka|spořitelna)\b/iu.test(name);
@@ -98,7 +73,9 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
 
   // platby řádků, které z deníku mezitím zmizely
   const ids = new Set(lines.map((l) => String(l.id)));
-  for (const p of await data.find("xdar.payment", { journalId: journal.id }, { take: 10000 })) if (!ids.has(String(p.journalLineId))) await data.remove("xdar.payment", String(p.id));
+  // (platba připojená k žádosti o dar zůstává — její identitou je řádek výpisu)
+  for (const p of await data.find("xdar.payment", { journalId: journal.id }, { take: 10000 }))
+    if (!ids.has(String(p.journalLineId)) && !(await data.find("xdar.requestPayment", { paymentId: p.id }, { take: 1 })).length) await data.remove("xdar.payment", String(p.id));
 
   const rules = await data.find("xdar.rule", { active: true }, { take: 500, orderBy: { priority: "asc" } });
   const dims = await data.find("gl.dimension", {}, { take: 6 });
