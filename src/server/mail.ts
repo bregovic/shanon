@@ -31,7 +31,8 @@ const mailConnections = (list: RecordData[]) => {
 };
 
 interface DraftSpec {
-  objectId: "ar.invoice" | "ar.advance" | "pos.receipt";
+  /** faktura / záloha / účtenka = šablona organizace; jiný objekt = texty z `ObjectDef.mail` */
+  objectId: string;
   numField: string;
   amountField: string;
   dueField: string;
@@ -68,19 +69,20 @@ async function draftFor(ctx: Ctx, id: string, spec: DraftSpec, client?: PrismaCl
         customer: String(subject?.name ?? doc.buyerName ?? ""),
       };
       // šablona organizace (prázdné pole = výchozí text); daňový doklad k záloze má vlastní text
+      const generic = !["ar.invoice", "ar.advance", "pos.receipt"].includes(spec.objectId);
       const kind: MailDocKind = spec.objectId === "ar.invoice" ? "invoice" : spec.objectId === "ar.advance" ? "advance" : "receipt";
       const tpl = (f: string, fallback: string) => fillMail(String(org?.[f] || fallback), params);
       // podpis: napojení pošty (kdo konkrétně posílá) → organizace → výchozí
       const signature = conn?.signature ? fillMail(String(conn.signature), params) : tpl("mailSignature", MAIL_DEFAULTS.signature);
-      const text = taxDoc ? t("@INT:MailTaxDocBody", params) : tpl(MAIL_FIELDS[kind].body, MAIL_DEFAULTS[kind].body);
+      const text = generic ? t(spec.body, { ...params, date: params.due }) : taxDoc ? t("@INT:MailTaxDocBody", params) : tpl(MAIL_FIELDS[kind].body, MAIL_DEFAULTS[kind].body);
       const body = `${text}\n\n${signature}`;
       return {
         to: recipients.join(", "),
-        subject: taxDoc ? t("@INT:MailTaxDocSubject", params) : tpl(MAIL_FIELDS[kind].subject, MAIL_DEFAULTS[kind].subject),
+        subject: generic ? t(spec.subject, { ...params, date: params.due }) : taxDoc ? t("@INT:MailTaxDocSubject", params) : tpl(MAIL_FIELDS[kind].subject, MAIL_DEFAULTS[kind].subject),
         body,
         num,
         connectionId: conn?.id ?? null,
-        label: `${t(spec.objectId === "ar.invoice" ? "@AR:Invoice" : spec.objectId === "pos.receipt" ? "@POS:Receipt" : taxDoc ? "@TAX:AdvanceTaxDoc" : "@AR:Advance")} ${num}`,
+        label: `${t(generic ? (registry.objects.get(spec.objectId)?.label ?? "@SYS:Record") : spec.objectId === "ar.invoice" ? "@AR:Invoice" : spec.objectId === "pos.receipt" ? "@POS:Receipt" : taxDoc ? "@TAX:AdvanceTaxDoc" : "@AR:Advance")} ${num}`,
       };
     },
     client,
@@ -138,6 +140,18 @@ async function draftThenSend(ctx: Ctx, draft: ActionOutcome, client?: PrismaClie
     const reason = e instanceof UserError ? t(e.label, e.params) : e instanceof Error ? e.message : String(e);
     return { ...draft, message: t("@INT:MailNotSent", { reason }), warn: true };
   }
+}
+
+/**
+ * Odeslat e-mailem obecně (`ObjectDef.mail`): nejdřív akce `prepare` (vystavení), pak koncept s PDF a odeslání.
+ */
+export async function documentMailSend(ctx: Ctx, objectId: string, id: string, client?: PrismaClient): Promise<ActionOutcome> {
+  const def = registry.objects.get(objectId);
+  if (!def?.mail) throw new UserError("@SYS:InvalidValue");
+  const m = def.mail;
+  if (m.prepare) await inTenant(ctx, (s) => s.sys().action(objectId, id, m.prepare!), client);
+  const draft = await draftFor(ctx, id, { objectId, numField: m.numField, amountField: m.amountField ?? m.numField, dueField: m.dateField ?? "", subject: String(m.subject), body: String(m.body) }, client);
+  return draftThenSend(ctx, draft, client);
 }
 
 export const invoiceMailSend = async (ctx: Ctx, id: string, client?: PrismaClient) => draftThenSend(ctx, await invoiceMailDraft(ctx, id, client), client);

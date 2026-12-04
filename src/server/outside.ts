@@ -37,6 +37,11 @@ const JOBS: Record<string, () => Promise<(ctx: Ctx, client?: PrismaClient) => Pr
 
 export async function runOutsideAction(ctx: Ctx, objectId: string, id: string, actionId: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
   const load = ACTIONS[`${objectId}:${actionId}`];
+  // Odeslat e-mailem podle definice objektu (ObjectDef.mail) — i objekty rozšíření
+  if (!load && actionId === "email") {
+    const { registry } = await import("@/registry");
+    if (registry.objects.get(objectId)?.mail) return outcome(await (await import("./mail")).documentMailSend(ctx, objectId, id, client));
+  }
   if (!load) throw new UserError("@SYS:InvalidValue");
   return outcome(await (await load())(ctx, id, client));
 }

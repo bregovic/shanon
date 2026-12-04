@@ -1,11 +1,13 @@
 /**
- * Rozšíření Dary, etapa 2: žádosti o potvrzení daru, jejich import (náhled, shoda, změny) a párování s platbami.
+ * Rozšíření Dary, etapa 2: žádosti o potvrzení daru.
  *
- * - Žádost = požadavek jednoho dárce na jednorázové nebo souhrnné potvrzení za období; připojené platby jsou řádky
- *   `xdar.requestPayment` (platba = řádek výpisu, vazba trvá i po zaúčtování deníku). Jedna platba patří nejvýš jedné žádosti.
- * - Import: dávka načte CSV / Excel, řádky porovná se žádostmi (ID žádosti, jinak otisk řádku) a ukáže
- *   nové / beze změny / změněné / chybné; Založit žádosti založí nové a změněné jen s potvrzením (Přepsat).
- * - Párování: příchozí dary v období žádosti podle celého VS a účtu protistrany (oba známé = musí souhlasit).
+ * - Žádost z webu (`xdar.webRequest`) = řádek exportu webového formuláře. Import ji porovná s dřívějším stavem
+ *   (ID žádosti, jinak otisk řádku): nová / beze změny / změněná (přepis jen s potvrzením) / chybná.
+ * - Dárce: import najde kartu v adresáři (účet → VS → IČO → e-mail, `donors.ts`), přepíše ji nejnovějšími údaji,
+ *   jinak založí subjekt s odběratelem. VS a účet z žádosti si dárce pamatuje (platby podle nich najdou kartu).
+ * - Žádost o dar (`xdar.request`) = dárce × kalendářní rok. Připojené platby (`xdar.requestPayment`) = jeho příchozí
+ *   dary v období (podle karty a VS dárce); jedna platba patří nejvýš jedné žádosti. Z žádosti se vystaví potvrzení
+ *   o daru (tisková sestava, Odeslat e-mailem) — vystavená je zamčená a nese údaje dárce z okamžiku vystavení.
  */
 import { createHash } from "node:crypto";
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
@@ -13,6 +15,7 @@ import { UserError, type ActionFile, type ActionOutcome, type DataApi, type Even
 import { defineObject } from "@/core/object";
 import { fromCents, toCents } from "@/core/money";
 import { accountIdentity, DarPartnerType, donorName } from "./model";
+import { cardChanges, createDonor, DonorFinder, donorSnapshot, newCustomer, registerKeys, writeCard, type FoundDonor } from "./donors";
 
 /** porovnání názvů sloupců a textů: bez diakritiky, velikosti a oddělovačů */
 const norm = (s: string) =>
@@ -35,9 +38,9 @@ export const RequestStatus = defineEnum({
   label: "@XDAR:RequestStatus",
   values: [
     { value: "waiting", label: "@XDAR:RqWaiting" },
-    { value: "review", label: "@XDAR:RqReview" },
-    { value: "matched", label: "@XDAR:RqMatched" },
-    { value: "issued", label: "@XDAR:RqIssued" },
+    { value: "review", label: "@XDAR:RqReview", color: "warning" },
+    { value: "matched", label: "@XDAR:RqMatched", color: "brand" },
+    { value: "issued", label: "@XDAR:RqIssued", color: "success" },
     { value: "cancelled", label: "@XDAR:RqCancelled" },
   ],
 });
@@ -54,10 +57,65 @@ export const ImportLineStatus = defineEnum({
 });
 
 const S = (id: string, label: string, maxLength: number) => defineEdt({ id, kind: "string", label, maxLength });
-const ACTIVE = ["waiting", "review", "matched", "issued"];
+const OPEN = ["waiting", "review", "matched"];
 
-// pole žádosti, která přicházejí ze souboru (pořadí = otisk řádku)
+// pole žádosti z webu, která přicházejí ze souboru (pořadí = otisk řádku)
 const DATA_FIELDS = ["externalId", "requestedAt", "docType", "kind", "personType", "firstName", "lastName", "donorName", "birthDate", "regNo", "street", "city", "zip", "country", "email", "bankAccount", "vs", "periodFrom", "periodTo", "giftDate", "expectedAmount", "currency", "frequency", "months", "showOnWeb", "showInReport", "showAmount"] as const;
+
+export const webRequest = defineObject({
+  id: "xdar.webRequest",
+  table: "xdar_web_request",
+  label: "@XDAR:WebRequest",
+  labelPlural: "@XDAR:WebRequests",
+  scope: "company",
+  fields: {
+    /** identifikátor žádosti ve zdroji (formulář na webu); bez něj otisk řádku */
+    externalId: { edt: S("XDarExternalId", "@XDAR:ExternalId", 80), readOnly: true },
+    source: { edt: S("XDarSourceFile", "@XDAR:SourceFile", 200), readOnly: true },
+    requestedAt: { edt: Edts.TransDate, label: "@XDAR:RequestedAt", readOnly: true },
+    docType: { edt: S("XDarDocType", "@XDAR:DocType", 80), readOnly: true },
+    kind: { edt: enumEdt(RequestKind), readOnly: true },
+    personType: { edt: enumEdt(DarPartnerType), readOnly: true },
+    firstName: { edt: S("XDarFirstName", "@XDAR:FirstName", 60), readOnly: true },
+    lastName: { edt: S("XDarLastName", "@XDAR:LastName", 60), readOnly: true },
+    donorName: { edt: S("XDarDonorName", "@XDAR:DonorName", 120), mandatory: true, readOnly: true },
+    birthDate: { edt: Edts.TransDate, label: "@XDAR:BirthDate", readOnly: true },
+    regNo: { edt: Edts.RegNo, readOnly: true },
+    street: { edt: S("XDarStreet", "@XDAR:Street", 120), readOnly: true },
+    city: { edt: S("XDarCity", "@XDAR:City", 80), readOnly: true },
+    zip: { edt: S("XDarZip", "@XDAR:Zip", 10), readOnly: true },
+    country: { edt: Edts.CountryCode, readOnly: true },
+    email: { edt: Edts.Email, readOnly: true },
+    bankAccount: { edt: S("XDarBankAccount", "@XDAR:BankAccount", 60), readOnly: true },
+    /** celý variabilní symbol (text, vč. vodicích nul) */
+    vs: { edt: S("XDarRqVs", "@XDAR:Vs", 10), readOnly: true },
+    periodFrom: { edt: Edts.TransDate, label: "@XDAR:PeriodFrom", readOnly: true },
+    periodTo: { edt: Edts.TransDate, label: "@XDAR:PeriodTo", readOnly: true },
+    giftDate: { edt: Edts.TransDate, label: "@XDAR:GiftDate", readOnly: true },
+    expectedAmount: { edt: Edts.Amount, label: "@XDAR:ExpectedAmount", readOnly: true },
+    currency: { edt: S("XDarCurrency", "@XDAR:Currency", 3), readOnly: true },
+    frequency: { edt: S("XDarFrequency", "@XDAR:Frequency", 40), readOnly: true },
+    months: { edt: Edts.Int, label: "@XDAR:Months", readOnly: true },
+    showOnWeb: { edt: Edts.NoYes, label: "@XDAR:ShowOnWeb", readOnly: true },
+    showInReport: { edt: Edts.NoYes, label: "@XDAR:ShowInReport", readOnly: true },
+    showAmount: { edt: Edts.NoYes, label: "@XDAR:ShowAmount", readOnly: true },
+    customerId: { edt: refEdt("ar.customer", "@XDAR:Donor"), optionalRef: true, readOnly: true },
+    requestId: { edt: refEdt("xdar.request", "@XDAR:Request"), readOnly: true },
+    message: { edt: S("XDarWrMessage", "@XDAR:Message", 500), readOnly: true },
+    rowHash: { edt: S("XDarRowHash", "@XDAR:RowHash", 64), readOnly: true },
+  },
+  titleField: "donorName",
+  list: ["requestedAt", "donorName", "personType", "vs", "bankAccount", "docType", "giftDate", "expectedAmount", "customerId", "requestId", "message"],
+  form: [
+    { label: "@SYS:General", fields: ["requestedAt", "docType", "kind", "giftDate", "expectedAmount", "currency", "frequency", "months", "periodFrom", "periodTo", "customerId", "requestId", "message"] },
+    { label: "@XDAR:DonorTab", fields: ["personType", "donorName", "firstName", "lastName", "birthDate", "regNo", "street", "city", "zip", "country", "email", "bankAccount", "vs"] },
+    { label: "@XDAR:Publicity", fields: ["showOnWeb", "showInReport", "showAmount"] },
+    { label: "@XDAR:Source", fields: ["externalId", "source"] },
+  ],
+  unique: [["externalId"]],
+  defaultSort: { field: "requestedAt", dir: "desc" },
+  systemOnly: true,
+});
 
 export const request = defineObject({
   id: "xdar.request",
@@ -68,59 +126,43 @@ export const request = defineObject({
   numberSeq: { field: "requestNum", seq: "XDARREQ" },
   fields: {
     requestNum: { edt: S("XDarRequestNum", "@XDAR:RequestNum", 20), readOnly: true },
+    customerId: { edt: refEdt("ar.customer", "@XDAR:Donor"), mandatory: true },
+    year: { edt: defineEdt({ id: "XDarYear", kind: "int", label: "@XDAR:Year", align: "right" }), mandatory: true },
+    periodFrom: { edt: Edts.TransDate, label: "@XDAR:PeriodFrom", mandatory: true },
+    periodTo: { edt: Edts.TransDate, label: "@XDAR:PeriodTo", mandatory: true },
     status: { edt: enumEdt(RequestStatus), mandatory: true, default: "waiting", readOnly: true },
     message: { edt: S("XDarRqMessage", "@XDAR:Message", 500), readOnly: true },
-    /** identifikátor žádosti ve zdroji (formulář na webu); bez něj otisk řádku */
-    externalId: { edt: S("XDarExternalId", "@XDAR:ExternalId", 80), aliases: ["zadost_id", "id žádosti", "id zadosti"] },
-    source: { edt: S("XDarSourceFile", "@XDAR:SourceFile", 200), readOnly: true },
-    requestedAt: { edt: Edts.TransDate, label: "@XDAR:RequestedAt" },
-    docType: { edt: S("XDarDocType", "@XDAR:DocType", 80) },
-    kind: { edt: enumEdt(RequestKind), mandatory: true, default: "single" },
-    personType: { edt: enumEdt(DarPartnerType), mandatory: true, default: "person" },
-    firstName: { edt: S("XDarFirstName", "@XDAR:FirstName", 60) },
-    lastName: { edt: S("XDarLastName", "@XDAR:LastName", 60) },
-    donorName: { edt: S("XDarDonorName", "@XDAR:DonorName", 120), mandatory: true },
-    birthDate: { edt: Edts.TransDate, label: "@XDAR:BirthDate" },
-    regNo: { edt: Edts.RegNo },
-    street: { edt: S("XDarStreet", "@XDAR:Street", 120) },
-    city: { edt: S("XDarCity", "@XDAR:City", 80) },
-    zip: { edt: S("XDarZip", "@XDAR:Zip", 10) },
-    country: { edt: Edts.CountryCode, default: "CZ" },
-    email: { edt: Edts.Email },
-    bankAccount: { edt: S("XDarBankAccount", "@XDAR:BankAccount", 60) },
-    /** celý variabilní symbol (text, vč. vodicích nul) */
-    vs: { edt: S("XDarRqVs", "@XDAR:Vs", 10) },
-    periodFrom: { edt: Edts.TransDate, label: "@XDAR:PeriodFrom" },
-    periodTo: { edt: Edts.TransDate, label: "@XDAR:PeriodTo" },
-    giftDate: { edt: Edts.TransDate, label: "@XDAR:GiftDate" },
-    expectedAmount: { edt: Edts.Amount, label: "@XDAR:ExpectedAmount" },
-    currency: { edt: S("XDarCurrency", "@XDAR:Currency", 3) },
-    frequency: { edt: S("XDarFrequency", "@XDAR:Frequency", 40) },
-    months: { edt: Edts.Int, label: "@XDAR:Months" },
-    showOnWeb: { edt: Edts.NoYes, label: "@XDAR:ShowOnWeb" },
-    showInReport: { edt: Edts.NoYes, label: "@XDAR:ShowInReport" },
-    showAmount: { edt: Edts.NoYes, label: "@XDAR:ShowAmount" },
-    customerId: { edt: refEdt("ar.customer", "@XDAR:Donor"), optionalRef: true },
     matchedAmount: { edt: Edts.Amount, label: "@XDAR:MatchedAmount", readOnly: true },
-    rowHash: { edt: S("XDarRowHash", "@XDAR:RowHash", 64), readOnly: true },
+    // potvrzení: datum vystavení a údaje dárce v okamžiku vystavení (opakovaný tisk = stejné potvrzení)
+    issueDate: { edt: Edts.TransDate, label: "@XDAR:IssueDate", readOnly: true },
+    donorName: { edt: S("XDarRqDonor", "@XDAR:DonorName", 120), readOnly: true },
+    donorAddress: { edt: S("XDarRqAddress", "@XDAR:Address", 250), readOnly: true },
+    donorRegNo: { edt: Edts.RegNo, readOnly: true },
+    donorBirthDate: { edt: Edts.TransDate, label: "@XDAR:BirthDate", readOnly: true },
+    emailedAt: { edt: Edts.DateTime, label: "@XDAR:EmailedAt", readOnly: true },
+    emailedTo: { edt: S("XDarRqEmailedTo", "@XDAR:EmailedTo", 254), readOnly: true },
     notes: { edt: Edts.Notes },
   },
   titleField: "requestNum",
-  list: ["requestNum", "requestedAt", "donorName", "personType", "vs", "bankAccount", "kind", "periodFrom", "periodTo", "expectedAmount", "matchedAmount", "status", "message", "customerId"],
+  list: ["requestNum", "customerId", "year", "periodFrom", "periodTo", "matchedAmount", "status", "message", "issueDate", "emailedAt"],
   form: [
-    { label: "@SYS:General", fields: ["requestNum", "status", "message", "kind", "docType", "requestedAt", "periodFrom", "periodTo", "giftDate", "expectedAmount", "currency", "frequency", "months", "matchedAmount"] },
-    { label: "@XDAR:DonorTab", fields: ["personType", "donorName", "firstName", "lastName", "birthDate", "regNo", "street", "city", "zip", "country", "email", "bankAccount", "vs", "customerId"] },
-    { label: "@XDAR:Publicity", fields: ["showOnWeb", "showInReport", "showAmount"] },
-    { label: "@XDAR:Source", fields: ["externalId", "source", "notes"] },
+    { label: "@SYS:General", fields: ["requestNum", "customerId", "year", "periodFrom", "periodTo", "status", "message", "matchedAmount", "notes"] },
+    { label: "@XDAR:Confirmation", fields: ["issueDate", "donorName", "donorAddress", "donorRegNo", "donorBirthDate", "emailedAt", "emailedTo"] },
   ],
-  lines: [{ object: "xdar.requestPayment", field: "requestId", label: "@XDAR:LinkedPayments", columns: ["paymentId", "date", "amount", "vs", "counterAccount", "manual", "reason", "linkedBy", "linkedAt"] }],
-  unique: [["externalId"]],
+  lines: [
+    { object: "xdar.requestPayment", field: "requestId", label: "@XDAR:LinkedPayments", columns: ["paymentId", "date", "amount", "vs", "counterAccount", "manual", "reason", "linkedBy", "linkedAt"] },
+    { object: "xdar.webRequest", field: "requestId", label: "@XDAR:WebRequests", owned: false, columns: ["requestedAt", "docType", "donorName", "vs", "bankAccount", "giftDate", "expectedAmount", "message"] },
+  ],
+  indexes: [["customerId", "year"]],
   defaultSort: { field: "requestNum", dir: "desc" },
   lockedWhen: { field: "status", equals: "issued" },
   actions: [
-    { id: "match", label: "@XDAR:Match", bulk: true },
-    { id: "cancel", label: "@XDAR:Cancel", when: { field: "status", in: ["waiting", "review", "matched"] } },
+    { id: "match", label: "@XDAR:Match", bulk: true, when: { field: "status", in: OPEN } },
+    { id: "issue", label: "@XDAR:Issue", bulk: true, when: { field: "status", equals: "matched" } },
+    { id: "email", label: "@XDAR:IssueAndSend", outside: true, module: "int", bulk: true, group: "print", when: { field: "status", in: ["matched", "issued"] } },
+    { id: "cancel", label: "@XDAR:Cancel", when: { field: "status", in: OPEN } },
   ],
+  mail: { numField: "requestNum", amountField: "matchedAmount", dateField: "issueDate", subject: "@XDAR:MailSubject", body: "@XDAR:MailBody", prepare: "issue" },
 });
 
 export const requestPayment = defineObject({
@@ -163,7 +205,7 @@ export const importBatch = defineObject({
   titleField: "fileName",
   list: ["fileName", "loadedAt", "summary", "applied"],
   form: [{ label: "@SYS:General", fields: ["fileName", "loadedAt", "summary", "applied"] }],
-  lines: [{ object: "xdar.importLine", field: "batchId", label: "@XDAR:ImportLines", owned: true, columns: ["rowNum", "status", "apply", "externalId", "donorName", "vs", "message", "requestId"] }],
+  lines: [{ object: "xdar.importLine", field: "batchId", label: "@XDAR:ImportLines", owned: true, columns: ["rowNum", "status", "apply", "donorName", "vs", "donor", "message", "customerId", "requestId"] }],
   defaultSort: { field: "loadedAt", dir: "desc" },
   actions: [
     { id: "load", label: "@XDAR:Load", upload: ".csv,.xlsx,.xls,.txt" },
@@ -186,13 +228,17 @@ export const importLine = defineObject({
     externalId: { edt: S("XDarIlExt", "@XDAR:ExternalId", 80), readOnly: true },
     donorName: { edt: S("XDarIlName", "@XDAR:DonorName", 120), readOnly: true },
     vs: { edt: S("XDarIlVs", "@XDAR:Vs", 10), readOnly: true },
+    /** dárce v adresáři: nalezený / nový a co se na kartě změní */
+    donor: { edt: S("XDarIlDonor", "@XDAR:DonorCard", 1000), readOnly: true },
     message: { edt: S("XDarIlMsg", "@XDAR:Message", 1000), readOnly: true },
     values: { edt: defineEdt({ id: "XDarIlValues", kind: "text", label: "@XDAR:Values" }), readOnly: true },
+    webRequestId: { edt: refEdt("xdar.webRequest", "@XDAR:WebRequest"), optionalRef: true, readOnly: true },
+    customerId: { edt: refEdt("ar.customer", "@XDAR:Donor"), optionalRef: true, readOnly: true },
     requestId: { edt: refEdt("xdar.request", "@XDAR:Request"), optionalRef: true, readOnly: true },
   },
   titleField: "rowNum",
-  list: ["rowNum", "status", "apply", "externalId", "donorName", "vs", "message", "requestId"],
-  form: [{ label: "@SYS:General", fields: ["batchId", "rowNum", "status", "apply", "externalId", "donorName", "vs", "message", "requestId"] }],
+  list: ["rowNum", "status", "apply", "donorName", "vs", "donor", "message", "customerId", "requestId"],
+  form: [{ label: "@SYS:General", fields: ["batchId", "rowNum", "status", "apply", "externalId", "donorName", "vs", "donor", "message", "webRequestId", "customerId", "requestId"] }],
   defaultSort: { field: "rowNum", dir: "asc" },
 });
 
@@ -231,7 +277,8 @@ const COLUMNS: Record<string, string[]> = {
   showAmount: ["Výše daru"],
 };
 
-const yes = (v: string) => /^(ano|a|yes|y|1|true|x)$/i.test(v.trim());
+/** ano / ne ze souboru; prázdné = neuvedeno (kartu nemění) */
+const yesNo = (v: string) => (!v.trim() ? null : /^(ano|a|yes|y|1|true|x)$/i.test(v.trim()));
 
 /** Datum z textu souboru: RRRR-MM-DD (i s časem), D.M.RRRR (i s časem); jinak null. */
 export function parseDay(v: string): string | null {
@@ -243,8 +290,9 @@ export function parseDay(v: string): string | null {
   return null;
 }
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date());
 
-/** Řádek souboru → hodnoty žádosti a chyby. Období bez zadání: od data daru / žádosti (−7 dní), do = otevřené. */
+/** Řádek souboru → hodnoty žádosti z webu a chyby. */
 export function requestFromRow(get: (field: string) => string): { values: RecordData; errors: string[] } {
   const errors: string[] = [];
   const v: RecordData = {};
@@ -292,25 +340,41 @@ export function requestFromRow(get: (field: string) => string): { values: Record
   const kind = norm(get("kindRaw"));
   const freq = norm(get("frequency"));
   v.kind = /souhrn|summary|rocni/.test(kind) || (!!freq && !/jednoraz|once/.test(freq)) ? "summary" : "single";
-  for (const f of ["showOnWeb", "showInReport", "showAmount"]) v[f] = yes(get(f));
-  if (!v.periodFrom) {
-    const start = (v.giftDate ?? v.requestedAt) as string | null;
-    v.periodFrom = start ? addDays(start, -7) : null;
-  }
+  for (const f of ["showOnWeb", "showInReport", "showAmount"]) v[f] = yesNo(get(f));
   if (v.periodFrom && v.periodTo && String(v.periodTo) < String(v.periodFrom)) errors.push("@XDAR:ErrPeriod");
   return { values: v, errors: [...new Set(errors)] };
 }
+
+/** Rok žádosti: datum daru, jinak datum žádosti, jinak dnes. */
+const yearOf = (v: RecordData) => Number(String(v.giftDate ?? v.requestedAt ?? today()).slice(0, 4));
 
 /** Otisk řádku = přesná shoda obsahu (žádost bez ID ze zdroje). */
 export const rowHash = (v: RecordData) => createHash("sha256").update(DATA_FIELDS.filter((f) => f !== "externalId").map((f) => String(v[f] ?? "")).join("\u001f")).digest("hex");
 
 const same = (a: unknown, b: unknown) => {
-  const x = a === null || a === undefined || a === "" ? "" : String(a);
-  const y = b === null || b === undefined || b === "" ? "" : String(b);
+  // neuvedené ano / ne se uloží jako ne
+  const x = a === null || a === undefined || a === "" || a === false ? "" : String(a);
+  const y = b === null || b === undefined || b === "" || b === false ? "" : String(b);
   if (x === y) return true;
   const n = Number(x);
   return x !== "" && y !== "" && Number.isFinite(n) && n === Number(y);
 };
+
+const LABEL_OF: Record<string, string> = { externalId: "ExternalId", requestedAt: "RequestedAt", docType: "DocType", kind: "RequestKind", personType: "PartnerType", firstName: "FirstName", lastName: "LastName", donorName: "DonorName", birthDate: "BirthDate", regNo: "RegNo", street: "Street", city: "City", zip: "Zip", country: "Country", email: "Email", bankAccount: "BankAccount", vs: "Vs", periodFrom: "PeriodFrom", periodTo: "PeriodTo", giftDate: "GiftDate", expectedAmount: "ExpectedAmount", currency: "Currency", frequency: "Frequency", months: "Months", showOnWeb: "ShowOnWeb", showInReport: "ShowInReport", showAmount: "ShowAmount" };
+const fieldLabel = (f: string) => `@XDAR:${LABEL_OF[f] ?? f}`;
+
+const issueText = (t: EventContext["t"], list: FoundDonor["issues"]) => list.map((i) => t(i.label, i.params));
+
+/** Dárce řádku pro náhled: nalezený (podle čeho) a změny karty, nebo nový. */
+function donorPreview(t: EventContext["t"], finder: DonorFinder, values: RecordData): { text: string; customerId: string | null; issues: string[] } {
+  const f = finder.find(values);
+  const issues = issueText(t, f.issues);
+  if (!f.subjectId) return { text: t("@XDAR:DnNew"), customerId: null, issues };
+  const subject = finder.subjects.get(f.subjectId) ?? {};
+  const changes = cardChanges(t, subject, finder.addresses.get(f.subjectId) ?? null, values);
+  const head = t("@XDAR:DnFound", { name: String(subject.name ?? ""), by: t(`@XDAR:DnBy_${f.by}`) });
+  return { text: changes.length ? `${head}; ${t("@XDAR:DnChanges")}: ${changes.join("; ")}` : `${head}; ${t("@XDAR:DnNoChange")}`, customerId: f.customerId, issues };
+}
 
 async function loadBatch(ctx: EventContext, batch: RecordData, file?: ActionFile) {
   if (!file) throw new UserError("@SYS:Required");
@@ -327,34 +391,46 @@ async function loadBatch(ctx: EventContext, batch: RecordData, file?: ActionFile
   const unknown = table.headers.filter((_, i) => ![...idx.values()].includes(i) && table.headers[i].trim());
   if (!idx.has("vs") && !idx.has("bankAccount")) throw new UserError("@XDAR:ErrColumns");
   for (const l of await data.find("xdar.importLine", { batchId: batch.id }, { take: 10000 })) await data.remove("xdar.importLine", String(l.id));
+
+  const rows = table.rows
+    .map((row, i) => ({ rowNum: i + 2, row }))
+    .filter((r) => r.row.some((c) => c.trim()))
+    .map((r) => ({ rowNum: r.rowNum, ...requestFromRow((f) => (idx.has(f) ? (r.row[idx.get(f)!] ?? "") : "")) }));
+  // dřívější stav žádostí z webu najednou (ID ze zdroje, jinak otisk)
+  const ids = [...new Set(rows.map((r) => r.values.externalId).filter(Boolean).map(String))];
+  const hashes = [...new Set(rows.filter((r) => !r.values.externalId).map((r) => rowHash(r.values)))];
+  const prior = [...(ids.length ? await data.find("xdar.webRequest", { externalId: { in: ids } }, { take: 100000 }) : []), ...(hashes.length ? await data.find("xdar.webRequest", { rowHash: { in: hashes } }, { take: 100000 }) : [])];
+  const byExt = new Map(prior.filter((w) => w.externalId).map((w) => [String(w.externalId), w]));
+  const byHash = new Map(prior.map((w) => [String(w.rowHash), w]));
+  const finder = await DonorFinder.load(
+    data,
+    rows.filter((r) => !r.errors.length).map((r) => r.values),
+  );
+
   const counts = { new: 0, same: 0, changed: 0, error: 0 };
   const seen = new Map<string, number>();
-  for (const [i, row] of table.rows.entries()) {
-    if (!row.some((c) => c.trim())) continue;
-    const rowNum = i + 2;
-    const { values, errors } = requestFromRow((f) => (idx.has(f) ? (row[idx.get(f)!] ?? "") : ""));
+  for (const { rowNum, values, errors } of rows) {
     const hash = rowHash(values);
     const key = values.externalId ? `id:${String(values.externalId)}` : `h:${hash}`;
     const msgs = errors.map((e) => t(e));
     if (seen.has(key)) msgs.push(t("@XDAR:ErrDuplicateRow", { row: String(seen.get(key)) }));
     seen.set(key, rowNum);
     let status = msgs.length ? "error" : "new";
-    let requestId: string | null = null;
+    let have: RecordData | undefined;
     if (!msgs.length) {
-      const [have] = values.externalId ? await data.find("xdar.request", { externalId: values.externalId }, { take: 1 }) : await data.find("xdar.request", { rowHash: hash }, { take: 1 });
+      have = values.externalId ? byExt.get(String(values.externalId)) : byHash.get(hash);
       if (have) {
-        requestId = String(have.id);
-        const diff = DATA_FIELDS.filter((f) => !same(have[f], values[f]));
+        const diff = DATA_FIELDS.filter((f) => !same(have![f], values[f]));
         if (!diff.length) status = "same";
-        else if (have.status === "issued") {
-          status = "error";
-          msgs.push(t("@XDAR:ErrIssued", { num: String(have.requestNum) }));
-        } else {
+        else {
           status = "changed";
-          msgs.push(diff.map((f) => `${t(fieldLabel(f))}: ${String(have[f] ?? "–")} → ${String(values[f] ?? "–")}`).join("; "));
+          msgs.push(diff.map((f) => `${t(fieldLabel(f))}: ${String(have![f] ?? "–")} → ${String(values[f] ?? "–")}`).join("; "));
         }
       }
     }
+    const donor = status === "error" || status === "same" ? null : donorPreview(t, finder, values);
+    // rozpor v tom, kdo je dárce (účet × VS, sdílený účet): kartu nejde určit — řádek opravit ve zdroji nebo v adresáři
+    if (donor?.issues.length) status = "error";
     counts[status as keyof typeof counts]++;
     await data.create("xdar.importLine", {
       batchId: batch.id,
@@ -364,9 +440,12 @@ async function loadBatch(ctx: EventContext, batch: RecordData, file?: ActionFile
       externalId: values.externalId,
       donorName: values.donorName,
       vs: values.vs,
-      message: msgs.join("; ").slice(0, 1000) || null,
+      donor: donor?.text.slice(0, 1000) ?? null,
+      message: [...msgs, ...(donor?.issues ?? [])].join("; ").slice(0, 1000) || null,
       values: JSON.stringify(values),
-      requestId,
+      webRequestId: have?.id ?? null,
+      customerId: donor?.customerId ?? have?.customerId ?? null,
+      requestId: have?.requestId ?? null,
     });
   }
   const summary = t("@XDAR:LoadSummary", { new: String(counts.new), same: String(counts.same), changed: String(counts.changed), error: String(counts.error) }) + (unknown.length ? ` ${t("@XDAR:IgnoredColumns", { cols: unknown.join(", ") })}` : "");
@@ -374,177 +453,201 @@ async function loadBatch(ctx: EventContext, batch: RecordData, file?: ActionFile
   return { message: summary, warn: counts.error + counts.changed > 0 };
 }
 
-const LABEL_OF: Record<string, string> = { externalId: "ExternalId", requestedAt: "RequestedAt", docType: "DocType", kind: "RequestKind", personType: "PartnerType", firstName: "FirstName", lastName: "LastName", donorName: "DonorName", birthDate: "BirthDate", regNo: "RegNo", street: "Street", city: "City", zip: "Zip", country: "Country", email: "Email", bankAccount: "BankAccount", vs: "Vs", periodFrom: "PeriodFrom", periodTo: "PeriodTo", giftDate: "GiftDate", expectedAmount: "ExpectedAmount", currency: "Currency", frequency: "Frequency", months: "Months", showOnWeb: "ShowOnWeb", showInReport: "ShowInReport", showAmount: "ShowAmount" };
-const fieldLabel = (f: string) => `@XDAR:${LABEL_OF[f] ?? f}`;
+/**
+ * Žádost o dar dárce na rok: otevřená (nevystavená, nestornovaná) žádost roku; po vystavené pokračuje nová
+ * od následujícího dne. Celý rok vystavený = vystavená žádost (k žádosti z webu se jen připojí).
+ */
+async function yearRequest(data: DataApi, customerId: string, year: number, cache: Map<string, RecordData>): Promise<RecordData> {
+  const key = `${customerId}:${year}`;
+  if (cache.has(key)) return cache.get(key)!;
+  const all = (await data.find("xdar.request", { customerId, year }, { take: 100 })).filter((r) => r.status !== "cancelled");
+  let req = all.find((r) => OPEN.includes(String(r.status)));
+  if (!req) {
+    const end = `${year}-12-31`;
+    const lastIssued = all.map((r) => String(r.periodTo ?? "").slice(0, 10)).sort().pop();
+    const from = lastIssued ? addDays(lastIssued, 1) : `${year}-01-01`;
+    req = from <= end ? await data.create("xdar.request", { customerId, year, periodFrom: from, periodTo: end, status: "waiting" }) : all[all.length - 1];
+  }
+  cache.set(key, req);
+  return req;
+}
 
 async function applyBatch(ctx: EventContext, batch: RecordData): Promise<ActionOutcome> {
   const data = ctx.data;
+  const t = ctx.t;
   const lines = await data.find("xdar.importLine", { batchId: batch.id }, { take: 10000, orderBy: { rowNum: "asc" } });
   if (!lines.length) throw new UserError("@XDAR:NothingLoaded");
-  let created = 0;
-  let updated = 0;
-  for (const l of lines) {
-    if (l.status !== "new" && !(l.status === "changed" && l.apply)) continue;
+  const todo = lines.filter((l) => l.status === "new" || (l.status === "changed" && l.apply));
+  const [params] = await data.find("xdar.parameters", {}, { take: 1 });
+  const finder = await DonorFinder.load(
+    data,
+    todo.map((l) => JSON.parse(String(l.values)) as RecordData),
+  );
+  const cache = new Map<string, RecordData>();
+  const touched = new Set<string>();
+  const stats = { created: 0, updated: 0, donorsNew: 0, donorsUpdated: 0, skipped: 0 };
+  for (const l of todo) {
     const values = JSON.parse(String(l.values)) as RecordData;
-    const fields = { ...values, rowHash: rowHash(values), source: String(batch.fileName ?? "").slice(0, 200) };
+    // dárce: nalezená karta se přepíše nejnovějšími údaji, jinak nová
+    const f = finder.find(values);
+    if (f.issues.length) {
+      await data.update("xdar.importLine", String(l.id), { status: "error", message: issueText(t, f.issues).join("; ").slice(0, 1000) });
+      stats.skipped++;
+      continue;
+    }
+    let customerId = f.customerId;
+    let subjectId = f.subjectId;
+    if (!subjectId) {
+      const d = await createDonor(data, params ?? {}, values);
+      subjectId = String(d.subject.id);
+      customerId = String(d.customer.id);
+      finder.remember(values, subjectId, customerId, d.subject, d.address);
+      stats.donorsNew++;
+    } else {
+      const w = await writeCard(data, subjectId, finder.addresses.get(subjectId) ?? null, values);
+      if (!customerId) customerId = String((await newCustomer(data, params ?? {}, subjectId)).id);
+      finder.remember(values, subjectId, customerId, w.subject, w.address);
+      stats.donorsUpdated++;
+    }
+    const issues = issueText(t, await registerKeys(data, finder, customerId, subjectId, values));
+    const req = await yearRequest(data, customerId, yearOf(values), cache);
+    touched.add(String(req.id));
+    const fields = { ...values, rowHash: rowHash(values), source: String(batch.fileName ?? "").slice(0, 200), customerId, requestId: req.id, message: issues.join("; ").slice(0, 500) || null };
     let id: string;
     if (l.status === "new") {
-      id = String((await data.create("xdar.request", { ...fields, status: "waiting" })).id);
-      created++;
+      id = String((await data.create("xdar.webRequest", fields)).id);
+      stats.created++;
     } else {
-      id = String(l.requestId);
-      await data.update("xdar.request", id, fields);
-      updated++;
+      id = String(l.webRequestId);
+      await data.update("xdar.webRequest", id, fields);
+      stats.updated++;
     }
-    await data.update("xdar.importLine", String(l.id), { status: "done", requestId: id });
+    await data.update("xdar.importLine", String(l.id), { status: "done", webRequestId: id, customerId, requestId: req.id });
   }
   await data.update("xdar.importBatch", String(batch.id), { applied: true });
-  return { message: ctx.t("@XDAR:ApplyDone", { created: String(created), updated: String(updated) }) };
+  // párování dotčených žádostí o dar (platby mohly přijít dřív než žádost)
+  const reqs = touched.size ? await data.find("xdar.request", { id: { in: [...touched] } }, { take: 10000 }) : [];
+  const st = { matched: 0, waiting: 0, review: 0 };
+  for (const r of reqs) {
+    const s = await matchRequest(ctx, r);
+    if (s in st) st[s as keyof typeof st]++;
+  }
+  return {
+    message: t("@XDAR:ApplyDone", { created: String(stats.created), updated: String(stats.updated), donorsNew: String(stats.donorsNew), donorsUpdated: String(stats.donorsUpdated), requests: String(reqs.length), matched: String(st.matched), waiting: String(st.waiting), review: String(st.review) }),
+    warn: st.review + stats.skipped > 0,
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Párování
 // ---------------------------------------------------------------------------
 
-const sameAccount = (a: unknown, b: unknown) => {
-  const x = accountIdentity(a);
-  const y = accountIdentity(b);
-  return !!x && !!y && x.digits === y.digits && (!x.bank || !y.bank || x.bank === y.bank);
-};
-const money = (p: RecordData) => `${String(p.date)} ${String(p.amount)}`;
+const money = (p: RecordData) => `${String(p.date).slice(0, 10)} ${String(p.amount)}`;
 
-/** Spáruje žádost s příchozími dary. Vrací nový stav. */
+/**
+ * Připojí k žádosti o dar příchozí dary dárce v období: platby s jeho kartou a platby s jeho VS bez karty.
+ * Platba s VS dárce na jiné kartě nebo platba jiné žádosti = ke kontrole. Vrací nový stav.
+ */
 export async function matchRequest(ctx: EventContext, req: RecordData): Promise<string> {
   const data = ctx.data;
   const t = ctx.t;
-  if (!ACTIVE.includes(String(req.status)) || req.status === "issued") return String(req.status);
-  const where: RecordData = { direction: "in" };
-  if (req.periodFrom || req.periodTo) where.date = { ...(req.periodFrom ? { gte: req.periodFrom } : {}), ...(req.periodTo ? { lte: req.periodTo } : {}) };
-  const all = await data.find("xdar.payment", where, { take: 20000 });
-  const vs = String(req.vs ?? "");
-  const byVs = vs ? all.filter((p) => String(p.vs ?? "") === vs) : null;
-  const byAcc = req.bankAccount ? all.filter((p) => sameAccount(p.counterAccount, req.bankAccount)) : null;
+  if (!OPEN.includes(String(req.status))) return String(req.status);
+  const customerId = String(req.customerId);
+  const date = { gte: req.periodFrom, lte: req.periodTo };
+  const keys = (await data.find("xdar.donorKey", { customerId }, { take: 1000 })).map((k) => String(k.vs));
+  const own = await data.find("xdar.payment", { customerId, direction: "in", date }, { take: 20000 });
+  const byVs = keys.length ? await data.find("xdar.payment", { vs: { in: keys }, direction: "in", date }, { take: 20000 }) : [];
   const issues: string[] = [];
-  let hits: RecordData[];
-  if (byVs && byAcc) {
-    hits = byVs.filter((p) => byAcc.includes(p));
-    if (!hits.length && byVs.length && byAcc.length) issues.push(t("@XDAR:RqIdentity", { vs: byVs.map(money).join(", "), acc: byAcc.map(money).join(", ") }));
-  } else hits = byVs ?? byAcc ?? [];
-
-  // platby už připojené k jiné aktivní žádosti
-  const links = await data.find("xdar.requestPayment", { requestId: req.id }, { take: 1000 });
-  const mine = new Set(links.map((l) => String(l.paymentId)));
-  const free: RecordData[] = [];
-  for (const p of hits) {
-    if (mine.has(String(p.id))) continue;
-    const [other] = await data.find("xdar.requestPayment", { paymentId: p.id }, { take: 1 });
-    if (other) {
-      const o = await data.get("xdar.request", String(other.requestId));
-      issues.push(t("@XDAR:RqTaken", { payment: money(p), num: String(o?.requestNum ?? "") }));
-    } else free.push(p);
+  const cand = new Map(own.map((p) => [String(p.id), p]));
+  for (const p of byVs) {
+    if (!p.customerId) cand.set(String(p.id), p);
+    else if (String(p.customerId) !== customerId) issues.push(t("@XDAR:RqOtherDonor", { payment: money(p), vs: String(p.vs) }));
   }
-  // jednorázová = jedna platba; víc kandidátů rozhodne člověk
-  let take = free;
-  if (req.kind !== "summary") {
-    if (links.length && free.length) {
-      take = [];
-    } else if (free.length > 1) {
-      issues.push(t("@XDAR:RqMany", { list: free.map(money).join(", ") }));
-      take = [];
-    }
+  const ids = [...cand.keys()];
+  const links = ids.length ? await data.find("xdar.requestPayment", { paymentId: { in: ids } }, { take: 20000 }) : [];
+  const linked = new Map(links.map((l) => [String(l.paymentId), String(l.requestId)]));
+  const others = [...new Set(links.filter((l) => String(l.requestId) !== String(req.id)).map((l) => String(l.requestId)))];
+  const otherNums = new Map((others.length ? await data.find("xdar.request", { id: { in: others } }, { take: 1000 }) : []).map((r) => [String(r.id), String(r.requestNum ?? "")]));
+  for (const p of cand.values()) {
+    const at = linked.get(String(p.id));
+    if (at === String(req.id)) continue;
+    if (at) issues.push(t("@XDAR:RqTaken", { payment: money(p), num: otherNums.get(at) ?? "" }));
+    else await data.create("xdar.requestPayment", { requestId: req.id, paymentId: p.id, manual: false });
   }
-  // dárci plateb: různé karty nebo jiná než na žádosti = ke kontrole
-  const donors = new Set([...take, ...links].map((p) => String(("customerId" in p ? p.customerId : null) ?? "")).filter(Boolean));
-  for (const l of links) {
-    const p = await data.get("xdar.payment", String(l.paymentId));
-    if (p?.customerId) donors.add(String(p.customerId));
-  }
-  if (req.customerId) donors.add(String(req.customerId));
-  if (donors.size > 1) {
-    issues.push(t("@XDAR:RqDonors"));
-    take = [];
-  }
-  for (const p of take) {
-    await data.create("xdar.requestPayment", { requestId: req.id, paymentId: p.id, manual: false });
-  }
-  const customerId: string | null = req.customerId ? String(req.customerId) : ([...donors][0] ?? null);
-  if (customerId && take.length) await fillDonorCard(data, String(customerId), req);
-  return recalc(ctx, String(req.id), issues, customerId);
+  return recalc(ctx, String(req.id), issues);
 }
 
 /** Součet a stav žádosti podle připojených plateb (vystavená a stornovaná se nemění). */
-async function recalc(ctx: EventContext, id: string, issues: string[] = [], customerId?: string | null): Promise<string> {
+async function recalc(ctx: EventContext, id: string, issues?: string[]): Promise<string> {
   const data = ctx.data;
   const req = await data.get("xdar.request", id);
   if (!req) return "";
   const links = await data.find("xdar.requestPayment", { requestId: id }, { take: 1000 });
   const sum = links.reduce((a, l) => a + toCents(l.amount), BigInt(0));
   const patch: RecordData = { matchedAmount: fromCents(sum) };
-  if (customerId !== undefined && customerId && !req.customerId) patch.customerId = customerId;
-  if (req.status !== "issued" && req.status !== "cancelled") {
-    patch.status = issues.length ? "review" : links.length ? "matched" : "waiting";
-    patch.message = issues.join("; ").slice(0, 500) || null;
+  if (OPEN.includes(String(req.status))) {
+    // ruční připojení / odpojení (bez párování) = rozhodl člověk, výhrady párování padají
+    const list = issues ?? [];
+    patch.status = list.length ? "review" : links.length ? "matched" : "waiting";
+    patch.message = list.join("; ").slice(0, 500) || null;
   }
   await data.update("xdar.request", id, patch);
   return String(patch.status ?? req.status);
 }
 
-/**
- * Karta dárce z ověřené žádosti: doplní jen chybějící (adresa, IČO, e-mail) a jméno zkrácené výpisem
- * (GPC má 20 znaků — „IMPERA sprint otevře“ → celý název ze žádosti). Nic jiného nepřepisuje.
- */
-async function fillDonorCard(data: DataApi, customerId: string, req: RecordData) {
-  const c = await data.get("ar.customer", customerId);
-  const s = c?.subjectId ? await data.get("gab.subject", String(c.subjectId)) : null;
-  if (!s) return;
-  const patch: RecordData = {};
-  const name = String(req.donorName ?? "");
-  const cur = String(s.name ?? "");
-  const fold = (x: string) => norm(x);
-  if (name && cur.length >= 18 && cur.length < name.length && fold(name).startsWith(fold(cur))) patch.name = name.slice(0, 120);
-  if (!s.regNo && req.regNo) patch.regNo = req.regNo;
-  if (!s.email && req.email) patch.email = req.email;
-  if (Object.keys(patch).length) await data.update("gab.subject", String(s.id), patch);
-  if (req.city) {
-    const [addr] = await data.find("gab.address", { subjectId: s.id }, { take: 1 });
-    if (!addr) await data.create("gab.address", { subjectId: s.id, kind: "registered", street: req.street ?? null, city: req.city, zipCode: req.zip ?? null, country: req.country ?? "CZ" });
-  }
+/** Vystavit potvrzení: spárovaná žádost, dárce s adresou; údaje dárce se uloží k žádosti. Vystavená = nic. */
+async function issueRequest(ctx: EventContext, req: RecordData): Promise<ActionOutcome | void> {
+  if (req.status === "issued") return;
+  if (req.status !== "matched") throw new UserError("@XDAR:ErrNotMatched", { num: String(req.requestNum ?? "") });
+  const d = await donorSnapshot(ctx.data, String(req.customerId));
+  if (!d.address) throw new UserError("@XDAR:ErrNoAddress", { name: d.name, num: String(req.requestNum ?? "") });
+  await ctx.data.update("xdar.request", String(req.id), {
+    status: "issued",
+    issueDate: today(),
+    donorName: d.name.slice(0, 120),
+    donorAddress: d.address.slice(0, 250),
+    donorRegNo: d.regNo || null,
+    donorBirthDate: d.birthDate || null,
+    message: null,
+  });
+  return { message: ctx.t("@XDAR:IssuedMsg", { num: String(req.requestNum ?? "") }) };
 }
 
 export const requestHandlers: Record<string, ObjectHandlers> = {
   "xdar.request": {
     beforeSave(_ctx, d): ValidationErrors | void {
-      if (d.vs !== undefined && d.vs !== null && d.vs !== "") {
-        d.vs = String(d.vs).replace(/\s/g, "");
-        if (!/^\d{1,10}$/.test(String(d.vs))) return { vs: "@XDAR:ErrVs" };
-      }
-      if (d.bankAccount && !accountIdentity(d.bankAccount)) return { bankAccount: "@XDAR:ErrAccount" };
       if (d.periodFrom && d.periodTo && String(d.periodTo) < String(d.periodFrom)) return { periodTo: "@XDAR:ErrPeriod" };
+      if (d.periodFrom && d.year && String(d.periodFrom).slice(0, 4) !== String(d.year)) return { periodFrom: "@XDAR:ErrYear" };
+      if (d.periodTo && d.year && String(d.periodTo).slice(0, 4) !== String(d.year)) return { periodTo: "@XDAR:ErrYear" };
     },
     async beforeDelete(ctx, d) {
       if (d.status === "issued") return "@SYS:Locked";
       for (const l of await ctx.data.find("xdar.requestPayment", { requestId: d.id }, { take: 1000 })) await ctx.data.remove("xdar.requestPayment", String(l.id));
+      for (const w of await ctx.data.find("xdar.webRequest", { requestId: d.id }, { take: 1000 })) await ctx.data.update("xdar.webRequest", String(w.id), { requestId: null });
     },
     actions: {
       async match(ctx, req) {
         const st = await matchRequest(ctx, req);
         return { message: ctx.t(`@XDAR:Rq${st.charAt(0).toUpperCase()}${st.slice(1)}`) };
       },
+      issue: (ctx, req) => issueRequest(ctx, req),
       async cancel(ctx, req) {
         for (const l of await ctx.data.find("xdar.requestPayment", { requestId: req.id }, { take: 1000 })) await ctx.data.remove("xdar.requestPayment", String(l.id));
-        await ctx.data.update("xdar.request", String(req.id), { status: "cancelled", matchedAmount: "0.00" });
+        await ctx.data.update("xdar.request", String(req.id), { status: "cancelled", matchedAmount: "0.00", message: null });
       },
     },
   },
   "xdar.requestPayment": {
-    // ruční připojení: platba nesmí patřit jiné žádosti; kdo, kdy a údaje platby
+    // ruční připojení: příchozí platba v období žádosti, nepatří jiné žádosti; kdo, kdy a údaje platby
     async beforeSave(ctx, d, isNew): Promise<ValidationErrors | void> {
       if (!isNew) return;
       const req = await ctx.data.get("xdar.request", String(d.requestId));
-      if (!req || req.status === "issued" || req.status === "cancelled") return { requestId: "@SYS:Locked" };
+      if (!req || !OPEN.includes(String(req.status))) return { requestId: "@SYS:Locked" };
       const p = await ctx.data.get("xdar.payment", String(d.paymentId));
       if (!p) return { paymentId: "@SYS:NotFound" };
       if (p.direction !== "in") return { paymentId: "@XDAR:ErrNotIncoming" };
+      const day = String(p.date).slice(0, 10);
+      if (day < String(req.periodFrom).slice(0, 10) || day > String(req.periodTo).slice(0, 10)) return { paymentId: "@XDAR:ErrOutOfPeriod" };
       const [other] = await ctx.data.find("xdar.requestPayment", { paymentId: p.id }, { take: 1 });
       if (other) return { paymentId: "@XDAR:ErrTaken" };
       Object.assign(d, { date: p.date, amount: p.amount, vs: p.vs ?? null, counterAccount: p.counterAccount ?? null });

@@ -240,6 +240,13 @@ export interface ObjectDef {
   actions?: { id: string; label: LabelRef; /** ikona tlačítka (`ActionIcon`); bez ní podle druhu akce */ icon?: ActionIcon; /** před spuštěním dialog se zadáním hodnoty (obsluha ji dostane jako `input[name]`) */ input?: { name: string; label: LabelRef; kind: "date"; /** bez zadání = dnes (akce jde spustit i bez dialogu, např. tlačítkem v kase) */ default?: "$today" }; when?: ActionWhen | ActionWhen[]; upload?: string; download?: boolean; downloadNeedsWrite?: boolean; module?: string; outside?: boolean; bulk?: boolean; group?: ActionGroup; /** jen superuživatel (oprava zaúčtovaného dokladu) */ adminOnly?: boolean; /** po akci v detailu otevřít další záznam ve frontě (pole ∈ hodnoty, podle čísla) */ next?: { field: string; in: string[] }; /** nevratná akce: uživatel musí opsat hodnotu pole (kód firmy) */ confirm?: { field: string; text: LabelRef }; /** akce otevře dialog v detailu (markSettle = Označit k vyrovnání, stationDiag = diagnostika zařízení) */ dialog?: "markSettle" | "stationDiag" }[];
   /** akce, kterou jde spustit nanečisto a ukázat vzniklé účetní zápisy a DPH (Náhled dokladu) */
   postingPreview?: string;
+  /**
+   * Odeslat e-mailem (akce `email` s `outside`): koncept v Odeslané poště s PDF tiskové sestavy objektu, příjemce
+   * z odběratele záznamu (`customerId`), předmět a text z labelů s proměnnými {num} {company} {amount} {currency}
+   * {date} {customer}. `prepare` = akce objektu, která se spustí před sestavením PDF (vystavení dokladu).
+   * Faktura, záloha a účtenka mají vlastní šablony organizace (`src/server/mail.ts`).
+   */
+  mail?: { numField: string; amountField?: string; dateField?: string; subject: LabelRef; body: LabelRef; prepare?: string };
   /** záznam (i jeho řádky) nelze měnit ani mazat, když pole má danou hodnotu */
   lockedWhen?: { field: string; equals: unknown };
 }

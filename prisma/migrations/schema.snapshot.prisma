@@ -500,6 +500,8 @@ model SysCompany {
   xdarPayment_company              XdarPayment[]              @relation("XdarPayment_company")
   xdarRequest_company              XdarRequest[]              @relation("XdarRequest_company")
   xdarRequestPayment_company       XdarRequestPayment[]       @relation("XdarRequestPayment_company")
+  xdarWebRequest_company           XdarWebRequest[]           @relation("XdarWebRequest_company")
+  xdarDonorKey_company             XdarDonorKey[]             @relation("XdarDonorKey_company")
   xdarImportBatch_company          XdarImportBatch[]          @relation("XdarImportBatch_company")
   xdarImportLine_company           XdarImportLine[]           @relation("XdarImportLine_company")
 
@@ -2468,6 +2470,9 @@ model ArCustomer {
   hrTimesheetLine_customer      HrTimesheetLine[]      @relation("HrTimesheetLine_customer")
   xdarPayment_customer          XdarPayment[]          @relation("XdarPayment_customer")
   xdarRequest_customer          XdarRequest[]          @relation("XdarRequest_customer")
+  xdarWebRequest_customer       XdarWebRequest[]       @relation("XdarWebRequest_customer")
+  xdarDonorKey_customer         XdarDonorKey[]         @relation("XdarDonorKey_customer")
+  xdarImportLine_customer       XdarImportLine[]       @relation("XdarImportLine_customer")
 
   @@unique([tenantId, companyId, accountNum])
   @@unique([tenantId, companyId, subjectId])
@@ -6380,6 +6385,10 @@ model XdarParameters {
   customerGroupId    String?  @map("customer_group_id") @db.Uuid
   nameCase           String   @default("capsToTitle") @map("name_case") @db.VarChar(40)
   postUnsorted       Boolean  @default(false) @map("post_unsorted")
+  issuePlace         String?  @map("issue_place") @db.VarChar(60)
+  signerName         String?  @map("signer_name") @db.VarChar(120)
+  signerRole         String?  @map("signer_role") @db.VarChar(120)
+  confirmationText   String?  @map("confirmation_text")
   ext                Json     @default("{}")
   version            Int      @default(1)
   createdAt          DateTime @default(now()) @map("created_at")
@@ -6484,39 +6493,20 @@ model XdarRequest {
   tenantId       String    @map("tenant_id") @db.Uuid
   companyId      String    @map("company_id") @db.Uuid
   requestNum     String?   @map("request_num") @db.VarChar(20)
+  customerId     String    @map("customer_id") @db.Uuid
+  year           Int
+  periodFrom     DateTime  @map("period_from") @db.Date
+  periodTo       DateTime  @map("period_to") @db.Date
   status         String    @default("waiting") @db.VarChar(40)
   message        String?   @db.VarChar(500)
-  externalId     String?   @map("external_id") @db.VarChar(80)
-  source         String?   @db.VarChar(200)
-  requestedAt    DateTime? @map("requested_at") @db.Date
-  docType        String?   @map("doc_type") @db.VarChar(80)
-  kind           String    @default("single") @db.VarChar(40)
-  personType     String    @default("person") @map("person_type") @db.VarChar(40)
-  firstName      String?   @map("first_name") @db.VarChar(60)
-  lastName       String?   @map("last_name") @db.VarChar(60)
-  donorName      String    @map("donor_name") @db.VarChar(120)
-  birthDate      DateTime? @map("birth_date") @db.Date
-  regNo          String?   @map("reg_no") @db.VarChar(12)
-  street         String?   @db.VarChar(120)
-  city           String?   @db.VarChar(80)
-  zip            String?   @db.VarChar(10)
-  country        String?   @default("CZ") @db.VarChar(2)
-  email          String?   @db.VarChar(254)
-  bankAccount    String?   @map("bank_account") @db.VarChar(60)
-  vs             String?   @db.VarChar(10)
-  periodFrom     DateTime? @map("period_from") @db.Date
-  periodTo       DateTime? @map("period_to") @db.Date
-  giftDate       DateTime? @map("gift_date") @db.Date
-  expectedAmount Decimal?  @map("expected_amount") @db.Decimal(18, 2)
-  currency       String?   @db.VarChar(3)
-  frequency      String?   @db.VarChar(40)
-  months         Int?
-  showOnWeb      Boolean   @default(false) @map("show_on_web")
-  showInReport   Boolean   @default(false) @map("show_in_report")
-  showAmount     Boolean   @default(false) @map("show_amount")
-  customerId     String?   @map("customer_id") @db.Uuid
   matchedAmount  Decimal?  @map("matched_amount") @db.Decimal(18, 2)
-  rowHash        String?   @map("row_hash") @db.VarChar(64)
+  issueDate      DateTime? @map("issue_date") @db.Date
+  donorName      String?   @map("donor_name") @db.VarChar(120)
+  donorAddress   String?   @map("donor_address") @db.VarChar(250)
+  donorRegNo     String?   @map("donor_reg_no") @db.VarChar(12)
+  donorBirthDate DateTime? @map("donor_birth_date") @db.Date
+  emailedAt      DateTime? @map("emailed_at")
+  emailedTo      String?   @map("emailed_to") @db.VarChar(254)
   notes          String?
   ext            Json      @default("{}")
   version        Int       @default(1)
@@ -6526,13 +6516,14 @@ model XdarRequest {
   updatedBy      String?   @map("updated_by") @db.Uuid
 
   company                    SysCompany           @relation("XdarRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
-  customer                   ArCustomer?          @relation("XdarRequest_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  customer                   ArCustomer           @relation("XdarRequest_customer", fields: [customerId], references: [id], onDelete: Restrict)
   xdarRequestPayment_request XdarRequestPayment[] @relation("XdarRequestPayment_request")
+  xdarWebRequest_request     XdarWebRequest[]     @relation("XdarWebRequest_request")
   xdarImportLine_request     XdarImportLine[]     @relation("XdarImportLine_request")
 
-  @@unique([tenantId, companyId, externalId])
   @@index([tenantId, companyId])
   @@index([customerId])
+  @@index([tenantId, companyId, customerId, year])
   @@map("xdar_request")
 }
 
@@ -6569,6 +6560,85 @@ model XdarRequestPayment {
   @@map("xdar_request_payment")
 }
 
+/// xdar.webRequest — generováno z definice objektu
+model XdarWebRequest {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  companyId      String    @map("company_id") @db.Uuid
+  externalId     String?   @map("external_id") @db.VarChar(80)
+  source         String?   @db.VarChar(200)
+  requestedAt    DateTime? @map("requested_at") @db.Date
+  docType        String?   @map("doc_type") @db.VarChar(80)
+  kind           String?   @db.VarChar(40)
+  personType     String?   @map("person_type") @db.VarChar(40)
+  firstName      String?   @map("first_name") @db.VarChar(60)
+  lastName       String?   @map("last_name") @db.VarChar(60)
+  donorName      String    @map("donor_name") @db.VarChar(120)
+  birthDate      DateTime? @map("birth_date") @db.Date
+  regNo          String?   @map("reg_no") @db.VarChar(12)
+  street         String?   @db.VarChar(120)
+  city           String?   @db.VarChar(80)
+  zip            String?   @db.VarChar(10)
+  country        String?   @db.VarChar(2)
+  email          String?   @db.VarChar(254)
+  bankAccount    String?   @map("bank_account") @db.VarChar(60)
+  vs             String?   @db.VarChar(10)
+  periodFrom     DateTime? @map("period_from") @db.Date
+  periodTo       DateTime? @map("period_to") @db.Date
+  giftDate       DateTime? @map("gift_date") @db.Date
+  expectedAmount Decimal?  @map("expected_amount") @db.Decimal(18, 2)
+  currency       String?   @db.VarChar(3)
+  frequency      String?   @db.VarChar(40)
+  months         Int?
+  showOnWeb      Boolean   @default(false) @map("show_on_web")
+  showInReport   Boolean   @default(false) @map("show_in_report")
+  showAmount     Boolean   @default(false) @map("show_amount")
+  customerId     String?   @map("customer_id") @db.Uuid
+  requestId      String?   @map("request_id") @db.Uuid
+  message        String?   @db.VarChar(500)
+  rowHash        String?   @map("row_hash") @db.VarChar(64)
+  ext            Json      @default("{}")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  createdBy      String?   @map("created_by") @db.Uuid
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?   @map("updated_by") @db.Uuid
+
+  company                   SysCompany       @relation("XdarWebRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
+  customer                  ArCustomer?      @relation("XdarWebRequest_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  request                   XdarRequest?     @relation("XdarWebRequest_request", fields: [requestId], references: [id], onDelete: Restrict)
+  xdarImportLine_webRequest XdarImportLine[] @relation("XdarImportLine_webRequest")
+
+  @@unique([tenantId, companyId, externalId])
+  @@index([tenantId, companyId])
+  @@index([customerId])
+  @@index([requestId])
+  @@map("xdar_web_request")
+}
+
+/// xdar.donorKey — generováno z definice objektu
+model XdarDonorKey {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  vs         String   @db.VarChar(10)
+  customerId String   @map("customer_id") @db.Uuid
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company  SysCompany @relation("XdarDonorKey_company", fields: [companyId], references: [id], onDelete: Restrict)
+  customer ArCustomer @relation("XdarDonorKey_customer", fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, vs])
+  @@index([tenantId, companyId])
+  @@index([customerId])
+  @@map("xdar_donor_key")
+}
+
 /// xdar.importBatch — generováno z definice objektu
 model XdarImportBatch {
   id        String    @id @default(uuid(7)) @db.Uuid
@@ -6594,32 +6664,39 @@ model XdarImportBatch {
 
 /// xdar.importLine — generováno z definice objektu
 model XdarImportLine {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  companyId  String   @map("company_id") @db.Uuid
-  batchId    String   @map("batch_id") @db.Uuid
-  rowNum     Int?     @map("row_num")
-  status     String   @default("new") @db.VarChar(40)
-  apply      Boolean  @default(false)
-  externalId String?  @map("external_id") @db.VarChar(80)
-  donorName  String?  @map("donor_name") @db.VarChar(120)
-  vs         String?  @db.VarChar(10)
-  message    String?  @db.VarChar(1000)
-  values     String?
-  requestId  String?  @map("request_id") @db.Uuid
-  ext        Json     @default("{}")
-  version    Int      @default(1)
-  createdAt  DateTime @default(now()) @map("created_at")
-  createdBy  String?  @map("created_by") @db.Uuid
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy  String?  @map("updated_by") @db.Uuid
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  batchId      String   @map("batch_id") @db.Uuid
+  rowNum       Int?     @map("row_num")
+  status       String   @default("new") @db.VarChar(40)
+  apply        Boolean  @default(false)
+  externalId   String?  @map("external_id") @db.VarChar(80)
+  donorName    String?  @map("donor_name") @db.VarChar(120)
+  vs           String?  @db.VarChar(10)
+  donor        String?  @db.VarChar(1000)
+  message      String?  @db.VarChar(1000)
+  values       String?
+  webRequestId String?  @map("web_request_id") @db.Uuid
+  customerId   String?  @map("customer_id") @db.Uuid
+  requestId    String?  @map("request_id") @db.Uuid
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
 
-  company SysCompany      @relation("XdarImportLine_company", fields: [companyId], references: [id], onDelete: Restrict)
-  batch   XdarImportBatch @relation("XdarImportLine_batch", fields: [batchId], references: [id], onDelete: Restrict)
-  request XdarRequest?    @relation("XdarImportLine_request", fields: [requestId], references: [id], onDelete: Restrict)
+  company    SysCompany      @relation("XdarImportLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  batch      XdarImportBatch @relation("XdarImportLine_batch", fields: [batchId], references: [id], onDelete: Restrict)
+  webRequest XdarWebRequest? @relation("XdarImportLine_webRequest", fields: [webRequestId], references: [id], onDelete: Restrict)
+  customer   ArCustomer?     @relation("XdarImportLine_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  request    XdarRequest?    @relation("XdarImportLine_request", fields: [requestId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([batchId])
+  @@index([webRequestId])
+  @@index([customerId])
   @@index([requestId])
   @@map("xdar_import_line")
 }

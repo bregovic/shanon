@@ -1,15 +1,19 @@
 /**
  * Zpracování plateb darů v bankovním deníku (rozšíření Dary). Pro každý řádek s platbou:
  *  1. pravidla podle VS → typ dárce, protiúčet, hodnoty dimenzí; ověření směru; rozpory = ke kontrole,
- *  2. dárce podle účtu protistrany (adresář: číslo s předčíslím a kódem banky nebo IBAN), jinak nová karta,
+ *  2. dárce podle účtu protistrany (adresář: číslo s předčíslím a kódem banky nebo IBAN), jinak podle VS dárce
+ *     (účet se dárci zapamatuje), jinak nová karta,
  *  3. doplnění řádku deníku (ručně zadané hodnoty se nepřepisují, jen se ohlásí),
- *  4. výsledek do Plateb darů (jedna platba = jeden řádek deníku, opakovaný běh ji aktualizuje).
+ *  4. výsledek do Plateb darů (jedna platba = jeden řádek deníku, opakovaný běh ji aktualizuje),
+ *  5. otevřené žádosti o dar dotčených dárců se znovu spárují.
  * Běží v transakci akce; souběžný druhý běh nad stejným deníkem narazí na jedinečnost platby a celý se vrátí.
  */
-import { UserError, type ActionOutcome, type DataApi, type EventContext, type RecordData } from "@/core/module";
+import { UserError, type ActionOutcome, type EventContext, type RecordData } from "@/core/module";
 import { toCents } from "@/core/money";
 import { dimField } from "@/modules/gl/dimensions";
 import { accountIdentity, donorName, LEGAL } from "./model";
+import { accountIndex, newCustomer } from "./donors";
+import { matchRequest } from "./requests";
 
 export { accountIdentity, donorName };
 
@@ -94,30 +98,22 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
   const purposeDim = params.purposeDimensionId ? dimById.get(String(params.purposeDimensionId)) : undefined;
 
   // bankovní účty adresáře: číslo → subjekty
-  const byAccount = new Map<string, Set<string>>();
-  const addAccount = (v: unknown, subjectId: string) => {
-    const id = accountIdentity(v);
-    if (!id) return;
-    for (const key of [id.digits, `${id.digits}/${id.bank}`]) byAccount.set(key, new Set([...(byAccount.get(key) ?? []), subjectId]));
-  };
-  for (const a of await data.find("gab.bankAccount", {}, { take: 100000 })) {
-    if (a.blocked) continue;
-    addAccount(a.accountNum, String(a.subjectId));
-    addAccount(a.iban, String(a.subjectId));
-  }
-  const subjectsOf = (v: unknown) => {
-    const id = accountIdentity(v);
-    if (!id) return null;
-    // s kódem banky přesně; účet bez kódu banky (starší výpis) jen podle čísla
-    return [...(id.bank ? (byAccount.get(`${id.digits}/${id.bank}`) ?? new Set<string>()) : (byAccount.get(id.digits) ?? new Set<string>()))];
-  };
+  const accounts = await accountIndex(data);
+  const addAccount = accounts.add;
+  const subjectsOf = accounts.subjectsOf;
+  // řádky výpisu a VS dárců najednou
+  const stlIds = lines.map((l) => l.statementLineId).filter(Boolean).map(String);
+  const stls = new Map((stlIds.length ? await data.find("bank.statementLine", { id: { in: stlIds } }, { take: 10000 }) : []).map((x) => [String(x.id), x]));
+  const vsList = [...new Set(lines.map((l) => String(l.vs ?? stls.get(String(l.statementLineId))?.vs ?? "")).filter(Boolean))];
+  const keyByVs = new Map((vsList.length ? await data.find("xdar.donorKey", { vs: { in: vsList } }, { take: 10000 }) : []).map((k) => [String(k.vs), String(k.customerId)]));
+  const touched = new Set<string>();
 
   const stats = { n: 0, ok: 0, unsorted: 0, check: 0, created: 0 };
   for (const line of lines) {
     stats.n++;
     const dir: "in" | "out" = toCents(line.credit) > BigInt(0) ? "in" : "out";
     const amount = dir === "in" ? toCents(line.credit) : -toCents(line.debit);
-    const stl = line.statementLineId ? await data.get("bank.statementLine", String(line.statementLineId)) : null;
+    const stl = line.statementLineId ? (stls.get(String(line.statementLineId)) ?? null) : null;
     const vs = String(line.vs ?? stl?.vs ?? "");
     const counterAccount = String(line.counterAccount ?? stl?.counterAccount ?? "");
     const counterName = String(line.counterName ?? stl?.counterName ?? stl?.message ?? "");
@@ -160,7 +156,16 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
     let customer: RecordData | null = null;
     let isNew = false;
     const subjects = counterAccount ? subjectsOf(counterAccount) : null;
-    if (!counterAccount || !subjects) soft.push(t("@XDAR:MsgNoCounter"));
+    // dárce podle VS (žádost o dar), když účet nic nenašel; neznámý účet se mu zapamatuje
+    const vsCustomer = dir === "in" && vs && !subjects?.length ? keyByVs.get(vs) : undefined;
+    const vsCard = vsCustomer ? await data.get("ar.customer", vsCustomer) : null;
+    if (vsCard) {
+      customer = vsCard;
+      if (counterAccount && subjects && !subjects.length) {
+        await data.create("gab.bankAccount", { subjectId: vsCard.subjectId, accountNum: counterAccount });
+        addAccount(counterAccount, String(vsCard.subjectId));
+      }
+    } else if (!counterAccount || !subjects) soft.push(t("@XDAR:MsgNoCounter"));
     else if (subjects.length > 1) issues.push(t("@XDAR:MsgSharedAccount", { account: counterAccount }));
     else if (subjects.length === 1) {
       const cs = await data.find("ar.customer", { subjectId: subjects[0] }, { take: 2 });
@@ -225,17 +230,17 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
       message: [...issues, ...soft].join("; ").slice(0, 500) || null,
       applied: JSON.stringify(nowApplied).slice(0, 500),
     });
+    if (customer && dir === "in") touched.add(String(customer.id));
     if (status === "check") stats.check++;
     else if (status === "unsorted") stats.unsorted++;
     else stats.ok++;
   }
+  // otevřené žádosti o dar dotčených dárců: připojit nové platby
+  const reqs = touched.size ? await data.find("xdar.request", { customerId: { in: [...touched] }, status: { in: ["waiting", "review", "matched"] } }, { take: 10000 }) : [];
+  for (const r of reqs) await matchRequest(ctx, r);
   return {
     message: t("@XDAR:Done", { n: String(stats.n), ok: String(stats.ok), unsorted: String(stats.unsorted), check: String(stats.check), created: String(stats.created) }),
     warn: stats.check > 0,
     href: `/xdar/payment?filter.journalId=${String(journal.id)}`,
   };
-}
-
-async function newCustomer(data: DataApi, params: RecordData, subjectId: string): Promise<RecordData> {
-  return data.create("ar.customer", { subjectId, ...(params.customerGroupId ? { groupId: params.customerGroupId } : {}) });
 }

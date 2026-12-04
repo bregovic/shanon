@@ -1,6 +1,8 @@
 /**
- * Rozšíření Dary (etapa 1) podle přejímacích testů zadání: pravidla VS (typ dárce, účel daru, protiúčet, směr),
+ * Rozšíření Dary podle přejímacích testů zadání. Etapa 1: pravidla VS (typ dárce, účel daru, protiúčet, směr),
  * dárce podle účtu protistrany / nová karta, doplnění řádku deníku, opakovaný běh, ruční hodnota, jiná firma.
+ * Etapa 2: žádosti z webu → karta dárce (účet / VS / IČO / e-mail, přepis nejnovějšími údaji) → žádost o dar
+ * za rok s připojenými platbami → vystavení a odeslání potvrzení.
  */
 import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
@@ -35,10 +37,10 @@ describe("Dary – jméno a účet", () => {
 
 describe("Dary – zpracování bankovního deníku", () => {
   it("přejímací situace zadání", async () => {
-    const P = (await provisionTenant(client, { code: `t-dar-${run}`, name: "DAR", adminEmail: `dar-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gl", "bank", "ar", "gab"], company: { code: "N", name: "Nadace" } })).ctx;
+    const P = (await provisionTenant(client, { code: `t-dar-${run}`, name: "DAR", adminEmail: `dar-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gl", "bank", "ar", "gab", "prt", "int"], company: { code: "N", name: "Nadace" } })).ctx;
     const b = String((await inTenant(P, (s) => s.save("sys.company", null, { code: "B", name: "Jiná firma" }), client)).id);
     expect(await setCompanyExtension(P, P.companyId!, "dary", true, "cs", client)).toBe(true);
-    const ctxOf = async (companyId: string): Promise<Ctx> => ({ ...P, companyId, ...(await companyExtensions(P.tenantId, companyId, await companyModules(P.tenantId, companyId, ["gl", "bank", "ar", "gab"], client), client)) });
+    const ctxOf = async (companyId: string): Promise<Ctx> => ({ ...P, companyId, ...(await companyExtensions(P.tenantId, companyId, await companyModules(P.tenantId, companyId, ["gl", "bank", "ar", "gab", "prt", "int"], client), client)) });
     const T = await ctxOf(P.companyId!);
     expect(T.extensions.has("dary")).toBe(true);
     const save = (o: string, d: Record<string, unknown>, id: string | null = null) => saveRecord(T, o, id, d, undefined, client);
@@ -158,64 +160,75 @@ describe("Dary – zpracování bankovního deníku", () => {
     await expect(listRecords(B, "xdar.payment", {}, client)).rejects.toThrow();
     await expect(runAction(B, "gl.journal", journalId, "xdarProcess", client)).rejects.toThrow();
 
-    // ---- etapa 2: žádosti o dar (import z webového formuláře, párování, ruční připojení) ----
+    // ---- etapa 2: žádosti z webu → karta dárce → žádost o dar (dárce × rok) → potvrzení ----
     const H = "ID žádosti;Datum a čas žádosti;Doklad;Typ dárce;Jméno;Příjmení;Název firmy nebo organizace;IČO;Ulice a číslo popisné;Obec;PSČ;E-mail;Částka;Měna;Četnost;Variabilní symbol;Číslo účtu odesílatele;Datum daru;Jméno na webu";
     const csv = (lines: string[]) => ({ name: "zadosti.csv", data: Buffer.from([H, ...lines].join("\r\n")) });
     const ROWS = [
-      // A1: PO, VS i účet sedí na platbu 402123
+      // A1: PO podle účtu (karta z výpisu) — doplní se IČO a adresa
       "A1;2026-11-28 10:00;potvrzení o daru;právnická osoba;;;ALFA TRADE S.R.O.;12345678;Hlavní 1;Praha;11000;;1000;CZK;jednorázově;402123;1111/0800;;ano",
-      // A2: známá FO jen podle VS
+      // A2: známá FO podle VS dřívější platby
       "A2;2026-11-28 11:00;potvrzení o daru;fyzická osoba;Známá;Dárkyně;;;Polní 2;Brno;60200;;500;CZK;jednorázově;501123;;;ne",
-      // A3: VS ukazuje na 500888, účet na platbu 501123 → ke kontrole
+      // A3: účet patří známé dárkyni, VS platbě Petra Malého → rozpor, nic se nezapíše
       "A3;2026-11-28 12:00;potvrzení o daru;fyzická osoba;Petr;Malý;;;;Ostrava;;;100;CZK;jednorázově;500888;5555/0300;;ne",
-      // A4: souhrnná (měsíčně) — platby přijdou až po importu
-      "A4;2026-11-29 09:00;potvrzení o daru;fyzická osoba;Eva;Měsíční;;;;Plzeň;;;1000;CZK;měsíčně;1100000376;;;ano",
+      // A4: nová dárkyně (měsíčně) — platby přijdou až po importu z neznámého účtu
+      "A4;2026-11-29 09:00;potvrzení o daru;fyzická osoba;Eva;Měsíční;;;Luční 4;Plzeň;30100;eva@test.local;1000;CZK;měsíčně;1100000376;;;ano",
+      // A6a + A6b: dvě žádosti téhož nového dárce → jedna karta, jedna žádost o dar
+      "A6a;2026-11-29 10:00;potvrzení o daru;fyzická osoba;Jan;Dvojitý;;;Krátká 1;Kolín;28002;;300;CZK;jednorázově;1100000386;;;ne",
+      "A6b;2026-11-29 10:05;potvrzení za odeslaný dar;fyzická osoba;Jan;Dvojitý;;;Krátká 1;Kolín;28002;;300;CZK;jednorázově;1100000386;;;ne",
       // chyby: bez jména, duplicitní ID
       "A5;2026-11-29 10:00;potvrzení o daru;fyzická osoba;;;;;;;;;100;CZK;jednorázově;123;;;ne",
       "A1;2026-11-28 10:00;potvrzení o daru;právnická osoba;;;ALFA TRADE S.R.O.;12345678;Hlavní 1;Praha;11000;;1000;CZK;jednorázově;402123;1111/0800;;ano",
     ];
     const batch = await save("xdar.importBatch", {});
     const loaded = await runAction(T, "xdar.importBatch", String(batch.id), "load", client, csv(ROWS));
-    expect(loaded && loaded.message).toBe("Nové 4, beze změny 0, změněné 0, chybné 2.");
-    const il = await rows("xdar.importLine", { batchId: batch.id });
-    expect(il.find((l) => l.rowNum === 6)!.message).toBe("chybí jméno nebo název dárce");
-    expect(il.find((l) => l.rowNum === 7)!.message).toBe("stejná žádost už je na řádku 2");
-    expect((await runAction(T, "xdar.importBatch", String(batch.id), "apply", client))!.message).toBe("Založeno 4 žádostí, aktualizováno 0.");
-    const req = async () => new Map((await rows("xdar.request")).map((r) => [String(r.externalId), r]));
-    let R = await req();
-    expect([R.get("A1")!.donorName, R.get("A1")!.personType, R.get("A1")!.periodFrom, R.get("A4")!.kind, R.get("A1")!.showOnWeb]).toEqual(["Alfa Trade s.r.o.", "organization", "2026-11-21", "summary", true]);
+    expect(loaded && loaded.message).toBe("Nové 5, beze změny 0, změněné 0, chybné 3.");
+    const il = new Map((await rows("xdar.importLine", { batchId: batch.id })).map((l) => [Number(l.rowNum), l]));
+    expect(il.get(2)!.donor).toContain("Alfa Trade s.r.o. (podle účtu); na kartě se změní: IČO: – → 12345678");
+    expect(il.get(2)!.donor).toContain("Obec: – → Praha");
+    expect(il.get(3)!.donor).toContain("Známá Dárkyně (podle VS)");
+    expect([il.get(4)!.status, il.get(4)!.message]).toEqual(["error", "Účet ukazuje na jiného dárce než VS 500888"]);
+    expect(il.get(5)!.donor).toBe("Nový dárce – založí se karta");
+    expect(il.get(8)!.message).toBe("chybí jméno nebo název dárce");
+    expect(il.get(9)!.message).toBe("stejná žádost už je na řádku 2");
+    const knownName = (await getRecord(T, "gab.subject", String(known.id), client))!.name;
+    expect((await runAction(T, "xdar.importBatch", String(batch.id), "apply", client))!.message).toBe(
+      "Žádosti z webu: nové 5, přepsané 0. Dárci: noví 2, aktualizovaní 3. Žádosti o dar 4: spárované 2, čekají na platbu 2, ke kontrole 0.",
+    );
+    const reqOf = async (customerId: unknown) => (await rows("xdar.request", { customerId })).find((r) => r.status !== "cancelled")!;
+    const webOf = async (externalId: string) => (await rows("xdar.webRequest", { externalId }))[0];
+    // karta dárce přepsaná nejnovějšími údaji; rozpor A3 nic nezměnil
+    const alfa = (await getRecord(T, "gab.subject", String(poCust.subjectId), client))!;
+    expect([alfa.regNo, (alfa.ext as Record<string, unknown>).xdarShowOnWeb]).toEqual(["12345678", true]);
+    expect((await rows("gab.address", { subjectId: alfa.id })).map((a) => [a.street, a.city])).toEqual([["Hlavní 1", "Praha"]]);
+    expect((await getRecord(T, "gab.subject", String(known.id), client))!.name).toBe(knownName);
+    // žádost o dar = dárce × rok, připojené platby z výpisu
+    const rA1 = await reqOf(po.customerId);
+    expect([rA1.year, rA1.periodFrom, rA1.periodTo, rA1.status, rA1.matchedAmount]).toEqual([2026, "2026-01-01", "2026-12-31", "matched", "1000.00"]);
+    expect([(await reqOf(knownCust.id)).status, (await reqOf(knownCust.id)).matchedAmount]).toEqual(["matched", "500.00"]);
+    const a6a = await webOf("A6a");
+    const a6b = await webOf("A6b");
+    expect([a6a.customerId, a6a.requestId]).toEqual([a6b.customerId, a6b.requestId]);
+    expect((await rows("xdar.request", { customerId: a6a.customerId })).length).toBe(1);
+    const eva = await webOf("A4");
+    expect((await getRecord(T, "xdar.request", String(eva.requestId), client))!.status).toBe("waiting");
 
-    // opakovaný import: shodné přeskočí, změnu ukáže a zapíše jen s potvrzením
+    // opakovaný import: shodné přeskočí, změnu ukáže a zapíše jen s potvrzením (i na kartu)
     const batch2 = await save("xdar.importBatch", {});
     await runAction(T, "xdar.importBatch", String(batch2.id), "load", client, csv([ROWS[0], ROWS[1].replace("Polní 2", "Polní 22")]));
-    const il2 = await rows("xdar.importLine", { batchId: batch2.id });
+    const il2 = (await rows("xdar.importLine", { batchId: batch2.id })).sort((x, y) => Number(x.rowNum) - Number(y.rowNum));
     expect(il2.map((l) => l.status)).toEqual(["same", "changed"]);
-    expect(il2[1].message).toBe("Ulice: Polní 2 → Polní 22");
+    expect([il2[1].message, il2[1].donor]).toEqual(["Ulice: Polní 2 → Polní 22", "Známá Dárkyně (podle VS); na kartě se změní: Ulice: Polní 2 → Polní 22"]);
     await runAction(T, "xdar.importBatch", String(batch2.id), "apply", client);
-    expect((await req()).get("A2")!.street).toBe("Polní 2");
+    expect((await rows("gab.address", { subjectId: known.id }))[0].street).toBe("Polní 2");
     const batch3 = await save("xdar.importBatch", {});
     await runAction(T, "xdar.importBatch", String(batch3.id), "load", client, csv([ROWS[1].replace("Polní 2", "Polní 22")]));
     const [ch] = await rows("xdar.importLine", { batchId: batch3.id });
     await save("xdar.importLine", { apply: true }, String(ch.id));
     await runAction(T, "xdar.importBatch", String(batch3.id), "apply", client);
-    expect((await req()).get("A2")!.street).toBe("Polní 22");
+    expect([(await rows("gab.address", { subjectId: known.id }))[0].street, (await webOf("A2")).street]).toEqual(["Polní 22", "Polní 22"]);
 
-    // párování: A1 a A2 spárované, A3 ke kontrole (VS ↔ účet), A4 čeká (platby ještě nejsou)
-    for (const r of (await req()).values()) await runAction(T, "xdar.request", String(r.id), "match", client);
-    R = await req();
-    expect([R.get("A1")!.status, R.get("A1")!.matchedAmount, R.get("A1")!.customerId]).toEqual(["matched", "1000.00", po.customerId]);
-    expect([R.get("A2")!.status, R.get("A2")!.customerId]).toEqual(["matched", knownCust.id]);
-    expect(R.get("A3")!.status).toBe("review");
-    expect(String(R.get("A3")!.message)).toContain("VS ukazuje na platbu 2026-12-01 100.00, účet na 2026-12-01 500.00");
-    expect(R.get("A4")!.status).toBe("waiting");
-    // karta dárce doplněná z žádosti (adresa, IČO)
-    const alfa = (await getRecord(T, "gab.subject", String(poCust.subjectId), client))!;
-    expect(alfa.regNo).toBe("12345678");
-    expect((await rows("gab.address", { subjectId: alfa.id })).map((a) => a.city)).toEqual(["Praha"]);
-
-    // VS z webového formuláře (110…): účel 00, obecné pravidlo 2.–3. znaku se už nepoužije
+    // banka až po importu: dvě platby z neznámého účtu s VS dárkyně → její karta, účet se zapamatuje, žádost se spáruje sama
     await rule("WEB", { length: 3, value: "110", direction: "in", dimensionId: dar.id, dimValue: "00", stop: true, priority: 1 });
-    // banka až po importu: dvě platby měsíčního dárce → souhrnná žádost 1 500 Kč
     const L2 = [
       { amount: "1000", vs: "1100000376", counter: "8888", bank: "0100", name: "EVA MESICNI" },
       { amount: "500", vs: "1100000376", counter: "8888", bank: "0100", name: "EVA MESICNI" },
@@ -226,27 +239,46 @@ describe("Dary – zpracování bankovního deníku", () => {
     await importStatementsBulk(session, { name: "vypis2.gpc", data: Buffer.from(body2) });
     const st2 = (await rows("bank.statement", { bankAccountId: bank.id })).find((x) => x.statementNum === "002")!;
     await runAction(T, "bank.statement", String(st2.id), "createJournal", client);
+    const customersBefore = (await rows("ar.customer")).length;
     await runAction(T, "gl.journal", String((await getRecord(T, "bank.statement", String(st2.id), client))!.journalId), "xdarProcess", client);
-    const web = (await rows("xdar.payment", { vs: "1100000376" })).map((x) => [x.status, x.purpose]);
-    expect(web).toEqual([["ok", "00"], ["ok", "00"]]);
-    await runAction(T, "xdar.request", String(R.get("A4")!.id), "match", client);
-    const a4 = (await req()).get("A4")!;
-    expect([a4.status, a4.matchedAmount]).toEqual(["matched", "1500.00"]);
-    expect((await rows("xdar.requestPayment", { requestId: a4.id })).map((l) => l.amount).sort()).toEqual(["1000.00", "500.00"]);
+    const evaPays = await rows("xdar.payment", { vs: "1100000376" });
+    expect(evaPays.map((x) => [x.status, x.purpose, x.customerId])).toEqual([["ok", "00", eva.customerId], ["ok", "00", eva.customerId]]);
+    expect((await rows("ar.customer")).length).toBe(customersBefore);
+    const evaCust = (await getRecord(T, "ar.customer", String(eva.customerId), client))!;
+    expect((await rows("gab.bankAccount", { subjectId: evaCust.subjectId })).map((a) => a.accountNum)).toEqual(["8888/0100"]);
+    const rEva = (await getRecord(T, "xdar.request", String(eva.requestId), client))!;
+    expect([rEva.status, rEva.matchedAmount]).toEqual(["matched", "1500.00"]);
     // opakované párování nic nezdvojí
-    await runAction(T, "xdar.request", String(a4.id), "match", client);
-    expect((await rows("xdar.requestPayment", { requestId: a4.id })).length).toBe(2);
+    await runAction(T, "xdar.request", String(rEva.id), "match", client);
+    expect((await rows("xdar.requestPayment", { requestId: rEva.id })).length).toBe(2);
 
-    // ruční připojení k žádosti ke kontrole: kdo a kdy; platba jiné žádosti nejde
-    const a3 = R.get("A3")!;
-    const pay500888 = p.get("500888")!;
-    await save("xdar.requestPayment", { requestId: a3.id, paymentId: pay500888.id, reason: "Ověřeno telefonem" });
-    const [man] = await rows("xdar.requestPayment", { requestId: a3.id });
+    // vystavení: údaje dárce se uloží k žádosti, vystavená je zamčená; tisk potvrzení
+    const rKnown = await reqOf(knownCust.id);
+    expect((await runAction(T, "xdar.request", String(rKnown.id), "issue", client))!.message).toBe(`Potvrzení ${String(rKnown.requestNum)} je vystavené.`);
+    const issued = (await getRecord(T, "xdar.request", String(rKnown.id), client))!;
+    expect([issued.status, issued.donorName, issued.donorAddress, !!issued.issueDate]).toEqual(["issued", knownName, "Polní 22, 60200 Brno", true]);
+    await expect(save("xdar.request", { notes: "x" }, String(rKnown.id))).rejects.toThrow();
+    const { printJob } = await import("@/server/print");
+    const job = await printJob(T, "xdar.request", String(rKnown.id), null, client);
+    const doc = job.data.doc as Record<string, string>;
+    expect([doc.number, doc.amount, doc.draft, (job.data.donor as Record<string, string>).name, (job.data.lines as unknown[]).length]).toEqual([rKnown.requestNum, "500.00", "", knownName, 1]);
+    expect(doc.text).toContain("500,00 Kč v období od 1. 1. 2026 do 31. 12. 2026");
+    // Vystavit a odeslat e-mailem: vystaví a založí koncept s PDF (dárkyně bez e-mailu → koncept k doplnění)
+    const sent = await runAction(T, "xdar.request", String(rA1.id), "email", client);
+    expect(sent && sent.open && sent.open.object).toBe("int.mail");
+    expect((await getRecord(T, "xdar.request", String(rA1.id), client))!.status).toBe("issued");
+    const [mail] = await rows("int.mail", { sourceId: rA1.id });
+    expect(String(mail.subject)).toContain(`Potvrzení o daru ${String(rA1.requestNum)}`);
+
+    // ruční připojení: kdo, kdy, proč; platba jiné žádosti nejde; storno uvolní platby
+    const rJan = (await getRecord(T, "xdar.request", String(a6a.requestId), client))!;
+    const pay51 = p.get("51")!;
+    await save("xdar.requestPayment", { requestId: rJan.id, paymentId: pay51.id, reason: "Ověřeno telefonem" });
+    const [man] = await rows("xdar.requestPayment", { requestId: rJan.id });
     expect([man.manual, man.amount, man.reason, !!man.linkedAt]).toEqual([true, "100.00", "Ověřeno telefonem", true]);
-    expect((await req()).get("A3")!.status).toBe("matched");
-    await expect(save("xdar.requestPayment", { requestId: R.get("A2")!.id, paymentId: pay500888.id })).rejects.toThrow();
-    // storno uvolní platby
-    await runAction(T, "xdar.request", String(a3.id), "cancel", client);
-    expect([(await req()).get("A3")!.status, (await rows("xdar.requestPayment", { requestId: a3.id })).length]).toEqual(["cancelled", 0]);
+    expect((await getRecord(T, "xdar.request", String(rJan.id), client))!.status).toBe("matched");
+    await expect(save("xdar.requestPayment", { requestId: rEva.id, paymentId: pay51.id })).rejects.toThrow();
+    await runAction(T, "xdar.request", String(rJan.id), "cancel", client);
+    expect([(await getRecord(T, "xdar.request", String(rJan.id), client))!.status, (await rows("xdar.requestPayment", { requestId: rJan.id })).length]).toEqual(["cancelled", 0]);
   });
 });

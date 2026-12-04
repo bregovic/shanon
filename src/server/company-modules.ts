@@ -51,7 +51,7 @@ export async function setCompanyExtension(ctx: Ctx, companyId: string, extension
   if (!x.dependsOn.every((d) => current.has(d))) return false;
   await client.sysCompanyExtension.createMany({ data: [{ tenantId, companyId, extensionId }], skipDuplicates: true });
   const own = extensionModule(x);
-  if (own && (own.setup || own.numberSeqs?.length || own.jobs?.length)) {
+  if (own && (own.setup || own.numberSeqs?.length || own.jobs?.length || own.printables?.length)) {
     const { modules, extensions } = await companyExtensions(tenantId, companyId, current, client);
     await inTenant({ ...ctx, companyId, modules, extensions }, (s) => setupCompany(s.sys().api(), new Set([own.id]), lang), client);
   }
