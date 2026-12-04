@@ -33,6 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tenant:
       files,
       assetId: str("assetId") || undefined,
       work: { date: str("workDate"), description: str("workDone"), hours: str("hours"), material: str("material"), amount: str("amount") },
+      request: { kind: str("requestKind"), dateFrom: str("dateFrom"), dateTo: str("dateTo"), hours: str("hoursPerDay") },
     });
     return Response.json(res, { status: res.ok ? 200 : 400 });
   } catch (e) {

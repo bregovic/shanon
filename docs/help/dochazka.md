@@ -1,0 +1,40 @@
+---
+title: Docházka – smlouvy, automatická docházka, žádosti
+module: hr
+objects: hr.employment, hr.employmentTerms, hr.attendance, hr.request, hr.attendancePeriod, hr.parameters
+order: 20
+summary: Pracovněprávní vztahy s verzemi podmínek, docházka generovaná ze smlouvy, žádosti zaměstnanců ke schválení, zůstatek dovolené a uzávěrka měsíce.
+---
+## Pracovněprávní vztah
+
+Zaměstnanci → **Pracovněprávní vztahy** → nový: zaměstnanec, druh (pracovní poměr, zkrácený úvazek, DPP, DPČ, statutární orgán), nástup, případně konec a zkušební doba, pozice a **Nadřízený** – ten schvaluje žádosti. Jeden člověk může mít víc vztahů (např. pracovní poměr + DPP).
+
+**Podmínky (verze)** na vztahu: týdenní doba, pracovní dny (číslice dnů, Po–Pá = `12345`), začátek směny, přestávka a dovolená v týdnech. Pracovní poměr dostane při založení výchozí verzi (40 h, zkrácený 20 h, Po–Pá 8:00, přestávka 30 min, 4 týdny). Změnu úvazku nebo rozvrhu zadejte jako **novou verzi s datem platnosti** – docházka od toho dne se v otevřených měsících sama přegeneruje.
+
+## Automatická docházka
+
+U pracovního poměru se docházka vytváří sama ze smlouvy: každý pracovní den práce podle rozvrhu (např. 8 h, 8:00–16:30), státní svátek jako **Svátek**. Úloha běží denně a připravuje aktuální a příští měsíc; ručně jde spustit akcí **Vygenerovat docházku** na vztahu. Dny, které už nějaký záznam mají (ruční oprava, žádost), se nepřepisují.
+
+DPP a DPČ plán nemají – skutečně odpracované hodiny zadejte do **Docházky** ručně (nebo žádostí s hodinami).
+
+## Žádosti
+
+Zaměstnanec podá žádost v **Portálu** (agenda Žádost – vidí i zbývající dovolenou) nebo ji zadá kdokoli v Zaměstnanci → **Žádosti**: dovolená, sick day, lékař, pracovní cesta, home office, náhradní volno, přesčas, neplacené volno. **Hodin za den** vyplňte jen u části dne (půlden dovolené, lékař 2 h); u přesčasu jsou povinné.
+
+- Žádost dostane schvalovatele (nadřízený ze vztahu, jinak **Schvalovatel** v Parametrech zaměstnanců) a ten úkol ke schválení.
+- **Schválit** zapíše výjimku do docházky místo plánu (u části dne zůstane zbytek jako práce, přesčas se přidá k práci) a přepočte dovolenou.
+- **Zamítnout** – důvod napište do pole Komentář.
+- **Stornovat** jde podaná žádost kdykoli, schválená jen před začátkem – docházka se vrátí podle plánu.
+- Žádosti se nesmí překrývat. Sick day jen když ho firma má (**Sick days za rok** v Parametrech) a v rámci limitu; volitelně se schvaluje sám.
+
+Schválené nepřítomnosti jsou v **Kalendáři** jako zdroj **Docházka** (zapíná se tlačítkem nad kalendářem). Kolegové bez práva číst žádosti vidí u nemoci, sick day a lékaře jen „Nepřítomen“.
+
+## Dovolená
+
+Na vztahu v oddílu Dovolená: **Nárok** (týdny × týdenní doba, poměrně podle trvání vztahu v roce), **Převod z loňska** (zadáte ručně), **Čerpáno** a **Zbývá** v hodinách a počet sick days. Přepočítá se po každé schválené či stornované žádosti, ručně akcí **Přepočítat dovolenou**.
+
+## Uzávěrka měsíce
+
+Zaměstnanci → **Uzávěrky docházky** → nový měsíc (např. `2026-12`) → **Uzavřít měsíc**. Uzavřít nejde, dokud jsou v měsíci nevyřízené žádosti. V uzavřeném měsíci už docházku ani žádosti měnit nejde; otevřít ho může jen správce (**Otevřít měsíc**).
+
+Mzdy a výkazy pro úřady (JMHZ) přijdou v další etapě – docházka je pro ně připravená.

@@ -88,6 +88,20 @@ describe("aplikace Portál", () => {
     expect((await portalAppSubmit(me, { companyId: T.companyId!, agenda: "invoice", note: "", files: [{ name: "u.pdf", type: "application/pdf", data: pdf }] }, client)).ok).toBe(false);
     const res = await portalAppSubmit(me, { companyId: T.companyId!, agenda: "receipt", note: "Parkování", files: [{ name: "uctenka.pdf", type: "application/pdf", data: pdf }] }, client);
     expect(res.ok).toBe(true);
+
+    // pracovní poměr → agenda Žádost se zůstatkem dovolené; žádost o dovolenou ke schválení
+    const start = `${new Date().getUTCFullYear()}-01-01`;
+    const job = await saveRecord(T, "hr.employment", null, { employeeId: emp.id, kind: "full", startDate: start, manager: T.userId }, undefined, client);
+    const ag2 = (await portalAgendas(me, T.companyId!, client))!;
+    expect(ag2.agendas[0].id).toBe("request");
+    expect(ag2.requests!.kinds.map((k) => k.id)).not.toContain("sickDay");
+    expect(ag2.requests!.vacationLeft).toBe(160);
+    const far = `${new Date().getUTCFullYear() + 1}-03-01`;
+    expect((await portalAppSubmit(me, { companyId: T.companyId!, agenda: "request", note: "", files: [], request: { kind: "sickDay", dateFrom: far, dateTo: "", hours: "" } }, client)).ok).toBe(false);
+    const rq = await portalAppSubmit(me, { companyId: T.companyId!, agenda: "request", note: "Dovolená", files: [], request: { kind: "doctor", dateFrom: far, dateTo: "", hours: "2" } }, client);
+    expect(rq.ok).toBe(true);
+    const [mine] = (await listRecords(T, "hr.request", { filter: { employeeId: String(emp.id) } }, client)).rows;
+    expect([mine.kind, mine.employmentId, mine.hours, mine.status, mine.approver]).toEqual(["doctor", job.id, "2.00", "submitted", T.userId]);
     const [doc] = (await listRecords(T, "int.document", { filter: { source: "app" } }, client)).rows;
     expect([doc.employeeId, doc.senderName, doc.senderNote, doc.target]).toEqual([emp.id, "Eva Malá", "Parkování", "apInvoice"]);
 

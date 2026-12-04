@@ -4,11 +4,14 @@
  * Identita napříč firmami: stejné osobní číslo v několika firmách tenanta = jeden člověk s jedním
  * přihlášením do Portálu (účet `sys_portal_account`, osobní číslo + heslo), firmy = jeho platné karty.
  * Účtenky, které zaměstnanec zaplatil, se zalistují na dodavatele zaměstnance (profil ZAM, 333)
- * a proplatí platebním příkazem. Fáze 2: dovolená, absence, docházka, výkaz.
+ * a proplatí platebním příkazem. Pracovněprávní vztahy, automatická docházka a žádosti: `employment.ts`, `attendance.ts`.
  */
 import { defineEdt, defineEnum, Edts, enumEdt, refEdt } from "@/core/edt";
 import { defineModule } from "@/core/module";
 import { defineObject } from "@/core/object";
+import { attendanceJob } from "./attendance";
+import { AttKind, AttSource, EmploymentKind, PeriodStatus, RequestStatus, attendance, attendancePeriod, employment, employmentTerms, hrParameters, request } from "./employment";
+import { employmentLabels } from "./employment-labels";
 
 const PersonalNum = defineEdt({ id: "HrPersonalNum", kind: "string", label: "@HR:PersonalNum", maxLength: 20, pattern: /^[A-Za-z0-9._-]{1,20}$/, patternMessage: "@HR:PersonalNumHelp", transform: "upper" });
 
@@ -264,17 +267,23 @@ export default defineModule({
   description: "@HR:ModuleDesc",
   icon: "People",
   dependsOn: ["sys"],
-  objects: [employee, contract, activity, timesheet, timesheetLine],
-  enums: [LineStatus, TimesheetStatus],
+  objects: [employee, contract, activity, timesheet, timesheetLine, hrParameters, employment, employmentTerms, attendance, request, attendancePeriod],
+  enums: [LineStatus, TimesheetStatus, EmploymentKind, AttKind, AttSource, RequestStatus, PeriodStatus],
   menu: [
     { label: "@HR:Module", items: [{ object: "hr.employee" }, { object: "hr.timesheet" }, { object: "hr.timesheetLine", href: "/hr/timesheetLine?quick=1", label: "@HR:QuickEntry" }, { object: "hr.timesheetLine" }, { object: "hr.contract" }] },
+    { label: "@HR:Attendance", items: [{ object: "hr.employment" }, { object: "hr.request" }, { object: "hr.attendance" }, { object: "hr.attendancePeriod" }] },
+    { label: "@SYS:Setup", kind: "setup", items: [{ object: "hr.parameters" }] },
   ],
   numberSeqs: [
     { code: "HRCONTRACT", name: "@HR:Contracts", format: "KON{#####}", usedFor: "hr.contract" },
     { code: "HRTIMESHEET", name: "@HR:Timesheets", format: "VYK{YY}{#####}", usedFor: "hr.timesheet" },
+    { code: "HREMP", name: "@HR:Employments", format: "PPV{#####}", usedFor: "hr.employment" },
+    { code: "HRREQ", name: "@HR:Requests", format: "ZAD{YY}{#####}", usedFor: "hr.request" },
   ],
+  jobs: [{ id: "hr.attendance", label: "@HR:JobAttendance", run: attendanceJob, default: { recurrence: "days", every: 1, at: "04:00" } }],
   labels: {
     cs: {
+      ...employmentLabels.cs,
       Module: "Zaměstnanci",
       ModuleDesc: "Karty zaměstnanců a přístup do aplikace Portál (účtenky, žádosti)",
       Employee: "Zaměstnanec",
@@ -364,6 +373,7 @@ export default defineModule({
       Invoiced: "Faktura {num}: {hours} h",
     },
     en: {
+      ...employmentLabels.en,
       Module: "Employees",
       ModuleDesc: "Employee cards and access to the Portal app (receipts, requests)",
       Employee: "Employee",

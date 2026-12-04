@@ -4,7 +4,7 @@
  */
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
+import { UserError, type ActionOutcome, type DataApi, type RecordData } from "@/core/module";
 import { ADMIN, can } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
@@ -31,7 +31,15 @@ export interface CalItem {
   calendar: string;
   calendarId: string;
   repeat: boolean;
+  /** odkaz položky (nepřítomnost → žádost); prázdné = událost kalendáře */
+  href?: string | null;
 }
+
+/** Zdroj kalendáře s nepřítomnostmi zaměstnanců (schválené žádosti). */
+const ABSENCE = { id: "attendance", color: "#8764b8" };
+/** důvody, které jsou údajem o zdraví — kolegové vidí jen „Nepřítomen“ (GDPR) */
+const HEALTH = new Set(["sick", "sickDay", "doctor"]);
+const absenceOn = (ctx: Ctx) => ctx.modules.has("hr") && !!ctx.companyId;
 
 /** Zdroj zobrazení kalendáře (kalendář firmy; později i docházka apod.) */
 export interface CalSource {
@@ -40,19 +48,53 @@ export interface CalSource {
   color: string;
 }
 
-/** Kalendáře firmy pro výběr zobrazení (výchozí první). */
+/** Kalendáře firmy pro výběr zobrazení (výchozí první) a Docházka (nepřítomnosti zaměstnanců). */
 export async function calendarSources(ctx: Ctx): Promise<CalSource[]> {
   if (!ctx.modules.has("gab") || !ctx.companyId || !can(ctx.perms, "gab.event", "read")) return [];
-  return inTenant(ctx, async (s) =>
+  const cals = await inTenant(ctx, async (s) =>
     (await s.sys().api().find("gab.calendar", {}, { take: 100 }))
       .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault) || String(a.name).localeCompare(String(b.name), "cs"))
       .map((c) => ({ id: String(c.id), name: String(c.name), color: String(c.color || "#0f6cbd") })),
   );
+  if (!absenceOn(ctx)) return cals;
+  const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
+  return [...cals, { ...ABSENCE, name: t("@HR:AttendanceCal") }];
+}
+
+/** Nepřítomnosti v [from, to): schválené žádosti (bez přesčasu) jako celodenní položky; důvod podle práva a GDPR. */
+async function absenceItems(ctx: Ctx, api: DataApi, from: Date, to: Date, t: (r: string) => string): Promise<CalItem[]> {
+  const f = pragueDay(from);
+  const tDay = pragueDay(new Date(to.getTime() - 1));
+  const reqs = (await api.find("hr.request", { status: "approved", dateFrom: { lte: tDay } }, { take: 5000 })).filter((r) => r.kind !== "overtime" && String(r.dateTo ?? r.dateFrom).slice(0, 10) >= f);
+  if (!reqs.length) return [];
+  const ids = [...new Set(reqs.map((r) => String(r.employeeId)))];
+  const names = new Map((await api.find("hr.employee", { id: { in: ids } }, { take: ids.length })).map((e) => [String(e.id), String(e.name ?? e.personalNum)]));
+  const detail = can(ctx.perms, "hr.request", "read");
+  const day = (d: string, h: number) => pragueToUtc(...(d.split("-").map(Number) as [number, number, number]), h, 0, 0).toISOString();
+  return reqs.map((r) => {
+    const kind = String(r.kind);
+    const why = !detail && HEALTH.has(kind) ? t("@HR:Absence") : t(`@HR:Ak${kind[0].toUpperCase()}${kind.slice(1)}`);
+    return {
+      id: String(r.id),
+      title: `${names.get(String(r.employeeId)) ?? ""} – ${why}`,
+      start: day(String(r.dateFrom).slice(0, 10), 0),
+      end: day(String(r.dateTo ?? r.dateFrom).slice(0, 10), 23),
+      allDay: true,
+      location: null,
+      color: ABSENCE.color,
+      calendar: t("@HR:AttendanceCal"),
+      calendarId: ABSENCE.id,
+      repeat: false,
+      href: detail ? `/hr/request/${r.id}` : null,
+    };
+  });
 }
 
 /** Výskyty událostí firmy v [from, to), seřazené (zrušené a nahrazené výskyty ne). Bez práva číst události = null. */
 export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<CalItem[] | null> {
   if (!ctx.modules.has("gab") || !ctx.companyId || !can(ctx.perms, "gab.event", "read")) return null;
+  // překlady mimo transakci (nepřítomnosti zaměstnanců)
+  const t = absenceOn(ctx) ? await getT(ctx.lang ?? "cs", ctx.tenantId) : null;
   return inTenant(ctx, async (s) => {
     const api = s.sys().api();
     const holidays = await companyHolidays(api);
@@ -82,6 +124,7 @@ export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<Cal
           repeat: (r.repeat ?? "none") !== "none",
         });
     }
+    if (t) out.push(...(await absenceItems(ctx, api, from, to, t)));
     return out.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, "cs"));
   });
 }

@@ -504,6 +504,12 @@ model SysCompany {
   hrActivity_company               HrActivity[]               @relation("HrActivity_company")
   hrTimesheet_company              HrTimesheet[]              @relation("HrTimesheet_company")
   hrTimesheetLine_company          HrTimesheetLine[]          @relation("HrTimesheetLine_company")
+  hrParameters_company             HrParameters[]             @relation("HrParameters_company")
+  hrEmployment_company             HrEmployment[]             @relation("HrEmployment_company")
+  hrEmploymentTerms_company        HrEmploymentTerms[]        @relation("HrEmploymentTerms_company")
+  hrAttendance_company             HrAttendance[]             @relation("HrAttendance_company")
+  hrRequest_company                HrRequest[]                @relation("HrRequest_company")
+  hrAttendancePeriod_company       HrAttendancePeriod[]       @relation("HrAttendancePeriod_company")
   faParameters_company             FaParameters[]             @relation("FaParameters_company")
   faTaxGroup_company               FaTaxGroup[]               @relation("FaTaxGroup_company")
   faBookDef_company                FaBookDef[]                @relation("FaBookDef_company")
@@ -6198,6 +6204,9 @@ model HrEmployee {
   hrActivity_employee      HrActivity[]      @relation("HrActivity_employee")
   hrTimesheet_employee     HrTimesheet[]     @relation("HrTimesheet_employee")
   hrTimesheetLine_employee HrTimesheetLine[] @relation("HrTimesheetLine_employee")
+  hrEmployment_employee    HrEmployment[]    @relation("HrEmployment_employee")
+  hrAttendance_employee    HrAttendance[]    @relation("HrAttendance_employee")
+  hrRequest_employee       HrRequest[]       @relation("HrRequest_employee")
 
   @@unique([tenantId, companyId, personalNum])
   @@index([tenantId, companyId])
@@ -6361,6 +6370,200 @@ model HrTimesheetLine {
   @@index([tenantId, companyId, contractId, status, date])
   @@index([tenantId, companyId, employeeId, date])
   @@map("hr_timesheet_line")
+}
+
+/// hr.parameters — generováno z definice objektu
+model HrParameters {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  code        String   @default("HR") @db.VarChar(20)
+  approver    String?  @db.VarChar(36)
+  sickDays    Int?     @default(0) @map("sick_days")
+  sickDayAuto Boolean  @default(false) @map("sick_day_auto")
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("HrParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("hr_parameters")
+}
+
+/// hr.employment — generováno z definice objektu
+model HrEmployment {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  companyId        String    @map("company_id") @db.Uuid
+  employmentNum    String    @map("employment_num") @db.VarChar(20)
+  employeeId       String    @map("employee_id") @db.Uuid
+  kind             String    @default("full") @db.VarChar(40)
+  signedDate       DateTime? @map("signed_date") @db.Date
+  startDate        DateTime  @map("start_date") @db.Date
+  endDate          DateTime? @map("end_date") @db.Date
+  probationEnd     DateTime? @map("probation_end") @db.Date
+  position         String?   @db.VarChar(255)
+  workplace        String?   @db.VarChar(255)
+  manager          String?   @db.VarChar(36)
+  vacationYear     Int?      @map("vacation_year")
+  vacationEntitled Decimal?  @map("vacation_entitled") @db.Decimal(7, 2)
+  vacationCarried  Decimal?  @map("vacation_carried") @db.Decimal(7, 2)
+  vacationUsed     Decimal?  @map("vacation_used") @db.Decimal(7, 2)
+  vacationLeft     Decimal?  @map("vacation_left") @db.Decimal(7, 2)
+  sickDaysUsed     Int?      @map("sick_days_used")
+  note             String?
+  ext              Json      @default("{}")
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  createdBy        String?   @map("created_by") @db.Uuid
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?   @map("updated_by") @db.Uuid
+
+  company                      SysCompany          @relation("HrEmployment_company", fields: [companyId], references: [id], onDelete: Restrict)
+  employee                     HrEmployee          @relation("HrEmployment_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  hrEmploymentTerms_employment HrEmploymentTerms[] @relation("HrEmploymentTerms_employment")
+  hrAttendance_employment      HrAttendance[]      @relation("HrAttendance_employment")
+  hrRequest_employment         HrRequest[]         @relation("HrRequest_employment")
+
+  @@unique([tenantId, companyId, employmentNum])
+  @@index([tenantId, companyId])
+  @@index([employeeId])
+  @@index([tenantId, companyId, employeeId])
+  @@map("hr_employment")
+}
+
+/// hr.employmentTerms — generováno z definice objektu
+model HrEmploymentTerms {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  employmentId  String   @map("employment_id") @db.Uuid
+  validFrom     DateTime @map("valid_from") @db.Date
+  weeklyHours   Decimal  @default(40) @map("weekly_hours") @db.Decimal(7, 2)
+  workDays      String   @default("12345") @map("work_days") @db.VarChar(7)
+  dayStart      String?  @default("08:00") @map("day_start") @db.VarChar(5)
+  breakMinutes  Int?     @default(30) @map("break_minutes")
+  vacationWeeks Decimal? @default(4) @map("vacation_weeks") @db.Decimal(5, 2)
+  note          String?  @db.VarChar(255)
+  ext           Json     @default("{}")
+  version       Int      @default(1)
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?  @map("updated_by") @db.Uuid
+
+  company    SysCompany   @relation("HrEmploymentTerms_company", fields: [companyId], references: [id], onDelete: Restrict)
+  employment HrEmployment @relation("HrEmploymentTerms_employment", fields: [employmentId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, employmentId, validFrom])
+  @@index([tenantId, companyId])
+  @@index([employmentId])
+  @@map("hr_employment_terms")
+}
+
+/// hr.attendance — generováno z definice objektu
+model HrAttendance {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  employmentId String   @map("employment_id") @db.Uuid
+  employeeId   String?  @map("employee_id") @db.Uuid
+  date         DateTime @db.Date
+  kind         String   @default("work") @db.VarChar(40)
+  hours        Decimal  @db.Decimal(7, 2)
+  start        String?  @db.VarChar(5)
+  end          String?  @db.VarChar(5)
+  source       String   @default("manual") @db.VarChar(40)
+  requestId    String?  @map("request_id") @db.Uuid
+  note         String?  @db.VarChar(255)
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  company    SysCompany   @relation("HrAttendance_company", fields: [companyId], references: [id], onDelete: Restrict)
+  employment HrEmployment @relation("HrAttendance_employment", fields: [employmentId], references: [id], onDelete: Restrict)
+  employee   HrEmployee?  @relation("HrAttendance_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  request    HrRequest?   @relation("HrAttendance_request", fields: [requestId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([employmentId])
+  @@index([employeeId])
+  @@index([requestId])
+  @@index([tenantId, companyId, employmentId, date])
+  @@index([tenantId, companyId, employeeId, date])
+  @@index([tenantId, companyId, requestId])
+  @@map("hr_attendance")
+}
+
+/// hr.request — generováno z definice objektu
+model HrRequest {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  requestNum   String    @map("request_num") @db.VarChar(20)
+  employeeId   String    @map("employee_id") @db.Uuid
+  employmentId String?   @map("employment_id") @db.Uuid
+  kind         String    @default("vacation") @db.VarChar(40)
+  dateFrom     DateTime  @map("date_from") @db.Date
+  dateTo       DateTime? @map("date_to") @db.Date
+  hours        Decimal?  @db.Decimal(7, 2)
+  note         String?   @db.VarChar(255)
+  status       String    @default("submitted") @db.VarChar(40)
+  approver     String?   @db.VarChar(36)
+  decidedBy    String?   @map("decided_by") @db.VarChar(36)
+  decision     String?   @db.VarChar(255)
+  totalHours   Decimal?  @map("total_hours") @db.Decimal(7, 2)
+  ext          Json      @default("{}")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?   @map("updated_by") @db.Uuid
+
+  company              SysCompany     @relation("HrRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
+  employee             HrEmployee     @relation("HrRequest_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  employment           HrEmployment?  @relation("HrRequest_employment", fields: [employmentId], references: [id], onDelete: Restrict)
+  hrAttendance_request HrAttendance[] @relation("HrAttendance_request")
+
+  @@unique([tenantId, companyId, requestNum])
+  @@index([tenantId, companyId])
+  @@index([employeeId])
+  @@index([employmentId])
+  @@index([tenantId, companyId, employeeId, dateFrom])
+  @@index([tenantId, companyId, status])
+  @@map("hr_request")
+}
+
+/// hr.attendancePeriod — generováno z definice objektu
+model HrAttendancePeriod {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  period    String    @db.VarChar(7)
+  status    String    @default("open") @db.VarChar(40)
+  closedBy  String?   @map("closed_by") @db.VarChar(36)
+  closedAt  DateTime? @map("closed_at")
+  pending   Int?
+  ext       Json      @default("{}")
+  version   Int       @default(1)
+  createdAt DateTime  @default(now()) @map("created_at")
+  createdBy String?   @map("created_by") @db.Uuid
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?   @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("HrAttendancePeriod_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, period])
+  @@index([tenantId, companyId])
+  @@map("hr_attendance_period")
 }
 
 /// fa.parameters — generováno z definice objektu

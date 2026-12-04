@@ -7,7 +7,7 @@ import { cookies, headers } from "next/headers";
 import { UserError } from "@/core/module";
 import { getT } from "@/server/i18n";
 import { employeeLogin, portalIdentity, portalLogout, requestVendorLink, savePortalPrefs, setEmployeePassword } from "@/server/portal-auth";
-import { portalAgendas, type PortalAgendaInfo, type PortalAsset } from "@/server/portal-app";
+import { portalAgendas, type PortalAgendaInfo, type PortalAsset, type PortalRequests } from "@/server/portal-app";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -64,7 +64,7 @@ export async function portalLogoutAction(): Promise<void> {
 }
 
 /** Agendy vybrané firmy (a zapamatovat si ji). */
-export async function portalAgendasAction(tenant: string, companyId: string): Promise<Result<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[] }>> {
+export async function portalAgendasAction(tenant: string, companyId: string): Promise<Result<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null }>> {
   const id = await portalIdentity(tenant);
   if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
   try {

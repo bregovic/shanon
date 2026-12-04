@@ -14,6 +14,9 @@ import { pragueDay, pragueToUtc } from "@/modules/gab/ics";
 import type { CalItem, CalSource } from "@/server/calendar";
 import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
 
+/** odkaz položky: událost kalendáře, nebo vlastní (žádost o nepřítomnost; bez práva číst žádosti nikam) */
+const itemHref = (it: CalItem) => (it.href === undefined ? `/gab/event/${it.id}` : (it.href ?? "#"));
+
 export type CalendarLabels = {
   title: string;
   empty: string;
@@ -214,7 +217,7 @@ export function CalendarPanel({ items: all, today, tomorrow, L, lang }: { items:
         <div key={d}>
           <div className={s.day}>{d === today ? L.today : d === tomorrow ? L.tomorrow : dayLabel(d, lang)}</div>
           {list.map((it, i) => (
-            <Link key={`${it.id}-${i}`} href={`/gab/event/${it.id}`} className={s.row}>
+            <Link key={`${it.id}-${i}`} href={itemHref(it)} className={s.row}>
               <span className={s.dot} style={{ backgroundColor: it.color }} />
               <span className={s.time}>{it.allDay ? L.allDay : `${time(it.start, lang)}–${time(it.end, lang)}`}</span>
               <span className={s.title}>
@@ -341,7 +344,7 @@ export function CalendarMonth({
                   return it.allDay || multi ? (
                     <Link
                       key={`${it.id}-${i}`}
-                      href={`/gab/event/${it.id}`}
+                      href={itemHref(it)}
                       className={s.bar}
                       style={{ backgroundColor: `color-mix(in srgb, ${it.color} 20%, transparent)`, borderLeftColor: it.color }}
                       title={tip}
@@ -350,7 +353,7 @@ export function CalendarMonth({
                       {it.title}
                     </Link>
                   ) : (
-                    <Link key={`${it.id}-${i}`} href={`/gab/event/${it.id}`} className={s.timed} title={tip} onClick={(e) => e.stopPropagation()}>
+                    <Link key={`${it.id}-${i}`} href={itemHref(it)} className={s.timed} title={tip} onClick={(e) => e.stopPropagation()}>
                       <span className={s.timedDot} style={{ backgroundColor: it.color }} />
                       <span className={s.timedTime}>{time(it.start, lang)}</span>
                       <span className={s.timedTitle}>{it.title}</span>

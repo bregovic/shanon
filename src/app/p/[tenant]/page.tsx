@@ -34,6 +34,7 @@ export default async function PortalPage({ params, searchParams }: { params: Pro
       agendas={first?.agendas ?? []}
       limits={{ maxFileMb: first?.maxFileMb ?? 10, maxFiles: first?.maxFiles ?? 5 }}
       assets={first?.assets ?? []}
+      requests={first?.requests ?? null}
       lastAgenda={id.prefs.agenda ?? null}
       L={L}
     />
