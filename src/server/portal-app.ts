@@ -5,10 +5,13 @@
  * a poznámkou; účtenka zaměstnance nese `employeeId` (zalistuje se na jeho dodavatele s profilem ZAM).
  * Firmu a agendu ověřuje server vždy znovu (identita z relace, nastavení portálu firmy). Limity a protokol
  * jako u veřejného portálu (`int.portalUpload`). Vytěžení se spustí hned po přijetí (na pozadí), jinak dávka.
+ *
+ * Majetek (modul fa): dodavatel přiřazený ke kartě (`fa.assetVendor`) vybere u dokladu kartu (řádky faktury ji
+ * převezmou) a má agendu Výkaz práce — hodiny, materiál a fotky / protokoly ke schválení (`fa.workReport`).
  */
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { UserError, type RecordData } from "@/core/module";
+import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
 import { PORTAL_CAPS, sniffPortalFile } from "@/modules/int/portal";
 import { inTenant, type Ctx } from "./data";
@@ -19,8 +22,8 @@ import { companyModules } from "./modules";
 import type { PortalCompany, PortalIdentity } from "./portal-auth";
 
 /** Agenda Portálu: doklady dodavatele (podle povolených druhů portálu) a zaměstnance. */
-export type PortalAgenda = "invoice" | "advance" | "order" | "other" | "receipt" | "companyDoc";
-const TARGET: Record<PortalAgenda, string> = { invoice: "apInvoice", advance: "apAdvance", order: "apOrder", other: "auto", receipt: "apInvoice", companyDoc: "auto" };
+export type PortalAgenda = "invoice" | "advance" | "order" | "other" | "receipt" | "companyDoc" | "workReport";
+const TARGET: Record<PortalAgenda, string> = { invoice: "apInvoice", advance: "apAdvance", order: "apOrder", other: "auto", receipt: "apInvoice", companyDoc: "auto", workReport: "auto" };
 
 export interface PortalAgendaInfo {
   id: PortalAgenda;
@@ -43,21 +46,39 @@ async function companyCtx(identity: PortalIdentity, c: PortalCompany, client: Pr
   };
 }
 
+export interface PortalAsset {
+  id: string;
+  label: string;
+}
+
+/** Karty majetku, ke kterým je dodavatel (kontakt portálu) přiřazený — jen nevyřazené. */
+async function vendorAssets(api: DataApi, identity: PortalIdentity, c: PortalCompany, modules: ReadonlySet<string>): Promise<PortalAsset[]> {
+  if (identity.kind !== "vendor" || !modules.has("fa")) return [];
+  const contact = await api.get("int.portalContact", c.refId);
+  if (!contact?.vendorId) return [];
+  const links = await api.find("fa.assetVendor", { vendorId: contact.vendorId, active: true }, { take: 500 });
+  if (!links.length) return [];
+  const assets = await api.find("fa.asset", { id: { in: links.map((l) => String(l.assetId)) }, status: { in: ["acquiring", "inUse"] } }, { take: 500, orderBy: { assetNum: "asc" } });
+  return assets.map((a) => ({ id: String(a.id), label: `${a.assetNum} · ${a.name}${a.location ? ` (${a.location})` : ""}` }));
+}
+
 /** Agendy firmy pro přihlášeného (dodavatel: druhy povolené portálem; zaměstnanec: účtenka + doklad pro firmu). */
-export async function portalAgendas(identity: PortalIdentity, companyId: string, client: PrismaClient = prisma): Promise<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number } | null> {
+export async function portalAgendas(identity: PortalIdentity, companyId: string, client: PrismaClient = prisma): Promise<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[] } | null> {
   const c = identity.companies.find((x) => x.companyId === companyId);
   if (!c) return null;
   const ctx = await companyCtx(identity, c, client);
-  const portal = await inTenant(ctx, (s) => s.sys().api().get("int.portal", c.portalId), client);
+  const [portal, assets] = await inTenant(ctx, async (s) => [await s.sys().api().get("int.portal", c.portalId), await vendorAssets(s.sys().api(), identity, c, ctx.modules)] as const, client);
   if (!portal) return null;
   const t = await getT("cs", identity.tenantId);
   const ids: PortalAgenda[] =
     identity.kind === "employee" ? ["receipt", "companyDoc"] : (["invoice", "advance", "order", "other"] as const).filter((k) => portal[`allow${k[0].toUpperCase()}${k.slice(1)}`] !== false);
+  if (assets.length) ids.push("workReport");
   const key = (k: string) => k[0].toUpperCase() + k.slice(1);
   return {
     agendas: ids.map((id) => ({ id, label: t(`@INT:Agenda${key(id)}`), hint: t(`@INT:Agenda${key(id)}Hint`) })),
     maxFileMb: Math.min(PORTAL_CAPS.maxFileMb, Number(portal.maxFileMb ?? 10)),
     maxFiles: Math.min(PORTAL_CAPS.maxFiles, Number(portal.maxFiles ?? 5)),
+    assets,
   };
 }
 
@@ -70,7 +91,17 @@ export interface PortalSubmitResult {
 /** Podání dokladů z aplikace Portál. */
 export async function portalAppSubmit(
   identity: PortalIdentity,
-  input: { companyId: string; agenda: string; note: string; paymentState?: string; files: { name: string; type: string; data: Buffer }[] },
+  input: {
+    companyId: string;
+    agenda: string;
+    note: string;
+    paymentState?: string;
+    files: { name: string; type: string; data: Buffer }[];
+    /** karta majetku (jen z karet přiřazených dodavateli) */
+    assetId?: string;
+    /** výkaz práce */
+    work?: { date: string; description: string; hours: string; material: string; amount: string };
+  },
   client: PrismaClient = prisma,
 ): Promise<PortalSubmitResult> {
   const t = await getT("cs", identity.tenantId);
@@ -79,6 +110,8 @@ export async function portalAppSubmit(
   const info = await portalAgendas(identity, c.companyId, client);
   const agenda = input.agenda as PortalAgenda;
   if (!info || !info.agendas.some((a) => a.id === agenda)) return { ok: false, error: t("@INT:PortalErrKind"), files: [] };
+  const assetId = input.assetId && info.assets.some((a) => a.id === input.assetId) ? input.assetId : null;
+  if (agenda === "workReport") return submitWork(identity, c, info, assetId, input, t, client);
   if (!input.files.length) return { ok: false, error: t("@SYS:Required"), files: [] };
   if (input.files.length > info.maxFiles) return { ok: false, error: t("@INT:PortalErrCount", { max: String(info.maxFiles) }), files: [] };
   const ctx = await companyCtx(identity, c, client);
@@ -117,6 +150,7 @@ export async function portalAppSubmit(
           // účtenka zaměstnance: platil on (proplatit, jeho dodavatel) / firma (zaplaceno, dodavatel z dokladu)
           employeeId: agenda === "receipt" && input.paymentState !== "paid" ? c.refId : null,
           paymentState: agenda === "receipt" ? (input.paymentState === "paid" ? "paid" : "employee") : "toPay",
+          ...(assetId ? { faAssetId: assetId } : {}),
         });
         await log("accepted", null, { name: fname, size: f.data.length }, String(doc.id));
         out.push({ name: fname, ok: true, docNum: String(doc.docNum ?? "") });
@@ -142,6 +176,64 @@ export async function portalAppSubmit(
     })();
   }
   return res;
+}
+
+/** Výkaz práce dodavatele na kartu majetku: záznam ke schválení, fotky a protokoly jako přílohy. */
+async function submitWork(
+  identity: PortalIdentity,
+  c: PortalCompany,
+  info: { maxFileMb: number; maxFiles: number },
+  assetId: string | null,
+  input: { files: { name: string; type: string; data: Buffer }[]; note: string; work?: { date: string; description: string; hours: string; material: string; amount: string } },
+  t: (r: string, p?: Record<string, string>) => string,
+  client: PrismaClient,
+): Promise<PortalSubmitResult> {
+  const w = input.work;
+  const description = (w?.description ?? "").trim().slice(0, 255);
+  if (!assetId || !description) return { ok: false, error: t("@INT:AppWorkMissing"), files: [] };
+  if (input.files.length > info.maxFiles) return { ok: false, error: t("@INT:PortalErrCount", { max: String(info.maxFiles) }), files: [] };
+  const num = (v: string | undefined) => {
+    const n = Number(String(v ?? "").replace(",", ".").replace(/\s/g, ""));
+    return Number.isFinite(n) && n > 0 && n < 1e9 ? String(n) : null;
+  };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(w?.date ?? "") ? w!.date : new Date().toISOString().slice(0, 10);
+  const files: PortalSubmitResult["files"] = [];
+  const ok: { name: string; type: string; data: Buffer }[] = [];
+  for (const f of input.files) {
+    const name = f.name.replace(/[\\/]/g, "_").slice(0, 200) || "foto";
+    const err = f.data.length > info.maxFileMb * 1024 * 1024 ? t("@INT:PortalErrSize", { max: String(info.maxFileMb) }) : !sniffPortalFile(name, f.data) ? t("@INT:PortalErrType") : null;
+    if (err) files.push({ name, ok: false, error: err });
+    else ok.push({ ...f, name });
+  }
+  const ctx = await companyCtx(identity, c, client);
+  const rec = await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const contact = await api.get("int.portalContact", c.refId);
+      return api.create("fa.workReport", {
+        assetId,
+        vendorId: contact?.vendorId ?? null,
+        date,
+        description,
+        hours: num(w?.hours),
+        material: [w?.material?.trim(), input.note.trim()].filter(Boolean).join("\n").slice(0, 2000) || null,
+        amount: num(w?.amount),
+        senderName: (c.name || identity.login).slice(0, 120),
+      });
+    },
+    client,
+  );
+  for (const f of ok) {
+    try {
+      await addFile(ctx, "fa.workReport", String(rec.id), { name: f.name, type: f.type || "application/octet-stream", data: f.data }, client);
+      files.push({ name: f.name, ok: true, docNum: String(rec.reportNum) });
+    } catch (e) {
+      if (!(e instanceof UserError)) throw e;
+      files.push({ name: f.name, ok: false, error: t(e.label, e.params) });
+    }
+  }
+  return { ok: true, files: files.length ? files : [{ name: description, ok: true, docNum: String(rec.reportNum) }] };
 }
 
 /** Akce „Poslat pozvánku do Portálu“ na kartě zaměstnance / kontaktu dodavatele (síť mimo transakci). */

@@ -1,7 +1,7 @@
 ---
 title: Majetek – karty, pořízení z faktury, odpisy
 module: fa
-objects: fa.asset, fa.book, fa.trans, fa.depreciationRun, fa.assetType, fa.taxGroup, fa.bookDef, fa.parameters
+objects: fa.asset, fa.assetVendor, fa.workReport, fa.book, fa.trans, fa.depreciationRun, fa.assetType, fa.taxGroup, fa.bookDef, fa.parameters
 order: 40
 summary: Firemní i osobní majetek ve stromu, pořízení z přijaté faktury, zařazení, účetní a daňové odpisy, vyřazení.
 ---
@@ -52,6 +52,15 @@ Sazby odpisových skupin (Nastavení → Odpisové skupiny) jsou podle stavu 202
 ## Vyřazení
 
 Nejdřív zaúčtujte odpisy do měsíce vyřazení. Na kartě zvolte **Způsob vyřazení** a akci **Vyřadit**: zaúčtuje se odúčtování ceny (02x), oprávek (08x) a zůstatkové ceny – prodej na účet zůstatkové ceny (541), likvidace na účet odpisů (551), manko na 549. V daňové knize se v roce vyřazení uplatní polovina ročního odpisu. Tržbu za prodej vystavte vydanou fakturou (641).
+
+## Dodavatelé v Portálu – doklady a výkazy práce
+
+Na kartě v záložce **Dodavatelé (Portál)** přidejte dodavatele, kteří se o majetek starají (servis, stavba, údržba). Jejich kontakt v Portálu musí mít vyplněného dodavatele (Integrace → Kontakty portálu).
+
+- **Doklady** – při nahrání faktury nebo jiného dokladu dodavatel vybere kartu majetku. Doklad ke zpracování ji nese (pole Majetek) a řádky přijaté faktury, které z něj vzniknou, ji převezmou – účet řádku se nastaví podle karty jako u ručního zadání.
+- **Výkaz práce** – nová agenda v Portálu: karta, datum, co bylo uděláno, hodiny, materiál, orientační cena a fotky nebo protokoly (revize, předávací protokol). Výkaz vznikne ve stavu **Ke schválení** a odpovědná osoba karty (případně nadřízené karty, jinak odpovědný za doklady v Parametrech integrace) dostane úkol ke schválení. **Schválit** / **Zamítnout** úkol uzavře; důvod zamítnutí napište do pole Důvod.
+
+Výkaz nic neúčtuje – cenu účtuje až přijatá faktura. Výkazy karty najdete na kartě v záložce **Výkazy práce** a v Majetek → Výkazy práce.
 
 ## Sestavy
 

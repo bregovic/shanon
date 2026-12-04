@@ -155,4 +155,50 @@ describe("aplikace Portál", () => {
     await saveRecord(T, "int.portalContact", String(contact.id), { active: false }, undefined, client);
     expect(await portalIdentity(code, client)).toBeNull();
   }, 180_000);
+
+  it("dodavatel majetku: doklad s kartou, výkaz práce s fotkou ke schválení", async () => {
+    mails.length = 0;
+    jar.clear();
+    const code = `t-pfa-${run}`;
+    const { ctx: T } = await provisionTenant(client, { code, name: "PortálMaj", adminEmail: `pfa-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "int", "fa", "wf"], company: { code: "M", name: "Majetková s.r.o." } });
+    await saveRecord(T, "int.portal", null, { name: "Portál" }, undefined, client);
+    const grp = (await listRecords(T, "ap.group", {}, client)).rows[0];
+    const subj = await saveRecord(T, "gab.subject", null, { name: "Servis kotlů" }, undefined, client);
+    const vendor = await saveRecord(T, "ap.vendor", null, { subjectId: subj.id, groupId: grp.id }, undefined, client);
+    const mail = `servis-${run}@dodavatel.test`;
+    const contact = await saveRecord(T, "int.portalContact", null, { email: mail, name: "Servis kotlů", vendorId: vendor.id }, undefined, client);
+    const [type] = (await listRecords(T, "fa.assetType", { filter: { code: "STROJ" } }, client)).rows;
+    const boiler = await saveRecord(T, "fa.asset", null, { name: "Kotel", typeId: type.id, regime: "company", location: "Kotelna", responsible: T.userId }, undefined, client);
+    const other = await saveRecord(T, "fa.asset", null, { name: "Cizí stroj", typeId: type.id, regime: "company" }, undefined, client);
+
+    await runAction(T, "int.portalContact", String(contact.id), "invite", client);
+    expect(await consumeVendorLink(code, linkOf(mails.pop()!.text), client)).toBe(true);
+    const id = (await portalIdentity(code, client))!;
+    // bez přiřazení ke kartě: žádná agenda Výkaz práce
+    expect((await portalAgendas(id, T.companyId!, client))!.agendas.map((a) => a.id)).not.toContain("workReport");
+    await saveRecord(T, "fa.assetVendor", null, { assetId: boiler.id, vendorId: vendor.id }, undefined, client);
+    const info = (await portalAgendas(id, T.companyId!, client))!;
+    expect(info.agendas.map((a) => a.id)).toContain("workReport");
+    expect(info.assets.map((a) => a.id)).toEqual([boiler.id]);
+
+    // doklad s kartou → doklad ke zpracování nese kartu; cizí karta se ignoruje
+    const sent = await portalAppSubmit(id, { companyId: T.companyId!, agenda: "invoice", note: "", assetId: String(boiler.id), files: [{ name: "f.pdf", type: "application/pdf", data: pdf }] }, client);
+    expect(sent.ok).toBe(true);
+    const [doc] = (await listRecords(T, "int.document", { filter: { senderEmail: mail } }, client)).rows;
+    expect(doc.faAssetId).toBe(boiler.id);
+    const foreign = await portalAppSubmit(id, { companyId: T.companyId!, agenda: "workReport", note: "", assetId: String(other.id), files: [], work: { date: "2026-12-01", description: "Nic", hours: "", material: "", amount: "" } }, client);
+    expect(foreign.ok).toBe(false);
+
+    // výkaz práce s fotkou protokolu
+    const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff3f0003050200a9d0b8aa0000000049454e44ae426082", "hex");
+    const w = await portalAppSubmit(id, { companyId: T.companyId!, agenda: "workReport", note: "", assetId: String(boiler.id), files: [{ name: "protokol.png", type: "image/png", data: png }], work: { date: "2026-12-01", description: "Revize kotle", hours: "2,5", material: "těsnění", amount: "3500" } }, client);
+    expect(w.ok).toBe(true);
+    const [rep] = (await listRecords(T, "fa.workReport", { filter: { assetId: String(boiler.id) } }, client)).rows;
+    expect([rep.status, rep.hours, rep.amount, rep.vendorId, String(rep.date).slice(0, 10)]).toEqual(["submitted", "2.5000", "3500.00", vendor.id, "2026-12-01"]);
+    const task = (await listRecords(T, "wf.workItem", { filter: { refId: String(rep.id) } }, client)).rows;
+    expect(task.map((x) => [x.status, x.assignedTo])).toEqual([["open", T.userId]]);
+    await runAction(T, "fa.workReport", String(rep.id), "approve", client);
+    expect((await getRecord(T, "fa.workReport", String(rep.id), client))!.status).toBe("approved");
+    expect((await listRecords(T, "wf.workItem", { filter: { refId: String(rep.id) } }, client)).rows[0].status).toBe("done");
+  }, 180_000);
 });

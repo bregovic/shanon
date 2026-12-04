@@ -382,6 +382,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
           unitPrice: l.unitPrice ?? l.amountNet ?? 0,
           ...(await lineTax(l.taxRate === null || l.taxRate === undefined ? rateOf(checked) : Number(l.taxRate))),
           ...(kind === "invoice" && l.khItemCode ? { khItemCode: l.khItemCode } : {}),
+          ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
         });
       }
     } else {
@@ -392,6 +393,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
         qty: 1,
         unitPrice: checked.amountNet ?? checked.amountGross ?? 0,
         ...(await lineTax(rateOf(checked))),
+        ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
       });
     }
   }

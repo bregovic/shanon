@@ -3,6 +3,7 @@
  * Aplikace Portál (mobil i počítač): přihlášení zaměstnance (osobní číslo + heslo) a dodavatele (odkaz do
  * e-mailu), nastavení hesla z pozvánky, výběr firmy a agendy, fotka / soubor s úpravou, poznámka, odeslání.
  * Poslední firma a agenda se nabídnou příště (server u přihlášeného + prohlížeč).
+ * Dodavatel majetku vybere u dokladu kartu majetku; agenda Výkaz práce = hodiny, materiál a fotky na kartu.
  */
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -223,6 +224,7 @@ export function PortalApp(p: {
   companyId: string;
   agendas: Agenda[];
   limits: { maxFileMb: number; maxFiles: number };
+  assets: { id: string; label: string }[];
   lastAgenda: string | null;
   L: PortalLabels;
 }) {
@@ -232,6 +234,9 @@ export function PortalApp(p: {
   const [companyId, setCompanyId] = useState(p.companyId);
   const [agendas, setAgendas] = useState(p.agendas);
   const [limits, setLimits] = useState(p.limits);
+  const [assets, setAssets] = useState(p.assets);
+  const [assetId, setAssetId] = useState("");
+  const [work, setWork] = useState({ workDate: new Date().toISOString().slice(0, 10), workDone: "", hours: "", material: "", amount: "" });
   const firstAgenda = (list: Agenda[], last: string | null) => (last && list.some((x) => x.id === last) ? last : list.length === 1 ? list[0].id : null);
   // poslední agenda (uložená u přihlášeného) — jen když je pořád k dispozici
   const [agenda, setAgenda] = useState<string | null>(() => firstAgenda(p.agendas, p.lastAgenda));
@@ -259,8 +264,10 @@ export function PortalApp(p: {
     if (fromCamera && add[0]?.url) setEditing(add[0]);
   };
 
+  const isWork = agenda === "workReport";
   const send = async () => {
-    if (!agenda || !files.length) return;
+    if (!agenda || (!files.length && !isWork)) return;
+    if (isWork && (!assetId || !work.workDone.trim())) return setMsg({ intent: "error", text: L.AppWorkMissing });
     setBusy(true);
     setMsg(null);
     const fd = new FormData();
@@ -268,6 +275,8 @@ export function PortalApp(p: {
     fd.set("agenda", agenda);
     fd.set("note", note);
     if (agenda === "receipt") fd.set("paymentState", paidBy);
+    if (assetId) fd.set("assetId", assetId);
+    if (isWork) for (const [k, v] of Object.entries(work)) fd.set(k, v);
     for (const f of files) fd.append("files", f.file, f.file.name);
     try {
       const r = await fetch(`/api/p/${p.tenant}/submit`, { method: "POST", body: fd });
@@ -280,6 +289,7 @@ export function PortalApp(p: {
         files.forEach((f) => f.url && URL.revokeObjectURL(f.url));
         setFiles([]);
         setNote("");
+        if (isWork) setWork((w) => ({ ...w, workDone: "", hours: "", material: "", amount: "" }));
         if (bad.length) setMsg({ intent: "error", text: bad.map((b) => `${b.name}: ${b.error}`).join(" · ") });
       }
     } catch {
@@ -297,6 +307,8 @@ export function PortalApp(p: {
     setAgendas(r.data.agendas);
     setAgenda((a) => firstAgenda(r.data.agendas, a));
     setLimits({ maxFileMb: r.data.maxFileMb, maxFiles: r.data.maxFiles });
+    setAssets(r.data.assets);
+    setAssetId("");
   };
 
   const header = (
@@ -357,7 +369,7 @@ export function PortalApp(p: {
         <>
           <MessageBar intent="success">
             <MessageBarBody>
-              {L.AppSent} {sent.length ? `${L.AppSentDoc} ${sent.join(", ")}` : ""}
+              {isWork ? `${L.AppWorkSent} ${[...new Set(sent)].join(", ")}` : `${L.AppSent} ${sent.length ? `${L.AppSentDoc} ${sent.join(", ")}` : ""}`}
             </MessageBarBody>
           </MessageBar>
           {msg && (
@@ -388,6 +400,40 @@ export function PortalApp(p: {
 
           {agenda && (
             <>
+              {assets.length > 0 && agenda !== "receipt" && agenda !== "companyDoc" && (
+                <Field label={L.AppAsset} required={isWork}>
+                  <Dropdown value={assets.find((a) => a.id === assetId)?.label ?? L.AppAssetNone} selectedOptions={[assetId]} onOptionSelect={(_, d) => setAssetId(d.optionValue ?? "")}>
+                    {!isWork && <Option value="">{L.AppAssetNone}</Option>}
+                    {assets.map((a) => (
+                      <Option key={a.id} value={a.id}>
+                        {a.label}
+                      </Option>
+                    ))}
+                  </Dropdown>
+                </Field>
+              )}
+              {isWork && (
+                <>
+                  <Field label={L.AppWorkDate}>
+                    <Input type="date" value={work.workDate} onChange={(_, d) => setWork((w) => ({ ...w, workDate: d.value }))} />
+                  </Field>
+                  <Field label={L.AppWorkDone} required>
+                    <Textarea value={work.workDone} maxLength={255} resize="vertical" onChange={(_, d) => setWork((w) => ({ ...w, workDone: d.value }))} />
+                  </Field>
+                  <div className={s.row}>
+                    <Field label={L.AppHours}>
+                      <Input inputMode="decimal" value={work.hours} onChange={(_, d) => setWork((w) => ({ ...w, hours: d.value }))} />
+                    </Field>
+                    <Field label={L.AppAmount}>
+                      <Input inputMode="decimal" value={work.amount} onChange={(_, d) => setWork((w) => ({ ...w, amount: d.value }))} />
+                    </Field>
+                  </div>
+                  <Field label={L.AppMaterial}>
+                    <Textarea value={work.material} maxLength={1000} resize="vertical" onChange={(_, d) => setWork((w) => ({ ...w, material: d.value }))} />
+                  </Field>
+                  <Text size={200}>{L.AppPhotos}</Text>
+                </>
+              )}
               <div className={s.row}>
                 <Button appearance="primary" icon={<Camera24Regular />} className={s.big} disabled={files.length >= limits.maxFiles} onClick={() => camera.current?.click()}>
                   {L.AppTakePhoto}
@@ -435,7 +481,7 @@ export function PortalApp(p: {
                   <MessageBarBody>{msg.text}</MessageBarBody>
                 </MessageBar>
               )}
-              <Button appearance="primary" size="large" className={s.big} disabled={busy || !files.length} onClick={send}>
+              <Button appearance="primary" size="large" className={s.big} disabled={busy || (!files.length && !isWork)} onClick={send}>
                 {busy ? (
                   <>
                     <Spinner size="tiny" /> {L.AppSending}

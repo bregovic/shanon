@@ -10,6 +10,7 @@ import { UserError, type DataApi, type EventContext, type ObjectHandlers, type R
 import { dimsOf } from "@/modules/gl/dimensions";
 import { postVoucher, type PostingLine } from "@/modules/gl/posting";
 import { postingAccount } from "@/modules/gl/setup";
+import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 import { depreciationStart, linearAmount, recalcAssets, taxAmount } from "./depreciation";
 
 const zero = BigInt(0);
@@ -309,7 +310,44 @@ async function invoicePosted(ctx: EventContext, inv: RecordData) {
   await recalcAssets(data, ids);
 }
 
+/** Kdo schvaluje výkaz: odpovědná osoba karty (nebo nadřízené karty), jinak odpovědný za doklady (Integrace). */
+async function approverOf(data: DataApi, asset: RecordData): Promise<string | null> {
+  let a: RecordData | null = asset;
+  for (let i = 0; a && i < 10; i++) {
+    if (a.responsible) return String(a.responsible);
+    a = a.parentId ? await data.get("fa.asset", String(a.parentId)) : null;
+  }
+  const [p] = await data.find("int.parameters", {}, { take: 1 }).catch(() => [] as RecordData[]);
+  return (p?.responsible as string) ?? null;
+}
+
+async function decide(ctx: EventContext, r: RecordData, status: "approved" | "rejected") {
+  if (r.status !== "submitted") throw new UserError("@SYS:Locked");
+  await ctx.data.update("fa.workReport", String(r.id), { status, decidedBy: ctx.userId });
+  await closeWorkItems(ctx.data, { sourceKey: `fa.workReport:${r.id}` }, status === "approved" ? "done" : "cancelled", ctx.t(status === "approved" ? "@FA:WsApproved" : "@FA:WsRejected"), ctx.userId);
+}
+
 export const faHandlers: Record<string, ObjectHandlers> = {
+  "fa.workReport": {
+    async afterSave(ctx, r, isNew) {
+      if (!isNew || r.status !== "submitted") return;
+      const asset = await ctx.data.get("fa.asset", String(r.assetId));
+      if (!asset) return;
+      const vendor = r.vendorId ? await ctx.data.get("ap.vendor", String(r.vendorId)) : null;
+      await createWorkItem(ctx.data, {
+        title: ctx.t("@FA:WorkTask", { num: String(r.reportNum), asset: `${asset.assetNum} ${asset.name}` }),
+        kind: "approval",
+        assignedTo: await approverOf(ctx.data, asset),
+        description: ctx.t("@FA:WorkNotice", { num: String(r.reportNum), asset: String(asset.name), vendor: String(r.senderName ?? vendor?.accountNum ?? "") }),
+        ref: { object: "fa.workReport", id: String(r.id), title: String(r.reportNum) },
+        sourceKey: `fa.workReport:${r.id}`,
+      });
+    },
+    actions: {
+      approve: (ctx, r) => decide(ctx, r, "approved"),
+      reject: (ctx, r) => decide(ctx, r, "rejected"),
+    },
+  },
   "fa.asset": {
     async beforeSave(ctx, d, isNew): Promise<ValidationErrors | void> {
       // strom bez cyklu

@@ -513,6 +513,8 @@ model SysCompany {
   faTrans_company                  FaTrans[]                  @relation("FaTrans_company")
   faDepreciationRun_company        FaDepreciationRun[]        @relation("FaDepreciationRun_company")
   faDepreciationLine_company       FaDepreciationLine[]       @relation("FaDepreciationLine_company")
+  faAssetVendor_company            FaAssetVendor[]            @relation("FaAssetVendor_company")
+  faWorkReport_company             FaWorkReport[]             @relation("FaWorkReport_company")
   xdarParameters_company           XdarParameters[]           @relation("XdarParameters_company")
   xdarRule_company                 XdarRule[]                 @relation("XdarRule_company")
   xdarPayment_company              XdarPayment[]              @relation("XdarPayment_company")
@@ -3341,6 +3343,8 @@ model ApVendor {
   intDocument_vendor            IntDocument[]          @relation("IntDocument_vendor")
   hrEmployee_vendor             HrEmployee[]           @relation("HrEmployee_vendor")
   faAsset_vendor                FaAsset[]              @relation("FaAsset_vendor")
+  faAssetVendor_vendor          FaAssetVendor[]        @relation("FaAssetVendor_vendor")
+  faWorkReport_vendor           FaWorkReport[]         @relation("FaWorkReport_vendor")
 
   @@unique([tenantId, companyId, accountNum])
   @@unique([tenantId, companyId, subjectId])
@@ -5354,6 +5358,7 @@ model IntDocument {
   senderEmail   String?   @map("sender_email") @db.VarChar(254)
   senderNote    String?   @map("sender_note") @db.VarChar(255)
   employeeId    String?   @map("employee_id") @db.Uuid
+  faAssetId     String?   @map("fa_asset_id") @db.Uuid
   ext           Json      @default("{}")
   version       Int       @default(1)
   createdAt     DateTime  @default(now()) @map("created_at")
@@ -5368,6 +5373,7 @@ model IntDocument {
   connection               IntConnection?    @relation("IntDocument_connection", fields: [connectionId], references: [id], onDelete: Restrict)
   portal                   IntPortal?        @relation("IntDocument_portal", fields: [portalId], references: [id], onDelete: Restrict)
   employee                 HrEmployee?       @relation("IntDocument_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  faAsset                  FaAsset?          @relation("IntDocument_faAsset", fields: [faAssetId], references: [id], onDelete: Restrict)
   intPortalUpload_document IntPortalUpload[] @relation("IntPortalUpload_document")
   intDocumentLine_document IntDocumentLine[] @relation("IntDocumentLine_document")
 
@@ -5378,6 +5384,7 @@ model IntDocument {
   @@index([connectionId])
   @@index([portalId])
   @@index([employeeId])
+  @@index([faAssetId])
   @@map("int_document")
 }
 
@@ -6532,10 +6539,13 @@ model FaAsset {
   parent                   FaAsset?             @relation("FaAsset_parent", fields: [parentId], references: [id], onDelete: Restrict)
   vendor                   ApVendor?            @relation("FaAsset_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   apInvoiceLine_faAsset    ApInvoiceLine[]      @relation("ApInvoiceLine_faAsset")
+  intDocument_faAsset      IntDocument[]        @relation("IntDocument_faAsset")
   faAsset_parent           FaAsset[]            @relation("FaAsset_parent")
   faBook_asset             FaBook[]             @relation("FaBook_asset")
   faTrans_asset            FaTrans[]            @relation("FaTrans_asset")
   faDepreciationLine_asset FaDepreciationLine[] @relation("FaDepreciationLine_asset")
+  faAssetVendor_asset      FaAssetVendor[]      @relation("FaAssetVendor_asset")
+  faWorkReport_asset       FaWorkReport[]       @relation("FaWorkReport_asset")
 
   @@unique([tenantId, companyId, assetNum])
   @@index([tenantId, companyId])
@@ -6691,6 +6701,71 @@ model FaDepreciationLine {
   @@index([assetId])
   @@index([bookId])
   @@map("fa_depreciation_line")
+}
+
+/// fa.assetVendor — generováno z definice objektu
+model FaAssetVendor {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  assetId   String   @map("asset_id") @db.Uuid
+  vendorId  String   @map("vendor_id") @db.Uuid
+  note      String?  @db.VarChar(255)
+  active    Boolean  @default(true)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("FaAssetVendor_company", fields: [companyId], references: [id], onDelete: Restrict)
+  asset   FaAsset    @relation("FaAssetVendor_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  vendor  ApVendor   @relation("FaAssetVendor_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, assetId, vendorId])
+  @@index([tenantId, companyId])
+  @@index([assetId])
+  @@index([vendorId])
+  @@index([tenantId, companyId, vendorId])
+  @@map("fa_asset_vendor")
+}
+
+/// fa.workReport — generováno z definice objektu
+model FaWorkReport {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  reportNum   String   @map("report_num") @db.VarChar(20)
+  assetId     String   @map("asset_id") @db.Uuid
+  vendorId    String?  @map("vendor_id") @db.Uuid
+  date        DateTime @default(now()) @db.Date
+  description String   @db.VarChar(255)
+  hours       Decimal? @db.Decimal(18, 4)
+  material    String?
+  amount      Decimal? @db.Decimal(18, 2)
+  senderName  String?  @map("sender_name") @db.VarChar(120)
+  status      String   @default("submitted") @db.VarChar(40)
+  decidedBy   String?  @map("decided_by") @db.VarChar(36)
+  decision    String?  @db.VarChar(255)
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("FaWorkReport_company", fields: [companyId], references: [id], onDelete: Restrict)
+  asset   FaAsset    @relation("FaWorkReport_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  vendor  ApVendor?  @relation("FaWorkReport_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, reportNum])
+  @@index([tenantId, companyId])
+  @@index([assetId])
+  @@index([vendorId])
+  @@index([tenantId, companyId, assetId, date])
+  @@index([tenantId, companyId, vendorId])
+  @@map("fa_work_report")
 }
 
 /// qa.feature — generováno z definice objektu
