@@ -10,6 +10,7 @@ import { getSession } from "@/server/auth";
 import { inTenant } from "@/server/data";
 import { getT } from "@/server/i18n";
 import { fieldsMeta, hiddenFields } from "@/server/ui";
+import { pragueParts } from "@/lib/prague";
 
 const MAX_ROWS = 50_000;
 const PAGE = 2_000;
@@ -83,7 +84,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ objectId
       if (v === null || v === undefined || v === "") values[c.name] = null;
       else if (c.kind === "decimal" || c.kind === "int") values[c.name] = Number(v);
       else if (c.kind === "date") values[c.name] = new Date(`${v}T00:00:00Z`);
-      else if (c.kind === "datetime") values[c.name] = new Date(String(v));
+      else if (c.kind === "datetime") {
+        // Excel zobrazí čas buňky tak, jak je v UTC → pražský místní čas
+        const p = pragueParts(new Date(String(v)));
+        values[c.name] = new Date(Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s));
+      }
       else values[c.name] = displayValue(c, r, s.lang);
     }
     ws.addRow(values);

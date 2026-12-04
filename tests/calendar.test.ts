@@ -77,6 +77,18 @@ describe("kalendář – opakování a .ics", () => {
   });
 });
 
+describe("datum a čas z textu", () => {
+  it("český i ISO zápis v pražském čase, s posunem jak je, nesmysl = null", async () => {
+    const { parsePragueDateTime } = await import("@/lib/prague");
+    expect(parsePragueDateTime("15. 1. 2027 9:00")?.toISOString()).toBe("2027-01-15T08:00:00.000Z");
+    expect(parsePragueDateTime("6.7.2027 17:30")?.toISOString()).toBe("2027-07-06T15:30:00.000Z");
+    expect(parsePragueDateTime("2027-07-06 17:30")?.toISOString()).toBe("2027-07-06T15:30:00.000Z");
+    expect(parsePragueDateTime("2027-07-06")?.toISOString()).toBe("2027-07-05T22:00:00.000Z");
+    expect(parsePragueDateTime("2027-07-06T15:30:00.000Z")?.toISOString()).toBe("2027-07-06T15:30:00.000Z");
+    expect(parsePragueDateTime("zítra")).toBeNull();
+  });
+});
+
 describe("kalendář – databáze", () => {
   it("výchozí kalendář, uložení, import .ics, výskyty a pozvánka každému zvlášť", async () => {
     const { createPrisma } = await import("@/server/db");
@@ -111,6 +123,19 @@ describe("kalendář – databáze", () => {
     const camps = (await listRecords(T, "gab.event", { filter: { uid: "imp-1@x" } }, client)).rows;
     expect(camps).toHaveLength(1);
     expect(camps[0].title).toBe("Letní tábor");
+
+    // import seznamu událostí do kalendáře (Excel / CSV): datum a čas v pražském čase, opakování popiskem
+    const { importRecords, parseCsv } = await import("@/server/import");
+    const csv = parseCsv("Název;Začátek;Konec;Místo;Opakování;Opakovat do\nSchůzka rodičů;15. 1. 2027 18:00;15. 1. 2027 19:30;Klubovna;;\nTrénink;2027-07-06 17:00;;Hřiště;Týdně;31. 8. 2027\n");
+    const rep = await importRecords(T, "gab.event", csv, { dryRun: false, lang: "cs", fixed: { calendarId: cals[0].id } }, client);
+    expect(rep.errors).toEqual([]);
+    expect(rep.created).toBe(2);
+    const meet = (await listRecords(T, "gab.event", { filter: { title: "Schůzka rodičů" } }, client)).rows[0];
+    expect(new Date(String(meet.start)).toISOString()).toBe(pragueToUtc(2027, 1, 15, 18).toISOString());
+    expect(new Date(String(meet.end)).toISOString()).toBe(pragueToUtc(2027, 1, 15, 19, 30).toISOString());
+    const train = (await listRecords(T, "gab.event", { filter: { title: "Trénink" } }, client)).rows[0];
+    expect(new Date(String(train.start)).toISOString()).toBe(pragueToUtc(2027, 7, 6, 17).toISOString());
+    expect([train.repeat, String(train.repeatUntil).slice(0, 10), train.calendarId]).toEqual(["weekly", "2027-08-31", cals[0].id]);
 
     // pozvánka: seznam Vedoucí + adresa navíc → každému vlastní e-mail s .ics
     await saveRecord(T, "int.connection", null, { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true }, undefined, client);

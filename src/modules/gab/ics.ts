@@ -2,6 +2,9 @@
  * Kalendář: opakování událostí a formát iCalendar (.ics, RFC 5545) – export, pozvánky e-mailem a import.
  * Čisté funkce bez databáze. Časy se ukládají jako okamžik (UTC); celodenní událost = pražský den.
  */
+import { pragueDay, pragueParts, pragueToUtc, TZ } from "@/lib/prague";
+
+export { pragueDay, pragueParts, pragueToUtc };
 
 export type Repeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
 
@@ -25,34 +28,7 @@ export interface Occurrence {
   end: Date;
 }
 
-const TZ = "Europe/Prague";
 const MAX_OCCURRENCES = 1000;
-
-/** Pražské datum a čas okamžiku. */
-export function pragueParts(d: Date): { y: number; m: number; d: number; h: number; mi: number; s: number } {
-  const f = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
-  return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour, mi: +p.minute, s: +p.second };
-}
-
-/** Pražský místní čas → okamžik (letní / zimní čas podle data). */
-export function pragueToUtc(y: number, m: number, d: number, h = 0, mi = 0, s = 0): Date {
-  const guess = Date.UTC(y, m - 1, d, h, mi, s);
-  // posun Prahy v daném okamžiku; dvakrát kvůli přechodu času
-  let t = guess;
-  for (let i = 0; i < 2; i++) {
-    const p = pragueParts(new Date(t));
-    const asUtc = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s);
-    t = guess - (asUtc - t);
-  }
-  return new Date(t);
-}
-
-/** pražský den okamžiku jako YYYY-MM-DD */
-export function pragueDay(d: Date): string {
-  const p = pragueParts(d);
-  return `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
-}
 
 /** Konec události: zadaný, jinak celodenní = konec dne, jinak +1 hodina. */
 function endOf(e: CalEvent, start: Date): Date {

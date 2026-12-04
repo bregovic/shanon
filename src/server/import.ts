@@ -28,6 +28,7 @@ import { imageMime, safeFileName } from "./docuref";
 import { defaultStorage, storageFor } from "./storage";
 import { isXls, parseXls } from "./xls";
 import { unzipFiles, zipFiles } from "./zip";
+import { parsePragueDateTime, pragueParts } from "@/lib/prague";
 
 export const IMPORT_MAX_ROWS = 5000;
 
@@ -190,7 +191,10 @@ export async function parseXlsx(buf: Buffer): Promise<ImportTable> {
         v === null || v === undefined
           ? ""
           : v instanceof Date
-            ? v.toISOString().slice(0, 10)
+            ? // Excel drží místní čas buňky jako UTC: bez času jen datum, s časem „RRRR-MM-DD HH:MM“ (pražský čas)
+              v.toISOString().slice(11, 16) === "00:00"
+              ? v.toISOString().slice(0, 10)
+              : `${v.toISOString().slice(0, 10)} ${v.toISOString().slice(11, 16)}`
             : typeof v === "object" && "result" in v
               ? String(v.result ?? "")
               : typeof v === "object" && "text" in v
@@ -282,6 +286,11 @@ export function cellValue(f: FieldDef, raw: string, lang: Lang): [unknown, strin
       const m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(v);
       const iso = /^(\d{4}-\d{2}-\d{2})[T ]\d{1,2}:\d{2}/.exec(v);
       return [m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : iso ? iso[1] : v, null];
+    }
+    case "datetime": {
+      // datum a čas v pražském čase (15. 1. 2027 9:00, 2027-01-15 09:00); samotné datum = půlnoc
+      const d = parsePragueDateTime(v);
+      return d ? [d.toISOString(), null] : [v, "@SYS:InvalidDate"];
     }
     case "bool": {
       if (v === "✓" || v === "✔") return [true, null]; // zaškrtnuté v exportu do Excelu
@@ -591,6 +600,12 @@ function templateCell(f: FieldDef, r: RecordData, name: string, lang: Lang): str
     case "date": {
       const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v instanceof Date ? v.toISOString() : String(v));
       return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]}` : String(v);
+    }
+    case "datetime": {
+      const d = new Date(v instanceof Date ? v : String(v));
+      if (Number.isNaN(d.getTime())) return String(v);
+      const p = pragueParts(d);
+      return `${p.d}.${p.m}.${p.y} ${p.h}:${String(p.mi).padStart(2, "0")}`;
     }
     case "decimal":
       return lang === "cs" ? String(v).replace(".", ",") : String(v);

@@ -43,7 +43,8 @@ export const calendar = defineObject({
   list: ["name", "isDefault", "color"],
   form: [{ label: "@GAB:Calendar", fields: ["name", "isDefault", "color", "description"] }],
   defaultSort: { field: "name", dir: "asc" },
-  lines: [{ object: "gab.event", field: "calendarId", label: "@GAB:Events", owned: false }],
+  // události patří kalendáři: přidat, upravit i importovat (Excel / CSV) přímo tady, smažou se s kalendářem
+  lines: [{ object: "gab.event", field: "calendarId", label: "@GAB:Events", columns: ["start", "end", "title", "location", "repeat", "subjectId"] }],
   actions: [
     { id: "importIcs", label: "@GAB:CalendarImport", upload: ".ics,text/calendar" },
     { id: "exportIcs", label: "@GAB:CalendarExport", download: true },
