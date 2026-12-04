@@ -418,10 +418,11 @@ export function RefCombobox({
 }) {
   const router = useRouter();
   // Ctrl+Enter / Ctrl+klik = karta odkazovaného záznamu (Esc tam vrátí zpět)
+  // prázdné pole = seznam číselníku (založit chybějící hodnotu, např. skupinu odběratelů)
   const openRef = async () => {
-    if (!value) return;
     await onBeforeOpen?.();
-    navigateGuarded(router, refLink(f, value));
+    const href = value ? refLink(f, value) : f.refHref;
+    if (href) navigateGuarded(router, href);
   };
   const [query, setQuery] = useState(title);
   const [open, setOpen] = useState(false);
@@ -514,7 +515,7 @@ export function RefCombobox({
         ))}
       </Combobox>
       {/* proskok na odkazovaný záznam (číselník, nastavení, subjekt…) */}
-      {value && !compact && <OpenRef href={refLink(f, value)} label={openLabel} />}
+      {!compact && f.refHref && <OpenRef href={value ? refLink(f, value) : f.refHref} label={openLabel} />}
     </div>
   );
 }

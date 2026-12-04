@@ -226,7 +226,8 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
 - Číselné řady modulu se v jeho Nastavení ukážou samy (z `numberSeqs`, odkaz
   `?filter.usedFor=<modul>.*`). Seznam objektu umí filtr z odkazu `?filter.<pole>=<výraz>`.
 - Odkaz na číselník (cíl bez řádků/akcí) vede do seznamu `?focus=<id>` s vybraným
-  řádkem (`refLink`), doklad na svou stránku.
+  řádkem (`refLink`), doklad na svou stránku. Tlačítko Otevřít je u každého odkazu, i prázdného
+  (pak vede na seznam cíle — chybějící hodnotu jde hned založit).
 - Duplikovat (`src/server/duplicate.ts`, obecně): bez polí unikátního klíče (kromě
   odkazů), čísla z řady, readOnly, obrázků a tajných údajů. Doklad s číselnou řadou
   se zkopíruje rovnou i s vlastními řádky (`lines[].copy: false` = nekopírovat,
