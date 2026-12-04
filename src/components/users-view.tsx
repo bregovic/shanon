@@ -77,6 +77,10 @@ type Labels = Record<
   | "userCompanies"
   | "access"
   | "companyAdmin"
+  | "companyAdd"
+  | "companyRemove"
+  | "companyNone"
+  | "rolesNone"
   | "password"
   | "passwordHelp"
   | "user"
@@ -110,15 +114,11 @@ const useStyles = makeStyles({
     marginTop: "8px",
     borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
   },
-  company: {
-    padding: "8px 12px",
-    borderRadius: tokens.borderRadiusMedium,
-    backgroundColor: tokens.colorNeutralBackground2,
-    display: "flex",
-    flexDirection: "column",
-    gap: "4px",
-  },
-  roles: { display: "flex", flexDirection: "column", paddingLeft: "28px" },
+  ctable: { borderCollapse: "collapse", width: "100%", fontSize: tokens.fontSizeBase200 },
+  cth: { textAlign: "left", fontWeight: tokens.fontWeightSemibold, padding: "4px 6px", color: tokens.colorNeutralForeground3, borderBottom: `1px solid ${tokens.colorNeutralStroke2}` },
+  ctd: { padding: "2px 6px", borderBottom: `1px solid ${tokens.colorNeutralStroke3}`, verticalAlign: "middle" },
+  roleDrop: { minWidth: "0", width: "100%" },
+  cadd: { display: "flex", gap: "8px", alignItems: "center" },
 });
 
 export function UsersView({
@@ -356,37 +356,82 @@ export function UsersView({
                 {!edit.superUser && (
                   <>
                     <div className={s.section}>{labels.userCompanies}</div>
-                    {companies.map((c) => {
-                      const a = assignment(c.id);
-                      return (
-                        <div key={c.id} className={s.company}>
-                          <Checkbox
-                            label={<Text weight="semibold">{c.label}</Text>}
-                            checked={!!a}
-                            onChange={(_, d) => setAssignment(c.id, d.checked ? { companyId: c.id, admin: false, roleIds: [] } : null)}
-                          />
-                          {a && (
-                            <div className={s.roles}>
-                              <Switch label={labels.companyAdmin} checked={a.admin} onChange={(_, d) => setAssignment(c.id, { ...a, admin: d.checked })} />
-                              {!a.admin &&
-                                roles.map((r) => (
-                                  <Checkbox
-                                    key={r.id}
-                                    label={r.label}
-                                    checked={a.roleIds.includes(r.id)}
-                                    onChange={(_, d) =>
-                                      setAssignment(c.id, {
-                                        ...a,
-                                        roleIds: d.checked ? [...a.roleIds, r.id] : a.roleIds.filter((x) => x !== r.id),
-                                      })
-                                    }
-                                  />
-                                ))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                    {/* přidělené firmy jako malá tabulka: firma, správce firmy, role; další se přidá výběrem */}
+                    {edit.companies.length ? (
+                      <table className={s.ctable}>
+                        <thead>
+                          <tr>
+                            <th className={s.cth}>{labels.companies}</th>
+                            <th className={s.cth}>{labels.companyAdmin}</th>
+                            <th className={s.cth}>{labels.roles}</th>
+                            <th className={s.cth} />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {companies
+                            .filter((c) => assignment(c.id))
+                            .map((c) => {
+                              const a = assignment(c.id)!;
+                              const names = roles.filter((r) => a.roleIds.includes(r.id)).map((r) => r.label);
+                              return (
+                                <tr key={c.id}>
+                                  <td className={s.ctd}>{c.label}</td>
+                                  <td className={s.ctd}>
+                                    <Switch aria-label={labels.companyAdmin} checked={a.admin} onChange={(_, d) => setAssignment(c.id, { ...a, admin: d.checked })} />
+                                  </td>
+                                  <td className={s.ctd}>
+                                    {a.admin ? (
+                                      <Text size={200}>—</Text>
+                                    ) : (
+                                      <Dropdown
+                                        className={s.roleDrop}
+                                        size="small"
+                                        multiselect
+                                        aria-label={labels.roles}
+                                        placeholder={labels.rolesNone}
+                                        value={names.join(", ")}
+                                        selectedOptions={a.roleIds}
+                                        onOptionSelect={(_, d) => setAssignment(c.id, { ...a, roleIds: d.selectedOptions })}
+                                      >
+                                        {roles.map((r) => (
+                                          <Option key={r.id} value={r.id}>
+                                            {r.label}
+                                          </Option>
+                                        ))}
+                                      </Dropdown>
+                                    )}
+                                  </td>
+                                  <td className={s.ctd}>
+                                    <Button size="small" appearance="subtle" icon={<Delete24Regular />} title={labels.companyRemove} aria-label={labels.companyRemove} onClick={() => setAssignment(c.id, null)} />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <Text size={200}>{labels.companyNone}</Text>
+                    )}
+                    {companies.some((c) => !assignment(c.id)) && (
+                      <div className={s.cadd}>
+                        <Dropdown
+                          size="small"
+                          placeholder={`${labels.companyAdd}…`}
+                          value=""
+                          selectedOptions={[]}
+                          aria-label={labels.companyAdd}
+                          onOptionSelect={(_, d) => d.optionValue && setAssignment(d.optionValue, { companyId: d.optionValue, admin: false, roleIds: [] })}
+                        >
+                          {companies
+                            .filter((c) => !assignment(c.id))
+                            .map((c) => (
+                              <Option key={c.id} value={c.id}>
+                                {c.label}
+                              </Option>
+                            ))}
+                        </Dropdown>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

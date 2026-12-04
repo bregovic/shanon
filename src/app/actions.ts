@@ -159,6 +159,28 @@ export async function moduleDisablePreviewAction(id: string): Promise<{ id: stri
 }
 
 /** Zapnutí / vypnutí rozšíření ve vybrané firmě (Správa systému → Rozšíření). */
+/** Rozšíření ve firmě: uložit řádek tabulky (firma, od, do, aktivní). */
+export async function saveExtensionCompanyAction(extensionId: string, row: { companyId: string; validFrom: string | null; validTo: string | null; active: boolean }): Promise<ActionResult> {
+  const s = await requireAdmin();
+  const t = await getT(s.lang, s.ctx.tenantId);
+  if (!s.superUser || !s.companies.some((c) => c.id === row.companyId)) return { ok: false, message: t("@SYS:NoAccess") };
+  const { saveCompanyExtension } = await import("@/server/company-modules");
+  const r = await saveCompanyExtension(s.ctx, extensionId, row, s.lang);
+  revalidatePath("/", "layout");
+  if (r === "ok") return { ok: true, data: undefined };
+  return { ok: false, message: t(r === "deps" ? "@SYS:ExtensionMissingModules" : r === "period" ? "@SYS:ExtensionPeriod" : "@SYS:InvalidValue") };
+}
+
+/** Rozšíření ve firmě: odebrat řádek (data rozšíření zůstanou). */
+export async function removeExtensionCompanyAction(extensionId: string, companyId: string): Promise<ActionResult> {
+  const s = await requireAdmin();
+  const t = await getT(s.lang, s.ctx.tenantId);
+  if (!s.superUser || !s.companies.some((c) => c.id === companyId)) return { ok: false, message: t("@SYS:NoAccess") };
+  await setCompanyExtension(s.ctx, companyId, extensionId, false, s.lang);
+  revalidatePath("/", "layout");
+  return { ok: true, data: undefined };
+}
+
 export async function toggleExtensionAction(form: FormData) {
   const s = await requireAdmin();
   const companyId = String(form.get("company"));

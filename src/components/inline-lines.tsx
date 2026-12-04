@@ -47,7 +47,7 @@ export interface LineBalance {
 const useStyles = makeStyles({
   wrap: { overflow: "auto", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, backgroundColor: tokens.colorNeutralBackground1 },
   // pevné rozvržení: krátké sloupce drží svou šířku, zbylé místo dostane text
-  table: { borderCollapse: "collapse", width: "100%", tableLayout: "fixed", fontSize: tokens.fontSizeBase200 },
+  table: { borderCollapse: "collapse", tableLayout: "fixed", fontSize: tokens.fontSizeBase200 },
   sortable: { cursor: "pointer", userSelect: "none", ":hover": { backgroundColor: tokens.colorNeutralBackground2Hover } },
   filter: { display: "flex", gap: "8px", alignItems: "center", marginBottom: "6px" },
   th: {
@@ -105,13 +105,11 @@ interface Column {
   label: string;
   fields: FieldMeta[];
   width: number;
-  /** nejdelší text (popis): bere zbylou šířku, `width` je jen minimum */
-  flex?: boolean;
 }
 
 /**
  * Šířka sloupce mřížky podle typu pole: krátké pevné údaje (datum, číslo, kód) úzce, odkaz středně, text podle
- * délky; nejdelší textový sloupec pak dostane zbylé místo (viz `flex`).
+ * délky; nejdelší textový sloupec má pevnou čitelnou šířku (`TEXT_WIDTH`).
  */
 function columnWidth(f: FieldMeta): number {
   if (f.kind === "bool") return 56;
@@ -124,6 +122,9 @@ function columnWidth(f: FieldMeta): number {
   const len = f.maxLength ?? 60;
   return len <= 10 ? 80 : len <= 20 ? 104 : len <= 60 ? 160 : 220;
 }
+
+/** šířka hlavního textového sloupce (popis řádku) */
+const TEXT_WIDTH = 320;
 
 /** Odkaz v mřížce: účet hlavní knihy jen číslem („911000 · Fond darů“ → „911000“). */
 const gridTitle = (f: FieldMeta, title: string) => (f.refObject === "gl.account" ? title.split(" · ")[0] : title);
@@ -266,10 +267,11 @@ export function InlineLines({
           width: columnWidth(f),
         });
     }
-    // nejdelší textový sloupec (popis, text) bere zbylou šířku tabulky
+    // nejdelší textový sloupec (popis, text) je nejširší, ale jen na pohodlně čitelnou šířku —
+    // mřížka se neroztahuje přes celou obrazovku (zbytek zůstane vpravo volný)
     const texts = out.filter((c) => c.fields[0].kind === "string" && (c.fields[0].maxLength ?? 0) >= 100);
     const wide = texts.sort((a, b) => (b.fields[0].maxLength ?? 0) - (a.fields[0].maxLength ?? 0))[0];
-    if (wide) wide.flex = true;
+    if (wide) wide.width = TEXT_WIDTH;
     return out;
   }, [metas, parentField]);
 
@@ -727,7 +729,7 @@ export function InlineLines({
         </div>
       )}
       <div className={s.wrap} style={{ maxHeight: "calc(100vh - 260px)" }}>
-        <table className={s.table} style={{ minWidth: columns.reduce((a, c) => a + c.width, 60) }}>
+        <table className={s.table} style={{ width: columns.reduce((a, c) => a + c.width, (readOnly ? 0 : 32) + (dims ? 72 : 40)) }}>
           <thead>
             <tr>
               {!readOnly && (
@@ -744,7 +746,7 @@ export function InlineLines({
                 <th
                   key={c.key}
                   className={`${s.th} ${s.sortable} ${c.fields[0].kind === "decimal" ? s.num : ""}`}
-                  style={c.flex ? undefined : { width: c.width }}
+                  style={{ width: c.width }}
                   onClick={() => toggleSort(c.key)}
                   aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                   title={labels.sortHint ?? "Seřadit (klikněte znovu pro opačné pořadí, potřetí zrušit)"}

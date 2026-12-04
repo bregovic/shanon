@@ -1,4 +1,5 @@
 import { helpFor } from "@/server/help";
+import { ModuleUnavailable } from "@/components/unavailable";
 import { notFound } from "next/navigation";
 import { ObjectListView } from "@/components/object-list-view";
 import { coerce } from "@/core/validate";
@@ -31,7 +32,9 @@ export default async function ObjectListPage({ params, searchParams }: { params:
   );
   const s = await requireSession();
   const def = registry.objects.get(`${module}.${object}`);
-  if (!def || !s.ctx.modules.has(module)) notFound();
+  if (!def) notFound();
+  // modul vypnutý v aktuální firmě: nabídnout firmu, kde zapnutý je
+  if (!s.ctx.modules.has(module)) return <ModuleUnavailable s={s} moduleId={module} />;
   const t = await getT(s.lang, s.ctx.tenantId);
   if (!can(s.ctx.perms, def.id, "read")) {
     return <p style={{ padding: 24 }}>{t("@SYS:NoAccess")}</p>;

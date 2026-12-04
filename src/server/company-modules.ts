@@ -8,7 +8,7 @@ import { dependencyClosure, extensionModule } from "@/core/module";
 import type { Lang } from "@/core/labels";
 import { registry } from "@/registry";
 import { inTenant, type Ctx } from "./data";
-import { companyExtensions, companyModules, enableCompanyModules, extensionAvailable } from "./modules";
+import { companyExtensions, companyModules, enableCompanyModules, extensionAvailable, extensionInForce } from "./modules";
 import { prisma } from "./db";
 import { setupCompany } from "./setup";
 import { copyDatTemplates } from "./dat";
@@ -38,6 +38,45 @@ export async function enableModulesWithSetup(ctx: Ctx, companyId: string, ids: s
  * které zakládá jen chybějící. Vypnutí data rozšíření nemaže — po opětovném zapnutí se vrátí i s nastavením.
  * Vrací false, když rozšíření tenant nesmí použít nebo firmě chybí potřebné moduly.
  */
+/** Řádek rozšíření ve firmě: platnost od–do (prázdné = bez omezení) a Aktivní. */
+export interface CompanyExtensionRow {
+  companyId: string;
+  validFrom: string | null;
+  validTo: string | null;
+  active: boolean;
+}
+
+/**
+ * Uložit rozšíření ve firmě (Správa systému → Rozšíření, tabulka firem): založí nebo upraví řádek. Firma bez
+ * potřebných modulů = "deps", konec před začátkem = "period". Platí-li rozšíření dnes, doplní se výchozí nastavení
+ * jeho modulu (číselné řady, tiskové šablony…).
+ */
+export async function saveCompanyExtension(ctx: Ctx, extensionId: string, row: CompanyExtensionRow, lang: Lang = "cs", client: PrismaClient = prisma): Promise<"ok" | "unknown" | "deps" | "period"> {
+  const x = registry.extensions.get(extensionId);
+  if (!x || !extensionAvailable(extensionId, ctx.tenantId)) return "unknown";
+  const day = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00.000Z`) : null);
+  const validFrom = day(row.validFrom);
+  const validTo = day(row.validTo);
+  if (validFrom && validTo && validTo < validFrom) return "period";
+  const tenantId = ctx.tenantId;
+  const companyId = row.companyId;
+  const tenantMods = (await client.sysTenantModule.findMany({ where: { tenantId }, select: { moduleId: true } })).map((m) => m.moduleId);
+  const current = await companyModules(tenantId, companyId, tenantMods, client);
+  if (!x.dependsOn.every((d) => current.has(d))) return "deps";
+  await client.sysCompanyExtension.upsert({
+    where: { companyId_extensionId: { companyId, extensionId } },
+    create: { tenantId, companyId, extensionId, validFrom, validTo, active: row.active },
+    update: { validFrom, validTo, active: row.active },
+  });
+  const inForce = await client.sysCompanyExtension.count({ where: { tenantId, companyId, extensionId, ...extensionInForce() } });
+  const own = extensionModule(x);
+  if (inForce && own && (own.setup || own.numberSeqs?.length || own.jobs?.length || own.printables?.length)) {
+    const { modules, extensions } = await companyExtensions(tenantId, companyId, current, client);
+    await inTenant({ ...ctx, companyId, modules, extensions }, (s) => setupCompany(s.sys().api(), new Set([own.id]), lang), client);
+  }
+  return "ok";
+}
+
 export async function setCompanyExtension(ctx: Ctx, companyId: string, extensionId: string, enable: boolean, lang: Lang = "cs", client: PrismaClient = prisma): Promise<boolean> {
   const x = registry.extensions.get(extensionId);
   if (!x || !extensionAvailable(extensionId, ctx.tenantId)) return false;
@@ -49,7 +88,7 @@ export async function setCompanyExtension(ctx: Ctx, companyId: string, extension
   const tenantMods = (await client.sysTenantModule.findMany({ where: { tenantId }, select: { moduleId: true } })).map((m) => m.moduleId);
   const current = await companyModules(tenantId, companyId, tenantMods, client);
   if (!x.dependsOn.every((d) => current.has(d))) return false;
-  await client.sysCompanyExtension.createMany({ data: [{ tenantId, companyId, extensionId }], skipDuplicates: true });
+  await client.sysCompanyExtension.upsert({ where: { companyId_extensionId: { companyId, extensionId } }, create: { tenantId, companyId, extensionId }, update: { active: true, validFrom: null, validTo: null } });
   const own = extensionModule(x);
   if (own && (own.setup || own.numberSeqs?.length || own.jobs?.length || own.printables?.length)) {
     const { modules, extensions } = await companyExtensions(tenantId, companyId, current, client);

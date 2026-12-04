@@ -7,8 +7,8 @@ import { buildRegistry, defineExtension, extensionModule } from "@/core/module";
 import { createPrisma } from "@/server/db";
 import { inTenant, objectActions } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { setCompanyExtension } from "@/server/company-modules";
-import { companyExtensions, companyModules, extensionAvailable, moduleSet } from "@/server/modules";
+import { saveCompanyExtension, setCompanyExtension } from "@/server/company-modules";
+import { companiesWithModule, companyExtensions, companyModules, extensionAvailable, moduleSet } from "@/server/modules";
 import { registry } from "@/registry";
 
 const client = createPrisma();
@@ -33,6 +33,26 @@ describe("rozšíření", () => {
     // neznámé rozšíření nejde zapnout
     expect(await setCompanyExtension(T, a, "neexistuje", true, "cs", client)).toBe(false);
     expect(extensionAvailable("subject-rating", T.tenantId)).toBe(true);
+    // stránka vypnutého modulu nabídne firmy, kde zapnutý je
+    expect((await companiesWithModule(T.tenantId, [a, b], "gab", client)).sort()).toEqual([a, b].sort());
+    expect(await companiesWithModule(T.tenantId, [], "gab", client)).toEqual([]);
+
+    // tabulka firem: platnost od–do a Aktivní (řádek zůstává, rozšíření se nepočítá)
+    const has = async () => (await companyExtensions(T.tenantId, a, await mods(a), client)).extensions.has("subject-rating");
+    const row = (validFrom: string | null, validTo: string | null, active = true) => saveCompanyExtension(T, "subject-rating", { companyId: a, validFrom, validTo, active }, "cs", client);
+    expect(await row(null, null)).toBe("ok");
+    expect(await has()).toBe(true);
+    expect(await row("2020-01-01", "2020-12-31")).toBe("ok");
+    expect(await has()).toBe(false);
+    expect(await row("2099-01-01", null)).toBe("ok");
+    expect(await has()).toBe(false);
+    expect(await row("2020-01-01", null, false)).toBe("ok");
+    expect(await has()).toBe(false);
+    expect(await row("2020-01-01", null)).toBe("ok");
+    expect(await has()).toBe(true);
+    expect(await row("2021-01-01", "2020-01-01")).toBe("period");
+    expect(await client.sysCompanyExtension.count({ where: { companyId: a, extensionId: "subject-rating" } })).toBe(1);
+    expect(await saveCompanyExtension(T, "neexistuje", { companyId: a, validFrom: null, validTo: null, active: true }, "cs", client)).toBe("unknown");
   });
 
   it("modul rozšíření, tlačítka na objektech jádra, soukromé rozšíření", () => {

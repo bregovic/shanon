@@ -1,4 +1,5 @@
 import { helpFor } from "@/server/help";
+import { ModuleUnavailable } from "@/components/unavailable";
 import { notFound } from "next/navigation";
 import { ModuleWorkspace, type WorkspaceColumn } from "@/components/module-workspace";
 import { registry } from "@/registry";
@@ -17,7 +18,9 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
   const { module } = await params;
   const s = await requireSession();
   const mod = registry.modules.get(module);
-  if (!mod || !visibleModules(s).includes(mod)) notFound();
+  if (!mod) notFound();
+  if (!s.ctx.modules.has(module)) return <ModuleUnavailable s={s} moduleId={module} />;
+  if (!visibleModules(s).includes(mod)) notFound();
   const t = await getT(s.lang, s.ctx.tenantId);
 
   const entries = moduleMenu(s, t, mod);

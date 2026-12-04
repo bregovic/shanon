@@ -1,4 +1,5 @@
 import { helpFor } from "@/server/help";
+import { ModuleUnavailable } from "@/components/unavailable";
 import { notFound, redirect } from "next/navigation";
 import { ObjectDetailView, type LineSpec } from "@/components/object-detail-view";
 import type { RecordData } from "@/core/module";
@@ -23,7 +24,9 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   const copy = sp.copy;
   const s = await requireSession();
   const def = registry.objects.get(`${module}.${object}`);
-  if (!def || !s.ctx.modules.has(module)) notFound();
+  if (!def) notFound();
+  // modul vypnutý v aktuální firmě: nabídnout firmu, kde zapnutý je
+  if (!s.ctx.modules.has(module)) return <ModuleUnavailable s={s} moduleId={module} />;
   if (def.scope === "company" && !s.ctx.companyId) notFound();
   if (!can(s.ctx.perms, def.id, "read")) notFound();
   const mayWrite = can(s.ctx.perms, def.id, "write");
