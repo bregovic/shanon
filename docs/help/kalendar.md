@@ -23,8 +23,8 @@ s vlastní barvou; událost bez vybraného kalendáře přijde do výchozího.
 
 ## Pozvánka e-mailem
 
-Na záložce **Pozvánka** vyberte **rozesílací seznam** (záznam adresáře, jehož e-mailové kontakty dostanou pozvánku,
-např. Vedoucí) a / nebo vepište **další adresy** oddělené středníkem. **Poslat pozvánku** pošle každému
+Na záložce **Pozvánka** vyberte **distribuční seznam** (Adresář → Distribuční seznamy, např. Vedoucí;
+odhlášení členové nic nedostanou) a / nebo vepište **další adresy** oddělené středníkem. **Poslat pozvánku** pošle každému
 pozvanému vlastní e-mail poštou firmy ([Odesílání e-mailem](/help/posta)) s přílohou `pozvanka.ics` – příjemce si
 událost jedním klikem přidá do Google, Outlooku i telefonu. Po změně události pošlete pozvánku znovu: kalendáře
 pozvaných událost aktualizují, nepřidají druhou.

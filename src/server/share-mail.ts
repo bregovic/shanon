@@ -7,6 +7,7 @@ import "server-only";
 import { isEmail } from "@/core/edt";
 import { UserError, type RecordData } from "@/core/module";
 import type { FieldDef } from "@/core/object";
+import { mailingListEmails } from "@/modules/gab/mailing-list";
 import { registry } from "@/registry";
 import { getRecord, inTenant, listRecords, type Ctx } from "./data";
 import { getT } from "./i18n";
@@ -14,7 +15,7 @@ import { sendMail } from "./mail";
 import { publicUrl } from "./system-mail";
 
 /**
- * E-maily záznamu adresáře (rozesílací seznam, např. subjekt „Vedoucí“ s kontakty): kontakty druhu e-mail
+ * E-maily záznamu adresáře (Poslat e-mailem → Z adresáře): kontakty druhu e-mail
  * a e-mail subjektu. Čte se s právy uživatele (bez práva na adresář chyba).
  */
 export async function subjectEmails(ctx: Ctx, subjectId: string): Promise<{ name: string; emails: string[] }> {
@@ -23,6 +24,11 @@ export async function subjectEmails(ctx: Ctx, subjectId: string): Promise<{ name
   const contacts = (await listRecords(ctx, "gab.contact", { filter: { subjectId, kind: "email" }, pageSize: 500 })).rows;
   const all = [String(s.email ?? ""), ...contacts.map((c) => String(c.value ?? ""))].map((x) => x.trim().toLowerCase()).filter((x) => isEmail(x));
   return { name: String(s.name ?? ""), emails: [...new Set(all)] };
+}
+
+/** E-maily distribučního seznamu (bez odhlášených). */
+export async function listEmails(ctx: Ctx, listId: string): Promise<{ name: string; emails: string[] }> {
+  return inTenant(ctx, (s) => mailingListEmails(s.sys().api(), listId));
 }
 
 /** nejvýš tolik adres v jednom odeslání */
@@ -102,9 +108,9 @@ export async function shareMailDraft(ctx: Ctx, objectId: string, id: string, fie
   const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
   const company = await companyName(ctx);
   const p = { url, company, title: String(rec.title || rec.name || company) };
-  // rozesílací seznam na záznamu (portál: Vedoucí…) = výchozí adresáti; bez práva na adresář prázdné
+  // distribuční seznam na záznamu (portál: Vedoucí…) = výchozí adresáti; bez práva na adresář prázdné
   const listId = shareField(objectId, field).share!.listField ? String(rec[shareField(objectId, field).share!.listField!] ?? "") : "";
-  const to = listId ? ((await subjectEmails(ctx, listId).catch(() => null))?.emails ?? []).join("; ") : "";
+  const to = listId ? ((await listEmails(ctx, listId).catch(() => null))?.emails ?? []).join("; ") : "";
   return { subject: fill(t(texts.subject), p), body: fill(t(texts.body), p), url, to };
 }
 

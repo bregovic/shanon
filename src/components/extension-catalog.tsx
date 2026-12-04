@@ -4,6 +4,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Dropdown, Input, makeStyles, Option, Switch, Text, tokens } from "@fluentui/react-components";
+import { DateInput } from "./date-input";
 import { Add16Regular, Delete16Regular } from "@fluentui/react-icons";
 import { removeExtensionCompanyAction, saveExtensionCompanyAction } from "@/app/actions";
 import { ModuleIcon } from "./icons";
@@ -197,10 +198,10 @@ function CompanyTable({ card, labels, busy, onSave, onRemove }: { card: Extensio
               <tr key={`${r.companyId}|${r.validFrom}|${r.validTo}`}>
                 <td className={s.td}>{card.companyLabels[r.companyId] ?? r.companyId}</td>
                 <td className={s.td}>
-                  <Input className={s.date} size="small" type="date" aria-label={labels.from} defaultValue={r.validFrom ?? ""} disabled={busy} onBlur={(e) => (e.target.value || null) !== r.validFrom && onSave({ ...plain(r), validFrom: e.target.value || null })} />
+                  <DateInput className={s.date} size="small" aria-label={labels.from} value={r.validFrom} disabled={busy} onChange={(iso) => iso !== r.validFrom && onSave({ ...plain(r), validFrom: iso })} />
                 </td>
                 <td className={s.td}>
-                  <Input className={s.date} size="small" type="date" aria-label={labels.to} defaultValue={r.validTo ?? ""} disabled={busy} onBlur={(e) => (e.target.value || null) !== r.validTo && onSave({ ...plain(r), validTo: e.target.value || null })} />
+                  <DateInput className={s.date} size="small" aria-label={labels.to} value={r.validTo} disabled={busy} onChange={(iso) => iso !== r.validTo && onSave({ ...plain(r), validTo: iso })} />
                 </td>
                 <td className={s.td}>
                   <Switch aria-label={labels.active} checked={r.active} disabled={busy} onChange={(_, d) => onSave({ ...plain(r), active: d.checked })} />

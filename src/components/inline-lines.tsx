@@ -19,7 +19,7 @@ import { DimsDialog, DimsEditor, type LineDims } from "./dims-dialog";
 import { deleteRecordsAction, listAction, previewRecordAction, saveRecordAction } from "@/app/actions";
 import { triggersPreview } from "./use-preview";
 import type { FieldMeta } from "@/lib/meta";
-import { formatDateInput } from "@/lib/date-input";
+import { formatDateInput, formatDateTimeInput } from "@/lib/date-input";
 import { DateInput } from "./date-input";
 import { RecordForm, RefCombobox, type Values } from "./record-form";
 
@@ -509,7 +509,7 @@ export function InlineLines({
       c.fields
         .map((f) => {
           const v = r.values[f.name];
-          return f.kind === "ref" ? (r.titles[f.name] ?? "") : f.kind === "enum" ? (f.options?.find((o) => o.value === v)?.label ?? "") : f.kind === "date" ? formatDateInput(v, lang) : String(v ?? "");
+          return f.kind === "ref" ? (r.titles[f.name] ?? "") : f.kind === "enum" ? (f.options?.find((o) => o.value === v)?.label ?? "") : f.kind === "date" ? formatDateInput(v, lang) : f.kind === "datetime" ? formatDateTimeInput(v, lang) : String(v ?? "");
         })
         .join(" "),
     [lang],
@@ -580,7 +580,7 @@ export function InlineLines({
       if (triggersPreview(f.kind)) previewRow(row.key);
     };
     if (readOnly || f.readOnly) {
-      const shown = f.kind === "ref" ? gridTitle(f, row.titles[f.name] ?? "") : f.kind === "date" ? formatDateInput(v, lang) : f.kind === "enum" ? f.options?.find((o) => o.value === v)?.label : f.kind === "decimal" && v !== null && v !== undefined && v !== "" ? nf.format(Number(v)) : v;
+      const shown = f.kind === "ref" ? gridTitle(f, row.titles[f.name] ?? "") : f.kind === "date" ? formatDateInput(v, lang) : f.kind === "datetime" ? formatDateTimeInput(v, lang) : f.kind === "enum" ? f.options?.find((o) => o.value === v)?.label : f.kind === "decimal" && v !== null && v !== undefined && v !== "" ? nf.format(Number(v)) : v;
       return (
         <div className={`${s.ro} ${f.kind === "decimal" ? s.num : ""}`} title={f.kind === "ref" ? (row.titles[f.name] ?? undefined) : undefined}>
           {String(shown ?? "")}
@@ -610,7 +610,8 @@ export function InlineLines({
       case "bool":
         return <Checkbox checked={!!v} onChange={(_, d) => set(!!d.checked)} aria-label={f.label} />;
       case "date":
-        return <DateInput size="small" autoComplete="off" lang={lang} value={(v as string) ?? null} onChange={(iso) => set(iso)} {...common} aria-label={f.label} />;
+      case "datetime":
+        return <DateInput size="small" autoComplete="off" lang={lang} time={f.kind === "datetime"} value={(v as string) ?? null} onChange={(iso) => set(iso)} {...common} aria-label={f.label} />;
       case "decimal":
       case "int":
         return <Input size="small" inputMode="decimal" autoComplete="off" value={v === null || v === undefined ? "" : String(v)} input={{ style: { textAlign: "right" } }} onChange={(_, d) => set(d.value)} {...common} aria-label={f.label} />;

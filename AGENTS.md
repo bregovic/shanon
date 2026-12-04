@@ -33,6 +33,10 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
   tabulky jsou v `prisma/base.prisma`.
 - Pole používá existující typ z `Edts` nebo vlastní `defineEdt` — ne vlastní
   délky a validace přímo u pole.
+  Než založíš nový EDT nebo label, hledej v `Edts` a v labelech SYS (`Code`, `Name`, `SortOrder`, `Price`…):
+  kopie se stejnou délkou a popiskem v modulu = chyba (jeden typ = jedna změna všude). Label pole
+  dávej jen tam, kde se liší od popisku EDT. Pomocné funkce formátu (datum, čas, symboly) jsou
+  v `src/lib/` (`date-input`, `prague`) a u formátu (`bank/gpc.ts`) — nepsat znovu.
 - Žádné kruhové importy mezi soubory modulů (A importuje B a B importuje A): produkční
   bundler je sloučí a importované funkce můžou být při volání nedefinované (500 jen v produkci,
   testy to neodhalí). Obsluhu dej do souboru, který importuje, ne naopak; kontrola

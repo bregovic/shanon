@@ -4,7 +4,7 @@ module: bank
 objects: bank.statement, bank.statementLine, bank.importLog, bank.account, bank.postingRule
 order: 10
 video: 02-banka-vypis
-summary: Hromadný import GPC, kontrola návaznosti, párování plateb a deník hlavní knihy z výpisů.
+summary: Hromadný import GPC, BEST (KB .okm) a CSV, kontrola návaznosti, párování plateb a deník hlavní knihy z výpisů.
 ---
 ## Jednou na začátku
 
@@ -24,7 +24,8 @@ Specifikace KB je připravená. Pro jinou banku založte novou podle jejího vzo
 
 ## Každý měsíc
 
-1. Stáhněte z internetového bankovnictví výpisy ve formátu **GPC** (ABO), nebo v **CSV** – např. Komerční banka „KB+, výpis v CSV“.
+1. Stáhněte z internetového bankovnictví výpisy ve formátu **GPC** (ABO), **BEST** z Komerční banky (MojeBanka:
+   soubory `.okm` / `.kmo` po dnech, klidně celý stažený **ZIP** – výpis má číslo s rokem, např. *2026/007*), nebo v **CSV** – např. Komerční banka „KB+, výpis v CSV“.
 2. [Hromadný import výpisů](/bank/import) – vyberte nebo přetáhněte všechny soubory najednou a dejte **Načíst**.
 3. Prohlédněte výsledek (nebo později [Importované výpisy](/bank/importLog)):
    - **Načteno** – v pořádku,

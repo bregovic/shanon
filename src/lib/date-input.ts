@@ -4,6 +4,8 @@
  * „15.11.“, „15.11.26“, „15/11/2026“, ISO „2026-11-15“. Vrací ISO datum, null pro
  * prázdné, undefined pro neplatné.
  */
+import { pragueParts, pragueToUtc } from "./prague";
+
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 function make(y: number, m: number, d: number): string | undefined {
@@ -42,4 +44,42 @@ export function formatDateInput(v: unknown, lang: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ""));
   if (!m) return "";
   return lang === "en" ? `${m[3]}/${m[2]}/${m[1]}` : `${+m[3]}.${+m[2]}.${m[1]}`;
+}
+
+/** „9“, „930“, „0930“, „9:30“, „9.30“ → [hodina, minuta]; jinak undefined. */
+function parseTime(s: string): [number, number] | undefined {
+  const m = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(s);
+  if (!m) return undefined;
+  const [h, mi] = [+m[1], +(m[2] ?? 0)];
+  return h < 24 && mi < 60 ? [h, mi] : undefined;
+}
+
+/**
+ * Datum a čas (pražský čas): datum se zkratkami jako `parseDateInput`, čas za mezerou („d+1 9“, „1512 18:30“,
+ * „15.12.2026 9:00“); samotný čas („14:00“) změní jen čas. Bez času zůstane dosavadní čas (`current`), jinak 0:00.
+ * Vrací ISO okamžik, null pro prázdné, undefined pro neplatné.
+ */
+export function parseDateTimeInput(text: string, current?: string | null, today = new Date()): string | null | undefined {
+  const s = text.trim();
+  if (!s) return null;
+  const cur = current ? pragueParts(new Date(current)) : null;
+  const tokens = s.split(/\s+/);
+  const timeOnly = tokens.length === 1 && s.includes(":") ? parseTime(s) : undefined;
+  const time = timeOnly ?? (tokens.length > 1 ? parseTime(tokens[tokens.length - 1]) : undefined);
+  if (tokens.length > 1 && !time) return undefined;
+  const day = timeOnly ? (cur ? `${cur.y}-${cur.m}-${cur.d}` : parseDateInput("d", today)) : parseDateInput((time ? tokens.slice(0, -1) : tokens).join(" "), today);
+  if (!day) return undefined;
+  const [y, m, d] = day.split("-").map(Number);
+  const [h, mi] = time ?? (cur ? [cur.h, cur.mi] : [0, 0]);
+  return pragueToUtc(y, m, d, h, mi).toISOString();
+}
+
+/** ISO okamžik → pražské datum a čas podle jazyka (cs 15.11.2026 9:30, en 15/11/2026 09:30). */
+export function formatDateTimeInput(v: unknown, lang: string): string {
+  if (!v) return "";
+  const t = new Date(String(v));
+  if (Number.isNaN(t.getTime())) return "";
+  const p = pragueParts(t);
+  const mm = String(p.mi).padStart(2, "0");
+  return lang === "en" ? `${String(p.d).padStart(2, "0")}/${String(p.m).padStart(2, "0")}/${p.y} ${String(p.h).padStart(2, "0")}:${mm}` : `${p.d}.${p.m}.${p.y} ${p.h}:${mm}`;
 }

@@ -378,6 +378,8 @@ model SysCompany {
   gabContact_company               GabContact[]               @relation("GabContact_company")
   gabCalendar_company              GabCalendar[]              @relation("GabCalendar_company")
   gabEvent_company                 GabEvent[]                 @relation("GabEvent_company")
+  gabMailingList_company           GabMailingList[]           @relation("GabMailingList_company")
+  gabMailingListMember_company     GabMailingListMember[]     @relation("GabMailingListMember_company")
   glParameters_company             GlParameters[]             @relation("GlParameters_company")
   glSystemAccount_company          GlSystemAccount[]          @relation("GlSystemAccount_company")
   glDimension_company              GlDimension[]              @relation("GlDimension_company")
@@ -1047,21 +1049,19 @@ model GabSubject {
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy      String?   @map("updated_by") @db.Uuid
 
-  company                  SysCompany         @relation("GabSubject_company", fields: [companyId], references: [id], onDelete: Restrict)
-  gabBankAccount_subject   GabBankAccount[]   @relation("GabBankAccount_subject")
-  gabAddress_subject       GabAddress[]       @relation("GabAddress_subject")
-  gabContact_subject       GabContact[]       @relation("GabContact_subject")
-  gabEvent_subject         GabEvent[]         @relation("GabEvent_subject")
-  gabEvent_list            GabEvent[]         @relation("GabEvent_list")
-  glDimensionValue_subject GlDimensionValue[] @relation("GlDimensionValue_subject")
-  taxTrans_subject         TaxTrans[]         @relation("TaxTrans_subject")
-  arCustomer_subject       ArCustomer[]       @relation("ArCustomer_subject")
-  apVendor_subject         ApVendor[]         @relation("ApVendor_subject")
-  cashVoucher_subject      CashVoucher[]      @relation("CashVoucher_subject")
-  intPortal_mailList       IntPortal[]        @relation("IntPortal_mailList")
-  intDocument_subject      IntDocument[]      @relation("IntDocument_subject")
-  intMail_list             IntMail[]          @relation("IntMail_list")
-  hrEmployee_subject       HrEmployee[]       @relation("HrEmployee_subject")
+  company                      SysCompany             @relation("GabSubject_company", fields: [companyId], references: [id], onDelete: Restrict)
+  gabBankAccount_subject       GabBankAccount[]       @relation("GabBankAccount_subject")
+  gabAddress_subject           GabAddress[]           @relation("GabAddress_subject")
+  gabContact_subject           GabContact[]           @relation("GabContact_subject")
+  gabEvent_subject             GabEvent[]             @relation("GabEvent_subject")
+  gabMailingListMember_subject GabMailingListMember[] @relation("GabMailingListMember_subject")
+  glDimensionValue_subject     GlDimensionValue[]     @relation("GlDimensionValue_subject")
+  taxTrans_subject             TaxTrans[]             @relation("TaxTrans_subject")
+  arCustomer_subject           ArCustomer[]           @relation("ArCustomer_subject")
+  apVendor_subject             ApVendor[]             @relation("ApVendor_subject")
+  cashVoucher_subject          CashVoucher[]          @relation("CashVoucher_subject")
+  intDocument_subject          IntDocument[]          @relation("IntDocument_subject")
+  hrEmployee_subject           HrEmployee[]           @relation("HrEmployee_subject")
 
   @@index([tenantId, companyId])
   @@map("gab_subject")
@@ -1239,16 +1239,70 @@ model GabEvent {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy   String?   @map("updated_by") @db.Uuid
 
-  company  SysCompany   @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
-  calendar GabCalendar? @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
-  subject  GabSubject?  @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
-  list     GabSubject?  @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
+  company  SysCompany      @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
+  calendar GabCalendar?    @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
+  subject  GabSubject?     @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  list     GabMailingList? @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([calendarId])
   @@index([subjectId])
   @@index([listId])
   @@map("gab_event")
+}
+
+/// gab.mailingList — generováno z definice objektu
+model GabMailingList {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  name        String   @db.VarChar(120)
+  description String?
+  active      Boolean  @default(true)
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company                   SysCompany             @relation("GabMailingList_company", fields: [companyId], references: [id], onDelete: Restrict)
+  gabEvent_list             GabEvent[]             @relation("GabEvent_list")
+  gabMailingListMember_list GabMailingListMember[] @relation("GabMailingListMember_list")
+  intPortal_mailList        IntPortal[]            @relation("IntPortal_mailList")
+  intMail_list              IntMail[]              @relation("IntMail_list")
+
+  @@unique([tenantId, companyId, name])
+  @@index([tenantId, companyId])
+  @@map("gab_mailing_list")
+}
+
+/// gab.mailingListMember — generováno z definice objektu
+model GabMailingListMember {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  listId       String   @map("list_id") @db.Uuid
+  email        String?  @db.VarChar(254)
+  name         String?  @db.VarChar(120)
+  subjectId    String?  @map("subject_id") @db.Uuid
+  unsubscribed Boolean  @default(false)
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  company SysCompany     @relation("GabMailingListMember_company", fields: [companyId], references: [id], onDelete: Restrict)
+  list    GabMailingList @relation("GabMailingListMember_list", fields: [listId], references: [id], onDelete: Restrict)
+  subject GabSubject?    @relation("GabMailingListMember_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, listId, email])
+  @@index([tenantId, companyId])
+  @@index([listId])
+  @@index([subjectId])
+  @@map("gab_mailing_list_member")
 }
 
 /// gl.parameters — generováno z definice objektu
@@ -5010,7 +5064,7 @@ model IntPortal {
   updatedBy        String?  @map("updated_by") @db.Uuid
 
   company                SysCompany        @relation("IntPortal_company", fields: [companyId], references: [id], onDelete: Restrict)
-  mailList               GabSubject?       @relation("IntPortal_mailList", fields: [mailListId], references: [id], onDelete: Restrict)
+  mailList               GabMailingList?   @relation("IntPortal_mailList", fields: [mailListId], references: [id], onDelete: Restrict)
   agreementGroup         ArGroup?          @relation("IntPortal_agreementGroup", fields: [agreementGroupId], references: [id], onDelete: Restrict)
   bankAccount            BankAccount?      @relation("IntPortal_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   tariffGroup            InvItemGroup?     @relation("IntPortal_tariffGroup", fields: [tariffGroupId], references: [id], onDelete: Restrict)
@@ -5274,11 +5328,11 @@ model IntMail {
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?   @map("updated_by") @db.Uuid
 
-  company        SysCompany     @relation("IntMail_company", fields: [companyId], references: [id], onDelete: Restrict)
-  list           GabSubject?    @relation("IntMail_list", fields: [listId], references: [id], onDelete: Restrict)
-  parent         IntMail?       @relation("IntMail_parent", fields: [parentId], references: [id], onDelete: Restrict)
-  connection     IntConnection? @relation("IntMail_connection", fields: [connectionId], references: [id], onDelete: Restrict)
-  intMail_parent IntMail[]      @relation("IntMail_parent")
+  company        SysCompany      @relation("IntMail_company", fields: [companyId], references: [id], onDelete: Restrict)
+  list           GabMailingList? @relation("IntMail_list", fields: [listId], references: [id], onDelete: Restrict)
+  parent         IntMail?        @relation("IntMail_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  connection     IntConnection?  @relation("IntMail_connection", fields: [connectionId], references: [id], onDelete: Restrict)
+  intMail_parent IntMail[]       @relation("IntMail_parent")
 
   @@index([tenantId, companyId])
   @@index([listId])

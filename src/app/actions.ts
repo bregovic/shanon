@@ -1996,7 +1996,7 @@ export async function shareMailDraftAction(objectId: string, id: string, field: 
   }
 }
 
-/** Poslat e-mailem → Z adresáře: e-maily vybraného záznamu adresáře (rozesílací seznam). */
+/** Poslat e-mailem → Z adresáře: e-maily vybraného záznamu adresáře. */
 export async function subjectEmailsAction(subjectId: string): Promise<ActionResult<{ name: string; emails: string[] }>> {
   const s = await requireSession();
   try {

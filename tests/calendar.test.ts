@@ -139,8 +139,8 @@ describe("kalendář – databáze", () => {
 
     // pozvánka: seznam Vedoucí + adresa navíc → každému vlastní e-mail s .ics
     await saveRecord(T, "int.connection", null, { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true }, undefined, client);
-    const list = await saveRecord(T, "gab.subject", null, { name: "Vedoucí", type: "person" }, undefined, client);
-    for (const value of ["jana@oddil.cz", "petr@oddil.cz"]) await saveRecord(T, "gab.contact", null, { subjectId: list.id, kind: "email", value }, undefined, client);
+    const list = await saveRecord(T, "gab.mailingList", null, { name: "Vedoucí" }, undefined, client);
+    for (const email of ["jana@oddil.cz", "petr@oddil.cz"]) await saveRecord(T, "gab.mailingListMember", null, { listId: list.id, email }, undefined, client);
     await saveRecord(T, "gab.event", String(ev.id), { listId: list.id, attendees: "host@jinde.cz" }, undefined, client);
     const r = await sendEventInvite(T, String(ev.id), client);
     expect(r?.message).toContain("3");

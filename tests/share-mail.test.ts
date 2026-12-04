@@ -49,8 +49,14 @@ describe("hromadná zpráva s rozesílacím seznamem", () => {
     const run = Date.now().toString(36);
     const T = (await provisionTenant(client, { code: `t-list-${run}`, name: "L", adminEmail: `list-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "ar", "int"], company: { code: "L", name: "Oddíl" } })).ctx;
     await saveRecord(T, "int.connection", null, { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true }, undefined, client);
-    const list = await saveRecord(T, "gab.subject", null, { name: "Vedoucí", type: "person" }, undefined, client);
-    for (const value of ["jana@oddil.cz", "petr@oddil.cz"]) await saveRecord(T, "gab.contact", null, { subjectId: list.id, kind: "email", value }, undefined, client);
+    // distribuční seznam: e-mail přímo, e-mail doplněný ze záznamu adresáře, odhlášený člen nic nedostane
+    const list = await saveRecord(T, "gab.mailingList", null, { name: "Vedoucí" }, undefined, client);
+    const petr = await saveRecord(T, "gab.subject", null, { name: "Petr Novák", type: "person", email: "Petr@oddil.cz" }, undefined, client);
+    await saveRecord(T, "gab.mailingListMember", null, { listId: list.id, email: "jana@oddil.cz" }, undefined, client);
+    const pm = await saveRecord(T, "gab.mailingListMember", null, { listId: list.id, subjectId: petr.id }, undefined, client);
+    expect([pm.email, pm.name]).toEqual(["petr@oddil.cz", "Petr Novák"]);
+    await saveRecord(T, "gab.mailingListMember", null, { listId: list.id, email: "pryc@oddil.cz", unsubscribed: true }, undefined, client);
+    await expect(saveRecord(T, "gab.mailingListMember", null, { listId: list.id }, undefined, client)).rejects.toThrow();
 
     // kopie se seznamem nejde
     const bad = await saveRecord(T, "int.mail", null, { subject: "Schůzka", body: "Ahoj", listId: list.id, mailCc: "x@oddil.cz" }, undefined, client);

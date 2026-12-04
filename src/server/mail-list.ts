@@ -1,6 +1,6 @@
 /**
- * Odeslání e-mailu z Odeslané pošty (akce Odeslat). S rozesílacím seznamem (`int.mail.listId`, záznam adresáře
- * s e-mailovými kontakty) dostane každý adresát vlastní zprávu: řádky Adresáti (`parentId`) se založí, odešlou
+ * Odeslání e-mailu z Odeslané pošty (akce Odeslat). S distribučním seznamem (`int.mail.listId`, gab.mailingList,
+ * bez odhlášených členů) dostane každý adresát vlastní zprávu: řádky Adresáti (`parentId`) se založí, odešlou
  * jednotlivě a hromadná zpráva je Odeslaná, až když odešly všechny. Opakované Odeslat pošle jen neodeslané.
  * Bez seznamu obyčejné `sendMail`.
  */
@@ -11,7 +11,7 @@ import { parseAddresses } from "@/modules/int/mail";
 import { inTenant, type Ctx } from "./data";
 import { getT } from "./i18n";
 import { sendMail } from "./mail";
-import { subjectEmails } from "./share-mail";
+import { listEmails } from "./share-mail";
 
 /** nejvýš tolik adresátů jedné hromadné zprávy */
 export const LIST_MAX = 300;
@@ -26,7 +26,7 @@ export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient
   }
   if (m.status === "sent") throw new UserError("@SYS:Locked");
   if (String(m.mailCc ?? "").trim()) throw new UserError("@INT:MailListCc");
-  const list = m.listId ? await subjectEmails(ctx, String(m.listId)) : { emails: [] as string[] };
+  const list = m.listId ? await listEmails(ctx, String(m.listId)) : { emails: [] as string[] };
   const emails = [...new Set([...parseAddresses(m.mailTo).map((x) => x.toLowerCase()), ...list.emails])];
   if (!emails.length) throw new UserError("@INT:MailNoRecipient");
   if (emails.length > LIST_MAX) throw new UserError("@INT:MailListTooMany", { n: String(emails.length), max: String(LIST_MAX) });

@@ -90,7 +90,7 @@ export function BankImportView(p: {
               ref={input}
               type="file"
               multiple
-              accept=".gpc,.txt,.abo,.csv"
+              accept=".gpc,.txt,.abo,.csv,.okm,.kmo,.zip"
               hidden
               onChange={(e) => {
                 const picked = Array.from(e.target.files ?? []);

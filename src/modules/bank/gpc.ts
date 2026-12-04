@@ -66,7 +66,8 @@ function date(s: string): string | null {
   return `20${y}-${m}-${d}`;
 }
 
-const clean = (s: string) => {
+/** pole bez úvodních nul a mezer (účet, symbol); prázdné = null */
+export const clean = (s: string) => {
   const v = s.replace(/^0+/, "").trim();
   return v === "" ? null : v;
 };

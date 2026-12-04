@@ -1,5 +1,5 @@
 /**
- * Hromadný import výpisů (GPC): soubor může obsahovat víc výpisů různých
+ * Hromadný import výpisů (GPC, BEST z KB i v ZIPu, CSV): soubor může obsahovat víc výpisů různých
  * účtů. Každý výpis se přiřadí firmě a bankovnímu účtu podle čísla účtu
  * (jen firmy, které uživatel spravuje, jinak aktuální), zkontroluje se
  * (součty, duplicita, návaznost zůstatku, chybějící čísla) a zapíše do
@@ -9,7 +9,8 @@ import { fromCents } from "@/core/money";
 import { UserError, type RecordData } from "@/core/module";
 import { can } from "@/core/security";
 import { autoMatch, gpcAccountKey, recalcStatement } from "@/modules/bank/handlers";
-import { checkStatement, decodeGpc, parseGpc, type GpcStatement } from "@/modules/bank/gpc";
+import { checkStatement, type GpcStatement } from "@/modules/bank/gpc";
+import { parseFixedStatements } from "@/modules/bank/best";
 import { accountFromFileName, csvMatchesAccount, decodeText, matchesFormat, parseCsvStatement, toCsvFormat, type CsvStatement } from "@/modules/bank/csv-statement";
 import { checkStatementChain } from "@/modules/bank/payments";
 import type { AppSession } from "./auth";
@@ -34,12 +35,7 @@ export async function importStatementsBulk(s: AppSession, file: { name: string; 
     );
   const t = (sess: { sys(): { eventCtx(o: string): { t: (r: string, p?: Record<string, string>) => string } } }) => sess.sys().eventCtx("bank.statement").t;
 
-  let statements: GpcStatement[];
-  try {
-    statements = parseGpc(decodeGpc(file.data));
-  } catch {
-    statements = [];
-  }
+  let statements: GpcStatement[] = parseFixedStatements(file.data);
   // CSV: specifikace výpisu (začátek souboru / maska názvu) a účet podle IBAN, čísla nebo názvu souboru
   const csvHits = new Map<GpcStatement, { companyId: string; companyCode: string; acc: RecordData }>();
   let csvError: string | null = null;

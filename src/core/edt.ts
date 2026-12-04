@@ -107,6 +107,8 @@ export const Edts = {
   AmountCur: defineEdt({ id: "AmountCur", kind: "decimal", label: "@SYS:AmountCur", precision: 18, scale: 2, align: "right", noTotal: true }),
   Percent: defineEdt({ id: "Percent", kind: "decimal", label: "@SYS:Percent", precision: 7, scale: 4, align: "right", noTotal: true }),
   Int: defineEdt({ id: "Int", kind: "int", label: "@SYS:Number", align: "right" }),
+  /** pořadí v číselníku (menší dřív) */
+  SortOrder: defineEdt({ id: "SortOrder", kind: "int", label: "@SYS:SortOrder", align: "right" }),
   Email: defineEdt({
     id: "Email",
     kind: "string",

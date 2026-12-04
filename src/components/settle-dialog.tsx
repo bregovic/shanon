@@ -35,6 +35,7 @@ import {
 import { settleSaveAction, settleViewAction } from "@/app/actions";
 import type { SettleView } from "@/server/journal-settle";
 import type { SettleCriteria } from "@/modules/gl/settlement";
+import { DateInput } from "./date-input";
 
 const useStyles = makeStyles({
   surface: { maxWidth: "min(1100px, 96vw)", width: "100%" },
@@ -180,10 +181,10 @@ export function SettleDialog({ lineId, open, onClose, onSaved, lang }: { lineId:
                 <Input value={crit.amount ?? ""} onChange={(_, d) => setC({ amount: d.value })} inputMode="decimal" />
               </Field>
               <Field label={T.SettleDateFrom}>
-                <Input type="date" value={crit.dateFrom ?? ""} onChange={(_, d) => setC({ dateFrom: d.value })} />
+                <DateInput value={crit.dateFrom} onChange={(iso) => setC({ dateFrom: iso ?? "" })} />
               </Field>
               <Field label={T.SettleDateTo}>
-                <Input type="date" value={crit.dateTo ?? ""} onChange={(_, d) => setC({ dateTo: d.value })} />
+                <DateInput value={crit.dateTo} onChange={(iso) => setC({ dateTo: iso ?? "" })} />
               </Field>
               <Field label={T.SettleSearchText}>
                 <Input value={crit.text ?? ""} onChange={(_, d) => setC({ text: d.value })} />

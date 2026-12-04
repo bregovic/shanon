@@ -15,7 +15,8 @@ import { fromCents, sumCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
 import { qrGlAccount } from "./qr-account";
 import { accountingCurrencyId, convertLines, postVoucher, type PostingLine } from "@/modules/gl/posting";
-import { checkStatement, decodeGpc, parseGpc } from "./gpc";
+import { checkStatement } from "./gpc";
+import { parseFixedStatements } from "./best";
 import type { GpcStatement } from "./gpc";
 import { advanceAccount, recordAdvancePayment } from "@/modules/tax/orders";
 import { activateScheduleByPayment, agreementAdvancePaid, agreementInvoicePaid, awaitingScheduleByVs } from "@/modules/tax/agreements";
@@ -218,14 +219,9 @@ async function unlinkStatementJournals(data: DataApi, by: { statementId?: string
   for (const s of sts) if (s.journalId) await data.update("bank.statement", String(s.id), { journalId: null });
 }
 
-/** Import GPC: kontrola součtů, kontrola účtu, výpis s řádky, automatické párování. */
+/** Import výpisu (GPC, BEST z KB, CSV podle specifikace): kontrola součtů, kontrola účtu, výpis s řádky, automatické párování. */
 export async function importStatement(data: DataApi, account: RecordData, file: Buffer, fileName = ""): Promise<string[]> {
-  let statements: GpcStatement[] = [];
-  try {
-    statements = parseGpc(decodeGpc(file));
-  } catch {
-    statements = [];
-  }
+  let statements: GpcStatement[] = parseFixedStatements(file);
   // CSV podle specifikace výpisu na účtu
   if (!statements.length && account.statementFormatId) {
     const fmt = await data.get("bank.statementFormat", String(account.statementFormatId));

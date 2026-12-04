@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
 import { getRecord, listRecords, runAction, saveRecord } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { parseDateInput } from "@/lib/date-input";
+import { formatDateTimeInput, parseDateInput, parseDateTimeInput } from "@/lib/date-input";
 
 const client = createPrisma();
 const run = Date.now().toString(36);
@@ -32,6 +32,25 @@ describe("zadání data jako v AX", () => {
   ])("%s → %s", (input, out) => expect(parseDateInput(input, today)).toBe(out));
   it("neplatné", () => {
     for (const x of ["31.2.", "32", "abc", "1.13.2026", "2902"]) expect(parseDateInput(x, today)).toBeUndefined();
+  });
+});
+
+describe("zadání data a času (pražský čas)", () => {
+  const today = new Date(2026, 10, 15);
+  const prg = (v: string | null | undefined) => (v ? formatDateTimeInput(v, "cs") : v);
+  it.each([
+    ["d+1 9", null, "16.11.2026 9:00"],
+    ["d+1 930", null, "16.11.2026 9:30"],
+    ["1512 18:30", null, "15.12.2026 18:30"],
+    ["15.7.2026 9:00", null, "15.7.2026 9:00"],
+    ["d+1", "2026-11-15T13:30:00.000Z", "16.11.2026 14:30"],
+    ["16:45", "2026-11-20T08:00:00.000Z", "20.11.2026 16:45"],
+    ["d", null, "15.11.2026 0:00"],
+  ])("%s (dosud %s) → %s", (input, cur, out) => expect(prg(parseDateTimeInput(input, cur, today))).toBe(out));
+  it("letní čas a neplatné", () => {
+    expect(parseDateTimeInput("15.7.2026 9:00", null, today)).toBe("2026-07-15T07:00:00.000Z");
+    for (const x of ["d+1 25:00", "abc 9", "31.2. 9"]) expect(parseDateTimeInput(x, null, today)).toBeUndefined();
+    expect(parseDateTimeInput("", null, today)).toBeNull();
   });
 });
 

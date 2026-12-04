@@ -383,7 +383,7 @@ export const mail = defineObject({
     mailTo: { edt: Str("MailTo", "@INT:MailTo", 500) },
     mailCc: { edt: Str("MailCc", "@INT:MailCc", 500) },
     /** rozesílací seznam (záznam adresáře s e-maily kontaktů): každý adresát dostane vlastní zprávu (řádky Adresáti) */
-    listId: { edt: refEdt("gab.subject", "@INT:MailList"), optionalRef: true, help: "@INT:MailListHelp" },
+    listId: { edt: refEdt("gab.mailingList", "@INT:MailList"), optionalRef: true, help: "@INT:MailListHelp" },
     /** zpráva jednomu adresátovi z rozesílacího seznamu → hromadná zpráva */
     parentId: { edt: refEdt("int.mail", "@INT:MailParent"), readOnly: true },
     subject: { edt: Str("MailSubject", "@INT:Subject", 250), mandatory: true },
@@ -600,7 +600,7 @@ export const portal = defineObject({
     active: { edt: Edts.NoYes, label: "@INT:PortalActive", default: true },
     purpose: { edt: enumEdt(PortalPurpose), mandatory: true, default: "documents" },
     /** rozesílací seznam (záznam adresáře): výchozí adresáti odkazu E-mailem */
-    mailListId: { edt: refEdt("gab.subject", "@INT:MailList"), optionalRef: true, help: "@INT:PortalMailListHelp" },
+    mailListId: { edt: refEdt("gab.mailingList", "@INT:MailList"), optionalRef: true, help: "@INT:PortalMailListHelp" },
     /** smlouva: znění, které zájemce potvrzuje (uloží se ke smlouvě), skupina nových odběratelů */
     agreementTerms: { edt: Edts.Notes, label: "@INT:PortalAgreementTerms", help: "@INT:PortalAgreementTermsHelp" },
     agreementGroupId: { edt: refEdt("ar.group", "@INT:PortalAgreementGroup"), optionalRef: true },
@@ -1332,9 +1332,9 @@ export default defineModule({
       Mail: "E-mail",
       Mails: "Odeslaná pošta",
       MailTo: "Komu",
-      MailList: "Rozesílací seznam",
-      MailListHelp: "Záznam adresáře, jehož e-mailové kontakty dostanou zprávu – každý adresát vlastní (o ostatních neví). Lze kombinovat s adresami v Komu.",
-      PortalMailListHelp: "Záznam adresáře (např. Vedoucí), jehož e-maily se předvyplní při rozeslání odkazu E-mailem.",
+      MailList: "Distribuční seznam",
+      MailListHelp: "Distribuční seznam (Adresář) – každý člen dostane vlastní zprávu (o ostatních neví), odhlášení nic. Lze kombinovat s adresami v Komu.",
+      PortalMailListHelp: "Distribuční seznam (např. Vedoucí), jehož e-maily se předvyplní při rozeslání odkazu E-mailem.",
       MailParent: "Hromadná zpráva",
       MailRecipients: "Adresáti",
       MailListCc: "U rozesílacího seznamu se kopie nepoužívá – adresy dejte do Komu.",
@@ -2163,8 +2163,8 @@ export default defineModule({
       Mails: "Sent mail",
       MailTo: "To",
       MailList: "Mailing list",
-      MailListHelp: "A directory record whose e-mail contacts receive the message – each recipient gets their own copy. Can be combined with addresses in To.",
-      PortalMailListHelp: "A directory record (e.g. Leaders) whose e-mails are prefilled when sending the link by e-mail.",
+      MailListHelp: "Mailing list (Directory) – each member gets their own copy, unsubscribed members nothing. Can be combined with addresses in To.",
+      PortalMailListHelp: "A mailing list (e.g. Leaders) whose e-mails are prefilled when sending the link by e-mail.",
       MailParent: "Bulk message",
       MailRecipients: "Recipients",
       MailListCc: "Copies are not used with a mailing list – put the addresses into To.",

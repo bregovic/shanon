@@ -332,13 +332,9 @@ function FieldInput({
     case "date":
       control = disabled ? <Input value={v ? displayValue(f, { [f.name]: v }, "cs") : ""} readOnly style={roStyle} /> : <DateInput value={v} disabled={false} onChange={(iso) => onChange(f.name, iso ?? "")} />;
       break;
-    case "datetime": {
-      const local = v ? new Date(new Date(v).getTime() - new Date(v).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-      control = (
-        disabled ? <Input value={v ? displayValue(f, { [f.name]: v }, "cs") : ""} readOnly style={roStyle} /> : <Input type="datetime-local" value={local} onChange={(_, d) => onChange(f.name, d.value ? new Date(d.value).toISOString() : "")} />
-      );
+    case "datetime":
+      control = disabled ? <Input value={v ? displayValue(f, { [f.name]: v }, "cs") : ""} readOnly style={roStyle} /> : <DateInput time value={v} disabled={false} onChange={(iso) => onChange(f.name, iso ?? "")} />;
       break;
-    }
     case "ref":
       if (disabled) {
         // zamčený odkaz = odkaz na záznam, ne rozbalovací pole

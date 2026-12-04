@@ -3,7 +3,7 @@
  * Pole jsou v `ext` subjektu — tabulka adresáře ani core se nemění, vše je v tomto souboru.
  * Kdo z Vydry dosáhne 18 let (datum narození v adresáři), přejde do Bobrů: při uložení a denní úlohou.
  */
-import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
+import { Edts, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { defineExtension, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { pragueDay } from "@/lib/prague";
@@ -22,8 +22,6 @@ export const Troop = defineEnum({
   ],
 });
 
-const RankCode = defineEdt({ id: "XfgtRankCode", kind: "string", label: "@SYS:Code", maxLength: 20, transform: "upper" });
-
 /** Číselník hodností (Nováček, Plavčík…) — po firmách, sdílet jde virtuální společností. */
 const rank = defineObject({
   id: "xfgt.rank",
@@ -33,9 +31,9 @@ const rank = defineObject({
   scope: "company",
   shareable: true,
   fields: {
-    code: { edt: RankCode, mandatory: true },
+    code: { edt: Edts.Code, mandatory: true },
     name: { edt: Edts.Name, mandatory: true },
-    sortOrder: { edt: Edts.Int, label: "@XFGT:SortOrder", default: 0 },
+    sortOrder: { edt: Edts.SortOrder, default: 0 },
     active: { edt: Edts.NoYes, default: true },
   },
   titleField: "code",
@@ -130,7 +128,6 @@ export default defineExtension({
         "• Obě pole jsou v importu, šabloně a exportu adresáře do Excelu.",
       Rank: "Hodnost",
       Ranks: "Hodnosti",
-      SortOrder: "Pořadí",
       Troop: "Oddíl",
       TroopVydra: "Vydra",
       TroopBobr: "Bobr",
@@ -148,7 +145,6 @@ export default defineExtension({
         "• Both fields are in the directory import, template and Excel export.",
       Rank: "Rank",
       Ranks: "Ranks",
-      SortOrder: "Order",
       Troop: "Troop",
       TroopVydra: "Otter",
       TroopBobr: "Beaver",

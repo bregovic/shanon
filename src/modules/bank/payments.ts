@@ -155,6 +155,8 @@ export async function checkStatementChain(data: DataApi, st: RecordData, t: (r: 
   // výpis za období (CSV z bankovnictví): pořadí podle data, čísla se nekontrolují
   const period = (x: RecordData) => /^\d{8}-\d{8}$/.test(String(x.statementNum));
   const num = (x: RecordData) => (period(x) ? Number(String(x.statementNum).slice(0, 8)) : Number(String(x.statementNum).replace(/\D/g, "")) || 0);
+  // gap: číslo výpisu v roce (BEST „2026/007“ → 7), jinak celé číslo
+  const seq = (x: RecordData) => Number(/^\d{4}\/(\d+)$/.exec(String(x.statementNum))?.[1] ?? num(x));
   const prev = period(st)
     ? all.filter((x) => x.id !== st.id && String(x.date) < String(st.date)).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]
     : all.filter((x) => x.id !== st.id && num(x) < num(st)).sort((a, b) => num(b) - num(a))[0];
@@ -166,7 +168,9 @@ export async function checkStatementChain(data: DataApi, st: RecordData, t: (r: 
       status = "error";
     }
     const gap: number[] = [];
-    if (!period(st) && !period(prev)) for (let n = num(prev) + 1; n < num(st) && gap.length < 20; n++) gap.push(n);
+    // BEST (KB) čísluje od začátku roku („2026/007“): chybějící čísla jen v rámci roku
+    const year = (x: RecordData) => /^(\d{4})\//.exec(String(x.statementNum))?.[1];
+    if (!period(st) && !period(prev) && year(prev) === year(st)) for (let n = seq(prev) + 1; n < seq(st) && gap.length < 20; n++) gap.push(n);
     if (gap.length) {
       msgs.push(t("@BANK:MissingStatements", { nums: gap.join(", ") }));
       if (status === "ok") status = "warning";

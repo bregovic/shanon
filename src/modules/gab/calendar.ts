@@ -66,9 +66,9 @@ export const event = defineObject({
     location: { edt: EventPlace },
     description: { edt: Edts.Notes },
     subjectId: { edt: refEdt("gab.subject", "@GAB:EventSubject"), help: "@GAB:EventSubjectHelp", aliases: ["týká se", "tyka se", "organizátor", "organizer"] },
-    price: { edt: Edts.Price, label: "@GAB:EventPrice", help: "@GAB:EventPriceHelp", aliases: ["cena", "price"] },
-    // pozvaní: rozesílací seznam (záznam adresáře s e-maily kontaktů) a / nebo adresy
-    listId: { edt: refEdt("gab.subject", "@GAB:EventList"), help: "@GAB:EventListHelp" },
+    price: { edt: Edts.Price, help: "@GAB:EventPriceHelp", aliases: ["cena", "price"] },
+    // pozvaní: distribuční seznam (gab.mailingList) a / nebo adresy
+    listId: { edt: refEdt("gab.mailingList", "@GAB:EventList"), help: "@GAB:EventListHelp" },
     attendees: { edt: Attendees, help: "@GAB:EventAttendeesHelp" },
     repeat: { edt: enumEdt(EventRepeat), mandatory: true, default: "none" },
     repeatEvery: { edt: Edts.Int, label: "@GAB:RepeatEvery", default: 1, help: "@GAB:RepeatEveryHelp", visibleWhen: REPEATS },
