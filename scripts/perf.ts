@@ -2,14 +2,18 @@
  * Výkonnostní test (jen test / lokální DB): založí samostatný tenant, nagenerujte data
  * a změří časy typických operací přes datovou službu (stejná cesta jako UI a API).
  *
- *   npx tsx --conditions=react-server scripts/perf.ts [--lines=400] [--invoices=300] [--subjects=3000]
+ *   npx tsx --conditions=react-server scripts/perf.ts [--lines=400] [--invoices=300] [--subjects=3000] [--trace=faktura]
  *
- * Výstup: tabulka operací s počtem, celkovým a průměrným časem (ms). Lokální PGlite má jedno
- * spojení a je pomalejší než Postgres — porovnávejte běhy mezi sebou, ne s produkcí.
+ * `--trace=<část názvu operace>` vypíše u odpovídajících operací nejčastější dotazy (model.operace × počet na operaci).
+ *
+ * Výstup: tabulka operací s počtem, průměrným časem (ms) a počtem dotazů do DB na operaci. Lokální PGlite má jedno
+ * spojení a je pomalejší než Postgres — porovnávejte běhy mezi sebou, ne s produkcí. Počet dotazů na stroji nezávisí:
+ * jeho nárůst = nové čtení v cyklu (N+1) nebo vypadlá paměť čtení.
  */
 import "dotenv/config";
 import { performance } from "node:perf_hooks";
 import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "../src/server/data";
+import type { PrismaClient } from "../src/generated/prisma/client";
 import { createPrisma } from "../src/server/db";
 import { provisionTenant } from "../src/server/provision";
 import { findReport } from "../src/server/report";
@@ -20,15 +24,35 @@ const LINES = arg("lines", 400);
 const INVOICES = arg("invoices", 300);
 const SUBJECTS = arg("subjects", 3000);
 const ITEMS = arg("items", 250);
-const client = createPrisma();
-const rows: [string, number, number][] = [];
+// počítadlo dotazů modelů (i uvnitř transakcí datové služby); SQL bez modelu (RLS, sekvence) se nepočítá
+let queries = 0;
+let trace: Map<string, number> | null = null;
+const TRACE = process.argv.find((a) => a.startsWith("--trace="))?.slice(8).toLowerCase() ?? "";
+const client = createPrisma().$extends({
+  query: {
+    $allOperations({ model, operation, args, query }) {
+      queries++;
+      if (trace) {
+        const k = `${model ?? "-"}.${operation}`;
+        trace.set(k, (trace.get(k) ?? 0) + 1);
+      }
+      return query(args);
+    },
+  },
+}) as unknown as PrismaClient;
+const rows: [string, number, number, number][] = [];
 
 async function time<T>(label: string, n: number, fn: () => Promise<T>): Promise<T> {
+  const q0 = queries;
+  trace = TRACE && label.toLowerCase().includes(TRACE) ? new Map() : null;
   const t0 = performance.now();
   const r = await fn();
   const ms = performance.now() - t0;
-  rows.push([label, n, ms]);
-  console.log(`${label.padEnd(52)} ${String(n).padStart(6)} × ${(ms / n).toFixed(1).padStart(8)} ms  (celkem ${(ms / 1000).toFixed(1)} s)`);
+  const q = (queries - q0) / n;
+  rows.push([label, n, ms, q]);
+  console.log(`${label.padEnd(52)} ${String(n).padStart(6)} × ${(ms / n).toFixed(1).padStart(8)} ms ${q.toFixed(1).padStart(8)} dotazů  (celkem ${(ms / 1000).toFixed(1)} s)`);
+  if (trace) for (const [k, c] of [...trace].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`      ${k.padEnd(44)} ${(c / n).toFixed(1).padStart(7)}`);
+  trace = null;
   return r;
 }
 

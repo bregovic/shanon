@@ -417,6 +417,14 @@ export interface ShiftTotals {
 export async function shiftTotals(data: DataApi, shiftId: string): Promise<ShiftTotals> {
   const receipts = await data.find("pos.receipt", { shiftId }, { take: 100000 });
   const t: ShiftTotals = { receiptCount: receipts.length, gross: zero, tax: zero, cash: zero, card: zero, qr: zero, rounding: zero, revenue: new Map(), taxes: new Map() };
+  // řádky všech účtenek směny po dávkách (ne dotaz za účtenku)
+  const linesOf = new Map<string, RecordData[]>();
+  const rids = receipts.map((r) => String(r.id));
+  for (let i = 0; i < rids.length; i += 500)
+    for (const l of await data.find("pos.receiptLine", { receiptId: { in: rids.slice(i, i + 500) } }, { take: 1_000_000 })) {
+      const k = String(l.receiptId);
+      linesOf.set(k, [...(linesOf.get(k) ?? []), l]);
+    }
   for (const r of receipts) {
     t.gross += toCents(r.amountGross);
     t.tax += toCents(r.taxAmount);
@@ -424,7 +432,7 @@ export async function shiftTotals(data: DataApi, shiftId: string): Promise<Shift
     if (r.paymentMethod === "cash") t.cash += toCents(r.amountPaid);
     else if (r.paymentMethod === "qr") t.qr += toCents(r.amountPaid);
     else t.card += toCents(r.amountPaid);
-    for (const l of await data.find("pos.receiptLine", { receiptId: r.id }, { take: 10000 })) {
+    for (const l of linesOf.get(String(r.id)) ?? []) {
       const net = toCents(l.amountNet);
       const acc = String(l.revenueAccountId ?? "");
       t.revenue.set(acc, (t.revenue.get(acc) ?? zero) + net);
@@ -735,8 +743,10 @@ async function receiptQr(data: DataApi, r: RecordData, reg: RecordData | null): 
 export async function topItems(data: DataApi, registerId: string, days = 30, limit = 24): Promise<string[]> {
   const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   const counts = new Map<string, number>();
-  for (const r of await data.find("pos.receipt", { registerId, date: { gte: since } }, { take: 2000 })) {
-    for (const l of await data.find("pos.receiptLine", { receiptId: r.id }, { take: 200 })) counts.set(String(l.itemId), (counts.get(String(l.itemId)) ?? 0) + 1);
-  }
+  const ids = (await data.find("pos.receipt", { registerId, date: { gte: since } }, { take: 2000 })).map((r) => String(r.id));
+  // řádky hromadně po dávkách (ne dotaz za účtenku — běží při každém otevření kasy)
+  for (let i = 0; i < ids.length; i += 500)
+    for (const l of await data.find("pos.receiptLine", { receiptId: { in: ids.slice(i, i + 500) } }, { take: 100_000 }))
+      if (l.itemId) counts.set(String(l.itemId), (counts.get(String(l.itemId)) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id);
 }

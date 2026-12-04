@@ -69,18 +69,26 @@ async function fillLine(data: DataApi, d: RecordData, t: (r: string) => string) 
 /** Návrh úhrad: otevřené faktury dodavatelů splatné do data, ještě v žádném příkazu. */
 async function suggest(data: DataApi, o: RecordData, t: (r: string) => string) {
   const due = String(o.dueTo ?? o.paymentDate);
+  // položky už v jiném (nezrušeném) příkazu — řádky hromadně, ne dotaz za příkaz
+  const live = (await data.find("bank.paymentOrder", {}, { take: 1000 })).filter((x) => x.status !== "cancelled").map((x) => String(x.id));
   const busy = new Set<string>();
-  for (const other of await data.find("bank.paymentOrder", {}, { take: 1000 })) {
-    if (other.status === "cancelled") continue;
-    for (const l of await data.find("bank.paymentOrderLine", { paymentOrderId: other.id }, { take: 5000 })) if (l.vendorTransId) busy.add(String(l.vendorTransId));
-  }
+  for (let i = 0; i < live.length; i += 500)
+    for (const l of await data.find("bank.paymentOrderLine", { paymentOrderId: { in: live.slice(i, i + 500) } }, { take: 100_000 })) if (l.vendorTransId) busy.add(String(l.vendorTransId));
   const method = await data.get("bank.paymentMethod", String(o.paymentMethodId));
-  for (const tr of await data.find("ap.trans", { kind: "invoice", closed: false }, { take: 5000, orderBy: { dueDate: "asc" } })) {
-    if (busy.has(String(tr.id)) || remaining(tr) <= zero) continue;
-    if (tr.dueDate && String(tr.dueDate) > due) continue;
+  const open = (await data.find("ap.trans", { kind: "invoice", closed: false }, { take: 5000, orderBy: { dueDate: "asc" } })).filter(
+    (tr) => !busy.has(String(tr.id)) && remaining(tr) > zero && !(tr.dueDate && String(tr.dueDate) > due),
+  );
+  // faktury a dodavatelé kandidátů jedním dotazem
+  const byId = async (obj: string, ids: unknown[]) => {
+    const list = [...new Set(ids.filter(Boolean).map(String))];
+    return new Map(list.length ? (await data.find(obj, { id: { in: list } }, { take: list.length })).map((r) => [String(r.id), r]) : []);
+  };
+  const invoices = await byId("ap.invoice", open.map((tr) => tr.invoiceId));
+  const vendors = await byId("ap.vendor", open.map((tr) => tr.vendorId));
+  for (const tr of open) {
     // doklad zaplacený jinak (karta, hotově) do příkazu nepatří
-    if (tr.invoiceId && (await data.get("ap.invoice", String(tr.invoiceId)))?.paymentState === "paid") continue;
-    const vend = await data.get("ap.vendor", String(tr.vendorId));
+    if (tr.invoiceId && invoices.get(String(tr.invoiceId))?.paymentState === "paid") continue;
+    const vend = vendors.get(String(tr.vendorId));
     if (vend?.blocked) continue;
     // dodavatel s jinou platební metodou do příkazu nepatří
     if (vend?.paymentMethodId && method && vend.paymentMethodId !== method.id) continue;
@@ -106,6 +114,14 @@ async function exportOrder(data: DataApi, o: RecordData, companyId: string | nul
   const org = (await data.find("org.entity", {}, { take: 1 }).catch(() => []))[0] as RecordData | undefined;
   const company = companyId ? await data.get("sys.company", companyId) : null;
   const cur = acc.currencyId ? await data.get("sys.currency", String(acc.currencyId)) : null;
+  // dodavatelé, subjekty a měny řádků hromadně
+  const byId = async (obj: string, ids: unknown[]) => {
+    const list = [...new Set(ids.filter(Boolean).map(String))];
+    return new Map(list.length ? (await data.find(obj, { id: { in: list } }, { take: list.length })).map((r) => [String(r.id), r]) : []);
+  };
+  const vendors = await byId("ap.vendor", lines.map((l) => l.vendorId));
+  const subjects = await byId("gab.subject", [...vendors.values()].map((v) => v.subjectId));
+  const currencies = await byId("sys.currency", lines.map((l) => l.currencyId));
   const order: PayOrder = {
     number: String(o.orderNum),
     date: String(o.paymentDate),
@@ -114,11 +130,10 @@ async function exportOrder(data: DataApi, o: RecordData, companyId: string | nul
     iban: (acc.iban as string) ?? null,
     bic: null,
     currency: String(cur?.code ?? "CZK"),
-    lines: await Promise.all(
-      lines.map(async (l) => {
-        const vend = await data.get("ap.vendor", String(l.vendorId));
-        const subj = vend ? await data.get("gab.subject", String(vend.subjectId)) : null;
-        const c = l.currencyId ? await data.get("sys.currency", String(l.currencyId)) : null;
+    lines: lines.map((l) => {
+        const vend = vendors.get(String(l.vendorId));
+        const subj = vend ? subjects.get(String(vend.subjectId)) : null;
+        const c = l.currencyId ? currencies.get(String(l.currencyId)) : null;
         return {
           accountNum: (l.accountNum as string) ?? null,
           iban: (l.iban as string) ?? null,
@@ -133,7 +148,6 @@ async function exportOrder(data: DataApi, o: RecordData, companyId: string | nul
           endToEndId: String(l.vs || l.documentNum || ""),
         };
       }),
-    ),
   };
   let text: string;
   try {

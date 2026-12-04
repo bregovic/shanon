@@ -270,10 +270,15 @@ export async function quote(data: DataApi, shop: RecordData, input: QuoteInput):
   let itemsTotal = zero;
   let itemsMax = zero;
   const seen = new Map<string, QuoteLine>();
-  for (const l of input.lines.slice(0, 100)) {
-    const item = l.itemId && /^[0-9a-f-]{36}$/i.test(String(l.itemId)) ? await data.get("inv.item", String(l.itemId)) : null;
+  const wanted = input.lines.slice(0, 100);
+  // položky a volná zásoba košíku hromadně (pevný počet dotazů bez ohledu na počet řádků)
+  const ids = [...new Set(wanted.map((l) => String(l.itemId ?? "")).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))];
+  const items = new Map((ids.length ? await data.find("inv.item", { id: { in: ids } }, { take: ids.length }) : []).map((i) => [String(i.id), i]));
+  const pre = await stockOf(data, shop, [...items.values()]);
+  for (const l of wanted) {
+    const item = items.get(String(l.itemId ?? ""));
     if (!item || !item.eshop || item.blocked) continue; // položka mezitím z obchodu zmizela
-    const p = await toProduct(data, shop, item, currencyId, date, units);
+    const p = await toProduct(data, shop, item, currencyId, date, units, pre);
     // množství: kladné, kusové zboží celé, vážené na 3 desetinná místa
     const raw = String(l.qty ?? "").replace(",", ".").trim();
     let qty = Number(raw);

@@ -107,6 +107,9 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
   const vsList = [...new Set(lines.map((l) => String(l.vs ?? stls.get(String(l.statementLineId))?.vs ?? "")).filter(Boolean))];
   const keyByVs = new Map((vsList.length ? await data.find("xdar.donorKey", { vs: { in: vsList } }, { take: 10000 }) : []).map((k) => [String(k.vs), String(k.customerId)]));
   const touched = new Set<string>();
+  // už zpracované platby řádků deníku (opakovaný běh) jedním dotazem
+  const lineIds = lines.map((l) => String(l.id));
+  const prevOf = new Map((lineIds.length ? await data.find("xdar.payment", { journalLineId: { in: lineIds } }, { take: lineIds.length }) : []).map((p) => [String(p.journalLineId), p]));
 
   const stats = { n: 0, ok: 0, unsorted: 0, check: 0, created: 0 };
   for (const line of lines) {
@@ -119,7 +122,7 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
     const counterName = String(line.counterName ?? stl?.counterName ?? stl?.message ?? "");
 
     // platba nejdřív (jedinečná podle řádku deníku): souběžný běh tu počká a pak skončí chybou
-    const [prev] = await data.find("xdar.payment", { journalLineId: line.id }, { take: 1 });
+    const prev = prevOf.get(String(line.id));
     const base: RecordData = {
       journalLineId: line.id,
       journalId: journal.id,

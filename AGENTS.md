@@ -540,6 +540,10 @@ ta používá stejné komponenty a akce.
   Po paměti čtení transakce: řádek deníku 16 ms, faktura se 3 řádky 60 ms, zaúčtování 49 ms, e-shop kategorie
   250 položek 22 ms, přehled 18 ms, košík 10 položek 31 ms.
   Výpis zboží e-shopu nesmí dotazovat za položku: číselníky přes `catalogReads`, zásoba hromadně `stockOf` (`shop/catalog.ts`).
+  `perf.ts` vypisuje i **počet dotazů na operaci** (na stroji nezávislý; `--trace=<operace>` = které dotazy se opakují).
+  Měřítko 4. 12. 2026 (PGlite, dotazů na operaci): řádek deníku 13, faktura se 3 řádky 68 (4 transakce), zaúčtování
+  faktury 56, seznam 5–11, předvaha 5, e-shop přehled 13 a kategorie 16 (nezávisí na počtu položek), košík 16 (nezávisí
+  na počtu řádků; dřív 43 pro 10 řádků). Nárůst = čtení v cyklu.
 - Před dokončením úkolu (dřívější SOP): build projde, nové texty jsou labely
   v cs i en, nový objekt má test v `tests/`, změna je ověřená v prohlížeči
   (desktop i mobil), žádné tajné údaje ani ladicí výpisy.

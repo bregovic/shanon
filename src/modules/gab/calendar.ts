@@ -241,6 +241,11 @@ export async function eventReminders(ctx: EventContext): Promise<string> {
         }
     }
     const due = await data.find("gab.event", { calendarId: cal.id, start: { gte: now.toISOString(), lte: horizon.toISOString() } }, { take: 2000 });
+    // akce s pozvanými, kterým pozvánka neodešla / čeká změna — jedním dotazem
+    const sentIds = due.filter((e) => e.invitedAt).map((e) => String(e.id));
+    const pendingOf = new Set(
+      sentIds.length ? (await data.find("gab.eventAttendee", { eventId: { in: sentIds }, inviteStatus: { in: ["none", "changed"] } }, { take: 100_000 })).map((a) => String(a.eventId)) : [],
+    );
     for (const e of due) {
       if (e.cancelled || (e.repeat && e.repeat !== "none")) continue;
       const day = pragueDay(new Date(String(e.start)));
@@ -249,8 +254,7 @@ export async function eventReminders(ctx: EventContext): Promise<string> {
         continue;
       }
       if (!e.listId && !String(e.attendees ?? "").trim()) continue;
-      const pending = e.invitedAt ? await data.find("gab.eventAttendee", { eventId: e.id, inviteStatus: { in: ["none", "changed"] } }, { take: 1 }) : [true];
-      if (!pending.length) continue;
+      if (e.invitedAt && !pendingOf.has(String(e.id))) continue;
       await task(e, "invite", day);
       invite++;
     }
