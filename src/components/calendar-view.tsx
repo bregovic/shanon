@@ -6,11 +6,12 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Button, Card, makeStyles, mergeClasses, Text, tokens } from "@fluentui/react-components";
 import { Add20Regular, ArrowRepeatAll16Regular, CalendarLtr20Regular, ChevronLeft20Regular, ChevronRight20Regular } from "@fluentui/react-icons";
 import { isWeekend } from "@/lib/holidays";
 import { pragueDay, pragueToUtc } from "@/modules/gab/ics";
-import type { CalItem } from "@/server/calendar";
+import type { CalItem, CalSource } from "@/server/calendar";
 import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
 
 export type CalendarLabels = {
@@ -24,7 +25,32 @@ export type CalendarLabels = {
   next: string;
   allDay: string;
   holiday: string;
+  show?: string;
 };
+
+/** skryté zdroje kalendáře (id kalendářů, "holidays") — volba uživatele v prohlížeči, společná měsíci i přehledu */
+const HIDDEN_KEY = "gab.calendar.hidden";
+function useHiddenSources(): [Set<string>, (id: string) => void] {
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- volba z localStorage až po hydrataci
+      if (Array.isArray(v) && v.length) setHidden(new Set(v.map(String)));
+    } catch {
+      /* poškozená volba = vše zobrazit */
+    }
+  }, []);
+  const toggle = (id: string) =>
+    setHidden((h) => {
+      const n = new Set(h);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...n]));
+      return n;
+    });
+  return [hidden, toggle];
+}
 
 const useStyles = makeStyles({
   panel: { maxWidth: "980px", marginBottom: "24px", padding: "12px 16px" },
@@ -50,9 +76,26 @@ const useStyles = makeStyles({
   // měsíc
   monthHead: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "12px" },
   monthTitle: { textTransform: "capitalize", marginRight: "8px" },
-  legend: { display: "flex", gap: "6px 12px", flexWrap: "wrap", alignItems: "center", fontSize: "12px", color: tokens.colorNeutralForeground2 },
-  legendDot: { display: "inline-block", width: "10px", height: "10px", borderRadius: "50%", marginRight: "4px", verticalAlign: "middle" },
-  legendFree: { display: "inline-block", width: "10px", height: "10px", borderRadius: "3px", marginRight: "4px", verticalAlign: "middle", backgroundColor: tokens.colorPaletteRedBackground1, border: `1px solid ${tokens.colorPaletteRedBorder1}` },
+  legend: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2 },
+  legendLabel: { marginRight: "2px", color: tokens.colorNeutralForeground3 },
+  chip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "3px 10px 3px 8px",
+    borderRadius: tokens.borderRadiusCircular,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground1,
+    fontFamily: tokens.fontFamilyBase,
+    fontSize: tokens.fontSizeBase200,
+    fontWeight: tokens.fontWeightMedium,
+    cursor: "pointer",
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
+  },
+  chipOff: { color: tokens.colorNeutralForeground4, backgroundColor: tokens.colorNeutralBackground2, textDecorationLine: "line-through" },
+  chipBox: { width: "12px", height: "12px", borderRadius: "3px", flexShrink: 0, boxSizing: "border-box" },
+  legendFree: { backgroundColor: tokens.colorPaletteRedBackground2, border: `1px solid ${tokens.colorPaletteRedBorder1}` },
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
@@ -90,22 +133,28 @@ const useStyles = makeStyles({
   // celodenní / vícedenní akce = plný pruh barvy kalendáře, akce s časem = tečka + čas
   bar: {
     display: "block",
-    fontSize: "12px",
-    fontWeight: 600,
-    padding: "2px 8px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: "18px",
+    fontWeight: tokens.fontWeightMedium,
+    letterSpacing: "0.01em",
+    padding: "1px 8px 1px 6px",
     borderRadius: tokens.borderRadiusMedium,
+    borderLeftWidth: "3px",
+    borderLeftStyle: "solid",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     textDecoration: "none",
-    color: tokens.colorNeutralForegroundOnBrand,
-    ":hover": { filter: "brightness(0.92)" },
+    color: tokens.colorNeutralForeground1,
+    ":hover": { filter: "brightness(0.95)" },
   },
   timed: {
     display: "flex",
     alignItems: "center",
-    gap: "5px",
-    fontSize: "12px",
+    gap: "6px",
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: "18px",
+    letterSpacing: "0.01em",
     padding: "1px 6px",
     borderRadius: tokens.borderRadiusMedium,
     overflow: "hidden",
@@ -115,8 +164,8 @@ const useStyles = makeStyles({
     ":hover": { backgroundColor: tokens.colorNeutralBackground3Hover },
   },
   timedDot: { width: "8px", height: "8px", borderRadius: "50%", flexShrink: 0 },
-  timedTime: { color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
-  timedTitle: { overflow: "hidden", textOverflow: "ellipsis" },
+  timedTime: { color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums", fontSize: tokens.fontSizeBase100 },
+  timedTitle: { overflow: "hidden", textOverflow: "ellipsis", fontWeight: tokens.fontWeightMedium },
 });
 
 const time = (iso: string, lang: string) => new Date(iso).toLocaleTimeString(lang === "en" ? "en-GB" : "cs-CZ", { timeZone: "Europe/Prague", hour: "numeric", minute: "2-digit" });
@@ -130,8 +179,10 @@ const newHref = (day: string) => {
 };
 
 /** Nejbližší akce (dnes + dva týdny) po dnech. */
-export function CalendarPanel({ items, today, tomorrow, L, lang }: { items: CalItem[]; today: string; tomorrow: string; L: CalendarLabels; lang: string }) {
+export function CalendarPanel({ items: all, today, tomorrow, L, lang }: { items: CalItem[]; today: string; tomorrow: string; L: CalendarLabels; lang: string }) {
   const s = useStyles();
+  const [hidden] = useHiddenSources();
+  const items = all.filter((it) => !hidden.has(it.calendarId));
   // vícedenní akce se ukáže v den, kdy začíná (běžící od dneška)
   const shown = items.slice(0, 12);
   const days: [string, CalItem[]][] = [];
@@ -186,8 +237,9 @@ export function CalendarMonth({
   today,
   days,
   weekdays,
-  items,
-  holidays = {},
+  items: all,
+  holidays: allHolidays = {},
+  sources = [],
   prev,
   next,
   L,
@@ -203,6 +255,8 @@ export function CalendarMonth({
   items: CalItem[];
   /** svátky země firmy: den → název */
   holidays?: Record<string, string>;
+  /** kalendáře k výběru zobrazení */
+  sources?: CalSource[];
   prev: string;
   next: string;
   L: CalendarLabels;
@@ -210,6 +264,9 @@ export function CalendarMonth({
 }) {
   const s = useStyles();
   const router = useRouter();
+  const [hidden, toggle] = useHiddenSources();
+  const items = all.filter((it) => !hidden.has(it.calendarId));
+  const holidays = hidden.has("holidays") ? {} : allHolidays;
   // výskyt patří do všech dnů, přes které vede (celodenní do konce posledního dne)
   const byDay = new Map<string, CalItem[]>();
   for (const it of items) {
@@ -217,8 +274,6 @@ export function CalendarMonth({
     const last = pragueDay(new Date(new Date(it.end).getTime() - 1));
     for (const d of days) if (d >= first && d <= (last < first ? first : last)) byDay.set(d, [...(byDay.get(d) ?? []), it]);
   }
-  // legenda: kalendáře, které v měsíci mají akce
-  const cals = [...new Map(items.map((it) => [it.calendar, it.color])).entries()].filter(([n]) => n);
   return (
     <>
       <ActionBar>
@@ -239,17 +294,21 @@ export function CalendarMonth({
           </Button>
           <Button shape="circular" appearance="subtle" icon={<ChevronRight20Regular />} title={L.next} aria-label={L.next} onClick={() => router.push(`/gab/month?m=${next}`)} />
           <Spacer />
-          <div className={s.legend}>
-            {cals.map(([n, c]) => (
-              <span key={n}>
-                <span className={s.legendDot} style={{ backgroundColor: c }} />
-                {n}
-              </span>
-            ))}
-            <span>
-              <span className={s.legendFree} />
+          <div className={s.legend} role="group" aria-label={L.show}>
+            {L.show && <span className={s.legendLabel}>{L.show}:</span>}
+            {sources.map((c) => {
+              const on = !hidden.has(c.id);
+              return (
+                <button key={c.id} type="button" aria-pressed={on} className={mergeClasses(s.chip, !on && s.chipOff)} onClick={() => toggle(c.id)}>
+                  <span className={s.chipBox} style={on ? { backgroundColor: c.color } : { border: `2px solid ${c.color}` }} />
+                  {c.name}
+                </button>
+              );
+            })}
+            <button type="button" aria-pressed={!hidden.has("holidays")} className={mergeClasses(s.chip, hidden.has("holidays") && s.chipOff)} onClick={() => toggle("holidays")}>
+              <span className={mergeClasses(s.chipBox, s.legendFree)} />
               {L.holiday}
-            </span>
+            </button>
           </div>
         </div>
         <div className={s.grid}>
@@ -280,7 +339,14 @@ export function CalendarMonth({
                   const tip = `${it.allDay ? L.allDay : `${time(it.start, lang)}–${time(it.end, lang)}`} ${it.title}${it.location ? ` · ${it.location}` : ""}`;
                   const multi = pragueDay(new Date(it.start)) !== pragueDay(new Date(new Date(it.end).getTime() - 1));
                   return it.allDay || multi ? (
-                    <Link key={`${it.id}-${i}`} href={`/gab/event/${it.id}`} className={s.bar} style={{ backgroundColor: it.color }} title={tip} onClick={(e) => e.stopPropagation()}>
+                    <Link
+                      key={`${it.id}-${i}`}
+                      href={`/gab/event/${it.id}`}
+                      className={s.bar}
+                      style={{ backgroundColor: `color-mix(in srgb, ${it.color} 20%, transparent)`, borderLeftColor: it.color }}
+                      title={tip}
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {it.title}
                     </Link>
                   ) : (

@@ -12,4 +12,5 @@ export const calendarLabels = (t: (l: string) => string): CalendarLabels => ({
   next: t("@GAB:MonthNext"),
   allDay: t("@GAB:AllDayShort"),
   holiday: t("@GAB:HolidayLegend"),
+  show: t("@GAB:MonthShow"),
 });

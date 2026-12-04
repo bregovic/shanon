@@ -29,7 +29,25 @@ export interface CalItem {
   location: string | null;
   color: string;
   calendar: string;
+  calendarId: string;
   repeat: boolean;
+}
+
+/** Zdroj zobrazení kalendáře (kalendář firmy; později i docházka apod.) */
+export interface CalSource {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** Kalendáře firmy pro výběr zobrazení (výchozí první). */
+export async function calendarSources(ctx: Ctx): Promise<CalSource[]> {
+  if (!ctx.modules.has("gab") || !ctx.companyId || !can(ctx.perms, "gab.event", "read")) return [];
+  return inTenant(ctx, async (s) =>
+    (await s.sys().api().find("gab.calendar", {}, { take: 100 }))
+      .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault) || String(a.name).localeCompare(String(b.name), "cs"))
+      .map((c) => ({ id: String(c.id), name: String(c.name), color: String(c.color || "#0f6cbd") })),
+  );
 }
 
 /** Výskyty událostí firmy v [from, to), seřazené (zrušené a nahrazené výskyty ne). Bez práva číst události = null. */
@@ -60,6 +78,7 @@ export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<Cal
           location: (r.location as string) || null,
           color: String(cal?.color || "#0f6cbd"),
           calendar: String(cal?.name ?? ""),
+          calendarId: String(r.calendarId ?? ""),
           repeat: (r.repeat ?? "none") !== "none",
         });
     }

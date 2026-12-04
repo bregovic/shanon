@@ -9,7 +9,8 @@ summary: Firemní kalendář v Adresáři – události s opakováním, nejbliž
 
 [Kalendář](/gab/month) ukazuje měsíc po týdnech od pondělí. Klik do prázdného místa dne založí událost na ten den
 (9:00), klik na událost ji otevře. Nejbližší akce na dva týdny dopředu jsou i v Přehledu pod úkoly.
-Víkendy jsou podbarvené, svátky červeně s názvem.
+Víkendy jsou podbarvené, svátky červeně s názvem. Přepínači **Zobrazit** nad mřížkou vyberete, které kalendáře (a jestli
+svátky) vidíte – volba platí v tomto prohlížeči i pro nejbližší akce v Přehledu.
 
 Každá firma má **Firemní kalendář**. Další kalendáře (např. Oddíl, Tábory) založíte v [Kalendářích](/gab/calendar)
 s vlastní barvou; událost bez vybraného kalendáře přijde do výchozího.
