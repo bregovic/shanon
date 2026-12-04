@@ -16,16 +16,17 @@ import { subjectEmails } from "./share-mail";
 /** nejvýš tolik adresátů jedné hromadné zprávy */
 export const LIST_MAX = 300;
 
-export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
+/** `separately` = každému adresátovi z Komu zvlášť i bez rozesílacího seznamu (pozvánky z kalendáře). */
+export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient, opts: { separately?: boolean } = {}): Promise<ActionOutcome | undefined> {
   const m = await inTenant(ctx, (s) => s.sys().api().get("int.mail", id), client);
   if (!m) throw new UserError("@SYS:NotFound");
-  if (!m.listId) {
+  if (!m.listId && !opts.separately) {
     await sendMail(ctx, id, client);
     return undefined;
   }
   if (m.status === "sent") throw new UserError("@SYS:Locked");
   if (String(m.mailCc ?? "").trim()) throw new UserError("@INT:MailListCc");
-  const list = await subjectEmails(ctx, String(m.listId));
+  const list = m.listId ? await subjectEmails(ctx, String(m.listId)) : { emails: [] as string[] };
   const emails = [...new Set([...parseAddresses(m.mailTo).map((x) => x.toLowerCase()), ...list.emails])];
   if (!emails.length) throw new UserError("@INT:MailNoRecipient");
   if (emails.length > LIST_MAX) throw new UserError("@INT:MailListTooMany", { n: String(emails.length), max: String(LIST_MAX) });

@@ -376,6 +376,8 @@ model SysCompany {
   gabAddress_company               GabAddress[]               @relation("GabAddress_company")
   gabContactPurpose_company        GabContactPurpose[]        @relation("GabContactPurpose_company")
   gabContact_company               GabContact[]               @relation("GabContact_company")
+  gabCalendar_company              GabCalendar[]              @relation("GabCalendar_company")
+  gabEvent_company                 GabEvent[]                 @relation("GabEvent_company")
   glParameters_company             GlParameters[]             @relation("GlParameters_company")
   glSystemAccount_company          GlSystemAccount[]          @relation("GlSystemAccount_company")
   glDimension_company              GlDimension[]              @relation("GlDimension_company")
@@ -1031,6 +1033,8 @@ model GabSubject {
   phone          String?   @db.VarChar(30)
   country        String?   @default("CZ") @db.VarChar(2)
   notes          String?
+  isVendor       Boolean   @default(false) @map("is_vendor")
+  isCustomer     Boolean   @default(false) @map("is_customer")
   vatReliability String?   @map("vat_reliability") @db.VarChar(40)
   vatCheckedAt   DateTime? @map("vat_checked_at") @db.Date
   taxOffice      String?   @map("tax_office") @db.VarChar(10)
@@ -1045,6 +1049,8 @@ model GabSubject {
   gabBankAccount_subject   GabBankAccount[]   @relation("GabBankAccount_subject")
   gabAddress_subject       GabAddress[]       @relation("GabAddress_subject")
   gabContact_subject       GabContact[]       @relation("GabContact_subject")
+  gabEvent_subject         GabEvent[]         @relation("GabEvent_subject")
+  gabEvent_list            GabEvent[]         @relation("GabEvent_list")
   glDimensionValue_subject GlDimensionValue[] @relation("GlDimensionValue_subject")
   taxTrans_subject         TaxTrans[]         @relation("TaxTrans_subject")
   arCustomer_subject       ArCustomer[]       @relation("ArCustomer_subject")
@@ -1176,6 +1182,69 @@ model GabContact {
   @@index([contactPurposeId])
   @@index([tenantId, companyId, subjectId, kind])
   @@map("gab_contact")
+}
+
+/// gab.calendar — generováno z definice objektu
+model GabCalendar {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  name        String   @db.VarChar(120)
+  color       String?  @default("#0f6cbd") @db.VarChar(7)
+  isDefault   Boolean  @default(false) @map("is_default")
+  description String?
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company           SysCompany @relation("GabCalendar_company", fields: [companyId], references: [id], onDelete: Restrict)
+  gabEvent_calendar GabEvent[] @relation("GabEvent_calendar")
+
+  @@index([tenantId, companyId])
+  @@map("gab_calendar")
+}
+
+/// gab.event — generováno z definice objektu
+model GabEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  title       String    @db.VarChar(200)
+  calendarId  String?   @map("calendar_id") @db.Uuid
+  allDay      Boolean   @default(false) @map("all_day")
+  start       DateTime
+  end         DateTime?
+  location    String?   @db.VarChar(200)
+  description String?
+  subjectId   String?   @map("subject_id") @db.Uuid
+  listId      String?   @map("list_id") @db.Uuid
+  attendees   String?   @db.VarChar(1000)
+  repeat      String    @default("none") @db.VarChar(40)
+  repeatEvery Int?      @default(1) @map("repeat_every")
+  repeatUntil DateTime? @map("repeat_until") @db.Date
+  uid         String?   @db.VarChar(200)
+  sequence    Int?      @default(0)
+  invitedAt   DateTime? @map("invited_at")
+  ext         Json      @default("{}")
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  company  SysCompany   @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
+  calendar GabCalendar? @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
+  subject  GabSubject?  @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  list     GabSubject?  @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([calendarId])
+  @@index([subjectId])
+  @@index([listId])
+  @@map("gab_event")
 }
 
 /// gl.parameters — generováno z definice objektu

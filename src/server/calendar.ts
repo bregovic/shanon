@@ -1,0 +1,127 @@
+/**
+ * Kalendář pro obrazovky: výskyty událostí v rozmezí (opakované rozvinuté) – panel na úvodní stránce
+ * a měsíční pohled /gab/month. Pozvánka e-mailem: .ics v příloze, každému pozvanému zvlášť.
+ */
+import "server-only";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
+import { ADMIN, can } from "@/core/security";
+import { toCalEvent } from "@/modules/gab/calendar";
+import { buildIcs, occurrences, pragueDay, pragueToUtc } from "@/modules/gab/ics";
+import { addFile } from "./docuref";
+import { inTenant, type Ctx } from "./data";
+import { getT } from "./i18n";
+import { sendMailRecord } from "./mail-list";
+import { parseRecipients } from "./share-mail";
+
+export interface CalItem {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string | null;
+  color: string;
+  calendar: string;
+  repeat: boolean;
+}
+
+/** Výskyty událostí firmy v [from, to), seřazené. Bez práva číst události = null. */
+export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<CalItem[] | null> {
+  if (!ctx.modules.has("gab") || !ctx.companyId || !can(ctx.perms, "gab.event", "read")) return null;
+  return inTenant(ctx, async (s) => {
+    const api = s.sys().api();
+    const cals = new Map((await api.find("gab.calendar", {}, { take: 100 })).map((c) => [String(c.id), c]));
+    // opakované vždy (rozvinou se), jednorázové jen kolem rozmezí (dlouhé akce do měsíce zpět)
+    const rows = await api.find(
+      "gab.event",
+      { start: { lt: to }, OR: [{ repeat: { not: "none" } }, { start: { gte: new Date(from.getTime() - 31 * 86_400_000) } }] },
+      { take: 5000 },
+    );
+    const out: CalItem[] = [];
+    for (const r of rows) {
+      const cal = cals.get(String(r.calendarId));
+      for (const o of occurrences(toCalEvent(r), from, to))
+        out.push({
+          id: String(r.id),
+          title: String(r.title),
+          start: o.start.toISOString(),
+          end: o.end.toISOString(),
+          allDay: !!r.allDay,
+          location: (r.location as string) || null,
+          color: String(cal?.color || "#0f6cbd"),
+          calendar: String(cal?.name ?? ""),
+          repeat: (r.repeat ?? "none") !== "none",
+        });
+    }
+    return out.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, "cs"));
+  });
+}
+
+/** Přehled: akce od dneška dva týdny dopředu, které ještě neskončily (+ pražský dnešek a zítřek pro popisky). */
+export async function upcomingEvents(ctx: Ctx): Promise<{ items: CalItem[]; today: string; tomorrow: string } | null> {
+  const now = new Date();
+  const today = pragueDay(now);
+  const [y, m, d] = today.split("-").map(Number);
+  const items = await calendarItems(ctx, pragueToUtc(y, m, d), pragueToUtc(y, m, d + 15));
+  if (!items) return null;
+  return { items: items.filter((e) => new Date(e.end).getTime() > now.getTime()), today, tomorrow: pragueDay(pragueToUtc(y, m, d + 1, 12)) };
+}
+
+/** „pátek 12. 12. 2026 9:00–10:30“ v pražském čase. */
+export function whenText(e: { start: string; end?: string | null; allDay?: boolean }, lang = "cs"): string {
+  const loc = lang === "en" ? "en-GB" : "cs-CZ";
+  const start = new Date(e.start);
+  const end = e.end ? new Date(e.end) : null;
+  const day = (d: Date) => d.toLocaleDateString(loc, { timeZone: "Europe/Prague", weekday: "long", day: "numeric", month: "numeric", year: "numeric" });
+  const time = (d: Date) => d.toLocaleTimeString(loc, { timeZone: "Europe/Prague", hour: "numeric", minute: "2-digit" });
+  if (e.allDay) {
+    const last = end ? new Date(end.getTime() - 1) : start;
+    return pragueDay(last) !== pragueDay(start) ? `${day(start)} – ${day(last)}` : day(start);
+  }
+  if (!end) return `${day(start)} ${time(start)}`;
+  return pragueDay(end) === pragueDay(start) ? `${day(start)} ${time(start)}–${time(end)}` : `${day(start)} ${time(start)} – ${day(end)} ${time(end)}`;
+}
+
+/**
+ * Pozvánka: e-mail z pošty firmy každému pozvanému zvlášť (rozesílací seznam + adresy), v příloze .ics,
+ * který si příjemce jedním klikem přidá do svého kalendáře. Opakované poslání = aktualizace (stejné UID, vyšší verze).
+ */
+export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
+  if (!ctx.modules.has("int")) throw new UserError("@GAB:EventInviteNoMail");
+  const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
+  const ev = await inTenant(ctx, (s) => s.sys().api().get("gab.event", id), client);
+  if (!ev) throw new UserError("@SYS:NotFound");
+  const { emails, invalid } = parseRecipients(String(ev.attendees ?? ""));
+  if (invalid.length) throw new UserError("@SYS:ShareInvalid", { list: invalid.slice(0, 5).join(", ") });
+  if (!emails.length && !ev.listId) throw new UserError("@GAB:EventNoInvitees");
+  const ce = toCalEvent(ev);
+  const when = whenText(ce, ctx.lang);
+  const p = { title: ce.title, when, place: ce.location ? `\n${t("@GAB:EventLocation")}: ${ce.location}` : "", description: ce.description ?? "" };
+  const fill = (x: string) => x.replace(/\{(\w+)\}/g, (m, k: string) => (p as Record<string, string>)[k] ?? m);
+  const mailId = await inTenant(
+    ctx,
+    async (s) =>
+      String(
+        (
+          await s.sys().api().create("int.mail", {
+            subject: fill(t("@GAB:EventInviteSubject")).slice(0, 250),
+            body: fill(t("@GAB:EventInviteBody")).replace(/\n{3,}/g, "\n\n").trim(),
+            mailTo: emails.join("; ").slice(0, 500),
+            listId: ev.listId ?? null,
+            status: "draft",
+            reference: ce.title.slice(0, 200),
+            sourceObject: "gab.event",
+            sourceId: id,
+          } as RecordData)
+        ).id,
+      ),
+    client,
+  );
+  await addFile({ ...ctx, perms: ADMIN }, "int.mail", mailId, { name: lang(ctx) === "en" ? "invitation.ics" : "pozvanka.ics", type: "text/calendar", data: Buffer.from(buildIcs([ce])) }, client);
+  const r = await sendMailRecord(ctx, mailId, client, { separately: true });
+  await inTenant(ctx, (s) => s.sys().api().update("gab.event", id, { invitedAt: new Date().toISOString() }), client);
+  return r;
+}
+
+const lang = (ctx: Ctx) => ctx.lang ?? "cs";

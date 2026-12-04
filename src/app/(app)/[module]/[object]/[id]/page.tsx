@@ -45,6 +45,13 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   let dup: Awaited<ReturnType<typeof duplicateRecord>> = null;
   if (isNew) {
     record = { ext: {}, ...defaults(def) };
+    // ?set.<pole>=<hodnota> předvyplní nový záznam (kalendář: den, na který se kliklo)
+    for (const [k, v] of Object.entries(sp)) {
+      const f = k.startsWith("set.") && typeof v === "string" ? def.fields[k.slice(4)] : undefined;
+      if (!f || f.readOnly) continue;
+      const [val, ok] = coerce(f.edt, v, registry);
+      if (ok) record[k.slice(4)] = val;
+    }
     // Duplikovat: hodnoty zdrojového záznamu bez klíče
     dup = copy ? await duplicateRecord(s.ctx, def.id, copy) : null;
     if (dup && "values" in dup) record = { ...record, ...dup.values, _titles: dup.titles };

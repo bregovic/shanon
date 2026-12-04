@@ -12,6 +12,8 @@ import { ModuleIcon } from "./icons";
 import { MenuSearch } from "./menu-search";
 import type { MenuHit } from "@/lib/menu-search";
 import { ActionBar, Crumbs, PageContent } from "./page";
+import { CalendarPanel, type CalendarLabels } from "./calendar-view";
+import type { CalItem } from "@/server/calendar";
 
 const useStyles = makeStyles({
   grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "16px" },
@@ -155,7 +157,9 @@ export function HomeTiles({
   labels,
   tasks,
   taskLabels,
+  calendar,
 }: {
+  calendar?: { items: CalItem[]; today: string; tomorrow: string; labels: CalendarLabels; lang: string } | null;
   tasks?: MyTasks | null;
   taskLabels?: TaskLabels;
   title: string;
@@ -172,6 +176,7 @@ export function HomeTiles({
       </ActionBar>
       <PageContent>
         {tasks && taskLabels && <TaskPanel tasks={tasks} L={taskLabels} />}
+        {calendar && <CalendarPanel items={calendar.items} today={calendar.today} tomorrow={calendar.tomorrow} L={calendar.labels} lang={calendar.lang} />}
         <div style={{ maxWidth: 640, marginBottom: 24 }}>
           <MenuSearch menu={menu} placeholder={labels.search} noResults={labels.noResults} inline autoFocus size="large" />
         </div>

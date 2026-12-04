@@ -1,0 +1,132 @@
+/**
+ * Kalendář: opakování (i přes přechod času), .ics tam a zpět, uložení události, import, výskyty a pozvánka.
+ */
+import { describe, expect, it } from "vitest";
+import { buildIcs, occurrences, parseIcs, pragueDay, pragueToUtc } from "@/modules/gab/ics";
+
+describe("kalendář – opakování a .ics", () => {
+  it("pražský čas: zimní i letní posun", () => {
+    expect(pragueToUtc(2026, 1, 15, 9).toISOString()).toBe("2026-01-15T08:00:00.000Z");
+    expect(pragueToUtc(2026, 7, 15, 9).toISOString()).toBe("2026-07-15T07:00:00.000Z");
+    expect(pragueDay(new Date("2026-03-31T22:30:00Z"))).toBe("2026-04-01");
+  });
+
+  it("týdenní schůzka drží 9:00 i po přechodu na letní čas, do data včetně", () => {
+    const e = { title: "Porada", start: pragueToUtc(2026, 3, 16, 9).toISOString(), end: pragueToUtc(2026, 3, 16, 10).toISOString(), repeat: "weekly" as const, repeatUntil: "2026-04-06" };
+    const occ = occurrences(e, new Date("2026-01-01"), new Date("2027-01-01"));
+    expect(occ.map((o) => o.start.toISOString())).toEqual(["2026-03-16T08:00:00.000Z", "2026-03-23T08:00:00.000Z", "2026-03-30T07:00:00.000Z", "2026-04-06T07:00:00.000Z"]);
+    expect(occ[2].end.getTime() - occ[2].start.getTime()).toBe(3_600_000);
+  });
+
+  it("měsíční 31. přeskočí kratší měsíce, každé 2 týdny, jednorázová jen v rozmezí", () => {
+    const m = occurrences({ title: "Uzávěrka", start: pragueToUtc(2026, 1, 31, 8).toISOString(), repeat: "monthly" }, new Date("2026-01-01"), new Date("2026-06-01"));
+    expect(m.map((o) => pragueDay(o.start))).toEqual(["2026-01-31", "2026-03-31", "2026-05-31"]);
+    const w2 = occurrences({ title: "x", start: pragueToUtc(2026, 1, 5, 8).toISOString(), repeat: "weekly", repeatEvery: 2 }, new Date("2026-01-01"), new Date("2026-02-15"));
+    expect(w2.map((o) => pragueDay(o.start))).toEqual(["2026-01-05", "2026-01-19", "2026-02-02"]);
+    expect(occurrences({ title: "x", start: "2026-05-01T08:00:00Z" }, new Date("2026-06-01"), new Date("2026-07-01"))).toEqual([]);
+  });
+
+  it(".ics tam a zpět: celodenní, opakování, diakritika a dlouhé řádky", () => {
+    const ics = buildIcs(
+      [
+        { id: "a", title: "Výroční schůze, sál; 2. patro", start: pragueToUtc(2026, 12, 12, 18).toISOString(), end: pragueToUtc(2026, 12, 12, 20).toISOString(), location: "Klubovna", description: "Řádek 1\nŘádek 2 " + "dlouhý text ".repeat(20), repeat: "yearly", repeatUntil: "2030-12-31" },
+        { id: "b", title: "Tábor", allDay: true, start: pragueToUtc(2026, 7, 1).toISOString(), end: pragueToUtc(2026, 7, 14, 23, 59, 59).toISOString() },
+      ],
+      { name: "Oddíl" },
+    );
+    expect(ics).toContain("DTSTART;VALUE=DATE:20260701");
+    expect(ics).toContain("DTEND;VALUE=DATE:20260715");
+    expect(ics).toContain("RRULE:FREQ=YEARLY;UNTIL=");
+    expect(ics.split("\r\n").every((l) => Buffer.byteLength(l) <= 75)).toBe(true);
+    const back = parseIcs(ics);
+    expect(back).toHaveLength(2);
+    expect(back[0]).toMatchObject({ uid: "a@shanon", title: "Výroční schůze, sál; 2. patro", location: "Klubovna", repeat: "yearly", repeatUntil: "2030-12-31", allDay: false });
+    expect(back[0].description).toContain("Řádek 1\nŘádek 2");
+    expect(back[0].start).toBe(pragueToUtc(2026, 12, 12, 18).toISOString());
+    expect(back[1]).toMatchObject({ allDay: true, start: pragueToUtc(2026, 7, 1).toISOString() });
+    expect(pragueDay(new Date(back[1].end!))).toBe("2026-07-14");
+  });
+
+  it("import z Google: TZID místní čas, COUNT → do data, zrušené a upravené výskyty vynechá", () => {
+    const g = [
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT",
+      "UID:g1@google.com",
+      "DTSTART;TZID=Europe/Prague:20260105T170000",
+      "DTEND;TZID=Europe/Prague:20260105T183000",
+      "RRULE:FREQ=WEEKLY;COUNT=3",
+      "SUMMARY:Trénink",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:g1@google.com",
+      "RECURRENCE-ID;TZID=Europe/Prague:20260112T170000",
+      "DTSTART;TZID=Europe/Prague:20260112T180000",
+      "SUMMARY:Trénink (posunutý)",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:g2@google.com",
+      "STATUS:CANCELLED",
+      "DTSTART:20260110T100000Z",
+      "SUMMARY:Zrušeno",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const ev = parseIcs(g);
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ uid: "g1@google.com", title: "Trénink", repeat: "weekly", repeatUntil: "2026-01-19", start: "2026-01-05T16:00:00.000Z", end: "2026-01-05T17:30:00.000Z" });
+  });
+});
+
+describe("kalendář – databáze", () => {
+  it("výchozí kalendář, uložení, import .ics, výskyty a pozvánka každému zvlášť", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, listRecords, getRecord, inTenant } = await import("@/server/data");
+    const { calendarItems, sendEventInvite } = await import("@/server/calendar");
+    const { calendarHandlers } = await import("@/modules/gab/calendar");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-cal-${run}`, name: "C", adminEmail: `cal-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "ar", "int"], company: { code: "C", name: "Oddíl" } })).ctx;
+
+    const cals = (await listRecords(T, "gab.calendar", {}, client)).rows;
+    expect(cals).toHaveLength(1);
+    expect(cals[0]).toMatchObject({ name: "Firemní kalendář", isDefault: true });
+
+    // bez kalendáře = výchozí, UID doplněné, konec před začátkem neprojde
+    const start = pragueToUtc(2027, 1, 4, 9).toISOString();
+    const ev = await saveRecord(T, "gab.event", null, { title: "Porada vedoucích", start, end: pragueToUtc(2027, 1, 4, 10).toISOString(), repeat: "weekly", repeatUntil: "2027-01-25" }, undefined, client);
+    expect(ev.calendarId).toBe(cals[0].id);
+    expect(String(ev.uid)).toMatch(/@shanon$/);
+    await expect(saveRecord(T, "gab.event", null, { title: "Zpět", start, end: "2027-01-01T00:00:00Z" }, undefined, client)).rejects.toThrow();
+
+    const occ = (await calendarItems(T, new Date("2027-01-01"), new Date("2027-02-01")))!;
+    expect(occ.filter((o) => o.id === ev.id).map((o) => pragueDay(new Date(o.start)))).toEqual(["2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"]);
+
+    // import .ics: nové založí, stejné UID podruhé aktualizuje
+    const ics = buildIcs([{ uid: "imp-1@x", title: "Tábor", allDay: true, start: pragueToUtc(2027, 7, 1).toISOString(), end: pragueToUtc(2027, 7, 10, 23, 59, 59).toISOString() }]);
+    const imp = (data: string) =>
+      inTenant(T, async (s) => calendarHandlers["gab.calendar"].actions!.importIcs(s.sys().eventCtx("gab.calendar"), cals[0], { name: "x.ics", data: Buffer.from(data) }), client);
+    expect((await imp(ics))?.message).toContain("1");
+    await imp(ics.replace("SUMMARY:Tábor", "SUMMARY:Letní tábor"));
+    const camps = (await listRecords(T, "gab.event", { filter: { uid: "imp-1@x" } }, client)).rows;
+    expect(camps).toHaveLength(1);
+    expect(camps[0].title).toBe("Letní tábor");
+
+    // pozvánka: seznam Vedoucí + adresa navíc → každému vlastní e-mail s .ics
+    await saveRecord(T, "int.connection", null, { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true }, undefined, client);
+    const list = await saveRecord(T, "gab.subject", null, { name: "Vedoucí", type: "person" }, undefined, client);
+    for (const value of ["jana@oddil.cz", "petr@oddil.cz"]) await saveRecord(T, "gab.contact", null, { subjectId: list.id, kind: "email", value }, undefined, client);
+    await saveRecord(T, "gab.event", String(ev.id), { listId: list.id, attendees: "host@jinde.cz" }, undefined, client);
+    const r = await sendEventInvite(T, String(ev.id), client);
+    expect(r?.message).toContain("3");
+    const mails = (await listRecords(T, "int.mail", { filter: { sourceId: String(ev.id) }, pageSize: 50 }, client)).rows;
+    const kids = mails.filter((m) => m.parentId);
+    expect(kids.map((m) => String(m.mailTo)).sort()).toEqual(["host@jinde.cz", "jana@oddil.cz", "petr@oddil.cz"]);
+    expect(kids.every((m) => m.status === "sent")).toBe(true);
+    const files = await client.sysDocuRef.count({ where: { objectId: "int.mail", recordId: String(mails.find((m) => !m.parentId)!.id) } });
+    expect(files).toBe(1);
+    const after = await getRecord(T, "gab.event", String(ev.id), client);
+    expect(after?.invitedAt).toBeTruthy();
+    expect(Number(after?.sequence)).toBeGreaterThan(0);
+  });
+});

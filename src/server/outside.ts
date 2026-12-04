@@ -17,7 +17,9 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   "ar.advance:email": async () => (await import("./mail")).advanceMailSend,
   "pos.receipt:email": async () => (await import("./mail")).receiptMailSend,
   // s rozesílacím seznamem každému adresátovi zvlášť (řádky Adresáti)
-  "int.mail:send": async () => (await import("./mail-list")).sendMailRecord,
+  "int.mail:send": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./mail-list")).sendMailRecord(ctx, id, client),
+  // pozvánka z kalendáře: .ics e-mailem každému pozvanému
+  "gab.event:invite": async () => (await import("./calendar")).sendEventInvite,
   // zpráva vývoje (noční běh) superuživatelům organizace
   "qa.devReport:send": async () => (await import("./dev-report")).sendDevReport,
   // pozvánka do aplikace Portál (systémová pošta)

@@ -154,7 +154,32 @@ const partnerActions: ObjectHandlers["actions"] = {
   createCustomer: async (ctx, s) => void (await createPartner(ctx.data, String(s.id), "ar.customer")),
 };
 
+/** Příznak Dodavatel / Odběratel na subjektu: chybějící kartu založí (formulář i import adresáře). */
+async function ensurePartners(ctx: Parameters<NonNullable<ObjectHandlers["afterSave"]>>[0], d: RecordData) {
+  const id = String(d.id);
+  for (const [flag, objectId, mod] of [["isVendor", "ap.vendor", "ap"], ["isCustomer", "ar.customer", "ar"]] as const) {
+    if (!d[flag] || (ctx.modules && !ctx.modules.has(mod))) continue;
+    if (!(await ctx.data.find(objectId, { subjectId: id }, { take: 1 })).length) await createPartner(ctx.data, id, objectId);
+  }
+}
+
+/** Karta založená / smazaná jinou cestou (akce, import partnerů, registr) → příznak na subjektu sedí s tím, co existuje. */
+const partnerFlag = (flag: "isVendor" | "isCustomer", objectId: string): ObjectHandlers => ({
+  async afterSave(ctx, d, isNew) {
+    if (!isNew || !d.subjectId) return;
+    const s = await ctx.data.get("gab.subject", String(d.subjectId));
+    if (s && !s[flag]) await ctx.data.update("gab.subject", String(s.id), { [flag]: true });
+  },
+  async afterDelete(ctx, d) {
+    if (!d.subjectId || (await ctx.data.find(objectId, { subjectId: d.subjectId }, { take: 1 })).length) return;
+    const s = await ctx.data.get("gab.subject", String(d.subjectId));
+    if (s?.[flag]) await ctx.data.update("gab.subject", String(s.id), { [flag]: false });
+  },
+});
+
 export const aresHandlers: Record<string, ObjectHandlers> = {
+  "ap.vendor": partnerFlag("isVendor", "ap.vendor"),
+  "ar.customer": partnerFlag("isCustomer", "ar.customer"),
   "gab.bankAccount": {
     async beforeSave(ctx, d) {
       if (!d.accountNum && !d.iban) return { accountNum: "@GAB:AccountRequired" };
@@ -163,6 +188,9 @@ export const aresHandlers: Record<string, ObjectHandlers> = {
     },
   },
   "gab.subject": {
+    async afterSave(ctx, d) {
+      await ensurePartners(ctx, d);
+    },
     actions: {
       async ares(ctx, subj) {
         await fillFromAres(ctx.data, String(subj.id));
