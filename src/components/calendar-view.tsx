@@ -75,7 +75,7 @@ const useStyles = makeStyles({
   empty: { display: "flex", alignItems: "center", gap: "8px", color: tokens.colorNeutralForeground3, padding: "8px 0" },
   // měsíc
   monthHead: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "12px" },
-  monthTitle: { textTransform: "capitalize", marginRight: "8px" },
+  monthTitle: { textTransform: "capitalize", marginLeft: "8px" },
   legend: { display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center", fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground2 },
   legendLabel: { marginRight: "2px", color: tokens.colorNeutralForeground3 },
   chip: {
@@ -285,14 +285,14 @@ export function CalendarMonth({
       </ActionBar>
       <PageContent>
         <div className={s.monthHead}>
-          <Text size={600} weight="semibold" className={s.monthTitle}>
-            {monthLabel}
-          </Text>
-          <Button shape="circular" appearance="subtle" icon={<ChevronLeft20Regular />} title={L.prev} aria-label={L.prev} onClick={() => router.push(`/gab/month?m=${prev}`)} />
           <Button shape="circular" onClick={() => router.push("/gab/month")}>
             {L.today}
           </Button>
+          <Button shape="circular" appearance="subtle" icon={<ChevronLeft20Regular />} title={L.prev} aria-label={L.prev} onClick={() => router.push(`/gab/month?m=${prev}`)} />
           <Button shape="circular" appearance="subtle" icon={<ChevronRight20Regular />} title={L.next} aria-label={L.next} onClick={() => router.push(`/gab/month?m=${next}`)} />
+          <Text size={600} weight="semibold" className={s.monthTitle}>
+            {monthLabel}
+          </Text>
           <Spacer />
           <div className={s.legend} role="group" aria-label={L.show}>
             {L.show && <span className={s.legendLabel}>{L.show}:</span>}
