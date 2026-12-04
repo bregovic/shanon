@@ -120,7 +120,16 @@ export const subject = defineObject({
     // dodavatel a odběratel subjektu (jen se zapnutým modulem)
     { object: "ap.vendor", field: "subjectId", label: "@GAB:Vendors", owned: false },
     { object: "ar.customer", field: "subjectId", label: "@GAB:Customers", owned: false },
+    { object: "hr.employee", field: "subjectId", label: "@GAB:Employees", owned: false },
   ],
+  // import / export adresáře i s adresami, kontakty, účty a zaměstnancem (subjekt s víc údaji = víc řádků)
+  importLines: [
+    { object: "gab.address", field: "subjectId", fields: ["kind", "street", "city", "zipCode", "country"], match: ["kind", "street", "city", "zipCode"] },
+    { object: "gab.contact", field: "subjectId", fields: ["kind", "value", "contactPurposeId", "isPrimary"], match: ["kind", "value"] },
+    { object: "gab.bankAccount", field: "subjectId", fields: ["accountNum", "iban", "bic", "currencyId", "isDefault"], match: ["accountNum", "iban"] },
+    { object: "hr.employee", field: "subjectId", fields: ["personalNum"], match: ["personalNum"] },
+  ],
+  importKey: [["regNo"], ["vatId"]],
   actions: [
     { id: "ares", label: "@GAB:FromAres" },
     { id: "vatCheck", label: "@GAB:VatCheck" },
@@ -304,6 +313,7 @@ export default defineModule({
       JobVatCheck: "Ověření spolehlivosti plátců DPH",
       VatChecked: "Ověřeno {checked} subjektů, nespolehlivých {unreliable}.",
       Vendors: "Dodavatelé",
+      Employees: "Zaměstnanci",
       Customers: "Odběratelé",
       CreateVendor: "Vytvořit dodavatele",
       CreateCustomer: "Vytvořit odběratele",
@@ -466,6 +476,7 @@ export default defineModule({
       JobVatCheck: "VAT payer reliability check",
       VatChecked: "Checked {checked} subjects, unreliable {unreliable}.",
       Vendors: "Vendors",
+      Employees: "Employees",
       Customers: "Customers",
       CreateVendor: "Create vendor",
       CreateCustomer: "Create customer",

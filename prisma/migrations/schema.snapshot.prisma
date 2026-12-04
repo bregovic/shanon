@@ -1059,6 +1059,7 @@ model GabSubject {
   intPortal_mailList       IntPortal[]        @relation("IntPortal_mailList")
   intDocument_subject      IntDocument[]      @relation("IntDocument_subject")
   intMail_list             IntMail[]          @relation("IntMail_list")
+  hrEmployee_subject       HrEmployee[]       @relation("HrEmployee_subject")
 
   @@index([tenantId, companyId])
   @@map("gab_subject")
@@ -5997,6 +5998,7 @@ model HrEmployee {
   personalNum     String    @map("personal_num") @db.VarChar(20)
   firstName       String    @map("first_name") @db.VarChar(120)
   lastName        String    @map("last_name") @db.VarChar(120)
+  subjectId       String?   @map("subject_id") @db.Uuid
   name            String?   @db.VarChar(120)
   email           String?   @db.VarChar(254)
   phone           String?   @db.VarChar(30)
@@ -6018,6 +6020,7 @@ model HrEmployee {
   updatedBy       String?   @map("updated_by") @db.Uuid
 
   company                  SysCompany        @relation("HrEmployee_company", fields: [companyId], references: [id], onDelete: Restrict)
+  subject                  GabSubject?       @relation("HrEmployee_subject", fields: [subjectId], references: [id], onDelete: Restrict)
   vendor                   ApVendor?         @relation("HrEmployee_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   intDocument_employee     IntDocument[]     @relation("IntDocument_employee")
   hrActivity_employee      HrActivity[]      @relation("HrActivity_employee")
@@ -6026,6 +6029,7 @@ model HrEmployee {
 
   @@unique([tenantId, companyId, personalNum])
   @@index([tenantId, companyId])
+  @@index([subjectId])
   @@index([vendorId])
   @@map("hr_employee")
 }

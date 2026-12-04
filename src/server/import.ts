@@ -43,6 +43,65 @@ export interface ImportColumn {
   label: string | null;
   /** mapped = importuje se, computed = pole počítá systém, ignored = neznámý sloupec */
   status: "mapped" | "computed" | "ignored";
+  /** sloupec svázaného záznamu (`ObjectDef.importLines[child]`), `field` = pole svázaného objektu */
+  child?: number;
+}
+
+/** Sloupec svázaného záznamu v importu / exportu: „Adresa: Ulice“. */
+export interface LineColumn {
+  idx: number;
+  object: string;
+  name: string;
+  field: FieldDef;
+  header: string;
+}
+
+/**
+ * Sloupce svázaných záznamů (`ObjectDef.importLines`), které uživatel smí (`write` = import, `read` = export):
+ * zapnutý modul a právo na objekt, bez skrytých polí (modul pole vypnutý).
+ */
+export function importLineColumns(ctx: Ctx, def: ObjectDef, lang: Lang, mode: "read" | "write"): LineColumn[] {
+  const out: LineColumn[] = [];
+  (def.importLines ?? []).forEach((spec, idx) => {
+    const cdef = registry.objects.get(spec.object);
+    if (!cdef || !ctx.modules.has(spec.object.split(".")[0]) || !can(ctx.perms, spec.object, mode)) return;
+    const objLabel = resolveLabel(labelTable, cdef.label, lang);
+    for (const name of spec.fields) {
+      const f = cdef.fields[name];
+      if (!f || f.secret || (f.module && !ctx.modules.has(f.module))) continue;
+      out.push({ idx, object: spec.object, name, field: f, header: `${objLabel}: ${fieldLabel(f, lang)}` });
+    }
+  });
+  return out;
+}
+
+/** Svázané záznamy k nadřazeným (jedním dotazem na objekt): id nadřazeného → po `importLines` seznam záznamů. */
+export async function loadImportLines(s: Session, def: ObjectDef, cols: LineColumn[], parents: RecordData[]): Promise<Map<string, RecordData[][]>> {
+  const out = new Map<string, RecordData[][]>();
+  const specs = def.importLines ?? [];
+  for (const p of parents) out.set(String(p.id), specs.map(() => []));
+  const ids = parents.map((p) => String(p.id));
+  for (const idx of [...new Set(cols.map((c) => c.idx))]) {
+    const spec = specs[idx];
+    const cdef = getObject(spec.object);
+    for (let i = 0; i < ids.length; i += 1000) {
+      const rows = await s.sys().find(spec.object, { [spec.field]: { in: ids.slice(i, i + 1000) } }, 100_000);
+      await s.attachRefTitles(cdef, rows);
+      for (const r of rows) out.get(String(r[spec.field]))?.[idx].push(r);
+    }
+  }
+  return out;
+}
+
+/** Záznam s víc svázanými = víc řádků (hodnoty záznamu se opakují, svázané po jednom do řádku). */
+export function expandImportLines(parents: RecordData[], lines: Map<string, RecordData[][]>): { parent: RecordData; lines: (RecordData | null)[] }[] {
+  const out: { parent: RecordData; lines: (RecordData | null)[] }[] = [];
+  for (const p of parents) {
+    const l = lines.get(String(p.id)) ?? [];
+    const n = Math.max(1, ...l.map((x) => x.length));
+    for (let i = 0; i < n; i++) out.push({ parent: p, lines: l.map((x) => x[i] ?? null) });
+  }
+  return out;
 }
 
 export interface ImportReport {
@@ -246,7 +305,7 @@ export const norm = (s: string) =>
 const fieldLabel = (f: FieldDef, lang: Lang) => resolveLabel(labelTable, f.label ?? f.edt.label, lang);
 
 /** Sloupec → pole. Přednost má název pole, pak popisky, pak aliasy. */
-export function mapColumns(def: ObjectDef, headers: string[], lang: Lang): ImportColumn[] {
+export function mapColumns(def: ObjectDef, headers: string[], lang: Lang, lines: LineColumn[] = []): ImportColumn[] {
   const keys = new Map<string, string>();
   const add = (k: string, field: string) => {
     const n = norm(k);
@@ -256,8 +315,24 @@ export function mapColumns(def: ObjectDef, headers: string[], lang: Lang): Impor
   for (const [n] of fields) add(n, n);
   for (const [n, f] of fields) for (const l of ["cs", "en"] as Lang[]) add(fieldLabel(f, l), n);
   for (const [n, f] of fields) for (const a of f.aliases ?? []) add(a, n);
+  // svázané záznamy: „Adresa: Ulice“ (cs i en popisek, i název pole „Adresa: street“)
+  const lineKeys = new Map<string, LineColumn>();
+  for (const c of lines) {
+    const cdef = getObject(c.object);
+    for (const l of ["cs", "en"] as Lang[]) {
+      const o = resolveLabel(labelTable, cdef.label, l);
+      for (const k of [`${o}: ${fieldLabel(c.field, l)}`, `${o}: ${c.name}`]) if (!lineKeys.has(norm(k))) lineKeys.set(norm(k), c);
+    }
+  }
   const used = new Set<string>();
   return headers.map((header) => {
+    const lc = lineKeys.get(norm(header));
+    if (lc && !keys.has(norm(header))) {
+      const k = `${lc.idx}:${lc.name}`;
+      if (used.has(k)) return { header, field: null, label: null, status: "ignored" as const };
+      used.add(k);
+      return { header, field: lc.name, label: lc.header, status: "mapped" as const, child: lc.idx };
+    }
     const field = keys.get(norm(header)) ?? null;
     if (!field || used.has(field)) return { header, field: null, label: null, status: "ignored" as const };
     used.add(field);
@@ -321,6 +396,18 @@ export function cellValue(f: FieldDef, raw: string, lang: Lang): [unknown, strin
 // Běh importu
 // ---------------------------------------------------------------------------
 
+/** chyba svázaného záznamu (`importLines[idx]`) — hlášení u jeho sloupců */
+class LineError extends Error {
+  constructor(
+    public error: UserError,
+    public idx: number,
+  ) {
+    super("line");
+  }
+}
+/** chyby řádku už jsou v hlášení, řádek se jen vrátí */
+class LineFailed extends Error {}
+
 class Rollback extends Error {
   constructor(public report: ImportReport) {
     super("rollback");
@@ -364,11 +451,12 @@ export async function importRecords(
   const rows = table.rows.filter((r) => r.some((c) => c.trim() !== ""));
   if (rows.length > IMPORT_MAX_ROWS) throw new UserError("@SYS:ImportTooMany", { max: String(IMPORT_MAX_ROWS) });
 
-  const columns = mapColumns(def, table.headers, opts.lang);
+  const lineCols = importLineColumns(ctx, def, opts.lang, "write");
+  const columns = mapColumns(def, table.headers, opts.lang, lineCols);
   // odkazy omezené jiným polem (činnost podle kontraktu) až po ostatních — výběr mezi stejnými kódy podle řádku
   const mapped = columns
     .map((c, i) => ({ ...c, i }))
-    .filter((c) => c.status === "mapped")
+    .filter((c) => c.status === "mapped" && c.child === undefined)
     .sort((a, b) => Number(!!def.fields[a.field!].lookupFilter) - Number(!!def.fields[b.field!].lookupFilter));
   if (!mapped.length) throw new UserError("@SYS:ImportNoColumns");
   const has = new Set(mapped.map((c) => c.field));
@@ -387,6 +475,11 @@ export async function importRecords(
   };
   // první datový řádek = řádek 2 souboru (pod hlavičkou)
   const lineNo = (i: number) => table.rows.indexOf(rows[i]) + 2;
+
+  // svázané záznamy (adresy, kontakty subjektu): řádek se stejnými hodnotami záznamu jako předchozí = další svázaný téhož záznamu
+  const childCols = columns.map((c, i) => ({ ...c, i })).filter((c) => c.status === "mapped" && c.child !== undefined);
+  const parentKey = (r: string[]) => mapped.map((c) => (r[c.i] ?? "").trim()).join("\u0001");
+  const cont = rows.map((r, i) => childCols.length > 0 && i > 0 && parentKey(r) === parentKey(rows[i - 1]));
 
   // průchod řádků [from, to) v jedné transakci; write = uložit (jinak jen kontrola, transakce se vrátí)
   const pass = (from: number, to: number, write: boolean) =>
@@ -442,7 +535,91 @@ export async function importRecords(
             fileDefaults = Object.fromEntries(Object.entries(fileDefaults).filter(([k]) => !has.has(k) && !(k in fixed)));
           }
 
+          // chyba řádku → hlášení u sloupce (pole svázaného záznamu u jeho sloupce)
+          const rowError = (e: UserError, i: number, idx?: number) => {
+            const fields = Object.entries(e.fields ?? {});
+            if (!fields.length) err(lineNo(i), null, t(e.label, e.params));
+            for (const [name, msg] of fields) {
+              const odef = idx === undefined ? def : getObject(def.importLines![idx].object);
+              const col = columns.find((c) => c.field === name && c.child === idx)?.header ?? (odef.fields[name] ? fieldLabel(odef.fields[name], opts.lang) : name);
+              err(lineNo(i), col, t(msg));
+            }
+          };
+          // svázané záznamy řádku: najít (jedinečný klíč objektu, jinak `match` u téhož záznamu) → upravit, jinak založit
+          const saveLines = async (i: number, parent: RecordData) => {
+            const cells = rows[i];
+            for (const [idx, spec] of (def.importLines ?? []).entries()) {
+              const cols = childCols.filter((c) => c.child === idx);
+              if (!cols.length) continue;
+              const cdef = getObject(spec.object);
+              const v: RecordData = {};
+              let bad = false;
+              for (const c of cols) {
+                const raw = (cells[c.i] ?? "").trim();
+                if (!raw) continue;
+                const f = cdef.fields[c.field!];
+                if (f.edt.kind === "ref") {
+                  const map = await lookup(f.edt.refObject!);
+                  const code = raw.includes(" · ") ? raw.split(" · ")[0].trim() : raw;
+                  const id = map.get(norm(raw)) ?? map.get(norm(code));
+                  if (!id) {
+                    err(lineNo(i), c.header, t(id === null ? "@SYS:ImportAmbiguous" : "@SYS:ImportNotFound", { value: raw }));
+                    bad = true;
+                  } else v[c.field!] = id;
+                  continue;
+                }
+                const [val, e] = cellValue(f, raw, opts.lang);
+                if (e) {
+                  err(lineNo(i), c.header, `${t(e)} (${raw})`);
+                  bad = true;
+                } else v[c.field!] = val;
+              }
+              if (bad) throw new LineFailed();
+              if (!Object.keys(v).length) continue;
+              const uk = cdef.unique?.find((u) => u.every((k) => v[k] !== undefined));
+              const where: RecordData = {};
+              if (uk) for (const k of uk) where[k] = coerce(cdef.fields[k].edt, v[k], registry)[0];
+              else {
+                // jen podle sloupců, které soubor má (účet jen číslem: IBAN dopočítá uložení); výčet bez sloupce = výchozí
+                where[spec.field] = parent.id;
+                for (const k of spec.match) {
+                  const raw = v[k] !== undefined ? v[k] : cols.some((c) => c.field === k) ? null : cdef.fields[k].default;
+                  // povinné pole bez hodnoty v DB prázdné být nemůže (uložení ho stejně odmítne)
+                  if (raw === undefined || ((raw === null || raw === "") && cdef.fields[k].mandatory)) continue;
+                  where[k] = raw === null || raw === "" ? null : coerce(cdef.fields[k].edt, raw, registry)[0];
+                }
+              }
+              const matchable = uk || spec.match.some((k) => v[k] !== undefined);
+              const found = matchable ? (((await s.sys().find(spec.object, where, 1))[0]?.id as string) ?? null) : null;
+              const data: RecordData = { ...v, [spec.field]: parent.id };
+              if (!found) for (const h of handlersFor(ctx, spec.object)) await h.fromParent?.(s.sys().eventCtx(spec.object), parent, data);
+              try {
+                await s.save(spec.object, found, data);
+              } catch (e) {
+                if (e instanceof UserError) throw new LineError(e, idx);
+                throw e;
+              }
+            }
+          };
+          let last: RecordData | null = null;
+
           for (let i = from; i < to; i++) {
+            // další svázaný záznam téhož záznamu (předchozí řádek); záznam s chybou = přeskočit
+            if (cont[i]) {
+              if (!last) continue;
+              await s.tx.$executeRawUnsafe("SAVEPOINT shanon_import_row");
+              try {
+                await saveLines(i, last);
+                await s.tx.$executeRawUnsafe("RELEASE SAVEPOINT shanon_import_row");
+              } catch (e) {
+                await s.tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT shanon_import_row");
+                forgetReads(s.tx);
+                if (e instanceof LineError) rowError(e.error, i, e.idx);
+                else if (!(e instanceof LineFailed)) throw e;
+              }
+              continue;
+            }
+            last = null;
             const cells = rows[i];
             const values: RecordData = {};
             const images: { field: string; file: { name: string; data: Buffer } }[] = [];
@@ -494,6 +671,13 @@ export async function importRecords(
               const where: RecordData = {};
               for (const k of key) where[k] = coerce(def.fields[k].edt, values[k], registry)[0];
               existingId = ((await s.sys().find(objectId, where, 1))[0]?.id as string) ?? null;
+            } else if (!key) {
+              // bez jedinečného klíče: podle `importKey` (IČO subjektu), jen jednoznačná shoda
+              const k = def.importKey?.find((ks) => ks.every((f) => values[f] !== undefined && values[f] !== ""));
+              if (k) {
+                const hit = await s.sys().find(objectId, Object.fromEntries(k.map((f) => [f, coerce(def.fields[f].edt, values[f], registry)[0]])), 2);
+                if (hit.length === 1) existingId = String(hit[0].id);
+              }
             }
             await s.tx.$executeRawUnsafe("SAVEPOINT shanon_import_row");
             try {
@@ -510,19 +694,17 @@ export async function importRecords(
               }
               // obrázky jen při zápisu (kontrola nanečisto je jen ověří)
               if (write) for (const im of images) await storeImage(s, objectId, String(saved.id), im.field, saved[im.field] as string | null, im.file);
+              await saveLines(i, saved);
               await s.tx.$executeRawUnsafe("RELEASE SAVEPOINT shanon_import_row");
+              last = saved;
               if (existingId) report.updated++;
               else report.created++;
             } catch (e) {
               await s.tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT shanon_import_row");
               forgetReads(s.tx); // vrácené zápisy řádku nesmí zůstat v paměti čtení
-              if (!(e instanceof UserError)) throw e;
-              const fields = Object.entries(e.fields ?? {});
-              if (!fields.length) err(lineNo(i), null, t(e.label, e.params));
-              for (const [name, msg] of fields) {
-                const col = columns.find((c) => c.field === name)?.header ?? (def.fields[name] ? fieldLabel(def.fields[name], opts.lang) : name);
-                err(lineNo(i), col, t(msg));
-              }
+              if (e instanceof LineError) rowError(e.error, i, e.idx);
+              else if (e instanceof UserError) rowError(e, i);
+              else if (!(e instanceof LineFailed)) throw e;
             }
           }
         if (report.errors.length || !write) throw new Rollback(report);
@@ -542,8 +724,11 @@ export async function importRecords(
   report.created = 0;
   report.updated = 0;
   report.warnings = [];
-  for (let from = 0; from < rows.length; from += IMPORT_BATCH) {
-    await pass(from, Math.min(rows.length, from + IMPORT_BATCH), true);
+  for (let from = 0, to = 0; from < rows.length; from = to) {
+    // svázané záznamy téhož záznamu nedělit mezi dávky
+    to = Math.min(rows.length, from + IMPORT_BATCH);
+    while (to < rows.length && cont[to]) to++;
+    await pass(from, to, true);
     if (report.errors.length) return report; // dávka s chybou se vrátila, předchozí zůstaly (opakovaný import je aktualizuje)
   }
   report.applied = true;
@@ -574,12 +759,23 @@ async function storeImage(s: Session, objectId: string, recordId: string, field:
 }
 
 /** Šablona CSV: hlavička z popisků polí, která lze importovat. */
-export function importTemplate(def: ObjectDef, lang: Lang, hidden: string[] = [], rows?: RecordData[]): string {
+export function importTemplate(
+  def: ObjectDef,
+  lang: Lang,
+  hidden: string[] = [],
+  rows?: RecordData[],
+  /** svázané záznamy (`importLines`): sloupce a záznamy k řádkům (víc svázaných = víc řádků) */
+  lines?: { cols: LineColumn[]; data?: Map<string, RecordData[][]> },
+): string {
   // tajné údaje nikdy; obrázek jen v prázdné šabloně (s daty zůstane prázdný = beze změny)
   const cols = Object.entries(def.fields).filter(([n, f]) => (!f.readOnly || (f.image && !rows)) && !f.secret && !hidden.includes(n));
+  const lcols = (lines?.cols ?? []).filter((c) => !c.field.readOnly);
   const cell = (s: string) => (/[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const head = cols.map(([, f]) => cell(fieldLabel(f, lang))).join(";");
-  const body = (rows ?? []).map((r) => cols.map(([n, f]) => cell(templateCell(f, r, n, lang))).join(";"));
+  const head = [...cols.map(([, f]) => cell(fieldLabel(f, lang))), ...lcols.map((c) => cell(c.header))].join(";");
+  const expanded = lcols.length && lines?.data ? expandImportLines(rows ?? [], lines.data) : (rows ?? []).map((parent) => ({ parent, lines: [] as (RecordData | null)[] }));
+  const body = expanded.map(({ parent: r, lines: l }) =>
+    [...cols.map(([n, f]) => cell(templateCell(f, r, n, lang))), ...lcols.map((c) => cell(l[c.idx] ? templateCell(c.field, l[c.idx]!, c.name, lang) : ""))].join(";"),
+  );
   return "\uFEFF" + [head, ...body].join("\r\n") + "\r\n";
 }
 

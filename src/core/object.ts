@@ -133,6 +133,15 @@ export interface ObjectDef {
   /** Sloučit vybrané záznamy do jednoho (odkazy se přepojí, ostatní smažou) — `src/server/merge.ts`, úpravy v `ObjectHandlers.merge` */
   mergeable?: boolean;
   /**
+   * Import / export se svázanými záznamy (adresy, kontakty, účty subjektu): sloupce „<objekt>: <pole>“,
+   * záznam s víc svázanými = víc řádků se stejnými hodnotami záznamu (import je spojí). Svázaný záznam se najde
+   * podle jedinečného klíče objektu, jinak podle `match` u téhož záznamu; nenalezený se založí, nic se nemaže.
+   * Doplnění nového z nadřazeného (jméno zaměstnance ze subjektu) = `ObjectHandlers.fromParent`.
+   */
+  importLines?: { object: string; field: string; fields: string[]; match: string[] }[];
+  /** Import bez jedinečného klíče: záznam k úpravě podle těchto polí (subjekt podle IČO), jen když je takový právě jeden */
+  importKey?: string[][];
+  /**
    * Přílohy ukazují i přílohy dokladu, ze kterého záznam vznikl (`sourceObject` + `sourceId`, odkaz na účetní doklad)
    * — jen ke čtení, uložené jednou u dokladu (daňová transakce, účetní doklad, řádek HK, saldo).
    */

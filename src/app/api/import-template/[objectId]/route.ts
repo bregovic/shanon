@@ -8,7 +8,7 @@ import { getSession } from "@/server/auth";
 import { getObject, inTenant } from "@/server/data";
 import type { RecordData } from "@/core/module";
 import { getT } from "@/server/i18n";
-import { importTemplate } from "@/server/import";
+import { importLineColumns, importTemplate, loadImportLines } from "@/server/import";
 import { hiddenFields } from "@/server/ui";
 
 const MAX_ROWS = 50_000;
@@ -24,6 +24,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ objectId
     const t = await getT(s.lang, s.ctx.tenantId);
     const url = new URL(req.url);
     let rows: RecordData[] | undefined;
+    // svázané záznamy (adresy, kontakty subjektu…) — jen co uživatel smí upravovat
+    const lineCols = importLineColumns(s.ctx, def, s.lang, "write");
+    let lineData: Map<string, RecordData[][]> | undefined;
     if (url.searchParams.get("data") === "1") {
       let filters: Record<string, string> = {};
       try {
@@ -41,11 +44,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ objectId
           out.push(...r.rows);
           if (r.rows.length < PAGE) break;
         }
-        return out.slice(0, MAX_ROWS);
+        const res = out.slice(0, MAX_ROWS);
+        if (lineCols.length) lineData = await loadImportLines(sess, def, lineCols, res);
+        return res;
       });
     }
     const name = `${t(def.labelPlural)}.csv`;
-    return new Response(importTemplate(def, s.lang, hiddenFields(s.ctx, def), rows), {
+    return new Response(importTemplate(def, s.lang, hiddenFields(s.ctx, def), rows, { cols: lineCols, data: lineData }), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,

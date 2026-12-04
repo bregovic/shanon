@@ -26,6 +26,11 @@ summary: Založení účtované firmy z IČO, výchozí nastavení, uživatelé 
 Pořadí, které funguje (každý soubor nejdřív **Zkontrolovat**, pak **Importovat**):
 
 1. **[Adresář](/gab/subject)** – zahraniční subjekty bez IČO: sloupce *Název*, *Typ* (organization), *Země* (DE, JP…), *Poznámka* (zahraniční identifikátor).
+   Šablona (Import → Stáhnout šablonu) má i sloupce **Adresa: …**, **Kontakt: …**, **Bankovní účet: …** a **Zaměstnanec: Osobní číslo**.
+   Subjekt s víc adresami nebo kontakty = víc řádků se stejným názvem a údaji subjektu, v každém jedna adresa / kontakt.
+   **Dodavatel** a **Odběratel** = *ano* založí kartu partnera, vyplněné **osobní číslo** zaměstnance (jméno a příjmení se rozdělí
+   podle poslední mezery). Opakovaný import upraví subjekt podle IČO (DIČ) a už existující adresy, kontakty a účty nezdvojí; nic nemaže.
+   Export do Excelu ze seznamu adresáře má stejné sloupce.
 2. **[Dodavatelé](/ap/vendor)** – stačí sloupec **IČO**: subjekt i sídlo se doplní z ARES (plátce DPH i se spolehlivostí a účty z registru DPH); zahraniční dodavatel sloupcem *Subjekt* (název z adresáře). Prázdná skupina = první skupina dodavatelů. Opakovaný import podle IČO dodavatele upraví, nezaloží znovu.
 3. **Skupiny položek**, **kategorie**, nakonec **položky** se sloupcem *Obrázek* – při importu vyberte i složku s obrázky (páruje se podle názvu souboru). Značka výrobce patří do sloupce **Značka**, sloupec *Dodavatel* je skutečný dodavatel.
 

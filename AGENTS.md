@@ -279,7 +279,11 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
   tisknou, mají `prt` v `dependsOn`. QR platba: `spayd()`, IBAN z čísla účtu `czIban()`.
 - Import velkých souborů: nejdřív kontrola celého souboru nanečisto (jedna transakce, vrátí se; obrázky se jen ověří),
   pak zápis po dávkách `IMPORT_BATCH` (200 řádků = transakce, limit 20 s); chyba v dávce = předchozí dávky zůstanou,
-  opakovaný import je aktualizuje podle klíče. Dodavatel / odběratel jde importovat jen s IČO (`regNo` na partnerovi,
+  opakovaný import je aktualizuje podle klíče. Svázané záznamy v jednom souboru (`ObjectDef.importLines`: adresy, kontakty, účty,
+  zaměstnanec subjektu) = sloupce „<objekt>: <pole>“ v importu, šabloně i exportu do Excelu; víc svázaných = víc řádků se stejnými
+  hodnotami záznamu (import je spojí, dávky je nedělí), svázaný se najde podle jedinečného klíče nebo `match`, doplnění nového z
+  nadřazeného `ObjectHandlers.fromParent`; záznam bez jedinečného klíče se upraví podle `importKey` (subjekt podle IČO), jen při
+  jednoznačné shodě. Dodavatel / odběratel jde importovat jen s IČO (`regNo` na partnerovi,
   jedinečný klíč): subjekt z adresáře, jinak z registru (`createFromRegistry`, ARES); prázdná skupina = první skupina.
   Položka má `brand` (značka ≠ dodavatel).
 - Smazání firmy s daty (`src/server/company-delete.ts`, akce `sys.company:deleteWithData` mimo transakci, superuživatel,
