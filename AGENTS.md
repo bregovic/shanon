@@ -472,7 +472,9 @@ ta používá stejné komponenty a akce.
   `actions` (tlačítka na objektech core, obsluha v `handlers[objekt].actions`; ukazuje je
   `objectActions`), `module` (vlastní tabulky, menu, dávky, výchozí nastavení — modul
   s id = prefix labelů malými písmeny, zapne se s rozšířením). Do tabulek core nepřidávat
-  sloupce kvůli rozšíření. `visibility: "private"` + `owner` = id tenanta → jen pro něj;
+  sloupce kvůli rozšíření. Pole rozšíření (`ext`) jsou bez další práce ve formuláři, importu, šabloně i exportu do Excelu
+  (`withExtFields`), odkaz z `ext` má titulek (`attachRefTitles`) a hlídá se jako vlastní odkaz. Obsluha jiného modulu
+  na objektu (`ObjectHandlers` z jiného modulu) musí počítat s tím, že modul firma nemá: `if (ctx.modules && !ctx.modules.has(…)) return`. `visibility: "private"` + `owner` = id tenanta → jen pro něj;
   repo je veřejné, takže v kódu žádná data zákazníka (schémata, účty, texty patří do nastavení).
 
 ## Texty

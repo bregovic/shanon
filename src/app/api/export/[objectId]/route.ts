@@ -7,7 +7,7 @@ import { UserError, type RecordData } from "@/core/module";
 import { displayValue } from "@/lib/meta";
 import { registry } from "@/registry";
 import { getSession } from "@/server/auth";
-import { getObject, inTenant } from "@/server/data";
+import { extFields, getObject, inTenant } from "@/server/data";
 import { getT } from "@/server/i18n";
 import { fieldsMeta, hiddenFields } from "@/server/ui";
 import { pragueParts } from "@/lib/prague";
@@ -46,6 +46,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ objectId
   const lineCols = importLineColumns(s.ctx, def, s.lang, "read");
   const columns = [
     ...def.list.filter((f) => !hiddenFields(s.ctx, def).includes(f)).map((f) => ({ ...meta[f], key: f, line: undefined as number | undefined })),
+    // pole zapnutých rozšíření (v `ext`)
+    ...Object.keys(extFields(s.ctx, def.id)).map((f) => ({ ...meta[f], key: f, line: undefined as number | undefined })),
     ...lineCols.map((c) => ({ ...fieldsMeta(s.ctx, getObject(c.object), t)[c.name], label: c.header, key: `${c.idx}.${c.name}`, line: c.idx as number | undefined })),
   ];
   let lineData = new Map<string, RecordData[][]>();

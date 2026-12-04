@@ -510,6 +510,7 @@ model SysCompany {
   xdarDonorKey_company             XdarDonorKey[]             @relation("XdarDonorKey_company")
   xdarImportBatch_company          XdarImportBatch[]          @relation("XdarImportBatch_company")
   xdarImportLine_company           XdarImportLine[]           @relation("XdarImportLine_company")
+  xfgtRank_company                 XfgtRank[]                 @relation("XfgtRank_company")
 
   @@unique([tenantId, code])
   @@index([tenantId])
@@ -1033,6 +1034,7 @@ model GabSubject {
   phone          String?   @db.VarChar(30)
   country        String?   @default("CZ") @db.VarChar(2)
   notes          String?
+  birthDate      DateTime? @map("birth_date") @db.Date
   isVendor       Boolean   @default(false) @map("is_vendor")
   isCustomer     Boolean   @default(false) @map("is_customer")
   vatReliability String?   @map("vat_reliability") @db.VarChar(40)
@@ -6788,4 +6790,27 @@ model XdarImportLine {
   @@index([customerId])
   @@index([requestId])
   @@map("xdar_import_line")
+}
+
+/// xfgt.rank — generováno z definice objektu
+model XfgtRank {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String   @db.VarChar(20)
+  name      String   @db.VarChar(120)
+  sortOrder Int?     @default(0) @map("sort_order")
+  active    Boolean  @default(true)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("XfgtRank_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("xfgt_rank")
 }

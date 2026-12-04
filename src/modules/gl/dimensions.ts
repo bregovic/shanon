@@ -231,6 +231,8 @@ export const dimensionHandlers: Record<string, ObjectHandlers> = {
   "gab.subject": {
     // nový subjekt → hodnota v každé dimenzi „z adresáře“; přejmenování → název hodnoty
     async afterSave(ctx, d, isNew) {
+      // firma jen s Adresářem (bez hlavní knihy) dimenze nemá
+      if (ctx.modules && !ctx.modules.has("gl")) return;
       for (const dim of await ctx.data.find("gl.dimension", { source: "subject", active: true }, { take: 6 })) {
         if (isNew) await subjectValue(ctx.data, dim, d);
         else

@@ -23,7 +23,7 @@ import { coerce } from "@/core/validate";
 import { fillLabel, resolveLabel, type Lang } from "@/core/labels";
 import { labelTable, registry } from "@/registry";
 import { can } from "@/core/security";
-import { forgetReads, getObject, handlersFor, inTenant, type Ctx, type Session } from "./data";
+import { extFields, forgetReads, getObject, handlersFor, inTenant, type Ctx, type Session } from "./data";
 import { imageMime, safeFileName } from "./docuref";
 import { defaultStorage, storageFor } from "./storage";
 import { isXls, parseXls } from "./xls";
@@ -445,7 +445,8 @@ export async function importRecords(
   opts: { dryRun: boolean; lang: Lang; images?: ImageSource; fixed?: RecordData },
   client?: PrismaClient,
 ): Promise<ImportReport> {
-  const def = getObject(objectId);
+  // pole zapnutých rozšíření firmy (`ext`) se importují stejně jako vlastní pole objektu
+  const def = withExtFields(ctx, getObject(objectId));
   if (def.systemOnly || !can(ctx.perms, def.id, "write") || !ctx.modules.has(def.id.split(".")[0])) throw new UserError("@SYS:NoAccess");
   const t = (ref: string, p?: Record<string, string>) => fillLabel(resolveLabel(labelTable, ref, opts.lang), p);
   const rows = table.rows.filter((r) => r.some((c) => c.trim() !== ""));
@@ -780,8 +781,15 @@ export function importTemplate(
 }
 
 /** Hodnota záznamu do šablony s daty — v tom tvaru, který import přijme zpět (odkaz „kód · název“, výčet popiskem). */
+/** Definice objektu i s poli zapnutých rozšíření (import, šablona, export) — hodnoty rozšíření jsou v `ext`. */
+export function withExtFields(ctx: Pick<Ctx, "extensions">, def: ObjectDef): ObjectDef {
+  const xf = extFields(ctx, def.id);
+  return Object.keys(xf).length ? { ...def, fields: { ...def.fields, ...xf } } : def;
+}
+
 function templateCell(f: FieldDef, r: RecordData, name: string, lang: Lang): string {
-  const v = r[name];
+  // pole rozšíření je v `ext` (vlastní pole objektu má v řádku klíč vždy)
+  const v = r[name] !== undefined ? r[name] : (r.ext as RecordData | undefined)?.[name];
   if (v === null || v === undefined || v === "") return "";
   switch (f.edt.kind) {
     case "ref":

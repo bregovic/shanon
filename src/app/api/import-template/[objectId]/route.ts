@@ -8,7 +8,7 @@ import { getSession } from "@/server/auth";
 import { getObject, inTenant } from "@/server/data";
 import type { RecordData } from "@/core/module";
 import { getT } from "@/server/i18n";
-import { importLineColumns, importTemplate, loadImportLines } from "@/server/import";
+import { importLineColumns, importTemplate, loadImportLines, withExtFields } from "@/server/import";
 import { hiddenFields } from "@/server/ui";
 
 const MAX_ROWS = 50_000;
@@ -50,7 +50,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ objectId
       });
     }
     const name = `${t(def.labelPlural)}.csv`;
-    return new Response(importTemplate(def, s.lang, hiddenFields(s.ctx, def), rows, { cols: lineCols, data: lineData }), {
+    return new Response(importTemplate(withExtFields(s.ctx, def), s.lang, hiddenFields(s.ctx, def), rows, { cols: lineCols, data: lineData }), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,

@@ -97,6 +97,8 @@ export const subject = defineObject({
     phone: { edt: Edts.Phone },
     country: { edt: Edts.CountryCode, default: "CZ" },
     notes: { edt: Edts.Notes },
+    // osoba: datum narození (nepovinné; věk pro rozšíření, např. oddíly podle věku)
+    birthDate: { edt: Edts.TransDate, label: "@GAB:BirthDate", visibleWhen: { field: "type", in: ["person"] }, aliases: ["narozen", "narozena", "datum narozeni", "birth date", "date of birth"] },
     // dodavatel / odběratel: zaškrtnutí (i sloupcem v importu) založí kartu, pokud chybí; karta smazaná = příznak zmizí
     isVendor: { edt: Edts.NoYes, label: "@GAB:IsVendor", help: "@GAB:IsVendorHelp", module: "ap", aliases: ["dodavatel", "vendor"] },
     isCustomer: { edt: Edts.NoYes, label: "@GAB:IsCustomer", help: "@GAB:IsCustomerHelp", module: "ar", aliases: ["odběratel", "odberatel", "customer"] },
@@ -106,9 +108,9 @@ export const subject = defineObject({
     taxOffice: { edt: TaxOffice, readOnly: true },
   },
   titleField: "name",
-  list: ["name", "type", "regNo", "vatId", "vatReliability", "email", "phone"],
+  list: ["name", "type", "regNo", "vatId", "vatReliability", "email", "phone", "birthDate"],
   form: [
-    { label: "@SYS:General", fields: ["name", "type", "country", "isVendor", "isCustomer"] },
+    { label: "@SYS:General", fields: ["name", "type", "birthDate", "country", "isVendor", "isCustomer"] },
     { label: "@SYS:Identification", fields: ["regNo", "vatId", "vatReliability", "vatCheckedAt", "taxOffice"] },
     { label: "@GAB:Contacts", fields: ["email", "phone", "notes"] },
   ],
@@ -321,6 +323,7 @@ export default defineModule({
       NoPartnerGroup: "Chybí skupina dodavatelů / odběratelů — založte ji v Nastavení modulu.",
       Functions: "Funkce",
       Lookup: "Založit podle IČO / DIČ",
+      BirthDate: "Datum narození",
       IsVendor: "Dodavatel",
       IsVendorHelp: "Zaškrtnutí založí kartu dodavatele (i při importu). Zrušení kartu nesmaže.",
       IsCustomer: "Odběratel",
@@ -484,6 +487,7 @@ export default defineModule({
       NoPartnerGroup: "No vendor / customer group — create one in the module setup.",
       Functions: "Functions",
       Lookup: "Create by company ID / VAT ID",
+      BirthDate: "Date of birth",
       IsVendor: "Vendor",
       IsVendorHelp: "Ticking it creates the vendor card (also on import). Unticking does not delete the card.",
       IsCustomer: "Customer",

@@ -665,11 +665,14 @@ export class Session {
 
   /** k odkazům doplní text cílového záznamu: row._titles[pole] */
   async attachRefTitles(def: ObjectDef, rows: RecordData[]) {
-    const refFields = Object.entries(def.fields).filter(([, f]) => f.edt.kind === "ref");
+    // i odkazy z polí rozšíření (hodnota v `ext`, titulek do `_titles` pod jménem pole)
+    const own = new Set(Object.keys(def.fields));
+    const refFields = Object.entries({ ...def.fields, ...extFields(this.ctx, def.id) }).filter(([, f]) => f.edt.kind === "ref");
+    const valueOf = (r: RecordData, name: string) => (own.has(name) ? r[name] : (r.ext as RecordData | undefined)?.[name]);
     for (const [name, f] of refFields) {
       const target = getObject(f.edt.refObject!);
       if (!this.ctx.modules.has(target.id.split(".")[0])) continue;
-      const ids = [...new Set(rows.map((r) => r[name]).filter(Boolean))] as string[];
+      const ids = [...new Set(rows.map((r) => valueOf(r, name)).filter(Boolean))] as string[];
       if (!ids.length) continue;
       // titulek s připojeným názvem (odběratel → „číslo · název subjektu“)
       const tr = target.titleRef ? { rel: target.titleRef.replace(/Id$/, ""), def: getObject(target.fields[target.titleRef].edt.refObject!) } : null;
@@ -681,7 +684,8 @@ export class Session {
       const map = new Map(found.map((t) => [t.id, joinTitle(t[target.titleField], tr ? (t[tr.rel] as RecordData | null)?.[tr.def.titleField] : nf ? t[nf] : null)]));
       for (const r of rows) {
         const titles = ((r._titles as RecordData) ??= {});
-        if (r[name]) titles[name] = map.get(r[name] as string) ?? "";
+        const v = valueOf(r, name);
+        if (v) titles[name] = map.get(v as string) ?? "";
       }
     }
   }
@@ -840,10 +844,15 @@ export class Session {
       if (!ok) errors[name] = "@SYS:InvalidValue";
     }
 
-    // odkazy musí mířit na záznam téhož tenanta (a firmy) — FK to neohlídá
+    // odkazy musí mířit na záznam téhož tenanta (a firmy) — FK to neohlídá (u polí rozšíření v `ext` ani FK není)
     for (const [name, f] of Object.entries(def.fields)) {
       if (f.edt.kind !== "ref" || !(name in data) || !merged[name] || errors[name]) continue;
       const target = await this.sys().get(f.edt.refObject!, String(merged[name]));
+      if (!target) errors[name] = "@SYS:InvalidValue";
+    }
+    for (const [name, f] of Object.entries(xf)) {
+      if (f.edt.kind !== "ref" || !(name in ext) || !ext[name] || errors[name]) continue;
+      const target = await this.sys().get(f.edt.refObject!, String(ext[name]));
       if (!target) errors[name] = "@SYS:InvalidValue";
     }
 

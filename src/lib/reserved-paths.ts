@@ -11,6 +11,7 @@ export const RESERVED_PATHS = new Set([
   "p", "manifest.webmanifest", "portal-app.webmanifest", "icons",
   // moduly
   "sys", "gl", "gab", "tax", "ar", "ap", "bank", "cash", "inv", "pos", "whs", "int", "prt", "org", "qa", "shop", "wf", "hr", "xdar",
+  "xfgt",
 ]);
 
 /**
