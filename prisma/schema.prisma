@@ -1193,19 +1193,22 @@ model GabContact {
 
 /// gab.calendar — generováno z definice objektu
 model GabCalendar {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  name        String   @db.VarChar(120)
-  color       String?  @default("#0f6cbd") @db.VarChar(7)
-  isDefault   Boolean  @default(false) @map("is_default")
-  description String?
-  ext         Json     @default("{}")
-  version     Int      @default(1)
-  createdAt   DateTime @default(now()) @map("created_at")
-  createdBy   String?  @map("created_by") @db.Uuid
-  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?  @map("updated_by") @db.Uuid
+  id               String   @id @default(uuid(7)) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  companyId        String   @map("company_id") @db.Uuid
+  name             String   @db.VarChar(120)
+  color            String?  @default("#0f6cbd") @db.VarChar(7)
+  isDefault        Boolean  @default(false) @map("is_default")
+  description      String?
+  remindDays       Int?     @default(7) @map("remind_days")
+  confirmRecurring Boolean  @default(false) @map("confirm_recurring")
+  notifyEmail      String?  @map("notify_email") @db.VarChar(254)
+  ext              Json     @default("{}")
+  version          Int      @default(1)
+  createdAt        DateTime @default(now()) @map("created_at")
+  createdBy        String?  @map("created_by") @db.Uuid
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?  @map("updated_by") @db.Uuid
 
   company           SysCompany @relation("GabCalendar_company", fields: [companyId], references: [id], onDelete: Restrict)
   gabEvent_calendar GabEvent[] @relation("GabEvent_calendar")
@@ -1216,36 +1219,40 @@ model GabCalendar {
 
 /// gab.event — generováno z definice objektu
 model GabEvent {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
-  companyId      String    @map("company_id") @db.Uuid
-  title          String    @db.VarChar(200)
-  calendarId     String?   @map("calendar_id") @db.Uuid
-  allDay         Boolean   @default(false) @map("all_day")
-  start          DateTime
-  end            DateTime?
-  location       String?   @db.VarChar(200)
-  description    String?
-  subjectId      String?   @map("subject_id") @db.Uuid
-  price          Decimal?  @db.Decimal(18, 2)
-  listId         String?   @map("list_id") @db.Uuid
-  attendees      String?   @db.VarChar(1000)
-  repeat         String    @default("none") @db.VarChar(40)
-  repeatEvery    Int?      @default(1) @map("repeat_every")
-  repeatUntil    DateTime? @map("repeat_until") @db.Date
-  repeatBy       String?   @default("date") @map("repeat_by") @db.VarChar(40)
-  parentId       String?   @map("parent_id") @db.Uuid
-  occurrenceDate DateTime? @map("occurrence_date") @db.Date
-  cancelled      Boolean   @default(false)
-  uid            String?   @db.VarChar(200)
-  sequence       Int?      @default(0)
-  invitedAt      DateTime? @map("invited_at")
-  ext            Json      @default("{}")
-  version        Int       @default(1)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  createdBy      String?   @map("created_by") @db.Uuid
-  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy      String?   @map("updated_by") @db.Uuid
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  title           String    @db.VarChar(200)
+  calendarId      String?   @map("calendar_id") @db.Uuid
+  allDay          Boolean   @default(false) @map("all_day")
+  start           DateTime
+  end             DateTime?
+  location        String?   @db.VarChar(200)
+  description     String?
+  subjectId       String?   @map("subject_id") @db.Uuid
+  price           Decimal?  @db.Decimal(18, 2)
+  listId          String?   @map("list_id") @db.Uuid
+  attendees       String?   @db.VarChar(1000)
+  repeat          String    @default("none") @db.VarChar(40)
+  repeatEvery     Int?      @default(1) @map("repeat_every")
+  repeatUntil     DateTime? @map("repeat_until") @db.Date
+  repeatBy        String?   @default("date") @map("repeat_by") @db.VarChar(40)
+  parentId        String?   @map("parent_id") @db.Uuid
+  occurrenceDate  DateTime? @map("occurrence_date") @db.Date
+  cancelled       Boolean   @default(false)
+  uid             String?   @db.VarChar(200)
+  sequence        Int?      @default(0)
+  invitedAt       DateTime? @map("invited_at")
+  organizer       String?   @db.VarChar(36)
+  state           String    @default("confirmed") @db.VarChar(40)
+  logo            String?   @db.VarChar(36)
+  backgroundImage String?   @map("background_image") @db.VarChar(36)
+  ext             Json      @default("{}")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?   @map("updated_by") @db.Uuid
 
   company                SysCompany         @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
   calendar               GabCalendar?       @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
@@ -1272,7 +1279,10 @@ model GabEventAttendee {
   subjectId    String?   @map("subject_id") @db.Uuid
   name         String?   @db.VarChar(120)
   email        String?   @db.VarChar(254)
+  inviteStatus String    @default("none") @map("invite_status") @db.VarChar(40)
   response     String    @default("none") @db.VarChar(40)
+  arriveDate   DateTime? @map("arrive_date") @db.Date
+  leaveDate    DateTime? @map("leave_date") @db.Date
   responseNote String?   @map("response_note") @db.VarChar(255)
   respondedAt  DateTime? @map("responded_at")
   attended     String    @default("unknown") @db.VarChar(40)

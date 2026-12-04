@@ -8,7 +8,8 @@ import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
 import { ADMIN, can } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
-import { inviteAttendees, rsvpPath } from "@/modules/gab/attendees";
+import { inviteAttendees, markInvited, rsvpPath } from "@/modules/gab/attendees";
+import { closeWorkItems } from "@/modules/wf/work";
 import { buildIcs, occurrences, pragueDay, pragueToUtc, type CalEvent } from "@/modules/gab/ics";
 import { holidaysInYear } from "@/lib/holidays";
 import { addFile } from "./docuref";
@@ -101,14 +102,17 @@ export function whenText(e: { start: string; end?: string | null; allDay?: boole
 }
 
 /**
- * Pozvánka: e-mail z pošty firmy každému pozvanému zvlášť (rozesílací seznam + adresy), v příloze .ics,
- * který si příjemce jedním klikem přidá do svého kalendáře. Opakované poslání = aktualizace (stejné UID, vyšší verze).
+ * Pozvánka: e-mail z pošty firmy každému pozvanému zvlášť (rozesílací seznam + adresy), v příloze .ics
+ * a přílohy události (propozice, mapa). Pošle se jen účastníkům se stavem Neodesláno / Změna k odeslání
+ * (změna akce po rozeslání je přepne sama, Poslat znovu ručně); odeslaným stav Odesláno.
+ * Termín opakované akce „K potvrzení“ se napřed potvrdí.
  */
 export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
   if (!ctx.modules.has("int")) throw new UserError("@GAB:EventInviteNoMail");
   const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
   const ev = await inTenant(ctx, (s) => s.sys().api().get("gab.event", id), client);
   if (!ev) throw new UserError("@SYS:NotFound");
+  if (ev.state === "toConfirm") throw new UserError("@GAB:EventConfirmFirst");
   const { emails, invalid } = parseRecipients(String(ev.attendees ?? ""));
   if (invalid.length) throw new UserError("@SYS:ShareInvalid", { list: invalid.slice(0, 5).join(", ") });
   if (!emails.length && !ev.listId) throw new UserError("@GAB:EventNoInvitees");
@@ -130,6 +134,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
     },
     client,
   );
+  if (!tokens.size) throw new UserError("@GAB:EventAllInvited");
   // řada + její upravené výskyty (samostatné události, řada je vynechá) v jedné příloze
   const [events, holidays] = await inTenant(
     ctx,
@@ -163,6 +168,8 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
     client,
   );
   await addFile({ ...ctx, perms: ADMIN }, "int.mail", mailId, { name: lang(ctx) === "en" ? "invitation.ics" : "pozvanka.ics", type: "text/calendar", data: Buffer.from(buildIcs([...events], { holidays })) }, client);
+  // přílohy události (soubory) jdou s pozvánkou
+  await inTenant(ctx, async (s) => void (await s.sys().api().copyAttachments?.("gab.event", id, "int.mail", mailId)), client);
   // každému jeho odkazy: odpověď Účast / Částečná účast / Neúčast a přidání do kalendáře
   const base = publicUrl();
   const google = googleCalendarLink(ce);
@@ -178,9 +185,29 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       `[${t("@GAB:AttIcs")}](${u}/ics) [${t("@GAB:AttGoogle")}](${google})`,
     ].join("\n\n");
   };
-  const r = await sendMailRecord(ctx, mailId, client, { separately: true, bodyFor });
-  await inTenant(ctx, (s) => s.sys().api().update("gab.event", id, { invitedAt: new Date().toISOString() }), client);
-  return r;
+  // komu pozvánka odešla (i při částečném selhání): stav Odesláno, úkol Pošlete pozvánky hotový
+  const done = async () =>
+    inTenant(
+      ctx,
+      async (s) => {
+        const api = s.sys().api();
+        const sent = (await api.find("int.mail", { parentId: mailId, status: "sent" }, { take: 5000 })).map((m) => String(m.mailTo).toLowerCase());
+        await markInvited(api, id, sent);
+        if (sent.length) {
+          await api.update("gab.event", id, { invitedAt: new Date().toISOString() });
+          await closeWorkItems(api, { sourceKey: `gab.event:${id}:invite` });
+        }
+      },
+      client,
+    );
+  try {
+    const r = await sendMailRecord(ctx, mailId, client, { separately: true, bodyFor, only: new Set(tokens.keys()) });
+    await done();
+    return r;
+  } catch (e) {
+    await done();
+    throw e;
+  }
 }
 
 const lang = (ctx: Ctx) => ctx.lang ?? "cs";

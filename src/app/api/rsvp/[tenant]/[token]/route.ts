@@ -13,6 +13,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tenant:
   } catch {
     return Response.json({ ok: false }, { status: 400 });
   }
-  const ok = await rsvpAnswer(tenant, token, String(b.answer ?? ""), String(b.note ?? ""));
+  const day = (v: unknown) => (typeof v === "string" ? v : null);
+  const ok = await rsvpAnswer(tenant, token, { answer: String(b.answer ?? ""), note: String(b.note ?? ""), arrive: day(b.arrive), leave: day(b.leave) });
   return Response.json({ ok }, { status: ok ? 200 : 400 });
 }

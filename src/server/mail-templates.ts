@@ -231,12 +231,12 @@ export function documentMailHtml(p: { company: string; text: string; contacts: s
       if (isButtons(x)) {
         const btns = [...x.matchAll(BUTTON)].map((b, i) => {
           const look = i === 0 ? `background:${C.brand};color:#ffffff` : `background:#ffffff;color:${C.brand}`;
-          return `<a href="${escHtml(b[2])}" style="display:inline-block;margin:0 8px 8px 0;${look};border:2px solid ${C.brand};text-decoration:none;font-weight:600;font-size:15px;padding:10px 20px;border-radius:6px">${escHtml(b[1])}</a>`;
+          return `<a href="${escHtml(b[2])}" target="_blank" rel="noopener" style="display:inline-block;margin:0 8px 8px 0;${look};border:2px solid ${C.brand};text-decoration:none;font-weight:600;font-size:15px;padding:10px 20px;border-radius:6px">${escHtml(b[1])}</a>`;
         });
         return `<p style="margin:6px 0 14px">${btns.join("")}</p>`;
       }
       // ostatní odkazy v textu klikací
-      const html = escHtml(x).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" style="color:${C.brand}">${u}</a>`);
+      const html = escHtml(x).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener" style="color:${C.brand}">${u}</a>`);
       return `<p style="margin:0 0 14px">${html.replace(/\n/g, "<br>")}</p>`;
     })
     .join("");

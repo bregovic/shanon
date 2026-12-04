@@ -3,11 +3,13 @@
  * export a import .ics. Přehled nejbližších akcí je na úvodní stránce u úkolů, měsíc na /gab/month.
  */
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
-import { UserError, type DataApi, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
+import { UserError, type DataApi, type EventContext, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
+import { notify } from "@/modules/sys/notify";
 import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
 import { presenceFromResponses } from "./attendees";
+import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
 export const EventRepeat = defineEnum({
   id: "GabEventRepeat",
@@ -38,6 +40,17 @@ const Attendees = defineEdt({ id: "GabEventAttendees", kind: "string", label: "@
 const CalColor = defineEdt({ id: "GabCalendarColor", kind: "string", label: "@GAB:CalendarColor", maxLength: 7, pattern: /^#[0-9a-fA-F]{6}$/, patternMessage: "@GAB:CalendarColorHelp" });
 
 const REPEATS = { field: "repeat", in: ["daily", "weekly", "monthly", "yearly"] };
+const EventImage = defineEdt({ id: "GabEventImage", kind: "string", label: "@SYS:Image", maxLength: 36 });
+
+/** Termín akce: opakovaný termín (kalendář s potvrzováním) čeká na potvrzení organizátorem, teprve pak pozvánky. */
+export const EventState = defineEnum({
+  id: "GabEventState",
+  label: "@GAB:EventState",
+  values: [
+    { value: "confirmed", label: "@GAB:EventConfirmed", color: "success" },
+    { value: "toConfirm", label: "@GAB:EventToConfirm", color: "warning" },
+  ],
+});
 
 export const calendar = defineObject({
   id: "gab.calendar",
@@ -50,10 +63,17 @@ export const calendar = defineObject({
     color: { edt: CalColor, default: "#0f6cbd" },
     isDefault: { edt: Edts.NoYes, label: "@GAB:CalendarDefault", help: "@GAB:CalendarDefaultHelp" },
     description: { edt: Edts.Notes },
+    // připomínky organizátorovi (dávka gab.eventReminders): pozvánky neodeslané / termín opakované akce k potvrzení
+    remindDays: { edt: Edts.Int, label: "@GAB:CalRemindDays", default: 7, help: "@GAB:CalRemindDaysHelp" },
+    confirmRecurring: { edt: Edts.NoYes, label: "@GAB:CalConfirmRecurring", help: "@GAB:CalConfirmRecurringHelp" },
+    notifyEmail: { edt: Edts.Email, label: "@GAB:CalNotifyEmail", help: "@GAB:CalNotifyEmailHelp" },
   },
   titleField: "name",
   list: ["name", "isDefault", "color"],
-  form: [{ label: "@GAB:Calendar", fields: ["name", "isDefault", "color", "description"] }],
+  form: [
+    { label: "@GAB:Calendar", fields: ["name", "isDefault", "color", "description"] },
+    { label: "@GAB:CalOrganizer", fields: ["remindDays", "confirmRecurring", "notifyEmail"] },
+  ],
   defaultSort: { field: "name", dir: "asc" },
   // události patří kalendáři: přidat, upravit i importovat (Excel / CSV) přímo tady, smažou se s kalendářem
   lines: [{ object: "gab.event", field: "calendarId", label: "@GAB:Events", columns: ["start", "end", "title", "location", "repeat", "subjectId", "price"] }],
@@ -94,22 +114,29 @@ export const event = defineObject({
     uid: { edt: EventUid, readOnly: true },
     sequence: { edt: Edts.Int, label: "@GAB:EventSequence", readOnly: true, default: 0 },
     invitedAt: { edt: Edts.DateTime, label: "@GAB:EventInvitedAt", readOnly: true },
+    organizer: { edt: Edts.User, label: "@GAB:EventOrganizer", help: "@GAB:EventOrganizerHelp" },
+    state: { edt: enumEdt(EventState), mandatory: true, default: "confirmed", readOnly: true },
+    // vzhled stránky odpovědi na pozvánku
+    logo: { edt: EventImage, label: "@GAB:EventLogo", image: true, readOnly: true },
+    backgroundImage: { edt: EventImage, label: "@GAB:EventBackground", image: true, readOnly: true },
   },
   titleField: "title",
   list: ["start", "end", "title", "location", "calendarId", "repeat", "subjectId", "price"],
   form: [
-    { label: "@GAB:Event", fields: ["title", "calendarId", "allDay", "start", "end", "location", "subjectId", "price", "cancelled", "description"] },
+    { label: "@GAB:Event", fields: ["title", "calendarId", "allDay", "start", "end", "location", "subjectId", "organizer", "state", "price", "cancelled", "description"] },
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
+    { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
   lines: [
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
-    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "response", "responseNote", "attended", "note"] },
+    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note"] },
     { object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] },
   ],
   actions: [
+    { id: "confirm", label: "@GAB:EventConfirm", icon: "approve", when: { field: "state", equals: "toConfirm" } },
     { id: "presenceFromResponses", label: "@GAB:AttFromResponses", icon: "check" },
     { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
@@ -155,6 +182,80 @@ export async function defaultCalendar(data: DataApi): Promise<string | null> {
 export async function calendarSetup(data: DataApi, t: (l: string) => string = (x) => x) {
   if ((await data.find("gab.calendar", {}, { take: 1 })).length) return;
   await data.create("gab.calendar", { name: t("@GAB:CalendarCompany"), isDefault: true, color: "#0f6cbd" });
+}
+
+/** pole, jejichž změna po rozeslání = nová verze pro pozvané (ne odeslání, pořadí, stav) */
+const CHANGE_FIELDS = ["title", "start", "end", "allDay", "location", "description", "repeat", "repeatEvery", "repeatUntil", "repeatBy", "cancelled"];
+
+/** Kopie jednoho výskytu řady (řada ho pak vynechá); `extra` = stav termínu apod. */
+export async function occurrenceCopy(data: DataApi, e: RecordData, day: string, occ: { start: Date; end: Date }, extra: RecordData = {}) {
+  return data.create("gab.event", {
+    ...Object.fromEntries(["title", "calendarId", "allDay", "location", "description", "subjectId", "price", "listId", "attendees", "organizer", "logo", "backgroundImage"].map((f) => [f, e[f] ?? null])),
+    start: occ.start.toISOString(),
+    end: occ.end.toISOString(),
+    repeat: "none",
+    parentId: e.id,
+    occurrenceDate: day,
+    ...extra,
+  });
+}
+
+/**
+ * Dávka připomínek organizátorům (gab.eventReminders, denně): v kalendáři s „Připomenout N dní předem“
+ * 1) termíny opakovaných akcí v horizontu (kalendář s potvrzováním) se založí jako „K potvrzení“ + úkol Potvrďte termín,
+ * 2) potvrzené akce v horizontu s pozvanými, kterým pozvánka neodešla → úkol Pošlete pozvánky.
+ */
+export async function eventReminders(ctx: EventContext): Promise<string> {
+  const data = ctx.data;
+  const now = new Date();
+  let confirm = 0;
+  let invite = 0;
+  const task = async (e: RecordData, kind: "confirm" | "invite", day: string) => {
+    const [y, m, d] = day.split("-");
+    const r = await createWorkItem(data, {
+      title: ctx.t(kind === "confirm" ? "@GAB:TaskConfirm" : "@GAB:TaskInvite", { title: String(e.title), date: `${Number(d)}. ${Number(m)}. ${y}` }),
+      assignedTo: (e.organizer as string) || null,
+      dueDate: day,
+      ref: { object: "gab.event", id: String(e.id), title: String(e.title) },
+      sourceKey: `gab.event:${e.id}:${kind}`,
+    });
+    if (!r && e.organizer)
+      await notify(data, { kind: "warning", title: kind === "confirm" ? "@GAB:TaskConfirm" : "@GAB:TaskInvite", params: { title: String(e.title), date: `${Number(d)}. ${Number(m)}. ${y}` }, href: `/gab/event/${e.id}`, key: `gab.event:${e.id}:${kind}`, userId: String(e.organizer) });
+  };
+  const holidays = await companyHolidays(data);
+  for (const cal of await data.find("gab.calendar", {}, { take: 100 })) {
+    const days = Number(cal.remindDays) || 0;
+    if (days <= 0) continue;
+    const horizon = new Date(now.getTime() + days * 86400_000);
+    if (cal.confirmRecurring) {
+      const series = (await data.find("gab.event", { calendarId: cal.id, parentId: null }, { take: 2000 })).filter((e) => e.repeat && e.repeat !== "none" && !e.cancelled);
+      const copies = series.length ? await data.find("gab.event", { parentId: { in: series.map((e) => String(e.id)) } }, { take: 10000 }) : [];
+      const have = new Set(copies.map((c) => `${c.parentId}|${String(c.occurrenceDate ?? "").slice(0, 10)}`));
+      for (const e of series)
+        for (const occ of occurrences(toCalEvent(e), now, horizon, holidays)) {
+          const day = pragueDay(occ.start);
+          if (have.has(`${e.id}|${day}`)) continue;
+          const copy = await occurrenceCopy(data, e, day, occ, { state: "toConfirm" });
+          await task(copy, "confirm", day);
+          confirm++;
+        }
+    }
+    const due = await data.find("gab.event", { calendarId: cal.id, start: { gte: now.toISOString(), lte: horizon.toISOString() } }, { take: 2000 });
+    for (const e of due) {
+      if (e.cancelled || (e.repeat && e.repeat !== "none")) continue;
+      const day = pragueDay(new Date(String(e.start)));
+      if (e.state === "toConfirm") {
+        await task(e, "confirm", day);
+        continue;
+      }
+      if (!e.listId && !String(e.attendees ?? "").trim()) continue;
+      const pending = e.invitedAt ? await data.find("gab.eventAttendee", { eventId: e.id, inviteStatus: { in: ["none", "changed"] } }, { take: 1 }) : [true];
+      if (!pending.length) continue;
+      await task(e, "invite", day);
+      invite++;
+    }
+  }
+  return ctx.t("@GAB:JobEventRemindersDone", { confirm: String(confirm), invite: String(invite) });
 }
 
 const fileName = (s: string) => (s.replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^_+|_+$/g, "") || "kalendar").slice(0, 60);
@@ -215,15 +316,30 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
   "gab.event": {
     async beforeSave(ctx, d, isNew) {
       if (!d.calendarId) d.calendarId = await defaultCalendar(ctx.data);
+      if (isNew && !d.organizer && ctx.userId) d.organizer = ctx.userId;
+      if (!d.state) d.state = "confirmed";
       if (!d.uid) d.uid = `${crypto.randomUUID()}@shanon`;
       if (d.end && d.start && new Date(String(d.end)).getTime() < new Date(String(d.start)).getTime()) return { end: "@GAB:EventEndBeforeStart" } as ValidationErrors;
       if (d.repeatUntil && d.start && String(d.repeatUntil).slice(0, 10) < new Date(String(d.start)).toISOString().slice(0, 10)) return { repeatUntil: "@GAB:EventUntilBeforeStart" } as ValidationErrors;
       if (!d.repeat) d.repeat = "none";
       if (!d.repeatBy) d.repeatBy = "date";
-      // změna už rozeslané události: vyšší pořadí, aby ji kalendáře pozvaných přepsaly
-      if (!isNew && d.invitedAt) d.sequence = (Number(d.sequence) || 0) + 1;
+      // změna už rozeslané události: vyšší pořadí, aby ji kalendáře pozvaných přepsaly, a pozvaní čekají na změnu
+      if (!isNew && d.invitedAt) {
+        const before = await ctx.data.get("gab.event", String(d.id));
+        const key = (r: RecordData | null) => JSON.stringify(CHANGE_FIELDS.map((f) => (r?.[f] instanceof Date ? (r[f] as Date).toISOString() : (r?.[f] ?? null))));
+        if (before && key(before) !== key(d)) {
+          d.sequence = (Number(d.sequence) || 0) + 1;
+          for (const a of await ctx.data.find("gab.eventAttendee", { eventId: d.id, inviteStatus: "sent" }, { take: 5000 }))
+            await ctx.data.update("gab.eventAttendee", String(a.id), { inviteStatus: "changed" });
+        }
+      }
     },
     actions: {
+      /** Potvrdit termín (opakovaná akce s potvrzováním): pak jdou poslat pozvánky, úkol organizátora se uzavře. */
+      async confirm(ctx, e) {
+        await ctx.data.update("gab.event", String(e.id), { state: "confirmed" });
+        await closeWorkItems(ctx.data, { sourceKey: `gab.event:${e.id}:confirm` });
+      },
       /** Skutečná účast podle odpovědí z pozvánky (jen nezadaná), pak se upraví, kdo nepřišel / přišel navíc. */
       async presenceFromResponses(ctx, e) {
         const n = await presenceFromResponses(ctx.data, String(e.id));
@@ -238,14 +354,7 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
         const from = new Date(Date.UTC(y, m - 1, d - 1));
         const occ = occurrences(toCalEvent(e), from, new Date(Date.UTC(y, m - 1, d + 2)), await companyHolidays(ctx.data)).find((o) => pragueDay(o.start) === day);
         if (!occ) throw new UserError("@GAB:EventNoOccurrence", { date: `${d}. ${m}. ${y}` });
-        const copy = await ctx.data.create("gab.event", {
-          ...Object.fromEntries(["title", "calendarId", "allDay", "location", "description", "subjectId", "price", "listId", "attendees"].map((f) => [f, e[f] ?? null])),
-          start: occ.start.toISOString(),
-          end: occ.end.toISOString(),
-          repeat: "none",
-          parentId: e.id,
-          occurrenceDate: day,
-        });
+        const copy = await occurrenceCopy(ctx.data, e, day, occ);
         return { open: { object: "gab.event", id: String(copy.id) } };
       },
     },

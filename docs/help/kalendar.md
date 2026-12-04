@@ -41,18 +41,39 @@ neděle (Velký pátek −2, Velikonoční pondělí 1), změny zákona přes Od
 Na záložce **Pozvánka** vyberte **distribuční seznam** (Adresář → Distribuční seznamy, např. Vedoucí;
 odhlášení členové nic nedostanou) a / nebo vepište **další adresy** oddělené středníkem. **Poslat pozvánku** pošle každému
 pozvanému vlastní e-mail poštou firmy ([Odesílání e-mailem](/help/posta)) s přílohou `pozvanka.ics` – příjemce si
-událost jedním klikem přidá do Google, Outlooku i telefonu. Po změně události pošlete pozvánku znovu: kalendáře
-pozvaných událost aktualizují, nepřidají druhou.
+událost jedním klikem přidá do Google, Outlooku i telefonu. Soubory přiložené k události (propozice, mapa, plakát)
+jdou v pozvánce s ní.
+
+Pozvánka se pošle jen těm, kdo ji ještě nemají (u účastníka **Pozvánka**: Neodesláno / Odesláno / Změna k odeslání).
+Když po rozeslání změníte čas, místo nebo popis akce, všem odeslaným se stav přepne na **Změna k odeslání** a další
+**Poslat pozvánku** jim pošle aktualizaci (kalendáře ji přepíšou, nepřidají druhou). Jednotlivým účastníkům ji pošlete
+znovu akcí **Poslat znovu** (jde i hromadně na vybrané řádky).
 
 V e-mailu jsou tlačítka **Účast**, **Částečná účast** a **Neúčast** a odkazy **Přidat do kalendáře** (.ics pro Outlook,
-Apple a další) a **Google kalendář**. Tlačítko odpovědi otevře stránku akce s předvybranou odpovědí – pozvaný ji potvrdí
-a může připsat poznámku (u částečné účasti třeba „jen sobota“). Odpověď jde měnit, dokud akce neskončí.
+Apple a další) a **Google kalendář**; otevírají se v nové záložce prohlížeče. Účast a Neúčast se zapíšou rovnou
+a stránka poděkuje. U částečné účasti vícedenní akce vybere pozvaný den **příjezdu** a **odjezdu** (a může připsat
+poznámku). Odpověď jde měnit, dokud akce neskončí.
+
+Na záložce **Vzhled pozvánky** nahrajte **logo** a **obrázek na pozadí** – zobrazí se na stránce odpovědi.
+
+## Organizátor, připomínky a potvrzení termínů
+
+**Organizátor** akce (výchozí je ten, kdo ji založil) dostává upozornění na každou odpověď. V kalendáři na záložce
+**Organizátor a pozvánky** nastavíte:
+
+- **Připomenout dní předem** – organizátor dostane úkol **Pošlete pozvánky**, když se akce blíží a pozvánky neodešly
+  (nebo čeká změna k odeslání). Po rozeslání se úkol sám uzavře. 0 = nepřipomínat.
+- **Termíny opakovaných akcí potvrzovat** – každý blížící se termín opakované akce se založí jako samostatná událost
+  ve stavu **K potvrzení** a organizátor dostane úkol **Potvrďte termín**. Pozvánky jdou poslat až po **Potvrdit termín**.
+- **E-mail pro odpovědi** – na tuto adresu přijde e-mail při každé odpovědi na pozvánku.
+
+Připomínky vytváří denní dávka **Kalendář – připomínky organizátorům** (Systém → Dávky).
 
 ## Účastníci a skutečná účast
 
 Každý pozvaný je na události v mřížce **Účastníci** (osoba z adresáře se najde podle e-mailu ze seznamu nebo kontaktů).
-Vidíte, kdo odpověděl a jak. Opakované rozeslání účastníky nezdvojí a odpovědi zůstanou. Kdo přišel bez pozvánky,
-přidejte do mřížky ručně.
+Vidíte, komu pozvánka odešla, kdo odpověděl a jak, u částečné účasti příjezd a odjezd. Opakované rozeslání účastníky
+nezdvojí a odpovědi zůstanou. Kdo přišel bez pozvánky, přidejte do mřížky ručně.
 
 Při vyúčtování akce: **Účast podle odpovědí** předvyplní **Skutečnou účast** (Byl / Byl částečně / Nebyl) podle odpovědí –
 jen tam, kde ještě nic není. Pak opravte, kdo se přihlásil a nepřišel, nebo naopak.

@@ -30,6 +30,16 @@ export const EventPresence = defineEnum({
   ],
 });
 
+export const InviteStatus = defineEnum({
+  id: "GabInviteStatus",
+  label: "@GAB:AttInviteStatus",
+  values: [
+    { value: "none", label: "@GAB:AttNotSent" },
+    { value: "sent", label: "@GAB:AttSent", color: "success" },
+    { value: "changed", label: "@GAB:AttChanged", color: "warning" },
+  ],
+});
+
 const RsvpToken = defineEdt({ id: "GabRsvpToken", kind: "string", label: "@GAB:AttToken", maxLength: 40 });
 
 export const eventAttendee = defineObject({
@@ -43,7 +53,10 @@ export const eventAttendee = defineObject({
     subjectId: { edt: refEdt("gab.subject", "@GAB:AttSubject") },
     name: { edt: Edts.Name },
     email: { edt: Edts.Email },
+    inviteStatus: { edt: enumEdt(InviteStatus), mandatory: true, default: "none", help: "@GAB:AttInviteStatusHelp" },
     response: { edt: enumEdt(EventResponse), mandatory: true, default: "none" },
+    arriveDate: { edt: Edts.TransDate, label: "@GAB:AttArrive" },
+    leaveDate: { edt: Edts.TransDate, label: "@GAB:AttLeave" },
     responseNote: { edt: Edts.Description, label: "@GAB:AttResponseNote" },
     respondedAt: { edt: Edts.DateTime, label: "@GAB:AttRespondedAt", readOnly: true },
     attended: { edt: enumEdt(EventPresence), mandatory: true, default: "unknown", help: "@GAB:AttAttendedHelp" },
@@ -53,13 +66,15 @@ export const eventAttendee = defineObject({
     token: { edt: RsvpToken, readOnly: true },
   },
   titleField: "name",
-  list: ["eventId", "name", "email", "response", "responseNote", "attended", "note"],
+  list: ["eventId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note"],
   form: [
-    { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email"] },
-    { label: "@GAB:AttResponse", fields: ["response", "responseNote", "respondedAt", "invitedAt"] },
+    { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "inviteStatus", "invitedAt"] },
+    { label: "@GAB:AttResponse", fields: ["response", "arriveDate", "leaveDate", "responseNote", "respondedAt"] },
     { label: "@GAB:AttAttended", fields: ["attended", "note"] },
   ],
   indexes: [["eventId", "email"], ["token"]],
+  // vybraným poslat pozvánku znovu (aktualizaci) při dalším Poslat pozvánky
+  actions: [{ id: "resend", label: "@GAB:AttResend", icon: "send", bulk: true }],
   defaultSort: { field: "name", dir: "asc" },
 });
 
@@ -67,7 +82,8 @@ export const newRsvpToken = () => randomBytes(18).toString("base64url");
 
 /**
  * Pozvaní akce → účastníci: chybějící adresy se založí (subjekt podle e-mailu ze seznamu nebo z adresáře),
- * vrátí adresa → klíč odkazu. Dotazy hromadně, bez čtení za adresáta.
+ * vrátí adresa → klíč odkazu jen pro ty, komu se má poslat (nový, neodesláno, změna k odeslání).
+ * Dotazy hromadně, bez čtení za adresáta.
  */
 export async function inviteAttendees(data: DataApi, eventId: string, people: { email: string; name?: string | null; subjectId?: string | null }[]): Promise<Map<string, string>> {
   const have = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
@@ -84,24 +100,31 @@ export async function inviteAttendees(data: DataApi, eventId: string, people: { 
     const ids = [...new Set([...subj.values()].flatMap((x) => [...x]))];
     if (ids.length) for (const s of await data.find("gab.subject", { id: { in: ids } }, { take: ids.length })) names.set(String(s.id), String(s.name ?? ""));
   }
-  const now = new Date().toISOString();
   const out = new Map<string, string>();
   for (const p of people) {
     const a = byEmail.get(p.email);
     if (a) {
-      let token = String(a.token ?? "");
-      if (!token) token = newRsvpToken();
-      await data.update("gab.eventAttendee", String(a.id), { token, invitedAt: now });
+      if (a.inviteStatus === "sent") continue;
+      const token = String(a.token ?? "") || newRsvpToken();
+      if (token !== a.token) await data.update("gab.eventAttendee", String(a.id), { token });
       out.set(p.email, token);
       continue;
     }
     const found = subj.get(p.email);
     const subjectId = p.subjectId ?? (found?.size === 1 ? [...found][0] : null);
     const token = newRsvpToken();
-    await data.create("gab.eventAttendee", { eventId, email: p.email, subjectId, name: p.name || (subjectId ? names.get(subjectId) : null) || p.email, token, invitedAt: now } as RecordData);
+    await data.create("gab.eventAttendee", { eventId, email: p.email, subjectId, name: p.name || (subjectId ? names.get(subjectId) : null) || p.email, token } as RecordData);
     out.set(p.email, token);
   }
   return out;
+}
+
+/** Po odeslání: komu pozvánka odešla, má stav Odesláno a čas pozvání. */
+export async function markInvited(data: DataApi, eventId: string, emails: string[]) {
+  if (!emails.length) return;
+  const now = new Date().toISOString();
+  for (const a of await data.find("gab.eventAttendee", { eventId, email: { in: emails } }, { take: 5000 }))
+    await data.update("gab.eventAttendee", String(a.id), { inviteStatus: "sent", invitedAt: now });
 }
 
 /** Skutečná účast podle odpovědí: jen u účastníků, kterým ji ještě nikdo nezadal. Vrátí počet doplněných. */
@@ -126,6 +149,13 @@ export const attendeeHandlers: Record<string, ObjectHandlers> = {
       }
       if (!d.name) d.name = d.email ?? null;
       if (!d.token) d.token = newRsvpToken();
+      if (d.arriveDate && d.leaveDate && String(d.leaveDate).slice(0, 10) < String(d.arriveDate).slice(0, 10)) return { leaveDate: "@GAB:AttLeaveBeforeArrive" };
+    },
+    actions: {
+      /** Poslat znovu: při dalším Poslat pozvánky dostane aktualizaci. */
+      async resend(ctx, a) {
+        if (a.inviteStatus === "sent") await ctx.data.update("gab.eventAttendee", String(a.id), { inviteStatus: "changed" });
+      },
     },
   },
 };

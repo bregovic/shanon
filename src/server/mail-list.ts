@@ -20,7 +20,7 @@ export const LIST_MAX = 300;
  * `separately` = každému adresátovi z Komu zvlášť i bez rozesílacího seznamu (pozvánky z kalendáře);
  * `bodyFor` = vlastní text pro adresáta (odkazy na odpověď s jeho klíčem), jinak text hromadné zprávy.
  */
-export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient, opts: { separately?: boolean; bodyFor?: (email: string) => string | undefined } = {}): Promise<ActionOutcome | undefined> {
+export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient, opts: { separately?: boolean; bodyFor?: (email: string) => string | undefined; only?: Set<string> } = {}): Promise<ActionOutcome | undefined> {
   const m = await inTenant(ctx, (s) => s.sys().api().get("int.mail", id), client);
   if (!m) throw new UserError("@SYS:NotFound");
   if (!m.listId && !opts.separately) {
@@ -30,7 +30,8 @@ export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient
   if (m.status === "sent") throw new UserError("@SYS:Locked");
   if (String(m.mailCc ?? "").trim()) throw new UserError("@INT:MailListCc");
   const list = m.listId ? await listEmails(ctx, String(m.listId)) : { emails: [] as string[] };
-  const emails = [...new Set([...parseAddresses(m.mailTo).map((x) => x.toLowerCase()), ...list.emails])];
+  // `only` = jen tito adresáti (pozvánka: komu ještě neodešla)
+  const emails = [...new Set([...parseAddresses(m.mailTo).map((x) => x.toLowerCase()), ...list.emails])].filter((x) => !opts.only || opts.only.has(x));
   if (!emails.length) throw new UserError("@INT:MailNoRecipient");
   if (emails.length > LIST_MAX) throw new UserError("@INT:MailListTooMany", { n: String(emails.length), max: String(LIST_MAX) });
 

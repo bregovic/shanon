@@ -194,7 +194,7 @@ describe("kalendář – databáze", () => {
     expect(files).toBe(1);
     const after = await getRecord(T, "gab.event", String(ev.id), client);
     expect(after?.invitedAt).toBeTruthy();
-    expect(Number(after?.sequence)).toBeGreaterThan(0);
+    expect(Number(after?.sequence)).toBe(0); // samo rozeslání verzi nezvyšuje, jen změna akce
 
     // účastníci: každý pozvaný s klíčem; v jeho e-mailu tlačítka Účast / Částečná účast / Neúčast a přidání do kalendáře
     const att = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 50 }, client)).rows;
@@ -213,24 +213,69 @@ describe("kalendář – databáze", () => {
     expect([info.title, info.response, info.closed]).toEqual(["Porada vedoucích", "none", false]);
     const past = await saveRecord(T, "gab.event", null, { title: "Loňská akce", start: "2025-05-01T10:00:00Z" }, undefined, client);
     const pastAtt = await saveRecord(T, "gab.eventAttendee", null, { eventId: past.id, email: "jana@oddil.cz" }, undefined, client);
-    expect(await rsvpAnswer(T.tenantId, String(pastAtt.token), "yes", "", client)).toBe(false);
+    expect(await rsvpAnswer(T.tenantId, String(pastAtt.token), { answer: "yes" }, client)).toBe(false);
     expect(await rsvpInfo(T.tenantId, "neplatny-klic-0123456789", client)).toBeNull();
     expect((await rsvpIcs(T.tenantId, String(jana.token), client))!.data).toContain("BEGIN:VEVENT");
-    const future = new Date(Date.now() + 7 * 86400_000).toISOString();
-    const camp = await saveRecord(T, "gab.event", null, { title: "Tábor", start: future, attendees: "jana@oddil.cz; petr@oddil.cz; host@jinde.cz" }, undefined, client);
+    // tábor na tři dny: přílohy události jdou s pozvánkou, odpovědi oznámí kalendář e-mailem
+    const { addFile } = await import("@/server/docuref");
+    const { pragueDay: pd } = await import("@/modules/gab/ics");
+    const d0 = new Date(Date.now() + 7 * 86400_000);
+    const days3 = [0, 1, 2].map((i) => pd(new Date(d0.getTime() + i * 86400_000)));
+    await saveRecord(T, "gab.calendar", String(cals[0].id), { notifyEmail: "vedouci@oddil.cz" }, undefined, client);
+    const camp = await saveRecord(T, "gab.event", null, { title: "Tábor", allDay: true, start: d0.toISOString(), end: new Date(d0.getTime() + 2 * 86400_000).toISOString(), attendees: "jana@oddil.cz; petr@oddil.cz; host@jinde.cz" }, undefined, client);
+    expect((await getRecord(T, "gab.event", String(camp.id), client))!.organizer).toBe(T.userId);
+    await addFile(T, "gab.event", String(camp.id), { name: "propozice.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 propozice") }, client);
     await sendEventInvite(T, String(camp.id), client);
+    const campMail = (await listRecords(T, "int.mail", { filter: { sourceId: String(camp.id) }, pageSize: 50 }, client)).rows.find((m) => !m.parentId)!;
+    const campFiles = await client.sysDocuRef.findMany({ where: { objectId: "int.mail", recordId: String(campMail.id) }, select: { name: true } });
+    expect(campFiles.map((f) => f.name).sort()).toEqual(["pozvanka.ics", "propozice.pdf"]);
     const ca = Object.fromEntries((await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows.map((x) => [String(x.email), x]));
-    expect(await rsvpAnswer(T.tenantId, String(ca["jana@oddil.cz"].token), "yes", "", client)).toBe(true);
-    expect(await rsvpAnswer(T.tenantId, String(ca["petr@oddil.cz"].token), "partial", "jen sobota", client)).toBe(true);
-    expect(await rsvpAnswer(T.tenantId, String(ca["host@jinde.cz"].token), "maybe", "", client)).toBe(false);
-    expect((await getRecord(T, "gab.eventAttendee", String(ca["petr@oddil.cz"].id), client))).toMatchObject({ response: "partial", responseNote: "jen sobota" });
-    // opakované rozeslání účastníky nezdvojí a odpovědi zůstanou
+    expect(Object.values(ca).map((x) => x.inviteStatus)).toEqual(["sent", "sent", "sent"]);
+    // podruhé nikomu (všichni mají), dokud se akce nezmění nebo se účastník neoznačí Poslat znovu
+    await expect(sendEventInvite(T, String(camp.id), client)).rejects.toMatchObject({ label: "@GAB:EventAllInvited" });
+
+    expect(await rsvpAnswer(T.tenantId, String(ca["jana@oddil.cz"].token), { answer: "yes" }, client)).toBe(true);
+    expect(await rsvpAnswer(T.tenantId, String(ca["petr@oddil.cz"].token), { answer: "partial", note: "bez večeře", arrive: days3[1], leave: days3[2] }, client)).toBe(true);
+    expect(await rsvpAnswer(T.tenantId, String(ca["petr@oddil.cz"].token), { answer: "partial", arrive: "2020-01-01", leave: days3[2] }, client)).toBe(false);
+    expect(await rsvpAnswer(T.tenantId, String(ca["host@jinde.cz"].token), { answer: "partial", arrive: days3[2], leave: days3[0] }, client)).toBe(false);
+    expect(await rsvpAnswer(T.tenantId, String(ca["host@jinde.cz"].token), { answer: "maybe" }, client)).toBe(false);
+    const petr = (await getRecord(T, "gab.eventAttendee", String(ca["petr@oddil.cz"].id), client))!;
+    expect([petr.response, petr.responseNote, String(petr.arriveDate).slice(0, 10), String(petr.leaveDate).slice(0, 10)]).toEqual(["partial", "bez večeře", days3[1], days3[2]]);
+    expect((await rsvpInfo(T.tenantId, String(ca["petr@oddil.cz"].token), client))!.days).toEqual(days3);
+    const notices = (await listRecords(T, "int.mail", { filter: { mailTo: "vedouci@oddil.cz" }, pageSize: 50 }, client)).rows;
+    expect(notices.map((m) => String(m.subject).split(" – ")[1]).sort()).toEqual(["Účast", "Částečná účast (" + [days3[1], days3[2]].map((d) => `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.`).join("–") + ")"].sort());
+
+    // změna akce po rozeslání: vyšší verze, všichni Změna k odeslání, pošle se jim aktualizace; odpovědi zůstanou
+    await saveRecord(T, "gab.event", String(camp.id), { location: "Louka u lesa" }, undefined, client);
+    expect(Number((await getRecord(T, "gab.event", String(camp.id), client))!.sequence)).toBe(1);
+    const changed = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows;
+    expect(changed.map((x) => x.inviteStatus)).toEqual(["changed", "changed", "changed"]);
     await sendEventInvite(T, String(camp.id), client);
     const ca2 = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows;
-    expect(ca2.map((x) => [x.email, x.response]).sort()).toEqual([["host@jinde.cz", "none"], ["jana@oddil.cz", "yes"], ["petr@oddil.cz", "partial"]]);
+    expect(ca2.map((x) => [x.email, x.response, x.inviteStatus]).sort()).toEqual([["host@jinde.cz", "none", "sent"], ["jana@oddil.cz", "yes", "sent"], ["petr@oddil.cz", "partial", "sent"]]);
+    // Poslat znovu jen Janě
+    const { runAction } = await import("@/server/data");
+    await runAction(T, "gab.eventAttendee", String(ca["jana@oddil.cz"].id), "resend", client);
+    const before = (await listRecords(T, "int.mail", { filter: { sourceId: String(camp.id) }, pageSize: 100 }, client)).total;
+    await sendEventInvite(T, String(camp.id), client);
+    expect((await listRecords(T, "int.mail", { filter: { sourceId: String(camp.id) }, pageSize: 100 }, client)).total).toBe(before + 2); // hromadná + Jana
+
+    // opakovaná akce s potvrzováním termínů: dávka založí termín K potvrzení, pozvánky až po potvrzení
+    await saveRecord(T, "gab.calendar", String(cals[0].id), { remindDays: 10, confirmRecurring: true }, undefined, client);
+    const weekly = await saveRecord(T, "gab.event", null, { title: "Schůzka družiny", start: new Date(Date.now() + 2 * 86400_000).toISOString(), repeat: "weekly", attendees: "jana@oddil.cz" }, undefined, client);
+    const { eventReminders } = await import("@/modules/gab/calendar");
+    const msg = await inTenant(T, (s) => eventReminders(s.sys().eventCtx("gab.event")), client);
+    expect(msg).toMatch(/potvrzení: 2/);
+    const terms = (await listRecords(T, "gab.event", { filter: { parentId: String(weekly.id) }, pageSize: 50 }, client)).rows;
+    expect(terms.map((x) => x.state)).toEqual(["toConfirm", "toConfirm"]);
+    await expect(sendEventInvite(T, String(terms[0].id), client)).rejects.toMatchObject({ label: "@GAB:EventConfirmFirst" });
+    await runAction(T, "gab.event", String(terms[0].id), "confirm", client);
+    await sendEventInvite(T, String(terms[0].id), client);
+    // druhý běh: termíny už jsou, nic nového k potvrzení; Tábor má pozvánky odeslané
+    expect(await inTenant(T, (s) => eventReminders(s.sys().eventCtx("gab.event")), client)).toMatch(/potvrzení: 0/);
+
     // skutečná účast podle odpovědí (ručně zadaná zůstane), pak revize: Jana nepřišla
     await saveRecord(T, "gab.eventAttendee", String(ca["host@jinde.cz"].id), { attended: "yes" }, undefined, client);
-    const { runAction } = await import("@/server/data");
     await runAction(T, "gab.event", String(camp.id), "presenceFromResponses", client);
     const ca3 = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows;
     expect(ca3.map((x) => [x.email, x.attended]).sort()).toEqual([["host@jinde.cz", "yes"], ["jana@oddil.cz", "yes"], ["petr@oddil.cz", "partial"]]);

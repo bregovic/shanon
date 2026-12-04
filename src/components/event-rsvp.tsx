@@ -1,29 +1,43 @@
 "use client";
 
 /**
- * Odpověď na pozvánku (veřejná stránka z e-mailu): akce, volba Účast / Částečná účast / Neúčast, poznámka
- * (u částečné třeba „jen sobota“), přidání do kalendáře. Odpověď z odkazu je jen předvybraná — uloží se tlačítkem.
+ * Odpověď na pozvánku (veřejná stránka z e-mailu). Účast / Neúčast z odkazu se zapíše hned po načtení stránky
+ * (poděkování); Částečná účast = výběr dne příjezdu a odjezdu (vícedenní akce) a poznámka. Logo a pozadí z akce.
  */
-import { useState } from "react";
-import { Button, Field, makeStyles, mergeClasses, Spinner, Text, Textarea, tokens } from "@fluentui/react-components";
+import { useEffect, useRef, useState } from "react";
+import { Button, Field, makeStyles, mergeClasses, Select, Spinner, Text, Textarea, tokens } from "@fluentui/react-components";
 import { CalendarAdd24Regular, CheckmarkCircle24Filled, DismissCircle24Filled, QuestionCircle24Filled } from "@fluentui/react-icons";
 import type { RsvpInfo } from "@/server/event-rsvp";
 
 const useStyles = makeStyles({
   page: {
     minHeight: "100vh",
-    background: `linear-gradient(160deg, ${tokens.colorBrandBackground} 0%, ${tokens.colorBrandBackgroundPressed} 34%, ${tokens.colorNeutralBackground2} 34.1%)`,
-    padding: "40px 16px 60px",
-    "@media (max-width: 600px)": { padding: "20px 10px 40px" },
+    backgroundColor: tokens.colorNeutralBackground3,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    backgroundAttachment: "fixed",
+    padding: "48px 16px",
+    "@media (max-width: 600px)": { padding: "16px 10px" },
     display: "flex",
     justifyContent: "center",
+    alignItems: "flex-start",
   },
-  wrap: { width: "100%", maxWidth: "620px", display: "flex", flexDirection: "column", gap: "18px" },
-  hero: { color: tokens.colorNeutralForegroundOnBrand, display: "flex", flexDirection: "column", gap: "6px", padding: "0 4px" },
-  company: { fontSize: tokens.fontSizeBase300, opacity: 0.85, letterSpacing: "0.04em", textTransform: "uppercase" },
-  title: { fontSize: "30px", lineHeight: "38px", fontWeight: tokens.fontWeightSemibold },
-  card: { backgroundColor: tokens.colorNeutralBackground1, borderRadius: "16px", boxShadow: tokens.shadow28, padding: "28px", display: "flex", flexDirection: "column", gap: "20px", "@media (max-width: 600px)": { padding: "18px 14px" } },
-  facts: { display: "grid", gridTemplateColumns: "auto 1fr", columnGap: "14px", rowGap: "6px" },
+  card: {
+    width: "100%",
+    maxWidth: "560px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    borderRadius: "16px",
+    boxShadow: tokens.shadow28,
+    padding: "28px 28px 22px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "18px",
+    "@media (max-width: 600px)": { padding: "20px 16px" },
+  },
+  logo: { maxHeight: "64px", maxWidth: "220px", objectFit: "contain", alignSelf: "flex-start" },
+  company: { fontSize: tokens.fontSizeBase200, color: tokens.colorNeutralForeground3, letterSpacing: "0.05em", textTransform: "uppercase" },
+  title: { fontSize: "26px", lineHeight: "32px", fontWeight: tokens.fontWeightSemibold, marginTop: "-10px" },
+  facts: { display: "grid", gridTemplateColumns: "auto 1fr", columnGap: "14px", rowGap: "4px" },
   muted: { color: tokens.colorNeutralForeground3 },
   choices: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "10px", "@media (max-width: 480px)": { gridTemplateColumns: "1fr" } },
   choice: {
@@ -36,7 +50,7 @@ const useStyles = makeStyles({
     border: `2px solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground1,
     cursor: "pointer",
-    fontSize: tokens.fontSizeBase400,
+    fontSize: tokens.fontSizeBase300,
     fontWeight: tokens.fontWeightSemibold,
     color: tokens.colorNeutralForeground1,
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
@@ -44,32 +58,41 @@ const useStyles = makeStyles({
   yes: { border: `2px solid ${tokens.colorPaletteGreenBorder2}`, backgroundColor: tokens.colorPaletteGreenBackground1, ":hover": { backgroundColor: tokens.colorPaletteGreenBackground1 } },
   partial: { border: `2px solid ${tokens.colorPaletteMarigoldBorder2}`, backgroundColor: tokens.colorPaletteMarigoldBackground1, ":hover": { backgroundColor: tokens.colorPaletteMarigoldBackground1 } },
   no: { border: `2px solid ${tokens.colorPaletteRedBorder2}`, backgroundColor: tokens.colorPaletteRedBackground1, ":hover": { backgroundColor: tokens.colorPaletteRedBackground1 } },
+  days: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" },
   row: { display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" },
-  done: { display: "flex", alignItems: "center", gap: "10px", padding: "12px 14px", borderRadius: tokens.borderRadiusLarge, backgroundColor: tokens.colorNeutralBackground3 },
+  done: { display: "flex", alignItems: "center", gap: "12px", padding: "16px", borderRadius: tokens.borderRadiusXLarge, backgroundColor: tokens.colorNeutralBackground3 },
+  foot: { borderTop: `1px solid ${tokens.colorNeutralStroke2}`, paddingTop: "14px" },
 });
 
 const ANSWERS = [
-  { value: "yes", label: "Účast", icon: <CheckmarkCircle24Filled primaryFill={tokens.colorPaletteGreenForeground1} /> },
-  { value: "partial", label: "Částečná účast", icon: <QuestionCircle24Filled primaryFill={tokens.colorPaletteMarigoldForeground1} /> },
-  { value: "no", label: "Neúčast", icon: <DismissCircle24Filled primaryFill={tokens.colorPaletteRedForeground1} /> },
+  { value: "yes", label: "Přijdu", icon: <CheckmarkCircle24Filled primaryFill={tokens.colorPaletteGreenForeground1} /> },
+  { value: "partial", label: "Jen část", icon: <QuestionCircle24Filled primaryFill={tokens.colorPaletteMarigoldForeground1} /> },
+  { value: "no", label: "Nepřijdu", icon: <DismissCircle24Filled primaryFill={tokens.colorPaletteRedForeground1} /> },
 ] as const;
-const labelOf = (v: string) => ANSWERS.find((a) => a.value === v)?.label ?? "";
+const SAVED = { yes: "Účast", partial: "Částečná účast", no: "Neúčast" } as Record<string, string>;
+const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("cs-CZ", { weekday: "short", day: "numeric", month: "numeric" });
 
 export function EventRsvp({ action, ics, info, preset }: { action: string; ics: string; info: RsvpInfo; preset: "yes" | "partial" | "no" | null }) {
   const s = useStyles();
+  const multi = info.days.length > 1;
   const [answer, setAnswer] = useState<string>(preset ?? (info.response !== "none" ? info.response : ""));
   const [note, setNote] = useState(info.note);
+  const [arrive, setArrive] = useState(info.arrive ?? info.days[0] ?? "");
+  const [leave, setLeave] = useState(info.leave ?? info.days.at(-1) ?? "");
   const [saved, setSaved] = useState<string>(info.response !== "none" ? info.response : "");
+  const [editing, setEditing] = useState(!saved || preset === "partial");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function send() {
+  async function send(a: string) {
     setBusy(true);
     setError("");
     try {
-      const r = await fetch(action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer, note }) });
+      const body = { answer: a, note, ...(a === "partial" && multi ? { arrive, leave } : {}) };
+      const r = await fetch(action, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!r.ok) throw new Error();
-      setSaved(answer);
+      setSaved(a);
+      setEditing(false);
     } catch {
       setError("Odpověď se nepodařilo uložit. Zkuste to prosím znovu.");
     } finally {
@@ -77,77 +100,127 @@ export function EventRsvp({ action, ics, info, preset }: { action: string; ics: 
     }
   }
 
-  const changed = answer && (answer !== saved || note !== info.note);
+  // Účast / Neúčast z tlačítka v e-mailu: zapsat hned (jen jednou, v prohlížeči — ne kontrolou pošty)
+  const auto = useRef(false);
+  useEffect(() => {
+    if (auto.current || info.closed || (preset !== "yes" && preset !== "no")) return;
+    auto.current = true;
+    void send(preset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- jednorázově po načtení
+  }, []);
+
+  const pick = (a: string) => {
+    setAnswer(a);
+    if (a !== "partial") void send(a);
+  };
+
   return (
-    <main className={s.page}>
-      <div className={s.wrap}>
-        <div className={s.hero}>
-          <span className={s.company}>{info.company}</span>
-          <span className={s.title}>{info.title}</span>
+    <main className={s.page} style={info.background ? { backgroundImage: `url(${info.background})` } : undefined}>
+      <div className={s.card}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- logo z přílohy akce, bez optimalizace */}
+        {info.logo && <img src={info.logo} alt="" className={s.logo} />}
+        <span className={s.company}>{info.company}</span>
+        <span className={s.title}>{info.title}</span>
+        <div className={s.facts}>
+          <Text className={s.muted}>Kdy</Text>
+          <Text weight="semibold">{info.when}</Text>
+          {info.location && (
+            <>
+              <Text className={s.muted}>Kde</Text>
+              <Text>{info.location}</Text>
+            </>
+          )}
+          {info.name && (
+            <>
+              <Text className={s.muted}>Pozvaný</Text>
+              <Text>{info.name}</Text>
+            </>
+          )}
         </div>
-        <div className={s.card}>
-          <div className={s.facts}>
-            <Text className={s.muted}>Kdy</Text>
-            <Text weight="semibold">{info.when}</Text>
-            {info.location && (
-              <>
-                <Text className={s.muted}>Kde</Text>
-                <Text>{info.location}</Text>
-              </>
-            )}
-            {info.name && (
-              <>
-                <Text className={s.muted}>Pozvaný</Text>
-                <Text>{info.name}</Text>
-              </>
+        {info.description && <Text style={{ whiteSpace: "pre-wrap" }}>{info.description}</Text>}
+
+        {busy && !editing && <Spinner size="small" label="Ukládám odpověď…" />}
+        {saved && !editing && !busy && (
+          <div className={s.done}>
+            {ANSWERS.find((a) => a.value === saved)?.icon}
+            <div style={{ display: "flex", flexDirection: "column", gap: 2, flexGrow: 1 }}>
+              <Text weight="semibold">Děkujeme, máte zapsáno: {SAVED[saved]}</Text>
+              {saved === "partial" && multi && (
+                <Text className={s.muted}>
+                  {dayLabel(arrive)} – {dayLabel(leave)}
+                </Text>
+              )}
+            </div>
+            {!info.closed && (
+              <Button appearance="subtle" size="small" onClick={() => setEditing(true)}>
+                Změnit
+              </Button>
             )}
           </div>
-          {info.description && <Text style={{ whiteSpace: "pre-wrap" }}>{info.description}</Text>}
+        )}
 
-          {saved && (
-            <div className={s.done}>
-              {ANSWERS.find((a) => a.value === saved)?.icon}
-              <Text>
-                Vaše odpověď: <b>{labelOf(saved)}</b>. Děkujeme.
-              </Text>
-            </div>
-          )}
-
-          {info.closed ? (
-            <Text className={s.muted}>Akce už proběhla, odpověď nejde změnit.</Text>
-          ) : (
+        {info.closed ? (
+          <Text className={s.muted}>Akce už proběhla, odpověď nejde změnit.</Text>
+        ) : (
+          editing && (
             <>
               <Text weight="semibold" size={400}>
-                {saved ? "Změnit odpověď" : "Přijdete?"}
+                Přijdete?
               </Text>
               <div className={s.choices} role="radiogroup">
                 {ANSWERS.map((a) => (
-                  <button key={a.value} type="button" role="radio" aria-checked={answer === a.value} className={mergeClasses(s.choice, answer === a.value && s[a.value])} onClick={() => setAnswer(a.value)}>
+                  <button key={a.value} type="button" role="radio" aria-checked={answer === a.value} disabled={busy} className={mergeClasses(s.choice, answer === a.value && s[a.value])} onClick={() => pick(a.value)}>
                     {a.icon}
                     {a.label}
                   </button>
                 ))}
               </div>
-              <Field label={answer === "partial" ? "Kdy přijdete (třeba jen sobota)" : "Poznámka"}>
-                <Textarea value={note} maxLength={255} resize="vertical" onChange={(_, d) => setNote(d.value)} />
-              </Field>
+              {answer === "partial" && (
+                <>
+                  {multi && (
+                    <div className={s.days}>
+                      <Field label="Přijedu">
+                        <Select value={arrive} onChange={(_, d) => (setArrive(d.value), d.value > leave && setLeave(d.value))}>
+                          {info.days.map((d) => (
+                            <option key={d} value={d}>
+                              {dayLabel(d)}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label="Odjedu">
+                        <Select value={leave} onChange={(_, d) => setLeave(d.value)}>
+                          {info.days.filter((d) => d >= arrive).map((d) => (
+                            <option key={d} value={d}>
+                              {dayLabel(d)}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </div>
+                  )}
+                  <Field label={multi ? "Poznámka" : "Kdy přijdete / odejdete"}>
+                    <Textarea value={note} maxLength={255} resize="vertical" onChange={(_, d) => setNote(d.value)} />
+                  </Field>
+                  <div className={s.row}>
+                    <Button appearance="primary" disabled={busy} onClick={() => void send("partial")} icon={busy ? <Spinner size="tiny" /> : undefined}>
+                      Odeslat
+                    </Button>
+                  </div>
+                </>
+              )}
               {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
-              <div className={s.row}>
-                <Button appearance="primary" size="large" disabled={!changed || busy} onClick={send} icon={busy ? <Spinner size="tiny" /> : undefined}>
-                  {answer ? `Odeslat: ${labelOf(answer)}` : "Vyberte odpověď"}
-                </Button>
-              </div>
             </>
-          )}
+          )
+        )}
 
-          <div className={s.row}>
-            <Button as="a" href={ics} icon={<CalendarAdd24Regular />}>
-              Přidat do kalendáře
-            </Button>
-            <Button as="a" href={info.google} target="_blank" rel="noopener noreferrer" appearance="subtle">
-              Google kalendář
-            </Button>
-          </div>
+        <div className={mergeClasses(s.row, s.foot)}>
+          <Button as="a" href={ics} icon={<CalendarAdd24Regular />} size="small">
+            Přidat do kalendáře
+          </Button>
+          <Button as="a" href={info.google} target="_blank" rel="noopener noreferrer" appearance="subtle" size="small">
+            Google kalendář
+          </Button>
         </div>
       </div>
     </main>

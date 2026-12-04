@@ -14,7 +14,7 @@ describe("odkaz ke sdílení e-mailem", () => {
     const body = withButton(`Dobrý den,\n\nodkaz:\n\n${url}\n\nDěkujeme ${url}`, url, "Vyplnit formulář");
     expect(body).toContain(`[Vyplnit formulář](${url})`);
     const html = documentMailHtml({ company: "Oddíl", text: body, contacts: [], note: "" });
-    expect(html).toMatch(/<a href="https:\/\/shanon\.example\/fregata\/clenstvi" style="display:inline-block[^>]*>Vyplnit formulář<\/a>/);
+    expect(html).toMatch(/<a href="https:\/\/shanon\.example\/fregata\/clenstvi" target="_blank" rel="noopener" style="display:inline-block[^>]*>Vyplnit formulář<\/a>/);
     expect(html).toContain(`Děkujeme <a href="${url}"`);
     expect(mailPlainText(body)).toContain(`Vyplnit formulář: ${url}`);
   });
