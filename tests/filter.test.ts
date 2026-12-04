@@ -58,3 +58,20 @@ describe("hledání v menu", () => {
     expect(searchMenu(menu, "   ")).toEqual([]);
   });
 });
+
+describe("filtr v paměti (mřížka řádků dokladu)", () => {
+  it("stejný zápis jako filtr seznamu", async () => {
+    const { matchesFilter } = await import("@/core/filter");
+    const acc = { text: "521000 · Mzdové náklady", raw: "id-1" };
+    expect(matchesFilter("ref", "521000", acc)).toBe(true);
+    expect(matchesFilter("ref", "mzdové náklady", acc)).toBe(true);
+    expect(matchesFilter("ref", "52*", acc)).toBe(true);
+    expect(matchesFilter("ref", "!521000", acc)).toBe(false);
+    expect(matchesFilter("ref", "331000, 521000", acc)).toBe(true);
+    expect(matchesFilter("decimal", "100..200", { text: "150.00", raw: "150.00" })).toBe(true);
+    expect(matchesFilter("decimal", ">200", { text: "150.00", raw: "150.00" })).toBe(false);
+    expect(matchesFilter("decimal", '""', { text: "", raw: null })).toBe(true);
+    expect(matchesFilter("date", "2026-12-01..2026-12-31", { text: "4. 12. 2026", raw: "2026-12-04" })).toBe(true);
+    expect(matchesFilter("string", "*řádek*", { text: "Řádek 1", raw: "Řádek 1" })).toBe(true);
+  });
+});

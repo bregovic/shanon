@@ -96,7 +96,7 @@ interface Props {
   onViewChange?: (view: { filters: Record<string, string>; sort?: string; dir: "asc" | "desc" }) => void;
 }
 
-interface View {
+export interface View {
   filters: Record<string, string>;
   sort?: string;
   dir: "asc" | "desc";
@@ -188,7 +188,7 @@ const useStyles = makeStyles({
   help: { padding: "12px", maxWidth: "320px", fontSize: tokens.fontSizeBase200 },
 });
 
-function ColumnMenu({
+export function ColumnMenu({
   col,
   view,
   labels,

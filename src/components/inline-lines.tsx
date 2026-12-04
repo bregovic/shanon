@@ -16,6 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Checkbox, Input, makeStyles, Select, Tab, TabList, Text, Tooltip, tokens } from "@fluentui/react-components";
 import { Add20Regular, Delete20Regular, Tag20Regular } from "@fluentui/react-icons";
 import { DimsDialog, DimsEditor, type LineDims } from "./dims-dialog";
+import { ColumnMenu, type GridLabels } from "./smart-grid";
+import { matchesFilter } from "@/core/filter";
 import { deleteRecordsAction, listAction, previewRecordAction, saveRecordAction } from "@/app/actions";
 import { triggersPreview } from "./use-preview";
 import type { FieldMeta } from "@/lib/meta";
@@ -76,6 +78,7 @@ const useStyles = makeStyles({
    * jen čára mřížky; buňka, ve které se píše, má rámeček barvy aplikace. Platí pro text, číslo, datum, výběr i odkaz.
    */
   cell: {
+    overflow: "hidden",
     "& .fui-Input, & .fui-Combobox, & .fui-Select__select": {
       border: "none",
       borderRadius: 0,
@@ -176,6 +179,7 @@ export function InlineLines({
   dims,
   toolbar,
   rowActions,
+  gridLabels,
 }: {
   objectId: string;
   parentField: string;
@@ -220,6 +224,8 @@ export function InlineLines({
   toolbar?: React.ReactNode;
   /** tlačítka k vybranému uloženému řádku (Vyrovnat); `reload` načte řádky znovu */
   rowActions?: (p: { lineId: string | null; reload: () => void }) => React.ReactNode;
+  /** popisky menu sloupce seznamu (řazení, filtr) — bez nich jen řazení klikem na hlavičku */
+  gridLabels?: GridLabels;
 }) {
   const s = useStyles();
   const nf = useMemo(() => new Intl.NumberFormat(lang === "en" ? "en-GB" : "cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [lang]);
@@ -388,14 +394,6 @@ export function InlineLines({
     return true;
   };
 
-  const remove = async (row: EditRow) => {
-    if (!row.id) return setRows((cur) => cur.filter((r) => r.key !== row.key));
-    const res = await deleteRecordsAction(objectId, [row.id]);
-    if (!res.ok) return update(row.key, { error: res.message });
-    await reload();
-    onChanged?.();
-  };
-
   const focusCell = (rowIdx: number, colIdx: number) =>
     requestAnimationFrame(() => {
       const trs = [...(tbody.current?.querySelectorAll("tr[data-row]") ?? [])];
@@ -512,6 +510,7 @@ export function InlineLines({
   // řazení a hledání v řádcích — jen pohled, pořadí řádků dokladu se nemění; nové (neuložené) řádky vždy dole
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [q, setQ] = useState("");
+  const [filters, setFilters] = useState<Record<string, string>>({});
   const cellText = useCallback(
     (r: EditRow, c: Column) =>
       c.fields
@@ -526,6 +525,15 @@ export function InlineLines({
     const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const words = fold(q).split(/\s+/).filter(Boolean);
     let out = words.length ? rows.filter((r) => !r.id || r.dirty || words.every((w) => fold(columns.map((c) => cellText(r, c)).join(" ")).includes(w))) : rows;
+    for (const [key, expr] of Object.entries(filters)) {
+      const c = columns.find((x) => x.key === key);
+      if (!c) continue;
+      out = out.filter((r) => {
+        if (!r.id || r.dirty) return true;
+        const f = c.fields.find((x) => r.values[x.name] !== null && r.values[x.name] !== undefined && r.values[x.name] !== "") ?? c.fields[0];
+        return matchesFilter(f.kind, expr, { text: cellText(r, c), raw: r.values[f.name] });
+      });
+    }
     if (sort) {
       const c = columns.find((x) => x.key === sort.key);
       if (c) {
@@ -543,7 +551,7 @@ export function InlineLines({
       }
     }
     return out;
-  }, [rows, q, sort, columns, cellText]);
+  }, [rows, q, sort, filters, columns, cellText]);
   const toggleSort = (key: string) => setSort((cur) => (!cur || cur.key !== key ? { key, dir: 1 } : cur.dir === 1 ? { key, dir: -1 } : null));
   const [bulkError, setBulkError] = useState<string>();
   const lastPick = useRef<string | null>(null);
@@ -715,21 +723,22 @@ export function InlineLines({
   return (
     <div>
       {tabsBar}
-      {rows.filter((r) => r.id).length > 5 && (
+      {(rows.filter((r) => r.id).length > 5 || Object.keys(filters).length > 0) && (
         <div className={s.filter}>
           <Input size="small" value={q} onChange={(_, d) => setQ(d.value)} placeholder={labels.search ?? "Hledat v řádcích"} aria-label={labels.search ?? "Hledat v řádcích"} style={{ width: 260 }} />
-          {(q || sort) && (
+          {(q || sort || Object.keys(filters).length > 0) && (
             <Text size={200} className={s.hint}>
               {(labels.shown ?? "Zobrazeno {n} z {total}").replace("{n}", String(shownRows.filter((r) => r.id).length)).replace("{total}", String(rows.filter((r) => r.id).length))}
             </Text>
           )}
-          {(q || sort) && (
+          {(q || sort || Object.keys(filters).length > 0) && (
             <Button
               size="small"
               appearance="subtle"
               onClick={() => {
                 setQ("");
                 setSort(null);
+                setFilters({});
               }}
             >
               {labels.resetView ?? "Zrušit řazení a hledání"}
@@ -738,7 +747,7 @@ export function InlineLines({
         </div>
       )}
       <div className={s.wrap} style={{ maxHeight: "calc(100vh - 260px)" }}>
-        <table className={s.table} style={{ width: columns.reduce((a, c) => a + c.width, (readOnly ? 0 : 32) + (dims ? 72 : 40)) }}>
+        <table className={s.table} style={{ width: columns.reduce((a, c) => a + c.width, (readOnly ? 0 : 32) + (dims ? 40 : 8)) }}>
           <thead>
             <tr>
               {!readOnly && (
@@ -751,7 +760,25 @@ export function InlineLines({
                   />
                 </th>
               )}
-              {columns.map((c) => (
+              {columns.map((c) =>
+                gridLabels ? (
+                  <th key={c.key} className={s.th} style={{ width: c.width, padding: 0 }} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+                    <ColumnMenu
+                      col={{ ...c.fields[0], name: c.key, label: c.label, align: c.fields[0].kind === "decimal" || c.fields[0].kind === "int" ? "right" : c.fields[0].align }}
+                      view={{ filters, sort: sort?.key, dir: sort?.dir === -1 ? "desc" : "asc" }}
+                      labels={gridLabels}
+                      onSort={(d) => setSort({ key: c.key, dir: d === "asc" ? 1 : -1 })}
+                      onFilter={(v) =>
+                        setFilters((cur) => {
+                          const n = { ...cur };
+                          if (v.trim()) n[c.key] = v;
+                          else delete n[c.key];
+                          return n;
+                        })
+                      }
+                    />
+                  </th>
+                ) : (
                 <th
                   key={c.key}
                   className={`${s.th} ${s.sortable} ${c.fields[0].kind === "decimal" ? s.num : ""}`}
@@ -763,8 +790,9 @@ export function InlineLines({
                   {c.label}
                   {sort?.key === c.key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
                 </th>
-              ))}
-              <th className={s.th} style={{ width: dims ? 72 : 40 }} />
+                ),
+              )}
+              <th className={s.th} style={{ width: dims ? 40 : 8 }} />
             </tr>
           </thead>
           <tbody ref={tbody}>
@@ -793,12 +821,7 @@ export function InlineLines({
                 <td className={`${s.td} row-tools`} style={{ whiteSpace: "nowrap" }}>
                   {!readOnly && dims && labels.dims && (
                     <Tooltip content={`${labels.dims.button} (Ctrl+Shift+D)`} relationship="label">
-                      <Button size="small" appearance="subtle" tabIndex={-1} icon={<Tag20Regular />} onClick={() => setDimRow(r.key)} />
-                    </Tooltip>
-                  )}
-                  {!readOnly && (r.id || r.dirty) && (
-                    <Tooltip content={labels.remove} relationship="label">
-                      <Button size="small" appearance="subtle" tabIndex={-1} icon={<Delete20Regular />} onClick={() => void remove(r)} />
+                      <Button size="small" appearance="subtle" tabIndex={-1} icon={<Tag20Regular />} onMouseDown={(e) => e.preventDefault()} onClick={() => setDimRow(r.key)} />
                     </Tooltip>
                   )}
                 </td>

@@ -131,3 +131,44 @@ export const FILTER_HELP: [string, string][] = [
   ["> 100", "@SYS:FltGt"],
   ["< 100", "@SYS:FltLt"],
 ];
+
+/**
+ * Filtr sloupce v paměti (mřížka řádků dokladu, bez dotazu na server) — stejný zápis jako filtr seznamu.
+ * `text` = zobrazený text buňky (odkaz „kód · název“, popisek výčtu), `raw` = hodnota (číslo, datum, ano/ne).
+ */
+export function matchesFilter(kind: FieldKind, expr: string, cell: { text: string; raw: unknown }, today = new Date()): boolean {
+  const conds = parseFilter(kind === "ref" || kind === "enum" ? "string" : kind, expr, today);
+  if (!conds.length) return false;
+  const text = cell.text.toLowerCase();
+  // odkaz: shoda s kódem i s názvem („kód · název“)
+  const pieces = [text, ...text.split(" · ")];
+  const isEmpty = cell.raw === null || cell.raw === undefined || cell.raw === "";
+  const scalar = (v: string): number | string => (kind === "int" || kind === "decimal" ? Number(v) : v);
+  const rawVal = isEmpty ? null : kind === "int" || kind === "decimal" ? Number(cell.raw) : String(cell.raw).slice(0, 10);
+  return conds.some((c) => {
+    switch (c.op) {
+      case "empty":
+        return isEmpty !== c.not;
+      case "bool":
+        return !!cell.raw === c.value;
+      case "eq":
+        return pieces.some((p) => p === c.value.toLowerCase()) !== c.not;
+      case "contains":
+        return text.includes(c.value.toLowerCase()) !== c.not;
+      case "starts":
+        return pieces.some((p) => p.startsWith(c.value.toLowerCase())) !== c.not;
+      case "ends":
+        return pieces.some((p) => p.endsWith(c.value.toLowerCase())) !== c.not;
+      case "like": {
+        const re = new RegExp(`^${c.parts.map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "i");
+        return pieces.some((p) => re.test(p)) !== c.not;
+      }
+      case "range":
+        return rawVal !== null && (c.from === undefined || rawVal >= scalar(c.from)) && (c.to === undefined || rawVal <= scalar(c.to));
+      case "gt":
+        return rawVal !== null && rawVal > scalar(c.value);
+      case "lt":
+        return rawVal !== null && rawVal < scalar(c.value);
+    }
+  });
+}
