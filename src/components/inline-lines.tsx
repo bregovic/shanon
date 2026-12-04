@@ -46,7 +46,10 @@ export interface LineBalance {
 
 const useStyles = makeStyles({
   wrap: { overflow: "auto", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, backgroundColor: tokens.colorNeutralBackground1 },
-  table: { borderCollapse: "collapse", width: "100%", fontSize: tokens.fontSizeBase200 },
+  // pevné rozvržení: krátké sloupce drží svou šířku, zbylé místo dostane text
+  table: { borderCollapse: "collapse", width: "100%", tableLayout: "fixed", fontSize: tokens.fontSizeBase200 },
+  sortable: { cursor: "pointer", userSelect: "none", ":hover": { backgroundColor: tokens.colorNeutralBackground2Hover } },
+  filter: { display: "flex", gap: "8px", alignItems: "center", marginBottom: "6px" },
   th: {
     position: "sticky",
     top: 0,
@@ -112,14 +115,18 @@ interface Column {
  */
 function columnWidth(f: FieldMeta): number {
   if (f.kind === "bool") return 56;
-  if (f.kind === "date") return 100;
-  if (f.kind === "decimal") return 92;
-  if (f.kind === "int") return 72;
+  if (f.kind === "date") return 96;
+  if (f.kind === "decimal") return 100;
+  if (f.kind === "int") return 64;
   if (f.kind === "enum") return 120;
-  if (f.kind === "ref") return 180;
+  // účet hlavní knihy jen číslem (název v bublině), partner / ostatní s názvem
+  if (f.kind === "ref") return f.refObject === "gl.account" ? 110 : 180;
   const len = f.maxLength ?? 60;
-  return len <= 20 ? 100 : len <= 60 ? 160 : 220;
+  return len <= 10 ? 80 : len <= 20 ? 104 : len <= 60 ? 160 : 220;
 }
+
+/** Odkaz v mřížce: účet hlavní knihy jen číslem („911000 · Fond darů“ → „911000“). */
+const gridTitle = (f: FieldMeta, title: string) => (f.refObject === "gl.account" ? title.split(" · ")[0] : title);
 
 const visible = (f: FieldMeta, v: Values) => !f.visibleWhen || f.visibleWhen.in.includes(String(v[f.visibleWhen.field] ?? ""));
 let seq = 0;
@@ -178,6 +185,11 @@ export function InlineLines({
     unbalanced?: string;
     balanced?: string;
     keys?: string;
+    /** řazení a hledání v řádcích */
+    search?: string;
+    shown?: string;
+    resetView?: string;
+    sortHint?: string;
     select?: string;
     selectAll?: string;
     removeSelected?: string;
@@ -416,7 +428,7 @@ export function InlineLines({
       return;
     }
     // ↓ na posledním řádku: uložit a přidat nový řádek (číslo dokladu podle vyrovnanosti)
-    if (e.key === "ArrowDown" && !e.altKey && !expanded && (t.tagName !== "SELECT" || e.ctrlKey) && rowIndex(row.key) === rows.length - 1) {
+    if (e.key === "ArrowDown" && !e.altKey && !expanded && (t.tagName !== "SELECT" || e.ctrlKey) && rowIndex(row.key) === (tbody.current?.querySelectorAll("tr[data-row]").length ?? 0) - 1) {
       e.preventDefault();
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       if (!row.id && !rowsRef.current.find((x) => x.key === row.key)?.dirty) return;
@@ -487,6 +499,42 @@ export function InlineLines({
 
   // výběr řádků (zaškrtnutí na začátku řádku, Shift = rozsah) a hromadné mazání
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // řazení a hledání v řádcích — jen pohled, pořadí řádků dokladu se nemění; nové (neuložené) řádky vždy dole
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const [q, setQ] = useState("");
+  const cellText = useCallback(
+    (r: EditRow, c: Column) =>
+      c.fields
+        .map((f) => {
+          const v = r.values[f.name];
+          return f.kind === "ref" ? (r.titles[f.name] ?? "") : f.kind === "enum" ? (f.options?.find((o) => o.value === v)?.label ?? "") : f.kind === "date" ? formatDateInput(v, lang) : String(v ?? "");
+        })
+        .join(" "),
+    [lang],
+  );
+  const shownRows = useMemo(() => {
+    const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    let out = words.length ? rows.filter((r) => !r.id || r.dirty || words.every((w) => fold(columns.map((c) => cellText(r, c)).join(" ")).includes(w))) : rows;
+    if (sort) {
+      const c = columns.find((x) => x.key === sort.key);
+      if (c) {
+        const f = c.fields[0];
+        const key = (r: EditRow): string | number => {
+          const field = c.fields.find((x) => r.values[x.name] !== null && r.values[x.name] !== undefined && r.values[x.name] !== "") ?? f;
+          const v = r.values[field.name];
+          if (field.kind === "decimal" || field.kind === "int") return v === null || v === undefined || v === "" ? Number.NEGATIVE_INFINITY : num(v);
+          if (field.kind === "ref") return fold(r.titles[field.name] ?? "");
+          return fold(String(v ?? ""));
+        };
+        const saved = out.filter((r) => r.id);
+        const fresh = out.filter((r) => !r.id);
+        out = [...saved.sort((a, b) => (key(a) < key(b) ? -sort.dir : key(a) > key(b) ? sort.dir : 0)), ...fresh];
+      }
+    }
+    return out;
+  }, [rows, q, sort, columns, cellText]);
+  const toggleSort = (key: string) => setSort((cur) => (!cur || cur.key !== key ? { key, dir: 1 } : cur.dir === 1 ? { key, dir: -1 } : null));
   const [bulkError, setBulkError] = useState<string>();
   const lastPick = useRef<string | null>(null);
   const savedIds = rows.filter((r) => r.id).map((r) => r.id!);
@@ -530,8 +578,12 @@ export function InlineLines({
       if (triggersPreview(f.kind)) previewRow(row.key);
     };
     if (readOnly || f.readOnly) {
-      const shown = f.kind === "ref" ? row.titles[f.name] : f.kind === "date" ? formatDateInput(v, lang) : f.kind === "enum" ? f.options?.find((o) => o.value === v)?.label : f.kind === "decimal" && v !== null && v !== undefined && v !== "" ? nf.format(Number(v)) : v;
-      return <div className={`${s.ro} ${f.kind === "decimal" ? s.num : ""}`}>{String(shown ?? "")}</div>;
+      const shown = f.kind === "ref" ? gridTitle(f, row.titles[f.name] ?? "") : f.kind === "date" ? formatDateInput(v, lang) : f.kind === "enum" ? f.options?.find((o) => o.value === v)?.label : f.kind === "decimal" && v !== null && v !== undefined && v !== "" ? nf.format(Number(v)) : v;
+      return (
+        <div className={`${s.ro} ${f.kind === "decimal" ? s.num : ""}`} title={f.kind === "ref" ? (row.titles[f.name] ?? undefined) : undefined}>
+          {String(shown ?? "")}
+        </div>
+      );
     }
     const skip = autoCols.has(c.key) ? { tabIndex: -1 } : {};
     const common = { onKeyDown: (e: React.KeyboardEvent) => void onKey(e, row, colIdx), ...skip };
@@ -549,8 +601,8 @@ export function InlineLines({
         );
       case "ref":
         return (
-          <div onKeyDown={common.onKeyDown}>
-            <RefCombobox compact f={f} value={String(v ?? "")} title={row.titles[f.name] ?? ""} disabled={false} openLabel={labels.open} onBeforeOpen={() => (row.dirty ? save(row.key) : undefined)} onChange={(_, value, title) => set(value, title)} />
+          <div onKeyDown={common.onKeyDown} title={row.titles[f.name] ?? undefined}>
+            <RefCombobox compact f={f} value={String(v ?? "")} title={gridTitle(f, row.titles[f.name] ?? "")} disabled={false} openLabel={labels.open} onBeforeOpen={() => (row.dirty ? save(row.key) : undefined)} onChange={(_, value, title) => set(value, title)} />
           </div>
         );
       case "bool":
@@ -652,6 +704,28 @@ export function InlineLines({
   return (
     <div>
       {tabsBar}
+      {rows.filter((r) => r.id).length > 5 && (
+        <div className={s.filter}>
+          <Input size="small" value={q} onChange={(_, d) => setQ(d.value)} placeholder={labels.search ?? "Hledat v řádcích"} aria-label={labels.search ?? "Hledat v řádcích"} style={{ width: 260 }} />
+          {(q || sort) && (
+            <Text size={200} className={s.hint}>
+              {(labels.shown ?? "Zobrazeno {n} z {total}").replace("{n}", String(shownRows.filter((r) => r.id).length)).replace("{total}", String(rows.filter((r) => r.id).length))}
+            </Text>
+          )}
+          {(q || sort) && (
+            <Button
+              size="small"
+              appearance="subtle"
+              onClick={() => {
+                setQ("");
+                setSort(null);
+              }}
+            >
+              {labels.resetView ?? "Zrušit řazení a hledání"}
+            </Button>
+          )}
+        </div>
+      )}
       <div className={s.wrap} style={{ maxHeight: "calc(100vh - 260px)" }}>
         <table className={s.table} style={{ minWidth: columns.reduce((a, c) => a + c.width, 60) }}>
           <thead>
@@ -667,15 +741,23 @@ export function InlineLines({
                 </th>
               )}
               {columns.map((c) => (
-                <th key={c.key} className={`${s.th} ${c.fields[0].kind === "decimal" ? s.num : ""}`} style={c.flex ? { minWidth: c.width } : { width: c.width }}>
+                <th
+                  key={c.key}
+                  className={`${s.th} ${s.sortable} ${c.fields[0].kind === "decimal" ? s.num : ""}`}
+                  style={c.flex ? undefined : { width: c.width }}
+                  onClick={() => toggleSort(c.key)}
+                  aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
+                  title={labels.sortHint ?? "Seřadit (klikněte znovu pro opačné pořadí, potřetí zrušit)"}
+                >
                   {c.label}
+                  {sort?.key === c.key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
                 </th>
               ))}
               <th className={s.th} style={{ width: dims ? 72 : 40 }} />
             </tr>
           </thead>
           <tbody ref={tbody}>
-            {rows.map((r) => (
+            {shownRows.map((r) => (
               <RowView key={r.key} row={r} s={s} open={groupOpen(r)} picked={!!r.id && selected.has(r.id)} current={r.key === active} onEnter={() => setActive(r.key)} onLeave={() => void save(r.key)}>
                 {!readOnly && (
                   <td className={s.td} style={{ textAlign: "center" }}>
