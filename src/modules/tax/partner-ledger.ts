@@ -12,6 +12,7 @@ import { documentLineHandlers, invoiceHandlers, type InvoiceConfig } from "./doc
 import { orderHandlers, releaseOrder, vatPayer } from "./orders";
 import { AgreementLineStatus, AgreementMode, AgreementStatus, agreementDeleteHooks, agreementHandlers, agreementLineObject, agreementObject, agreementParamFields, invoiceScheduleLine, runAgreements, type AgreementDocs } from "./agreements";
 import { postingAccount } from "@/modules/gl/setup";
+import { FaUse } from "@/modules/fa/use";
 import { fillFromAres } from "@/modules/gab/ares";
 import { docEmailToPurpose } from "@/modules/gab/contacts";
 import { createFromRegistry } from "@/modules/gab/registry-lookup";
@@ -384,6 +385,13 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       ...dimFields(),
       amountNet: { edt: Edts.Amount, label: "@TAX:AmountNet", readOnly: true },
       taxAmount: { edt: Edts.Amount, label: "@TAX:TaxAmount", readOnly: true },
+      // přijatá faktura: řádek patří ke kartě majetku (pořízení, technické zhodnocení, náklad) — modul Majetek
+      ...(sp.side === -1
+        ? {
+            faAssetId: { edt: refEdt("fa.asset", "@FA:Asset"), optionalRef: true, module: "fa", help: "@FA:LineAssetHelp" },
+            faUse: { edt: enumEdt(FaUse), module: "fa" },
+          }
+        : {}),
     },
     titleField: "description",
     list: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", ...DIM_NAMES, "amountNet", "taxAmount"],
@@ -391,6 +399,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       { label: "@SYS:General", fields: ["invoiceId", "itemId", "description", "qty", "unitId", "unitPrice"] },
       { label: "@GL:Posting", fields: [sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", "khItemCode", "amountNet", "taxAmount"] },
       { label: "@GL:Dimensions", fields: DIM_NAMES },
+      ...(sp.side === -1 ? [{ label: "@FA:Asset", fields: ["faAssetId", "faUse"] }] : []),
     ],
   });
 

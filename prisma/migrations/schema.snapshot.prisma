@@ -504,6 +504,15 @@ model SysCompany {
   hrActivity_company               HrActivity[]               @relation("HrActivity_company")
   hrTimesheet_company              HrTimesheet[]              @relation("HrTimesheet_company")
   hrTimesheetLine_company          HrTimesheetLine[]          @relation("HrTimesheetLine_company")
+  faParameters_company             FaParameters[]             @relation("FaParameters_company")
+  faTaxGroup_company               FaTaxGroup[]               @relation("FaTaxGroup_company")
+  faBookDef_company                FaBookDef[]                @relation("FaBookDef_company")
+  faAssetType_company              FaAssetType[]              @relation("FaAssetType_company")
+  faAsset_company                  FaAsset[]                  @relation("FaAsset_company")
+  faBook_company                   FaBook[]                   @relation("FaBook_company")
+  faTrans_company                  FaTrans[]                  @relation("FaTrans_company")
+  faDepreciationRun_company        FaDepreciationRun[]        @relation("FaDepreciationRun_company")
+  faDepreciationLine_company       FaDepreciationLine[]       @relation("FaDepreciationLine_company")
   xdarParameters_company           XdarParameters[]           @relation("XdarParameters_company")
   xdarRule_company                 XdarRule[]                 @relation("XdarRule_company")
   xdarPayment_company              XdarPayment[]              @relation("XdarPayment_company")
@@ -1592,6 +1601,12 @@ model GlAccount {
   whsParameters_lossAccount           WhsParameters[]        @relation("WhsParameters_lossAccount")
   whsParameters_gainAccount           WhsParameters[]        @relation("WhsParameters_gainAccount")
   whsParameters_scrapAccount          WhsParameters[]        @relation("WhsParameters_scrapAccount")
+  faAssetType_assetAccount            FaAssetType[]          @relation("FaAssetType_assetAccount")
+  faAssetType_accumAccount            FaAssetType[]          @relation("FaAssetType_accumAccount")
+  faAssetType_inProgressAccount       FaAssetType[]          @relation("FaAssetType_inProgressAccount")
+  faAssetType_depreciationAccount     FaAssetType[]          @relation("FaAssetType_depreciationAccount")
+  faAssetType_disposalAccount         FaAssetType[]          @relation("FaAssetType_disposalAccount")
+  faAssetType_expenseAccount          FaAssetType[]          @relation("FaAssetType_expenseAccount")
   xdarParameters_incomingAccount      XdarParameters[]       @relation("XdarParameters_incomingAccount")
   xdarRule_account                    XdarRule[]             @relation("XdarRule_account")
   xdarPayment_account                 XdarPayment[]          @relation("XdarPayment_account")
@@ -1668,19 +1683,21 @@ model GlVoucher {
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?  @map("updated_by") @db.Uuid
 
-  company               SysCompany      @relation("GlVoucher_company", fields: [companyId], references: [id], onDelete: Restrict)
-  glTrans_voucher       GlTrans[]       @relation("GlTrans_voucher")
-  glJournal_voucher     GlJournal[]     @relation("GlJournal_voucher")
-  taxTrans_voucher      TaxTrans[]      @relation("TaxTrans_voucher")
-  taxReturn_voucher     TaxReturn[]     @relation("TaxReturn_voucher")
-  arInvoice_voucher     ArInvoice[]     @relation("ArInvoice_voucher")
-  arTrans_voucher       ArTrans[]       @relation("ArTrans_voucher")
-  apInvoice_voucher     ApInvoice[]     @relation("ApInvoice_voucher")
-  apTrans_voucher       ApTrans[]       @relation("ApTrans_voucher")
-  bankStatement_voucher BankStatement[] @relation("BankStatement_voucher")
-  cashVoucher_voucher   CashVoucher[]   @relation("CashVoucher_voucher")
-  posShift_voucher      PosShift[]      @relation("PosShift_voucher")
-  whsTrans_voucher      WhsTrans[]      @relation("WhsTrans_voucher")
+  company                   SysCompany          @relation("GlVoucher_company", fields: [companyId], references: [id], onDelete: Restrict)
+  glTrans_voucher           GlTrans[]           @relation("GlTrans_voucher")
+  glJournal_voucher         GlJournal[]         @relation("GlJournal_voucher")
+  taxTrans_voucher          TaxTrans[]          @relation("TaxTrans_voucher")
+  taxReturn_voucher         TaxReturn[]         @relation("TaxReturn_voucher")
+  arInvoice_voucher         ArInvoice[]         @relation("ArInvoice_voucher")
+  arTrans_voucher           ArTrans[]           @relation("ArTrans_voucher")
+  apInvoice_voucher         ApInvoice[]         @relation("ApInvoice_voucher")
+  apTrans_voucher           ApTrans[]           @relation("ApTrans_voucher")
+  bankStatement_voucher     BankStatement[]     @relation("BankStatement_voucher")
+  cashVoucher_voucher       CashVoucher[]       @relation("CashVoucher_voucher")
+  posShift_voucher          PosShift[]          @relation("PosShift_voucher")
+  whsTrans_voucher          WhsTrans[]          @relation("WhsTrans_voucher")
+  faTrans_voucher           FaTrans[]           @relation("FaTrans_voucher")
+  faDepreciationRun_voucher FaDepreciationRun[] @relation("FaDepreciationRun_voucher")
 
   @@index([tenantId, companyId])
   @@map("gl_voucher")
@@ -3323,6 +3340,7 @@ model ApVendor {
   intPortalContact_vendor       IntPortalContact[]     @relation("IntPortalContact_vendor")
   intDocument_vendor            IntDocument[]          @relation("IntDocument_vendor")
   hrEmployee_vendor             HrEmployee[]           @relation("HrEmployee_vendor")
+  faAsset_vendor                FaAsset[]              @relation("FaAsset_vendor")
 
   @@unique([tenantId, companyId, accountNum])
   @@unique([tenantId, companyId, subjectId])
@@ -3636,6 +3654,8 @@ model ApInvoiceLine {
   dim6             String?  @db.VarChar(20)
   amountNet        Decimal? @map("amount_net") @db.Decimal(18, 2)
   taxAmount        Decimal? @map("tax_amount") @db.Decimal(18, 2)
+  faAssetId        String?  @map("fa_asset_id") @db.Uuid
+  faUse            String?  @map("fa_use") @db.VarChar(40)
   ext              Json     @default("{}")
   version          Int      @default(1)
   createdAt        DateTime @default(now()) @map("created_at")
@@ -3651,6 +3671,7 @@ model ApInvoiceLine {
   taxGroup       TaxGroup?     @relation("ApInvoiceLine_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
   itemTaxGroup   TaxItemGroup? @relation("ApInvoiceLine_itemTaxGroup", fields: [itemTaxGroupId], references: [id], onDelete: Restrict)
   taxCode        TaxCode?      @relation("ApInvoiceLine_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
+  faAsset        FaAsset?      @relation("ApInvoiceLine_faAsset", fields: [faAssetId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([invoiceId])
@@ -3660,6 +3681,7 @@ model ApInvoiceLine {
   @@index([taxGroupId])
   @@index([itemTaxGroupId])
   @@index([taxCodeId])
+  @@index([faAssetId])
   @@map("ap_invoice_line")
 }
 
@@ -6332,6 +6354,343 @@ model HrTimesheetLine {
   @@index([tenantId, companyId, contractId, status, date])
   @@index([tenantId, companyId, employeeId, date])
   @@map("hr_timesheet_line")
+}
+
+/// fa.parameters — generováno z definice objektu
+model FaParameters {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  code           String   @default("FA") @db.VarChar(20)
+  threshold      Decimal? @default(80000) @db.Decimal(18, 2)
+  startNextMonth Boolean  @default(true) @map("start_next_month")
+  ext            Json     @default("{}")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy      String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("FaParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("fa_parameters")
+}
+
+/// fa.taxGroup — generováno z definice objektu
+model FaTaxGroup {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  companyId         String    @map("company_id") @db.Uuid
+  code              String    @db.VarChar(20)
+  name              String    @db.VarChar(120)
+  years             Int
+  straightFirst     Decimal?  @map("straight_first") @db.Decimal(7, 2)
+  straightNext      Decimal?  @map("straight_next") @db.Decimal(7, 2)
+  straightIncreased Decimal?  @map("straight_increased") @db.Decimal(7, 2)
+  accFirst          Int?      @map("acc_first")
+  accNext           Int?      @map("acc_next")
+  accIncreased      Int?      @map("acc_increased")
+  validFrom         DateTime? @map("valid_from") @db.Date
+  examples          String?   @db.VarChar(255)
+  ext               Json      @default("{}")
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  createdBy         String?   @map("created_by") @db.Uuid
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?   @map("updated_by") @db.Uuid
+
+  company              SysCompany    @relation("FaTaxGroup_company", fields: [companyId], references: [id], onDelete: Restrict)
+  faAssetType_taxGroup FaAssetType[] @relation("FaAssetType_taxGroup")
+  faBook_taxGroup      FaBook[]      @relation("FaBook_taxGroup")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("fa_tax_group")
+}
+
+/// fa.bookDef — generováno z definice objektu
+model FaBookDef {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String   @db.VarChar(20)
+  name      String   @db.VarChar(120)
+  kind      String   @default("accounting") @db.VarChar(40)
+  postsToGl Boolean  @default(false) @map("posts_to_gl")
+  active    Boolean  @default(true)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company                   SysCompany          @relation("FaBookDef_company", fields: [companyId], references: [id], onDelete: Restrict)
+  faBook_bookDef            FaBook[]            @relation("FaBook_bookDef")
+  faTrans_bookDef           FaTrans[]           @relation("FaTrans_bookDef")
+  faDepreciationRun_bookDef FaDepreciationRun[] @relation("FaDepreciationRun_bookDef")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("fa_book_def")
+}
+
+/// fa.assetType — generováno z definice objektu
+model FaAssetType {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  tenantId              String   @map("tenant_id") @db.Uuid
+  companyId             String   @map("company_id") @db.Uuid
+  code                  String   @db.VarChar(20)
+  name                  String   @db.VarChar(120)
+  kind                  String   @default("movable") @db.VarChar(40)
+  assetAccountId        String?  @map("asset_account_id") @db.Uuid
+  accumAccountId        String?  @map("accum_account_id") @db.Uuid
+  inProgressAccountId   String?  @map("in_progress_account_id") @db.Uuid
+  depreciationAccountId String?  @map("depreciation_account_id") @db.Uuid
+  disposalAccountId     String?  @map("disposal_account_id") @db.Uuid
+  expenseAccountId      String?  @map("expense_account_id") @db.Uuid
+  taxGroupId            String?  @map("tax_group_id") @db.Uuid
+  taxMethod             String?  @default("straight") @map("tax_method") @db.VarChar(40)
+  lifeMonths            Int?     @map("life_months")
+  blocked               Boolean  @default(false)
+  ext                   Json     @default("{}")
+  version               Int      @default(1)
+  createdAt             DateTime @default(now()) @map("created_at")
+  createdBy             String?  @map("created_by") @db.Uuid
+  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy             String?  @map("updated_by") @db.Uuid
+
+  company             SysCompany  @relation("FaAssetType_company", fields: [companyId], references: [id], onDelete: Restrict)
+  assetAccount        GlAccount?  @relation("FaAssetType_assetAccount", fields: [assetAccountId], references: [id], onDelete: Restrict)
+  accumAccount        GlAccount?  @relation("FaAssetType_accumAccount", fields: [accumAccountId], references: [id], onDelete: Restrict)
+  inProgressAccount   GlAccount?  @relation("FaAssetType_inProgressAccount", fields: [inProgressAccountId], references: [id], onDelete: Restrict)
+  depreciationAccount GlAccount?  @relation("FaAssetType_depreciationAccount", fields: [depreciationAccountId], references: [id], onDelete: Restrict)
+  disposalAccount     GlAccount?  @relation("FaAssetType_disposalAccount", fields: [disposalAccountId], references: [id], onDelete: Restrict)
+  expenseAccount      GlAccount?  @relation("FaAssetType_expenseAccount", fields: [expenseAccountId], references: [id], onDelete: Restrict)
+  taxGroup            FaTaxGroup? @relation("FaAssetType_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
+  faAsset_type        FaAsset[]   @relation("FaAsset_type")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@index([assetAccountId])
+  @@index([accumAccountId])
+  @@index([inProgressAccountId])
+  @@index([depreciationAccountId])
+  @@index([disposalAccountId])
+  @@index([expenseAccountId])
+  @@index([taxGroupId])
+  @@map("fa_asset_type")
+}
+
+/// fa.asset — generováno z definice objektu
+model FaAsset {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  assetNum        String    @map("asset_num") @db.VarChar(20)
+  name            String    @db.VarChar(120)
+  regime          String    @default("company") @db.VarChar(40)
+  typeId          String?   @map("type_id") @db.Uuid
+  kind            String    @default("movable") @db.VarChar(40)
+  parentId        String?   @map("parent_id") @db.Uuid
+  relation        String?   @db.VarChar(40)
+  status          String    @default("acquiring") @db.VarChar(40)
+  description     String?
+  serialNum       String?   @map("serial_num") @db.VarChar(60)
+  location        String?   @db.VarChar(255)
+  responsible     String?   @db.VarChar(36)
+  vendorId        String?   @map("vendor_id") @db.Uuid
+  acquisitionDate DateTime? @map("acquisition_date") @db.Date
+  inServiceDate   DateTime? @map("in_service_date") @db.Date
+  warrantyTo      DateTime? @map("warranty_to") @db.Date
+  image           String?   @db.VarChar(36)
+  dim1            String?   @db.VarChar(20)
+  dim2            String?   @db.VarChar(20)
+  dim3            String?   @db.VarChar(20)
+  dim4            String?   @db.VarChar(20)
+  dim5            String?   @db.VarChar(20)
+  dim6            String?   @db.VarChar(20)
+  cost            Decimal?  @db.Decimal(18, 2)
+  accumulated     Decimal?  @db.Decimal(18, 2)
+  netValue        Decimal?  @map("net_value") @db.Decimal(18, 2)
+  taxNetValue     Decimal?  @map("tax_net_value") @db.Decimal(18, 2)
+  costsTotal      Decimal?  @map("costs_total") @db.Decimal(18, 2)
+  disposalKind    String?   @map("disposal_kind") @db.VarChar(40)
+  disposalPrice   Decimal?  @map("disposal_price") @db.Decimal(18, 2)
+  disposalDate    DateTime? @map("disposal_date") @db.Date
+  ext             Json      @default("{}")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?   @map("updated_by") @db.Uuid
+
+  company                  SysCompany           @relation("FaAsset_company", fields: [companyId], references: [id], onDelete: Restrict)
+  type                     FaAssetType?         @relation("FaAsset_type", fields: [typeId], references: [id], onDelete: Restrict)
+  parent                   FaAsset?             @relation("FaAsset_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  vendor                   ApVendor?            @relation("FaAsset_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  apInvoiceLine_faAsset    ApInvoiceLine[]      @relation("ApInvoiceLine_faAsset")
+  faAsset_parent           FaAsset[]            @relation("FaAsset_parent")
+  faBook_asset             FaBook[]             @relation("FaBook_asset")
+  faTrans_asset            FaTrans[]            @relation("FaTrans_asset")
+  faDepreciationLine_asset FaDepreciationLine[] @relation("FaDepreciationLine_asset")
+
+  @@unique([tenantId, companyId, assetNum])
+  @@index([tenantId, companyId])
+  @@index([typeId])
+  @@index([parentId])
+  @@index([vendorId])
+  @@index([tenantId, companyId, parentId])
+  @@index([tenantId, companyId, status])
+  @@map("fa_asset")
+}
+
+/// fa.book — generováno z definice objektu
+model FaBook {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
+  assetId       String    @map("asset_id") @db.Uuid
+  bookDefId     String    @map("book_def_id") @db.Uuid
+  method        String    @default("linear") @db.VarChar(40)
+  taxGroupId    String?   @map("tax_group_id") @db.Uuid
+  lifeMonths    Int?      @map("life_months")
+  startDate     DateTime? @map("start_date") @db.Date
+  salvage       Decimal?  @db.Decimal(18, 2)
+  openingCost   Decimal?  @map("opening_cost") @db.Decimal(18, 2)
+  openingAccum  Decimal?  @map("opening_accum") @db.Decimal(18, 2)
+  openingYears  Int?      @map("opening_years")
+  cost          Decimal?  @db.Decimal(18, 2)
+  accumulated   Decimal?  @db.Decimal(18, 2)
+  netValue      Decimal?  @map("net_value") @db.Decimal(18, 2)
+  increased     Boolean   @default(false)
+  suspendYear   Int?      @map("suspend_year")
+  depreciatedTo DateTime? @map("depreciated_to") @db.Date
+  yearsDone     Int?      @map("years_done")
+  ext           Json      @default("{}")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?   @map("updated_by") @db.Uuid
+
+  company                 SysCompany           @relation("FaBook_company", fields: [companyId], references: [id], onDelete: Restrict)
+  asset                   FaAsset              @relation("FaBook_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  bookDef                 FaBookDef            @relation("FaBook_bookDef", fields: [bookDefId], references: [id], onDelete: Restrict)
+  taxGroup                FaTaxGroup?          @relation("FaBook_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
+  faDepreciationLine_book FaDepreciationLine[] @relation("FaDepreciationLine_book")
+
+  @@unique([tenantId, companyId, assetId, bookDefId])
+  @@index([tenantId, companyId])
+  @@index([assetId])
+  @@index([bookDefId])
+  @@index([taxGroupId])
+  @@map("fa_book")
+}
+
+/// fa.trans — generováno z definice objektu
+model FaTrans {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  assetId      String   @map("asset_id") @db.Uuid
+  bookDefId    String?  @map("book_def_id") @db.Uuid
+  date         DateTime @db.Date
+  type         String   @db.VarChar(40)
+  amount       Decimal? @db.Decimal(18, 2)
+  description  String?  @db.VarChar(255)
+  sourceObject String?  @map("source_object") @db.VarChar(20)
+  sourceId     String?  @map("source_id") @db.VarChar(36)
+  documentNum  String?  @map("document_num") @db.VarChar(20)
+  voucherId    String?  @map("voucher_id") @db.Uuid
+  runId        String?  @map("run_id") @db.Uuid
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  company SysCompany         @relation("FaTrans_company", fields: [companyId], references: [id], onDelete: Restrict)
+  asset   FaAsset            @relation("FaTrans_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  bookDef FaBookDef?         @relation("FaTrans_bookDef", fields: [bookDefId], references: [id], onDelete: Restrict)
+  voucher GlVoucher?         @relation("FaTrans_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
+  run     FaDepreciationRun? @relation("FaTrans_run", fields: [runId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([assetId])
+  @@index([bookDefId])
+  @@index([voucherId])
+  @@index([runId])
+  @@index([tenantId, companyId, assetId, bookDefId, date])
+  @@index([tenantId, companyId, sourceObject, sourceId])
+  @@map("fa_trans")
+}
+
+/// fa.depreciationRun — generováno z definice objektu
+model FaDepreciationRun {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  runNum    String   @map("run_num") @db.VarChar(20)
+  bookDefId String   @map("book_def_id") @db.Uuid
+  dateTo    DateTime @map("date_to") @db.Date
+  status    String   @default("draft") @db.VarChar(40)
+  total     Decimal? @db.Decimal(18, 2)
+  count     Int?
+  warnings  String?
+  voucherId String?  @map("voucher_id") @db.Uuid
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company                SysCompany           @relation("FaDepreciationRun_company", fields: [companyId], references: [id], onDelete: Restrict)
+  bookDef                FaBookDef            @relation("FaDepreciationRun_bookDef", fields: [bookDefId], references: [id], onDelete: Restrict)
+  voucher                GlVoucher?           @relation("FaDepreciationRun_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
+  faTrans_run            FaTrans[]            @relation("FaTrans_run")
+  faDepreciationLine_run FaDepreciationLine[] @relation("FaDepreciationLine_run")
+
+  @@unique([tenantId, companyId, runNum])
+  @@index([tenantId, companyId])
+  @@index([bookDefId])
+  @@index([voucherId])
+  @@map("fa_depreciation_run")
+}
+
+/// fa.depreciationLine — generováno z definice objektu
+model FaDepreciationLine {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  runId     String   @map("run_id") @db.Uuid
+  assetId   String   @map("asset_id") @db.Uuid
+  bookId    String   @map("book_id") @db.Uuid
+  amount    Decimal? @db.Decimal(18, 2)
+  months    Int?
+  netBefore Decimal? @map("net_before") @db.Decimal(18, 2)
+  note      String?  @db.VarChar(255)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company SysCompany        @relation("FaDepreciationLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  run     FaDepreciationRun @relation("FaDepreciationLine_run", fields: [runId], references: [id], onDelete: Restrict)
+  asset   FaAsset           @relation("FaDepreciationLine_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  book    FaBook            @relation("FaDepreciationLine_book", fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([runId])
+  @@index([assetId])
+  @@index([bookId])
+  @@map("fa_depreciation_line")
 }
 
 /// qa.feature — generováno z definice objektu
