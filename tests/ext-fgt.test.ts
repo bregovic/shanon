@@ -24,7 +24,8 @@ describe("rozšíření FGT – hodnost a oddíl", () => {
     const X = { ...T, extensions: new Set(["fgt"]), modules: new Set([...T.modules, "xfgt"]) };
     await inTenant(X, (s) => fgt.module!.setup!(s.sys().api()), client);
     const ranks = (await listRecords(X, "xfgt.rank", {}, client)).rows;
-    expect(ranks.map((r) => r.code)).toEqual(["NOVACEK", "PLAVCIK"]);
+    expect(ranks.map((r) => r.code).slice(0, 2)).toEqual(["NOVACEK", "PLAVCIK"]);
+    expect(ranks).toHaveLength(7);
     const plavcik = ranks.find((r) => r.code === "PLAVCIK")!;
 
     expect(adultBornBy("2026-12-04")).toBe("2008-12-04");

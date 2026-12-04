@@ -106,7 +106,16 @@ export default defineExtension({
     setup: async (data) => {
       // výchozí hodnosti (chybějící; další si firma doplní sama)
       const have = new Set((await data.find("xfgt.rank", {}, { take: 1000 })).map((r) => String(r.code)));
-      for (const [code, name, sortOrder] of [["NOVACEK", "Nováček", 10], ["PLAVCIK", "Plavčík", 20]] as const)
+      const DEFAULT_RANKS = [
+        ["NOVACEK", "Nováček", 10],
+        ["PLAVCIK", "Plavčík", 20],
+        ["LODNIK", "Lodník", 30],
+        ["BOCMAN", "Bocman", 40],
+        ["KAPITAN", "Kapitán", 50],
+        ["KORMIDELNIK", "Kormidelník", 60],
+        ["DUSTOJNIK", "Důstojník", 70],
+      ] as const;
+      for (const [code, name, sortOrder] of DEFAULT_RANKS)
         if (!have.has(code)) await data.create("xfgt.rank", { code, name, sortOrder, active: true });
     },
   },
@@ -115,7 +124,7 @@ export default defineExtension({
       Name: "FGT – hodnosti a oddíly",
       Desc: "Hodnost a oddíl (Vydra, Bobr) u záznamů adresáře, s přechodem do Bobrů v 18 letech.",
       Help:
-        "Na záznamu adresáře přibudou pole Hodnost (číselník Hodnosti, výchozí Nováček a Plavčík) a Oddíl (Vydra, Bobr).\n" +
+        "Na záznamu adresáře přibudou pole Hodnost (číselník Hodnosti, výchozí Nováček až Důstojník) a Oddíl (Vydra, Bobr).\n" +
         "• Kdo je ve Vydrách a podle data narození mu je 18 let, přejde do Bobrů – při uložení záznamu a každou noc (úloha Přechod do Bobrů).\n" +
         "• Prázdný oddíl se nemění.\n" +
         "• Obě pole jsou v importu, šabloně a exportu adresáře do Excelu.",
@@ -133,7 +142,7 @@ export default defineExtension({
       Name: "FGT – ranks and troops",
       Desc: "Rank and troop (Otter, Beaver) on directory records, moving to Beavers at 18.",
       Help:
-        "Directory records get a Rank field (Ranks list, default Newcomer and Lifeguard) and a Troop field (Otter, Beaver).\n" +
+        "Directory records get a Rank field (Ranks list, default Newcomer to Officer) and a Troop field (Otter, Beaver).\n" +
         "• Otters who are 18 by their date of birth move to Beavers – on save and every night (job Move to Beavers).\n" +
         "• An empty troop is not changed.\n" +
         "• Both fields are in the directory import, template and Excel export.",

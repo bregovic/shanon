@@ -127,7 +127,7 @@ export const subject = defineObject({
   // import / export adresáře i s adresami, kontakty, účty a zaměstnancem (subjekt s víc údaji = víc řádků)
   importLines: [
     { object: "gab.address", field: "subjectId", fields: ["kind", "street", "city", "zipCode", "country"], match: ["kind", "street", "city", "zipCode"] },
-    { object: "gab.contact", field: "subjectId", fields: ["kind", "value", "contactPurposeId", "isPrimary"], match: ["kind", "value"] },
+    { object: "gab.contact", field: "subjectId", fields: ["kind", "value", "contactPurposeId", "isPrimary", "description"], match: ["kind", "value"] },
     { object: "gab.bankAccount", field: "subjectId", fields: ["accountNum", "iban", "bic", "currencyId", "isDefault"], match: ["accountNum", "iban"] },
     { object: "hr.employee", field: "subjectId", fields: ["personalNum"], match: ["personalNum"] },
   ],
