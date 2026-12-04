@@ -32,7 +32,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { navigateGuarded } from "./unsaved-guard";
 import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
-import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, uploadImageAction } from "@/app/actions";
+import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, subjectEmailsAction, uploadImageAction } from "@/app/actions";
 import { displayValue, type FieldMeta, refLink } from "@/lib/meta";
 
 export type Values = Record<string, unknown>;
@@ -185,6 +185,20 @@ function ShareMailDialog({ field, record, labels: L, onClose }: { field: string;
     });
   }, [record.objectId, record.id, field]);
   const count = to.split(/[,;\s]+/).filter((x) => x.includes("@")).length;
+  // rozesílací seznam: e-maily záznamu adresáře se přidají k adresátům (bez duplicit)
+  const [dir, setDir] = useState<{ id: string; title: string }>({ id: "", title: "" });
+  const addFrom = async (id: string, title: string) => {
+    setDir({ id: "", title: "" });
+    if (!id) return;
+    const r = await subjectEmailsAction(id);
+    if (!r.ok || !r.data) return setMsg({ intent: "error", text: r.ok ? "" : r.message });
+    const have = new Set(to.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean));
+    const add = r.data.emails.filter((e) => !have.has(e));
+    if (add.length) setTo((cur) => [cur.trim().replace(/[;,]$/, ""), add.join("; ")].filter(Boolean).join("; "));
+    const name = r.data.name || title;
+    setMsg(r.data.emails.length ? { intent: "success", text: L.added.replace("{n}", String(add.length)).replace("{name}", name) } : { intent: "warning", text: L.noEmails.replace("{name}", name) });
+  };
+  const dirField: FieldMeta = { name: "_directory", label: L.fromDirectory, kind: "ref", mandatory: false, readOnly: false, align: "left", refObject: "gab.subject" };
   const send = async () => {
     setBusy(true);
     setMsg(null);
@@ -212,6 +226,9 @@ function ShareMailDialog({ field, record, labels: L, onClose }: { field: string;
               <>
                 <Field label={L.to} hint={count ? `${L.toHint} ${L.count.replace("{n}", String(count))}` : L.toHint} required>
                   <Textarea value={to} onChange={(_, d) => setTo(d.value)} rows={2} placeholder="jana@example.cz; petr@example.cz" autoFocus />
+                </Field>
+                <Field label={L.fromDirectory} hint={L.fromDirectoryHint}>
+                  <RefCombobox f={dirField} value={dir.id} title={dir.title} disabled={busy} openLabel="" compact onChange={(_, v, title) => void addFrom(String(v ?? ""), String(title ?? ""))} />
                 </Field>
                 <Field label={L.subject} required>
                   <Input value={subject} onChange={(_, d) => setSubject(d.value)} />

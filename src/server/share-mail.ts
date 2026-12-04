@@ -8,10 +8,22 @@ import { isEmail } from "@/core/edt";
 import { UserError, type RecordData } from "@/core/module";
 import type { FieldDef } from "@/core/object";
 import { registry } from "@/registry";
-import { getRecord, inTenant, type Ctx } from "./data";
+import { getRecord, inTenant, listRecords, type Ctx } from "./data";
 import { getT } from "./i18n";
 import { sendMail } from "./mail";
 import { publicUrl } from "./system-mail";
+
+/**
+ * E-maily záznamu adresáře (rozesílací seznam, např. subjekt „Vedoucí“ s kontakty): kontakty druhu e-mail
+ * a e-mail subjektu. Čte se s právy uživatele (bez práva na adresář chyba).
+ */
+export async function subjectEmails(ctx: Ctx, subjectId: string): Promise<{ name: string; emails: string[] }> {
+  const s = await getRecord(ctx, "gab.subject", subjectId);
+  if (!s) throw new UserError("@SYS:NotFound");
+  const contacts = (await listRecords(ctx, "gab.contact", { filter: { subjectId, kind: "email" }, pageSize: 500 })).rows;
+  const all = [String(s.email ?? ""), ...contacts.map((c) => String(c.value ?? ""))].map((x) => x.trim().toLowerCase()).filter((x) => isEmail(x));
+  return { name: String(s.name ?? ""), emails: [...new Set(all)] };
+}
 
 /** nejvýš tolik adres v jednom odeslání */
 export const SHARE_MAX = 50;

@@ -1,6 +1,6 @@
 "use server";
 
-import { sendShareMail, shareMailDraft, type ShareDraft, type ShareSent } from "@/server/share-mail";
+import { sendShareMail, shareMailDraft, subjectEmails, type ShareDraft, type ShareSent } from "@/server/share-mail";
 import { markSettleSave, markSettleView, settleSave, settleView, type MarkView, type SettleView } from "@/server/journal-settle";
 import type { SettleCriteria } from "@/modules/gl/settlement";
 import { isEmail } from "@/core/edt";
@@ -1969,6 +1969,16 @@ export async function shareMailDraftAction(objectId: string, id: string, field: 
   const s = await requireSession();
   try {
     return { ok: true, data: await shareMailDraft(s.ctx, objectId, id, field) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Poslat e-mailem → Z adresáře: e-maily vybraného záznamu adresáře (rozesílací seznam). */
+export async function subjectEmailsAction(subjectId: string): Promise<ActionResult<{ name: string; emails: string[] }>> {
+  const s = await requireSession();
+  try {
+    return { ok: true, data: await subjectEmails(s.ctx, subjectId) };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

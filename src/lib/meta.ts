@@ -45,7 +45,7 @@ export interface FieldMeta {
     mailLabel: string;
     openLabel: string;
     /** dialog Poslat e-mailem (víc adres, pošta firmy) */
-    dialog: { title: string; to: string; toHint: string; subject: string; message: string; send: string; mailApp: string; close: string; sent: string; sentTest: string; count: string };
+    dialog: { title: string; to: string; toHint: string; /** vložit e-maily záznamu adresáře */ fromDirectory: string; fromDirectoryHint: string; added: string; noEmails: string; subject: string; message: string; send: string; mailApp: string; close: string; sent: string; sentTest: string; count: string };
   };
 }
 

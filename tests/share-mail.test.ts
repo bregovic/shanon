@@ -19,3 +19,21 @@ describe("odkaz ke sdílení e-mailem", () => {
     expect(mailPlainText(body)).toContain(`Vyplnit formulář: ${url}`);
   });
 });
+
+describe("rozesílací seznam z adresáře", () => {
+  it("e-maily záznamu adresáře: e-mail subjektu a kontakty druhu e-mail, bez duplicit a telefonů", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord } = await import("@/server/data");
+    const { subjectEmails } = await import("@/server/share-mail");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-share-${run}`, name: "S", adminEmail: `share-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "ar"], company: { code: "S", name: "Oddíl" } })).ctx;
+    const s = await saveRecord(T, "gab.subject", null, { name: "Vedoucí", type: "person", email: "hlavni@oddil.cz" }, undefined, client);
+    for (const [kind, value] of [["email", "Jana@Oddil.cz"], ["email", "hlavni@oddil.cz"], ["phone", "777123456"], ["email", "petr@oddil.cz"]])
+      await saveRecord(T, "gab.contact", null, { subjectId: s.id, kind, value }, undefined, client);
+    const r = await subjectEmails(T, String(s.id));
+    expect(r.name).toBe("Vedoucí");
+    expect([...r.emails].sort()).toEqual(["hlavni@oddil.cz", "jana@oddil.cz", "petr@oddil.cz"]);
+  });
+});
