@@ -6379,6 +6379,7 @@ model XdarParameters {
   incomingAccountId  String?  @map("incoming_account_id") @db.Uuid
   customerGroupId    String?  @map("customer_group_id") @db.Uuid
   nameCase           String   @default("capsToTitle") @map("name_case") @db.VarChar(40)
+  postUnsorted       Boolean  @default(false) @map("post_unsorted")
   ext                Json     @default("{}")
   version            Int      @default(1)
   createdAt          DateTime @default(now()) @map("created_at")
@@ -6416,6 +6417,7 @@ model XdarRule {
   accountId   String?  @map("account_id") @db.Uuid
   dimensionId String?  @map("dimension_id") @db.Uuid
   dimValue    String?  @map("dim_value") @db.VarChar(20)
+  stop        Boolean  @default(false)
   ext         Json     @default("{}")
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @map("created_at")

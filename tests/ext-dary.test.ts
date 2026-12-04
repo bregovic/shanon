@@ -143,6 +143,15 @@ describe("Dary – zpracování bankovního deníku", () => {
     expect([p.get("500888")!.status, p.get("500888")!.message]).toEqual(["check", "Ručně zadané protiúčet (911000) se nepřepsalo na 911011"]);
     expect(p.get("402123")!.status).toBe("ok");
 
+    // nezařazené dary zaúčtovat bez kontroly: bez VS a s VS mimo schéma → Nezařazeno (911000), výdej dál ke kontrole
+    const [par0] = await rows("xdar.parameters");
+    await save("xdar.parameters", { postUnsorted: true }, String(par0.id));
+    await runAction(T, "gl.journal", journalId, "xdarProcess", client);
+    p = await pays();
+    jl = await lines();
+    expect([p.get("")!.status, jl.get("")!.accountId, p.get("")!.message]).toEqual(["unsorted", acc["911000"], "Chybí účel daru (DAR)"]);
+    expect([p.get("599888")!.status, p.get("51")!.status, p.get("401000")!.status, p.get("500888")!.status]).toEqual(["unsorted", "unsorted", "check", "check"]);
+
     // jiná firma: rozšíření nemá — akce ani platby darů tam nejsou
     const B = await ctxOf(b);
     expect(B.extensions.has("dary")).toBe(false);
@@ -204,6 +213,8 @@ describe("Dary – zpracování bankovního deníku", () => {
     expect(alfa.regNo).toBe("12345678");
     expect((await rows("gab.address", { subjectId: alfa.id })).map((a) => a.city)).toEqual(["Praha"]);
 
+    // VS z webového formuláře (110…): účel 00, obecné pravidlo 2.–3. znaku se už nepoužije
+    await rule("WEB", { length: 3, value: "110", direction: "in", dimensionId: dar.id, dimValue: "00", stop: true, priority: 1 });
     // banka až po importu: dvě platby měsíčního dárce → souhrnná žádost 1 500 Kč
     const L2 = [
       { amount: "1000", vs: "1100000376", counter: "8888", bank: "0100", name: "EVA MESICNI" },
@@ -216,6 +227,8 @@ describe("Dary – zpracování bankovního deníku", () => {
     const st2 = (await rows("bank.statement", { bankAccountId: bank.id })).find((x) => x.statementNum === "002")!;
     await runAction(T, "bank.statement", String(st2.id), "createJournal", client);
     await runAction(T, "gl.journal", String((await getRecord(T, "bank.statement", String(st2.id), client))!.journalId), "xdarProcess", client);
+    const web = (await rows("xdar.payment", { vs: "1100000376" })).map((x) => [x.status, x.purpose]);
+    expect(web).toEqual([["ok", "00"], ["ok", "00"]]);
     await runAction(T, "xdar.request", String(R.get("A4")!.id), "match", client);
     const a4 = (await req()).get("A4")!;
     expect([a4.status, a4.matchedAmount]).toEqual(["matched", "1500.00"]);

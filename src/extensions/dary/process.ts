@@ -24,11 +24,13 @@ interface Outcome {
   dims: Record<string, { code: string; rule: string }>;
   by: Record<string, string>;
   issues: string[];
+  /** nezařazení (kód mimo schéma, nesouhlasí směr) — s volbou „zaúčtovat nezařazené“ nejde ke kontrole */
+  soft: string[];
 }
 
 /** Vyhodnotí pravidla nad zdroji platby. */
 export function evaluateRules(rules: RecordData[], src: Record<string, string>, dir: "in" | "out", t: T, dimName: (id: string) => string, dimPos: (id: string) => number): Outcome {
-  const out: Outcome = { dims: {}, by: {}, issues: [] };
+  const out: Outcome = { dims: {}, by: {}, issues: [], soft: [] };
   const set = (key: "partnerType" | "accountId", value: unknown, rule: string, label: string) => {
     if (!value) return;
     if (out[key] && out[key] !== value) out.issues.push(t("@XDAR:MsgConflict", { a: out.by[key], b: rule, field: label }));
@@ -47,7 +49,7 @@ export function evaluateRules(rules: RecordData[], src: Record<string, string>, 
     if (!hit) continue;
     const code = String(r.code);
     if (r.direction && r.direction !== "any" && r.direction !== dir) {
-      out.issues.push(t("@XDAR:MsgDirection", { code: value || part, dir: t(r.direction === "in" ? "@XDAR:DirIn" : "@XDAR:DirOut").toLowerCase() }));
+      out.soft.push(t("@XDAR:MsgDirection", { code: value || part, dir: t(r.direction === "in" ? "@XDAR:DirIn" : "@XDAR:DirOut").toLowerCase() }));
       continue;
     }
     set("partnerType", r.partnerType, code, t("@XDAR:FieldPartnerType"));
@@ -59,6 +61,7 @@ export function evaluateRules(rules: RecordData[], src: Record<string, string>, 
       if (prev && prev.code !== v) out.issues.push(t("@XDAR:MsgConflict", { a: prev.rule, b: code, field: dimName(String(r.dimensionId)) }));
       else if (!prev) out.dims[f] = { code: v, rule: code };
     }
+    if (r.stop) break;
   }
   return out;
 }
@@ -109,7 +112,7 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
     return [...(id.bank ? (byAccount.get(`${id.digits}/${id.bank}`) ?? new Set<string>()) : (byAccount.get(id.digits) ?? new Set<string>()))];
   };
 
-  const stats = { n: 0, ok: 0, check: 0, created: 0 };
+  const stats = { n: 0, ok: 0, unsorted: 0, check: 0, created: 0 };
   for (const line of lines) {
     stats.n++;
     const dir: "in" | "out" = toCents(line.credit) > BigInt(0) ? "in" : "out";
@@ -138,17 +141,18 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
 
     const res = evaluateRules(rules, { vs, counterAccount, counterName, text: String(line.text ?? "") }, dir, t, dimName, dimPos);
     const issues = [...res.issues];
+    const soft = [...res.soft];
     const unknown = new Set<string>();
     for (const [f, v] of Object.entries(res.dims)) {
       const dimId = dims.find((d) => dimField(Number(d.position)) === f)?.id;
       if (dimId && !(await known(String(dimId), v.code))) {
-        issues.push(t("@XDAR:MsgUnknownValue", { code: v.code, dim: dimName(String(dimId)) }));
+        soft.push(t("@XDAR:MsgUnknownValue", { code: v.code, dim: dimName(String(dimId)) }));
         unknown.add(f);
         delete res.dims[f];
       }
     }
     const purposeField = purposeDim ? dimField(Number(purposeDim.position)) : null;
-    if (dir === "in" && purposeField && !res.dims[purposeField] && !unknown.has(purposeField)) issues.push(t("@XDAR:MsgNoPurpose", { dim: String(purposeDim!.code) }));
+    if (dir === "in" && purposeField && !res.dims[purposeField] && !unknown.has(purposeField)) soft.push(t("@XDAR:MsgNoPurpose", { dim: String(purposeDim!.code) }));
     const accountId = res.accountId ?? (dir === "in" ? (params.incomingAccountId as string | null) : null);
     if (!accountId) issues.push(t("@XDAR:MsgNoAccount"));
 
@@ -156,7 +160,7 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
     let customer: RecordData | null = null;
     let isNew = false;
     const subjects = counterAccount ? subjectsOf(counterAccount) : null;
-    if (!counterAccount || !subjects) issues.push(t("@XDAR:MsgNoCounter"));
+    if (!counterAccount || !subjects) soft.push(t("@XDAR:MsgNoCounter"));
     else if (subjects.length > 1) issues.push(t("@XDAR:MsgSharedAccount", { account: counterAccount }));
     else if (subjects.length === 1) {
       const cs = await data.find("ar.customer", { subjectId: subjects[0] }, { take: 2 });
@@ -167,7 +171,7 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
       }
     } else {
       const name = donorName(counterName, params.nameCase !== "keep");
-      if (!/\p{L}{2}/u.test(name)) issues.push(t("@XDAR:MsgNoName"));
+      if (!/\p{L}{2}/u.test(name)) soft.push(t("@XDAR:MsgNoName"));
       else {
         const type = res.partnerType ?? (looksLikeOrganization(name) ? "organization" : "person");
         const subject = await data.create("gab.subject", { name: name.slice(0, 120), type });
@@ -209,21 +213,24 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
     if (Object.keys(patch).length) await data.update("gl.journalLine", String(line.id), patch);
 
     const purpose = purposeField ? (res.dims[purposeField]?.code ?? null) : null;
+    // nezařazený příchozí dar (neznámý dárce, VS mimo schéma): zaúčtovat na neroztříděné, přeúčtuje se po ozvání dárce
+    const status = issues.length || (soft.length && (!params.postUnsorted || dir !== "in" || !accountId)) ? "check" : soft.length ? "unsorted" : "ok";
     await data.update("xdar.payment", String(pay.id), {
       customerId: customer?.id ?? null,
       newCustomer: isNew || (!!prev?.newCustomer && prev.customerId === customer?.id),
       partnerType: res.partnerType ?? null,
       accountId: accountId ?? null,
       purpose,
-      status: issues.length ? "check" : "ok",
-      message: issues.join("; ").slice(0, 500) || null,
+      status,
+      message: [...issues, ...soft].join("; ").slice(0, 500) || null,
       applied: JSON.stringify(nowApplied).slice(0, 500),
     });
-    if (issues.length) stats.check++;
+    if (status === "check") stats.check++;
+    else if (status === "unsorted") stats.unsorted++;
     else stats.ok++;
   }
   return {
-    message: t("@XDAR:Done", { n: String(stats.n), ok: String(stats.ok), check: String(stats.check), created: String(stats.created) }),
+    message: t("@XDAR:Done", { n: String(stats.n), ok: String(stats.ok), unsorted: String(stats.unsorted), check: String(stats.check), created: String(stats.created) }),
     warn: stats.check > 0,
     href: `/xdar/payment?filter.journalId=${String(journal.id)}`,
   };

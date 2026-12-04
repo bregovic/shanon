@@ -41,6 +41,7 @@ export const DarStatus = defineEnum({
   label: "@XDAR:Status",
   values: [
     { value: "ok", label: "@XDAR:StOk" },
+    { value: "unsorted", label: "@XDAR:StUnsorted" },
     { value: "check", label: "@XDAR:StCheck" },
   ],
 });
