@@ -8,13 +8,16 @@ import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
 import { ADMIN, can } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
-import { buildIcs, occurrences, pragueDay, pragueToUtc } from "@/modules/gab/ics";
+import { inviteAttendees, rsvpPath } from "@/modules/gab/attendees";
+import { buildIcs, occurrences, pragueDay, pragueToUtc, type CalEvent } from "@/modules/gab/ics";
 import { holidaysInYear } from "@/lib/holidays";
 import { addFile } from "./docuref";
 import { inTenant, type Ctx } from "./data";
 import { getT } from "./i18n";
 import { sendMailRecord } from "./mail-list";
-import { parseRecipients } from "./share-mail";
+import { listEmails, parseRecipients } from "./share-mail";
+import { publicUrl } from "./system-mail";
+
 
 export interface CalItem {
   id: string;
@@ -110,6 +113,23 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   if (invalid.length) throw new UserError("@SYS:ShareInvalid", { list: invalid.slice(0, 5).join(", ") });
   if (!emails.length && !ev.listId) throw new UserError("@GAB:EventNoInvitees");
   const ce = toCalEvent(ev);
+  // pozvaní = účastníci akce s klíčem pro odpověď (adresy + členové seznamu se jménem a subjektem)
+  const listed = ev.listId ? await listEmails(ctx, String(ev.listId)) : { emails: [] as string[] };
+  const tokens = await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const members = ev.listId ? await api.find("gab.mailingListMember", { listId: ev.listId, unsubscribed: false }, { take: 100_000 }) : [];
+      const byEmail = new Map(members.map((m) => [String(m.email ?? "").toLowerCase(), m]));
+      const people = [...new Set([...emails.map((e) => e.toLowerCase()), ...listed.emails])].map((email) => ({
+        email,
+        name: (byEmail.get(email)?.name as string) || null,
+        subjectId: (byEmail.get(email)?.subjectId as string) || null,
+      }));
+      return inviteAttendees(api, id, people);
+    },
+    client,
+  );
   // řada + její upravené výskyty (samostatné události, řada je vynechá) v jedné příloze
   const [events, holidays] = await inTenant(
     ctx,
@@ -143,9 +163,39 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
     client,
   );
   await addFile({ ...ctx, perms: ADMIN }, "int.mail", mailId, { name: lang(ctx) === "en" ? "invitation.ics" : "pozvanka.ics", type: "text/calendar", data: Buffer.from(buildIcs([...events], { holidays })) }, client);
-  const r = await sendMailRecord(ctx, mailId, client, { separately: true });
+  // každému jeho odkazy: odpověď Účast / Částečná účast / Neúčast a přidání do kalendáře
+  const base = publicUrl();
+  const google = googleCalendarLink(ce);
+  const bodyFor = (email: string) => {
+    const token = tokens.get(email);
+    if (!token) return undefined;
+    const u = `${base}${rsvpPath(ctx.tenantId, token)}`;
+    return [
+      fill(t("@GAB:EventInviteBody")).replace(/\n{3,}/g, "\n\n").trim(),
+      t("@GAB:AttAsk"),
+      `[${t("@GAB:AttYes")}](${u}?r=yes) [${t("@GAB:AttPartial")}](${u}?r=partial) [${t("@GAB:AttNo")}](${u}?r=no)`,
+      t("@GAB:AttAddToCalendar"),
+      `[${t("@GAB:AttIcs")}](${u}/ics) [${t("@GAB:AttGoogle")}](${google})`,
+    ].join("\n\n");
+  };
+  const r = await sendMailRecord(ctx, mailId, client, { separately: true, bodyFor });
   await inTenant(ctx, (s) => s.sys().api().update("gab.event", id, { invitedAt: new Date().toISOString() }), client);
   return r;
 }
 
 const lang = (ctx: Ctx) => ctx.lang ?? "cs";
+
+/** Odkaz „přidat do Google kalendáře“ (první výskyt; opakování nese příloha .ics). */
+export function googleCalendarLink(e: Pick<CalEvent, "title" | "start" | "end" | "allDay" | "location" | "description">): string {
+  const s = new Date(e.start);
+  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  let dates: string;
+  if (e.allDay) {
+    const from = pragueDay(s).replace(/-/g, "");
+    const last = e.end ? new Date(e.end) : s;
+    const [y, m, d] = pragueDay(last).split("-").map(Number);
+    dates = `${from}/${new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10).replace(/-/g, "")}`;
+  } else dates = `${fmt(s)}/${fmt(e.end ? new Date(e.end) : new Date(s.getTime() + 3600_000))}`;
+  const q = new URLSearchParams({ action: "TEMPLATE", text: e.title, dates, ...(e.location ? { location: e.location } : {}), ...(e.description ? { details: e.description.slice(0, 1000) } : {}) });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+}

@@ -95,6 +95,8 @@ export function agreementObject(m: string, L: (k: string) => string, partnerId: 
     fields: {
       agreementNum: { edt: Edts.Code, label: "@TAX:AgreementNum", mandatory: true, readOnly: true },
       [partnerId]: { edt: refEdt(partnerObject, L("Partner")), mandatory: true },
+      // za koho se platí, když to není partner (dítě v oddíle) — z formuláře portálu nebo ručně
+      memberId: { edt: refEdt("gab.subject", "@TAX:AgrMember"), help: "@TAX:AgrMemberHelp" },
       itemId: { edt: refEdt("inv.item", "@TAX:AgrTariff"), optionalRef: true },
       description: { edt: Edts.Description },
       // povinná, ale doplní se z tarifu — kontrola až v beforeSave
@@ -134,9 +136,9 @@ export function agreementObject(m: string, L: (k: string) => string, partnerId: 
     },
     titleField: "agreementNum",
     titleRef: partnerId,
-    list: ["agreementNum", partnerId, "itemId", "amount", "periodMonths", "startDate", "paidUntil", "dueDate", "status"],
+    list: ["agreementNum", partnerId, "memberId", "itemId", "amount", "periodMonths", "startDate", "paidUntil", "dueDate", "status"],
     form: [
-      { label: "@TAX:Header", fields: ["agreementNum", partnerId, "itemId", "description", "status", "vs", "cardNumber", "bankAccountId"] },
+      { label: "@TAX:Header", fields: ["agreementNum", partnerId, "memberId", "itemId", "description", "status", "vs", "cardNumber", "bankAccountId"] },
       { label: "@TAX:AgrTerm", fields: ["quantity", "amount", "currencyId", "periodMonths", "startDate", "startOnPayment", "endDate", "autoRenew"] },
       { label: "@TAX:AgrPayment", fields: ["paidUntil", "periodFrom", "periodTo", "dueDate", "orderId", "advanceId", "blockedDate", "paymentLogId"] },
       { label: "@TAX:AgrSigned", fields: ["signedAt", "formText", "terms", "notes"] },

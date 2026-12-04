@@ -143,6 +143,13 @@ describe("hromadný import výpisů", () => {
     const feeJ = (await getRecord(T, "bank.statementLine", String(fee.id), client))!.journalId;
     expect((await rows(T, "gl.journalLine", { journalId: feeJ })).map((l) => [l.debit, l.accountType, l.accountId, l.offsetType, l.offsetBankAccountId])).toEqual([["50.00", "ledger", popl.offsetAccountId, "bank", bank.id]]);
     await expect(runAction(T, "bank.statementLine", String(fee.id), "createJournal", client)).rejects.toMatchObject({ label: "@BANK:LineInJournal" });
+    // stav deníku: řádek s předkontací = Rozpracováno; bez účtu = Vytvořeno
+    expect((await getRecord(T, "gl.journal", String(feeJ), client))!.status).toBe("draft");
+    const [feeLine] = await rows(T, "gl.journalLine", { journalId: feeJ });
+    await saveRecord(T, "gl.journalLine", String(feeLine.id), { accountId: null }, undefined, client);
+    expect((await getRecord(T, "gl.journal", String(feeJ), client))!.status).toBe("created");
+    await saveRecord(T, "gl.journalLine", String(feeLine.id), { accountId: popl.offsetAccountId }, undefined, client);
+    expect((await getRecord(T, "gl.journal", String(feeJ), client))!.status).toBe("draft");
     // protistrana z výpisu (účet s kódem banky, název) a odkaz na řádek výpisu i v deníku
     expect([fee.counterAccount, fee.counterName]).toEqual(["9988770/0800", fee.message]);
     expect((await rows(T, "gl.journalLine", { journalId: feeJ })).map((l) => [l.counterAccount, l.counterName, l.statementLineId])).toEqual([["9988770/0800", fee.message, fee.id]]);

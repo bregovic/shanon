@@ -8,6 +8,7 @@
  *
  * Schéma VS, účty a texty jsou nastavení firmy (Pravidla podle VS, Parametry), ne kód: repo je veřejné.
  */
+import { OPEN_JOURNAL } from "@/modules/gl";
 import { Edts, defineEdt, enumEdt, refEdt } from "@/core/edt";
 import { defineExtension } from "@/core/module";
 import { defineObject } from "@/core/object";
@@ -142,7 +143,7 @@ export default defineExtension({
   labelPrefix: "XDAR",
   fields: { "gab.subject": SUBJECT_FIELDS },
   actions: {
-    "gl.journal": [{ id: "xdarProcess", label: "@XDAR:Process", when: { field: "status", equals: "draft" } }],
+    "gl.journal": [{ id: "xdarProcess", label: "@XDAR:Process", when: OPEN_JOURNAL }],
   },
   handlers: {
     ...requestHandlers,

@@ -55,7 +55,7 @@ describe("adresář – import a export s adresami, kontakty, účty a zaměstna
     expect(lines.filter((l) => l.startsWith("Alfa s.r.o."))).toHaveLength(3);
     const again = await importRecords(T, "gab.subject", parseCsv(out.replace(/^﻿/, "")), { dryRun: false, lang: "cs" }, client);
     expect(again.errors).toEqual([]);
-    expect([again.created, again.updated]).toEqual([1, 1]); // Jan bez IČO se založí znovu, Alfa se podle IČO aktualizuje
+    expect([again.created, again.updated]).toEqual([0, 2]); // Alfa podle IČO, Jan bez IČO podle jména (jednoznačně, bez rozporu)
     expect((await listRecords(T, "gab.address", { filter: { subjectId: alfa } }, client)).total).toBe(2);
     expect((await listRecords(T, "gab.contact", { filter: { subjectId: alfa } }, client)).total).toBe(3);
     expect((await listRecords(T, "gab.bankAccount", { filter: { subjectId: alfa } }, client)).total).toBe(1);

@@ -210,7 +210,7 @@ export async function journalFromStatement(data: DataApi, st: RecordData, t: (r:
   const [jn] = await data.find("gl.journalName", { journalType: "bank" }, { take: 1 });
   // banka = pevný protiúčet deníku (hlavička), na řádku vpravo; vlevo partner / účet → dimenze partnera z účtu řádku
   const j =
-    open && open.status === "draft"
+    open && open.status !== "posted"
       ? open
       : await data.create("gl.journal", {
           journalNameId: jn?.id ?? null,

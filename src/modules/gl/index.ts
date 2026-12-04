@@ -53,10 +53,15 @@ const LedgerRateSource = defineEnum({
 });
 export { LedgerRateSource };
 
+/** deník, který ještě není zaúčtovaný (Vytvořeno, Rozpracováno) */
+export const OPEN_JOURNAL = { field: "status", in: ["created", "draft"] };
+
 export const JournalStatus = defineEnum({
   id: "JournalStatus",
   label: "@GL:Status",
   values: [
+    // deník: Vytvořeno = zatím žádný řádek s účtem / partnerem, Rozpracováno = aspoň jeden doplněný (předkontace)
+    { value: "created", label: "@GL:Created", color: "informative" },
     { value: "draft", label: "@GL:Draft", color: "warning" },
     { value: "posted", label: "@GL:Posted", color: "success" },
   ],
@@ -516,7 +521,7 @@ export const journal = defineObject({
     journalType: { edt: enumEdt(JournalType) },
     date: { edt: Edts.TransDate, mandatory: true, default: "$today" },
     description: { edt: Edts.Description, mandatory: true },
-    status: { edt: enumEdt(JournalStatus), mandatory: true, default: "draft", readOnly: true },
+    status: { edt: enumEdt(JournalStatus), mandatory: true, default: "created", readOnly: true },
     voucherId: { edt: VoucherRef, readOnly: true },
     // výsledek Ověřit (počet dokladů, chyby)
     checkResult: { edt: Edts.Description, label: "@GL:CheckResult", readOnly: true },
@@ -569,8 +574,8 @@ export const journal = defineObject({
     },
   ],
   actions: [
-    { id: "validate", label: "@GL:Validate", when: { field: "status", equals: "draft" } },
-    { id: "post", label: "@GL:Post", when: { field: "status", equals: "draft" } },
+    { id: "validate", label: "@GL:Validate", when: OPEN_JOURNAL },
+    { id: "post", label: "@GL:Post", when: OPEN_JOURNAL },
   ],
   lockedWhen: { field: "status", equals: "posted" },
   postingPreview: "post",
@@ -965,6 +970,7 @@ export default defineModule({
       SettleSaveFirst: "Řádek nejdřív uložte.",
       Status: "Stav",
       Draft: "Rozpracováno",
+      Created: "Vytvořeno",
       Posted: "Zaúčtováno",
       Post: "Zaúčtovat",
       Debit: "MD",
@@ -1232,6 +1238,7 @@ export default defineModule({
       SettleSaveFirst: "Save the line first.",
       Status: "Status",
       Draft: "Draft",
+      Created: "Created",
       Posted: "Posted",
       Post: "Post",
       Debit: "Debit",

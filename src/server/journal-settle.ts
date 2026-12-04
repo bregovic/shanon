@@ -143,7 +143,7 @@ export async function markSettleView(ctx: Ctx, objectId: string, id: string, cri
       if (!(await s.api().get(objectId, id))) throw new UserError("@SYS:NotFound");
       const api = s.sys().api();
       const doc = await docTarget(api, objectId, id);
-      const journals = new Map((await api.find("gl.journal", { status: "draft" }, { take: 500 })).map((j) => [String(j.id), j]));
+      const journals = new Map((await api.find("gl.journal", { status: { in: ["created", "draft"] } }, { take: 500 })).map((j) => [String(j.id), j]));
       const lines = journals.size ? await api.find("gl.journalLine", { journalId: { in: [...journals.keys()] } }, { take: 3000 }) : [];
       const marked = new Set((await api.find("gl.journalSettlement", { [refField(doc.kind, doc.type)]: doc.transId }, { take: 100 })).map((x) => String(x.journalLineId)));
       const amount = criteria.amount?.trim() ? toCents(criteria.amount.replace(/\s/g, "").replace(",", ".")) : null;

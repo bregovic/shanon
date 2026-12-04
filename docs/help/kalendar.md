@@ -1,7 +1,7 @@
 ---
 title: Kalendář a pozvánky
 module: gab
-objects: gab.calendar, gab.event, gab.holiday
+objects: gab.calendar, gab.event, gab.eventAttendee, gab.holiday
 order: 30
 summary: Firemní kalendář v Adresáři – události s opakováním, nejbližší akce v Přehledu, pozvánka e-mailem s přílohou do kalendáře, export a import .ics.
 ---
@@ -43,6 +43,19 @@ odhlášení členové nic nedostanou) a / nebo vepište **další adresy** odd�
 pozvanému vlastní e-mail poštou firmy ([Odesílání e-mailem](/help/posta)) s přílohou `pozvanka.ics` – příjemce si
 událost jedním klikem přidá do Google, Outlooku i telefonu. Po změně události pošlete pozvánku znovu: kalendáře
 pozvaných událost aktualizují, nepřidají druhou.
+
+V e-mailu jsou tlačítka **Účast**, **Částečná účast** a **Neúčast** a odkazy **Přidat do kalendáře** (.ics pro Outlook,
+Apple a další) a **Google kalendář**. Tlačítko odpovědi otevře stránku akce s předvybranou odpovědí – pozvaný ji potvrdí
+a může připsat poznámku (u částečné účasti třeba „jen sobota“). Odpověď jde měnit, dokud akce neskončí.
+
+## Účastníci a skutečná účast
+
+Každý pozvaný je na události v mřížce **Účastníci** (osoba z adresáře se najde podle e-mailu ze seznamu nebo kontaktů).
+Vidíte, kdo odpověděl a jak. Opakované rozeslání účastníky nezdvojí a odpovědi zůstanou. Kdo přišel bez pozvánky,
+přidejte do mřížky ručně.
+
+Při vyúčtování akce: **Účast podle odpovědí** předvyplní **Skutečnou účast** (Byl / Byl částečně / Nebyl) podle odpovědí –
+jen tam, kde ještě nic není. Pak opravte, kdo se přihlásil a nepřišel, nebo naopak.
 
 ## Export a import .ics
 

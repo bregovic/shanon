@@ -468,12 +468,35 @@ export const glHandlers: Record<string, ObjectHandlers> = {
         }
       }
     },
+    async afterSave(ctx, data) {
+      await journalProgress(ctx.data, data.journalId, data);
+    },
     async beforeDelete(ctx, data) {
       await assertJournalOpen(ctx.data, data.journalId);
       await clearSettlements(ctx.data, String(data.id));
     },
+    async afterDelete(ctx, data) {
+      await journalProgress(ctx.data, data.journalId);
+    },
   },
 };
+
+const ACCOUNT_FIELDS = ["accountId", "customerId", "vendorId", "bankAccountId"];
+
+/**
+ * Řádek s doplněným účtem / partnerem (předkontace) = deník Rozpracováno, žádný = Vytvořeno; zaúčtovaný se nemění.
+ * Doplněný ukládaný řádek stačí (bez dotazu); ostatní řádky se hledají jen, když se Rozpracováno může vrátit.
+ */
+async function journalProgress(data: DataApi, journalId: unknown, saved?: RecordData) {
+  if (!journalId) return;
+  const j = await data.get("gl.journal", String(journalId));
+  if (!j || j.status === "posted") return;
+  let filled = !!saved && ACCOUNT_FIELDS.some((f) => saved[f]);
+  if (!filled && j.status === "created") return;
+  for (const f of ACCOUNT_FIELDS) if (!filled) filled = (await data.find("gl.journalLine", { journalId, [f]: { not: null } }, { take: 1 })).length > 0;
+  const status = filled ? "draft" : "created";
+  if (j.status !== status) await data.update("gl.journal", String(journalId), { status });
+}
 
 /** Účet pro automatickou transakci (Hlavní kniha → Systémové účty). */
 export async function systemAccount(data: DataApi, type: string): Promise<string> {

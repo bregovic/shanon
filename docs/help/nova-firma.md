@@ -33,6 +33,9 @@ Pořadí, které funguje (každý soubor nejdřív **Zkontrolovat**, pak **Impor
    Export do Excelu ze seznamu adresáře má stejné sloupce.
    Zaměstnance, dodavatele a odběratele jde založit i dodatečně: v seznamu adresáře označte záznamy a
    **Vytvořit zaměstnance / dodavatele / odběratele** (zaměstnanec dostane další osobní číslo, portál má vypnutý).
+   Tlačítko Vytvořit zaměstnance je vidět jen se zapnutou Personalistikou (dodavatel s Dodavateli, odběratel s Odběrateli).
+   Osoba bez IČO se při opakovaném importu nespáruje a založí znovu — duplicity označte v seznamu adresáře a **Sloučit**:
+   zůstane jeden záznam, prázdné údaje se doplní z ostatních, stejné adresy a kontakty se nezdvojí, odkazy se přepojí.
 2. **[Dodavatelé](/ap/vendor)** – stačí sloupec **IČO**: subjekt i sídlo se doplní z ARES (plátce DPH i se spolehlivostí a účty z registru DPH); zahraniční dodavatel sloupcem *Subjekt* (název z adresáře). Prázdná skupina = první skupina dodavatelů. Opakovaný import podle IČO dodavatele upraví, nezaloží znovu.
 3. **Skupiny položek**, **kategorie**, nakonec **položky** se sloupcem *Obrázek* – při importu vyberte i složku s obrázky (páruje se podle názvu souboru). Značka výrobce patří do sloupce **Značka**, sloupec *Dodavatel* je skutečný dodavatel.
 

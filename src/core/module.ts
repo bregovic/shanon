@@ -111,7 +111,7 @@ export interface DataApi {
   /** aktuální firma (null u objektů tenanta) */
   companyId?: string | null;
   get(objectId: string, id: string): Promise<RecordData | null>;
-  /** přesná shoda, nebo rozsah { gte, lte, gt, lt } (data, čísla) */
+  /** přesná shoda, rozsah { gte, lte, gt, lt } (data, čísla), výčet { in: [...] } nebo { not: hodnota | null } */
   find(objectId: string, where: RecordData, opts?: { take?: number; orderBy?: Record<string, "asc" | "desc"> }): Promise<RecordData[]>;
   create(objectId: string, data: RecordData): Promise<RecordData>;
   update(objectId: string, id: string, data: RecordData): Promise<RecordData>;

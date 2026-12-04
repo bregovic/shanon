@@ -196,6 +196,45 @@ describe("kalendář – databáze", () => {
     expect(after?.invitedAt).toBeTruthy();
     expect(Number(after?.sequence)).toBeGreaterThan(0);
 
+    // účastníci: každý pozvaný s klíčem; v jeho e-mailu tlačítka Účast / Částečná účast / Neúčast a přidání do kalendáře
+    const att = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 50 }, client)).rows;
+    expect(att.map((x) => [x.email, x.response, x.attended]).sort()).toEqual([["host@jinde.cz", "none", "unknown"], ["jana@oddil.cz", "none", "unknown"], ["petr@oddil.cz", "none", "unknown"]]);
+    const jana = att.find((x) => x.email === "jana@oddil.cz")!;
+    const janaMail = kids.find((m) => m.mailTo === "jana@oddil.cz")!;
+    expect(String(janaMail.body)).toContain(`/rsvp/${T.tenantId}/${jana.token}?r=partial`);
+    expect(String(janaMail.body)).toContain("calendar.google.com");
+    const { documentMailHtml, mailPlainText } = await import("@/server/mail-templates");
+    const html = documentMailHtml({ company: "Oddíl", text: String(janaMail.body), contacts: [], note: "" });
+    expect(html.match(/<a href="[^"]*\/rsvp\//g)).toHaveLength(4); // 3 odpovědi + .ics
+    expect(mailPlainText(String(janaMail.body))).toContain(`Účast: `);
+    // odpověď z veřejné stránky; po skončení akce už ne
+    const { rsvpAnswer, rsvpInfo, rsvpIcs } = await import("@/server/event-rsvp");
+    const info = (await rsvpInfo(T.tenantId, String(jana.token), client))!;
+    expect([info.title, info.response, info.closed]).toEqual(["Porada vedoucích", "none", false]);
+    const past = await saveRecord(T, "gab.event", null, { title: "Loňská akce", start: "2025-05-01T10:00:00Z" }, undefined, client);
+    const pastAtt = await saveRecord(T, "gab.eventAttendee", null, { eventId: past.id, email: "jana@oddil.cz" }, undefined, client);
+    expect(await rsvpAnswer(T.tenantId, String(pastAtt.token), "yes", "", client)).toBe(false);
+    expect(await rsvpInfo(T.tenantId, "neplatny-klic-0123456789", client)).toBeNull();
+    expect((await rsvpIcs(T.tenantId, String(jana.token), client))!.data).toContain("BEGIN:VEVENT");
+    const future = new Date(Date.now() + 7 * 86400_000).toISOString();
+    const camp = await saveRecord(T, "gab.event", null, { title: "Tábor", start: future, attendees: "jana@oddil.cz; petr@oddil.cz; host@jinde.cz" }, undefined, client);
+    await sendEventInvite(T, String(camp.id), client);
+    const ca = Object.fromEntries((await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows.map((x) => [String(x.email), x]));
+    expect(await rsvpAnswer(T.tenantId, String(ca["jana@oddil.cz"].token), "yes", "", client)).toBe(true);
+    expect(await rsvpAnswer(T.tenantId, String(ca["petr@oddil.cz"].token), "partial", "jen sobota", client)).toBe(true);
+    expect(await rsvpAnswer(T.tenantId, String(ca["host@jinde.cz"].token), "maybe", "", client)).toBe(false);
+    expect((await getRecord(T, "gab.eventAttendee", String(ca["petr@oddil.cz"].id), client))).toMatchObject({ response: "partial", responseNote: "jen sobota" });
+    // opakované rozeslání účastníky nezdvojí a odpovědi zůstanou
+    await sendEventInvite(T, String(camp.id), client);
+    const ca2 = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows;
+    expect(ca2.map((x) => [x.email, x.response]).sort()).toEqual([["host@jinde.cz", "none"], ["jana@oddil.cz", "yes"], ["petr@oddil.cz", "partial"]]);
+    // skutečná účast podle odpovědí (ručně zadaná zůstane), pak revize: Jana nepřišla
+    await saveRecord(T, "gab.eventAttendee", String(ca["host@jinde.cz"].id), { attended: "yes" }, undefined, client);
+    const { runAction } = await import("@/server/data");
+    await runAction(T, "gab.event", String(camp.id), "presenceFromResponses", client);
+    const ca3 = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows;
+    expect(ca3.map((x) => [x.email, x.attended]).sort()).toEqual([["host@jinde.cz", "yes"], ["jana@oddil.cz", "yes"], ["petr@oddil.cz", "partial"]]);
+
     // svátky z výchozího nastavení, opakování ke svátku, jeden výskyt upravený a jeden zrušený
     const hol = (await listRecords(T, "gab.holiday", { pageSize: 50 }, client)).rows;
     expect(hol.length).toBeGreaterThanOrEqual(13);

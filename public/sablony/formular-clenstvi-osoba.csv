@@ -2,7 +2,7 @@
 10;oddilOsoba;Vaše údaje;heading;ne;form;;;full;;
 20;jmeno;Jméno;text;ano;subject.firstName;;;half;;
 30;prijmeni;Příjmení;text;ano;subject.lastName;;;half;;
-40;datumNarozeni;Datum narození;date;ne;form;;;half;;
+40;datumNarozeni;Datum narození;date;ne;subject.birthDate;;;half;;
 50;telefon;Telefon;phone;ano;subject.phone;;;half;;
 60;email;E-mail;email;ano;subject.email;;Na tento e-mail pošleme vyplněnou smlouvu.;full;;
 70;oddilAdresa;Adresa;heading;ne;form;;;full;;

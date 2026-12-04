@@ -23,6 +23,7 @@ import { sendAgreementMail } from "./mail";
 import { renderTextPdf } from "./print-pdf";
 import { formFieldVisible } from "@/lib/form-visible";
 import { aresByIco } from "@/modules/gab/ares";
+import { fillPerson, findPerson } from "@/modules/gab/subject-match";
 import { gatewayConnection } from "@/modules/shop/catalog";
 import { comgateCreate } from "@/modules/int/comgate";
 import { paymentRedirectOf, writeLog } from "@/modules/int/drivers";
@@ -179,6 +180,8 @@ interface FormPerson {
   /** bez zadaného počátku: členství od první platby */
   startOnPayment: boolean;
   subjectExtra: RecordData;
+  /** zastoupený člen (dítě) — vlastní záznam adresáře, plátce je subjekt */
+  member: { name: string; birthDate: string | null } | null;
   contact: { street: string; city: string; zip: string } | null;
   agreementExtra: RecordData;
   formData: string;
@@ -228,7 +231,8 @@ async function formAnswers(api: Api, formId: string, answers: Record<string, unk
   const m = (k: string) => mapped[k] ?? "";
   const name = m("subject.name") || [m("subject.firstName"), m("subject.lastName")].filter(Boolean).join(" ");
   const subjectExtra: RecordData = {};
-  for (const k of ["regNo", "vatId", "notes"]) if (m(`subject.${k}`)) subjectExtra[k] = m(`subject.${k}`);
+  for (const k of ["regNo", "vatId", "notes", "birthDate"]) if (m(`subject.${k}`)) subjectExtra[k] = m(`subject.${k}`);
+  const memberName = [m("member.firstName"), m("member.lastName")].filter(Boolean).join(" ").slice(0, 120);
   const agreementExtra: RecordData = {};
   for (const k of ["endDate", "cardNumber", "description", "notes"]) if (m(`agreement.${k}`)) agreementExtra[k] = m(`agreement.${k}`);
   if (m("agreement.quantity")) agreementExtra.quantity = Math.min(999, Math.max(1, Math.round(Number(m("agreement.quantity").replace(",", ".")) || 1)));
@@ -243,6 +247,7 @@ async function formAnswers(api: Api, formId: string, answers: Record<string, unk
     start: m("agreement.startDate") || new Date().toISOString().slice(0, 10),
     startOnPayment: !m("agreement.startDate"),
     subjectExtra,
+    member: memberName ? { name: memberName, birthDate: m("member.birthDate") || null } : null,
     contact: m("contact.city") ? { street: m("contact.street"), city: m("contact.city"), zip: m("contact.zipCode").replace(/\s/g, "") } : null,
     agreementExtra,
     formData: JSON.stringify(data),
@@ -301,6 +306,7 @@ export async function agreementPortalSubmit(tenantId: string, token: string, inp
   let country = "CZ";
   let start = /^\d{4}-\d{2}-\d{2}$/.test(input.startDate) ? input.startDate : today();
   let subjectExtra: RecordData = {}, agreementExtra: RecordData = {};
+  let member: FormPerson["member"] = null;
   let contact: FormPerson["contact"] = null;
   let formData: string | null = null, formText: string | null = null;
 
@@ -326,7 +332,7 @@ export async function agreementPortalSubmit(tenantId: string, token: string, inp
         // formulář portálu: pole a mapování podle nastavení (Integrace → Formuláře)
         const r = await formAnswers(api, String(p.formId), input.answers ?? {}, t);
         if (typeof r === "string") return reject(r);
-        ({ name, email, phone, street, city, zip, country, start, subjectExtra, contact, agreementExtra, formData, formText } = r);
+        ({ name, email, phone, street, city, zip, country, start, subjectExtra, member, contact, agreementExtra, formData, formText } = r);
         if (r.startOnPayment) agreementExtra = { ...agreementExtra, startOnPayment: true };
         if (!name || !EMAIL.test(email)) return reject(t("@INT:PortalFormNoName"));
       } else {
@@ -338,9 +344,20 @@ export async function agreementPortalSubmit(tenantId: string, token: string, inp
       if (start < today()) return reject(t("@INT:PortalAgrStart"));
       if (!input.consent) return reject(t("@INT:PortalAgrConsent"));
 
-      // člen: stejná osoba (jméno + e-mail) se nezakládá znovu, jinak nový subjekt s adresou
-      const same = (await api.find("gab.subject", { email, type: "person" }, { take: 20 })).find((x) => String(x.name).toLowerCase() === name.toLowerCase());
+      // člen / plátce: osoba z adresáře (jméno + datum narození, jméno + e-mail i v kontaktech), jinak nový subjekt s adresou
+      const same = await findPerson(api, { name, email, birthDate: (subjectExtra.birthDate as string) ?? null });
+      if (same) await fillPerson(api, same, { birthDate: (subjectExtra.birthDate as string) ?? null, email, phone });
       const subject = same ?? (await api.create("gab.subject", { name, type: "person", email, phone: phone || null, country, ...subjectExtra }));
+      // zastoupený člen (dítě): najít v adresáři, jinak založit; kontakty zástupce k němu (jako u importu oddílu)
+      let memberId: string | null = null;
+      if (member) {
+        const via = t("@INT:PortalRepresentative", { name });
+        const found = await findPerson(api, { name: member.name, birthDate: member.birthDate, email });
+        const kid = found ?? (await api.create("gab.subject", { name: member.name, type: "person", birthDate: member.birthDate, country }));
+        await fillPerson(api, kid, { birthDate: member.birthDate, email, phone, description: via });
+        if (!found && city) await api.create("gab.address", { subjectId: kid.id, kind: "registered", street: street || null, city, zipCode: zip || null, country });
+        memberId = String(kid.id);
+      }
       if (!same && city) await api.create("gab.address", { subjectId: subject.id, kind: "registered", street: street || null, city, zipCode: zip || null, country });
       if (!same && contact) await api.create("gab.address", { subjectId: subject.id, kind: "delivery", street: contact.street || null, city: contact.city, zipCode: contact.zip || null, country });
       const [have] = await api.find("ar.customer", { subjectId: subject.id }, { take: 1 });
@@ -349,6 +366,7 @@ export async function agreementPortalSubmit(tenantId: string, token: string, inp
       const terms = [String(p.agreementTerms ?? "").trim(), `Potvrzeno na portálu ${p.name} dne ${new Date().toLocaleString("cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}.`].filter(Boolean).join("\n\n");
       const agr = await api.create("ar.agreement", {
         customerId: customer.id,
+        memberId,
         itemId: tariff.id,
         startDate: start,
         bankAccountId: p.bankAccountId ?? null,

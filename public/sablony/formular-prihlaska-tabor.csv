@@ -9,9 +9,9 @@
 80;psc;PSČ;text;ano;address.zipCode;;;half;;
 90;telefon2;Druhý kontakt během tábora;phone;;form;;Druhý rodič nebo osoba, která bude během tábora k zastižení.;half;;
 100;oddilDite;Dítě;heading;;form;;;full;;
-110;diteJmeno;Jméno dítěte;text;ano;form;;;half;;
-120;ditePrijmeni;Příjmení dítěte;text;ano;form;;;half;;
-130;diteNarozeni;Datum narození;date;ano;form;;Tábor je pro děti od 8 do 16 let.;half;;
+110;diteJmeno;Jméno dítěte;text;ano;member.firstName;;;half;;
+120;ditePrijmeni;Příjmení dítěte;text;ano;member.lastName;;;half;;
+130;diteNarozeni;Datum narození;date;ano;member.birthDate;;Tábor je pro děti od 8 do 16 let.;half;;
 140;pojistovna;Zdravotní pojišťovna;select;ano;form;VZP (111) | VoZP (201) | ČPZP (205) | OZP (207) | ZPŠ (209) | ZPMV (211) | RBP (213);;half;;
 150;plavec;Plavání;select;ano;form;plavec | částečný plavec | neplavec;Vodácký výlet je jen pro plavce od 11 let.;half;;
 160;tricko;Velikost trička;select;;form;122–128 | 134–140 | 146–152 | 158–164 | S | M | L;Tričko tábora je v ceně.;half;;

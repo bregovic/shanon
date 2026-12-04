@@ -16,8 +16,11 @@ import { listEmails } from "./share-mail";
 /** nejvýš tolik adresátů jedné hromadné zprávy */
 export const LIST_MAX = 300;
 
-/** `separately` = každému adresátovi z Komu zvlášť i bez rozesílacího seznamu (pozvánky z kalendáře). */
-export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient, opts: { separately?: boolean } = {}): Promise<ActionOutcome | undefined> {
+/**
+ * `separately` = každému adresátovi z Komu zvlášť i bez rozesílacího seznamu (pozvánky z kalendáře);
+ * `bodyFor` = vlastní text pro adresáta (odkazy na odpověď s jeho klíčem), jinak text hromadné zprávy.
+ */
+export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient, opts: { separately?: boolean; bodyFor?: (email: string) => string | undefined } = {}): Promise<ActionOutcome | undefined> {
   const m = await inTenant(ctx, (s) => s.sys().api().get("int.mail", id), client);
   if (!m) throw new UserError("@SYS:NotFound");
   if (!m.listId && !opts.separately) {
@@ -42,7 +45,7 @@ export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient
       for (const email of emails) {
         const r = byEmail.get(email);
         if (r?.status === "sent") continue;
-        const data = { mailTo: email, subject: m.subject, body: m.body, reference: m.reference || m.subject, sourceObject: m.sourceObject, sourceId: m.sourceId, connectionId: m.connectionId } as RecordData;
+        const data = { mailTo: email, subject: m.subject, body: opts.bodyFor?.(email) ?? m.body, reference: m.reference || m.subject, sourceObject: m.sourceObject, sourceId: m.sourceId, connectionId: m.connectionId } as RecordData;
         if (r) {
           await api.update("int.mail", String(r.id), data);
           out.push([email, String(r.id)]);

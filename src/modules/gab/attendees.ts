@@ -1,0 +1,134 @@
+/**
+ * Účastníci akce (gab.eventAttendee): kdo byl pozván, co odpověděl z pozvánky (Účast / Částečná účast / Neúčast)
+ * a kdo skutečně přišel. Odpověď zapisuje veřejná stránka z odkazu v pozvánce (`src/server/event-rsvp.ts`, klíč `token`),
+ * skutečnou účast doplní pořadatel (při vyúčtování akce) — Účast podle odpovědí ji předvyplní.
+ */
+import { randomBytes } from "node:crypto";
+import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
+import type { DataApi, ObjectHandlers, RecordData } from "@/core/module";
+import { defineObject } from "@/core/object";
+
+export const EventResponse = defineEnum({
+  id: "GabEventResponse",
+  label: "@GAB:AttResponse",
+  values: [
+    { value: "none", label: "@GAB:AttNone" },
+    { value: "yes", label: "@GAB:AttYes", color: "success" },
+    { value: "partial", label: "@GAB:AttPartial", color: "warning" },
+    { value: "no", label: "@GAB:AttNo", color: "danger" },
+  ],
+});
+
+export const EventPresence = defineEnum({
+  id: "GabEventPresence",
+  label: "@GAB:AttAttended",
+  values: [
+    { value: "unknown", label: "@GAB:AttUnknown" },
+    { value: "yes", label: "@GAB:AttWas", color: "success" },
+    { value: "partial", label: "@GAB:AttWasPartly", color: "warning" },
+    { value: "no", label: "@GAB:AttWasNot", color: "danger" },
+  ],
+});
+
+const RsvpToken = defineEdt({ id: "GabRsvpToken", kind: "string", label: "@GAB:AttToken", maxLength: 40 });
+
+export const eventAttendee = defineObject({
+  id: "gab.eventAttendee",
+  table: "gab_event_attendee",
+  label: "@GAB:Attendee",
+  labelPlural: "@GAB:Attendees",
+  scope: "company",
+  fields: {
+    eventId: { edt: refEdt("gab.event", "@GAB:Event"), mandatory: true },
+    subjectId: { edt: refEdt("gab.subject", "@GAB:AttSubject") },
+    name: { edt: Edts.Name },
+    email: { edt: Edts.Email },
+    response: { edt: enumEdt(EventResponse), mandatory: true, default: "none" },
+    responseNote: { edt: Edts.Description, label: "@GAB:AttResponseNote" },
+    respondedAt: { edt: Edts.DateTime, label: "@GAB:AttRespondedAt", readOnly: true },
+    attended: { edt: enumEdt(EventPresence), mandatory: true, default: "unknown", help: "@GAB:AttAttendedHelp" },
+    note: { edt: Edts.Description },
+    invitedAt: { edt: Edts.DateTime, label: "@GAB:EventInvitedAt", readOnly: true },
+    // klíč odkazu v pozvánce (odpověď bez přihlášení)
+    token: { edt: RsvpToken, readOnly: true },
+  },
+  titleField: "name",
+  list: ["eventId", "name", "email", "response", "responseNote", "attended", "note"],
+  form: [
+    { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email"] },
+    { label: "@GAB:AttResponse", fields: ["response", "responseNote", "respondedAt", "invitedAt"] },
+    { label: "@GAB:AttAttended", fields: ["attended", "note"] },
+  ],
+  indexes: [["eventId", "email"], ["token"]],
+  defaultSort: { field: "name", dir: "asc" },
+});
+
+export const newRsvpToken = () => randomBytes(18).toString("base64url");
+
+/**
+ * Pozvaní akce → účastníci: chybějící adresy se založí (subjekt podle e-mailu ze seznamu nebo z adresáře),
+ * vrátí adresa → klíč odkazu. Dotazy hromadně, bez čtení za adresáta.
+ */
+export async function inviteAttendees(data: DataApi, eventId: string, people: { email: string; name?: string | null; subjectId?: string | null }[]): Promise<Map<string, string>> {
+  const have = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
+  const byEmail = new Map(have.filter((a) => a.email).map((a) => [String(a.email).toLowerCase(), a]));
+  const missing = people.filter((p) => !byEmail.has(p.email));
+  // adresát bez subjektu: subjekt s tímto e-mailem (subjekt nebo jeho kontakt), jen jednoznačně
+  const look = missing.filter((p) => !p.subjectId).map((p) => p.email);
+  const subj = new Map<string, Set<string>>();
+  const names = new Map<string, string>();
+  if (look.length) {
+    const add = (email: string, id: string) => subj.set(email, (subj.get(email) ?? new Set()).add(id));
+    for (const s of await data.find("gab.subject", { email: { in: look } }, { take: 5000 })) add(String(s.email).toLowerCase(), String(s.id));
+    for (const c of await data.find("gab.contact", { kind: "email", value: { in: look } }, { take: 5000 })) add(String(c.value).toLowerCase(), String(c.subjectId));
+    const ids = [...new Set([...subj.values()].flatMap((x) => [...x]))];
+    if (ids.length) for (const s of await data.find("gab.subject", { id: { in: ids } }, { take: ids.length })) names.set(String(s.id), String(s.name ?? ""));
+  }
+  const now = new Date().toISOString();
+  const out = new Map<string, string>();
+  for (const p of people) {
+    const a = byEmail.get(p.email);
+    if (a) {
+      let token = String(a.token ?? "");
+      if (!token) token = newRsvpToken();
+      await data.update("gab.eventAttendee", String(a.id), { token, invitedAt: now });
+      out.set(p.email, token);
+      continue;
+    }
+    const found = subj.get(p.email);
+    const subjectId = p.subjectId ?? (found?.size === 1 ? [...found][0] : null);
+    const token = newRsvpToken();
+    await data.create("gab.eventAttendee", { eventId, email: p.email, subjectId, name: p.name || (subjectId ? names.get(subjectId) : null) || p.email, token, invitedAt: now } as RecordData);
+    out.set(p.email, token);
+  }
+  return out;
+}
+
+/** Skutečná účast podle odpovědí: jen u účastníků, kterým ji ještě nikdo nezadal. Vrátí počet doplněných. */
+export async function presenceFromResponses(data: DataApi, eventId: string): Promise<number> {
+  let n = 0;
+  for (const a of await data.find("gab.eventAttendee", { eventId, attended: "unknown" }, { take: 5000 })) {
+    if (a.response === "none") continue;
+    await data.update("gab.eventAttendee", String(a.id), { attended: a.response });
+    n++;
+  }
+  return n;
+}
+
+export const attendeeHandlers: Record<string, ObjectHandlers> = {
+  "gab.eventAttendee": {
+    async beforeSave(ctx, d) {
+      if (d.email) d.email = String(d.email).trim().toLowerCase();
+      if (d.subjectId && (!d.name || !d.email)) {
+        const s = await ctx.data.get("gab.subject", String(d.subjectId));
+        if (!d.name) d.name = s?.name ?? null;
+        if (!d.email && s?.email) d.email = String(s.email).toLowerCase();
+      }
+      if (!d.name) d.name = d.email ?? null;
+      if (!d.token) d.token = newRsvpToken();
+    },
+  },
+};
+
+/** Veřejná stránka odpovědi na pozvánku (bez přihlášení, klíč účastníka). */
+export const rsvpPath = (tenantId: string, token: string) => `/rsvp/${tenantId}/${token}`;

@@ -139,7 +139,11 @@ export interface ObjectDef {
    * Doplnění nového z nadřazeného (jméno zaměstnance ze subjektu) = `ObjectHandlers.fromParent`.
    */
   importLines?: { object: string; field: string; fields: string[]; match: string[] }[];
-  /** Import bez jedinečného klíče: záznam k úpravě podle těchto polí (subjekt podle IČO), jen když je takový právě jeden */
+  /**
+   * Import bez jedinečného klíče: záznam k úpravě podle těchto polí (subjekt podle IČO, osoba podle jména a data narození);
+   * zkouší se vyplněné klíče postupně, platí jen právě jedna shoda, která neodporuje ostatním polím klíčů
+   * (vyplněné u obou a jiné = jiný záznam); víc shod = nový záznam
+   */
   importKey?: string[][];
   /**
    * Přílohy ukazují i přílohy dokladu, ze kterého záznam vznikl (`sourceObject` + `sourceId`, odkaz na účetní doklad)

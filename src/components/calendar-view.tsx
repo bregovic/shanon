@@ -23,6 +23,7 @@ export type CalendarLabels = {
   prev: string;
   next: string;
   allDay: string;
+  holiday: string;
 };
 
 const useStyles = makeStyles({
@@ -47,39 +48,75 @@ const useStyles = makeStyles({
   sub: { fontSize: "12px", color: tokens.colorNeutralForeground3, fontWeight: 400 },
   empty: { display: "flex", alignItems: "center", gap: "8px", color: tokens.colorNeutralForeground3, padding: "8px 0" },
   // měsíc
-  grid: { display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, overflow: "hidden", backgroundColor: tokens.colorNeutralBackground1 },
-  wd: { padding: "6px 8px", fontSize: "12px", fontWeight: 600, color: tokens.colorNeutralForeground3, borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, textTransform: "capitalize" },
+  monthHead: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "12px" },
+  monthTitle: { textTransform: "capitalize", marginRight: "8px" },
+  legend: { display: "flex", gap: "6px 12px", flexWrap: "wrap", alignItems: "center", fontSize: "12px", color: tokens.colorNeutralForeground2 },
+  legendDot: { display: "inline-block", width: "10px", height: "10px", borderRadius: "50%", marginRight: "4px", verticalAlign: "middle" },
+  legendFree: { display: "inline-block", width: "10px", height: "10px", borderRadius: "3px", marginRight: "4px", verticalAlign: "middle", backgroundColor: tokens.colorPaletteRedBackground1, border: `1px solid ${tokens.colorPaletteRedBorder1}` },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+    gap: "1px",
+    backgroundColor: tokens.colorNeutralStroke2,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusXLarge,
+    overflow: "hidden",
+    boxShadow: tokens.shadow4,
+  },
+  wd: { padding: "8px 10px", fontSize: "11px", fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase", color: tokens.colorNeutralForeground3, backgroundColor: tokens.colorNeutralBackground1 },
+  wdFree: { color: tokens.colorPaletteRedForeground1 },
   cell: {
-    minHeight: "108px",
-    padding: "4px",
-    borderTop: `1px solid ${tokens.colorNeutralStroke3}`,
-    borderLeft: `1px solid ${tokens.colorNeutralStroke3}`,
+    minHeight: "112px",
+    padding: "6px",
     display: "flex",
     flexDirection: "column",
-    gap: "2px",
+    gap: "3px",
     cursor: "pointer",
+    backgroundColor: tokens.colorNeutralBackground1,
+    transitionProperty: "background-color",
+    transitionDuration: tokens.durationFaster,
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
+    "@media (max-width: 600px)": { minHeight: "64px", padding: "3px" },
   },
-  other: { backgroundColor: tokens.colorNeutralBackground2, color: tokens.colorNeutralForeground3 },
-  weekend: { backgroundColor: tokens.colorNeutralBackground2 },
+  weekend: { backgroundColor: tokens.colorNeutralBackground2, ":hover": { backgroundColor: tokens.colorNeutralBackground2Hover } },
+  holidayCell: { backgroundColor: tokens.colorPaletteRedBackground1, ":hover": { backgroundColor: tokens.colorPaletteRedBackground2 } },
+  other: { opacity: 0.45 },
+  todayCell: { boxShadow: `inset 0 0 0 2px ${tokens.colorBrandStroke1}` },
+  dayHead: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 },
+  num: { fontSize: "13px", fontWeight: 600, minWidth: "26px", height: "26px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", flexShrink: 0 },
   numFree: { color: tokens.colorPaletteRedForeground1 },
-  holiday: { fontSize: "11px", color: tokens.colorPaletteRedForeground1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  num: { fontSize: "12px", fontWeight: 600, padding: "2px 4px", alignSelf: "flex-start", borderRadius: "10px" },
   numToday: { backgroundColor: tokens.colorBrandBackground, color: tokens.colorNeutralForegroundOnBrand },
-  chip: {
+  holiday: { fontSize: "11px", fontWeight: 600, color: tokens.colorPaletteRedForeground1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  // celodenní / vícedenní akce = plný pruh barvy kalendáře, akce s časem = tečka + čas
+  bar: {
     display: "block",
     fontSize: "12px",
-    padding: "1px 6px",
-    borderRadius: "4px",
+    fontWeight: 600,
+    padding: "2px 8px",
+    borderRadius: tokens.borderRadiusMedium,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     textDecoration: "none",
+    color: tokens.colorNeutralForegroundOnBrand,
+    ":hover": { filter: "brightness(0.92)" },
+  },
+  timed: {
+    display: "flex",
+    alignItems: "center",
+    gap: "5px",
+    fontSize: "12px",
+    padding: "1px 6px",
+    borderRadius: tokens.borderRadiusMedium,
+    overflow: "hidden",
+    whiteSpace: "nowrap",
+    textDecoration: "none",
     color: tokens.colorNeutralForeground1,
-    borderLeft: "3px solid",
-    backgroundColor: tokens.colorNeutralBackground3,
     ":hover": { backgroundColor: tokens.colorNeutralBackground3Hover },
   },
+  timedDot: { width: "8px", height: "8px", borderRadius: "50%", flexShrink: 0 },
+  timedTime: { color: tokens.colorNeutralForeground3, fontVariantNumeric: "tabular-nums" },
+  timedTitle: { overflow: "hidden", textOverflow: "ellipsis" },
 });
 
 const time = (iso: string, lang: string) => new Date(iso).toLocaleTimeString(lang === "en" ? "en-GB" : "cs-CZ", { timeZone: "Europe/Prague", hour: "numeric", minute: "2-digit" });
@@ -180,55 +217,80 @@ export function CalendarMonth({
     const last = pragueDay(new Date(new Date(it.end).getTime() - 1));
     for (const d of days) if (d >= first && d <= (last < first ? first : last)) byDay.set(d, [...(byDay.get(d) ?? []), it]);
   }
+  // legenda: kalendáře, které v měsíci mají akce
+  const cals = [...new Map(items.map((it) => [it.calendar, it.color])).entries()].filter(([n]) => n);
   return (
     <>
       <ActionBar>
         <Crumbs items={crumbs} />
         <Spacer />
-        <Button appearance="subtle" icon={<ChevronLeft20Regular />} title={L.prev} aria-label={L.prev} onClick={() => router.push(`/gab/month?m=${prev}`)} />
-        <Button appearance="subtle" onClick={() => router.push("/gab/month")}>
-          {L.today}
-        </Button>
-        <Button appearance="subtle" icon={<ChevronRight20Regular />} title={L.next} aria-label={L.next} onClick={() => router.push(`/gab/month?m=${next}`)} />
         <Button appearance="primary" icon={<Add20Regular />} onClick={() => router.push("/gab/event/new")}>
           {L.add}
         </Button>
       </ActionBar>
       <PageContent>
-        <Text size={500} weight="semibold" style={{ display: "block", marginBottom: 12, textTransform: "capitalize" }}>
-          {monthLabel}
-        </Text>
+        <div className={s.monthHead}>
+          <Text size={600} weight="semibold" className={s.monthTitle}>
+            {monthLabel}
+          </Text>
+          <Button shape="circular" appearance="subtle" icon={<ChevronLeft20Regular />} title={L.prev} aria-label={L.prev} onClick={() => router.push(`/gab/month?m=${prev}`)} />
+          <Button shape="circular" onClick={() => router.push("/gab/month")}>
+            {L.today}
+          </Button>
+          <Button shape="circular" appearance="subtle" icon={<ChevronRight20Regular />} title={L.next} aria-label={L.next} onClick={() => router.push(`/gab/month?m=${next}`)} />
+          <Spacer />
+          <div className={s.legend}>
+            {cals.map(([n, c]) => (
+              <span key={n}>
+                <span className={s.legendDot} style={{ backgroundColor: c }} />
+                {n}
+              </span>
+            ))}
+            <span>
+              <span className={s.legendFree} />
+              {L.holiday}
+            </span>
+          </div>
+        </div>
         <div className={s.grid}>
-          {weekdays.map((w) => (
-            <div key={w} className={s.wd}>
+          {weekdays.map((w, i) => (
+            <div key={w} className={mergeClasses(s.wd, i >= 5 && s.wdFree)}>
               {w}
             </div>
           ))}
           {days.map((d) => {
             const list = byDay.get(d) ?? [];
             const weekend = isWeekend(d);
-            const free = weekend || !!holidays[d];
+            const holiday = holidays[d];
             return (
-              <div key={d} className={mergeClasses(s.cell, weekend && s.weekend, d.slice(0, 7) !== month && s.other)} onClick={() => router.push(newHref(d))}>
-                <span className={mergeClasses(s.num, free && s.numFree, d === today && s.numToday)}>{Number(d.slice(8))}</span>
-                {holidays[d] && (
-                  <span className={s.holiday} title={holidays[d]}>
-                    {holidays[d]}
-                  </span>
-                )}
-                {list.map((it, i) => (
-                  <Link
-                    key={`${it.id}-${i}`}
-                    href={`/gab/event/${it.id}`}
-                    className={s.chip}
-                    style={{ borderLeftColor: it.color }}
-                    title={`${it.allDay ? L.allDay : `${time(it.start, lang)}–${time(it.end, lang)}`} ${it.title}${it.location ? ` · ${it.location}` : ""}`}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {!it.allDay && pragueDay(new Date(it.start)) === d ? `${time(it.start, lang)} ` : ""}
-                    {it.title}
-                  </Link>
-                ))}
+              <div
+                key={d}
+                className={mergeClasses(s.cell, weekend && s.weekend, holiday && s.holidayCell, d === today && s.todayCell, d.slice(0, 7) !== month && s.other)}
+                onClick={() => router.push(newHref(d))}
+              >
+                <div className={s.dayHead}>
+                  <span className={mergeClasses(s.num, (weekend || !!holiday) && s.numFree, d === today && s.numToday)}>{Number(d.slice(8))}</span>
+                  {holiday && (
+                    <span className={s.holiday} title={holiday}>
+                      {holiday}
+                    </span>
+                  )}
+                </div>
+                {list.map((it, i) => {
+                  const tip = `${it.allDay ? L.allDay : `${time(it.start, lang)}–${time(it.end, lang)}`} ${it.title}${it.location ? ` · ${it.location}` : ""}`;
+                  const multi = pragueDay(new Date(it.start)) !== pragueDay(new Date(new Date(it.end).getTime() - 1));
+                  return it.allDay || multi ? (
+                    <Link key={`${it.id}-${i}`} href={`/gab/event/${it.id}`} className={s.bar} style={{ backgroundColor: it.color }} title={tip} onClick={(e) => e.stopPropagation()}>
+                      {it.title}
+                    </Link>
+                  ) : (
+                    <Link key={`${it.id}-${i}`} href={`/gab/event/${it.id}`} className={s.timed} title={tip} onClick={(e) => e.stopPropagation()}>
+                      <span className={s.timedDot} style={{ backgroundColor: it.color }} />
+                      <span className={s.timedTime}>{time(it.start, lang)}</span>
+                      <span className={s.timedTitle}>{it.title}</span>
+                    </Link>
+                  );
+                })}
               </div>
             );
           })}

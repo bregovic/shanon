@@ -483,7 +483,7 @@ export const journalHandlers: Record<string, ObjectHandlers> = {
         await ctx.data.update("gl.journal", String(journal.id), { checkResult: checkText(ctx, r) });
       },
       async post(ctx, journal) {
-        if (journal.status !== "draft") throw new UserError("@GL:Locked");
+        if (journal.status === "posted") throw new UserError("@GL:Locked");
         const jn = await resolveJournalName(ctx.data, journal.journalNameId);
         if (jn.blocked) throw new UserError("@GL:JournalNameBlocked", { name: String(jn.code) });
         const r = await runJournal(ctx, journal, false);

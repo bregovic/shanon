@@ -37,6 +37,7 @@ export const config = {
   // stanice: zástupce Shanon Pokladna si zapamatuje počítač a pokračuje na přihlášení / úvod
   // portal, api/portal: dodavatelský portál (veřejný odkaz s tajným klíčem, limity v src/server/supplier-portal.ts)
   // eshop, api/eshop: veřejný e-shop (src/server/eshop.ts); api/pay: oznámení platební brány
+  // rsvp/, api/rsvp/: odpověď na pozvánku z kalendáře (klíč účastníka, src/server/event-rsvp.ts)
   // p/, api/p/: aplikace Portál (vlastní přihlášení, src/server/portal-auth.ts); manifesty a ikony aplikací
-  matcher: ["/((?!login|_next/|icon.png|logo|api/health|api/demo/|api/files|api/v1|api/station|stanice|api/portal|portal/|api/eshop|eshop/|api/pay/|pay-sim/|api/pay-sim/|p/|api/p/|manifest.webmanifest|pos-sw.js|portal-app.webmanifest|icons/).*)"],
+  matcher: ["/((?!login|_next/|icon.png|logo|api/health|api/demo/|api/files|api/v1|api/station|stanice|api/portal|portal/|api/eshop|eshop/|api/pay/|pay-sim/|rsvp/|api/rsvp/|api/pay-sim/|p/|api/p/|manifest.webmanifest|pos-sw.js|portal-app.webmanifest|icons/).*)"],
 };

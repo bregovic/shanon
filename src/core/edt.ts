@@ -116,7 +116,8 @@ export const Edts = {
     maxLength: 254,
     pattern: EMAIL_PATTERN,
     patternMessage: "@SYS:InvalidEmail",
-    transform: "trim",
+    // e-mail bez ohledu na velikost písmen (párování importu, duplicity, příjemci)
+    transform: "lower",
   }),
   Phone: defineEdt({ id: "Phone", kind: "string", label: "@SYS:Phone", maxLength: 30 }),
   CountryCode: defineEdt({

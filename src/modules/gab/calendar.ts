@@ -7,6 +7,7 @@ import { UserError, type DataApi, type ObjectHandlers, type RecordData, type Val
 import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
+import { presenceFromResponses } from "./attendees";
 
 export const EventRepeat = defineEnum({
   id: "GabEventRepeat",
@@ -103,8 +104,13 @@ export const event = defineObject({
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
-  lines: [{ object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] }],
+  lines: [
+    // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
+    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "response", "responseNote", "attended", "note"] },
+    { object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] },
+  ],
   actions: [
+    { id: "presenceFromResponses", label: "@GAB:AttFromResponses", icon: "check" },
     { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
     { id: "ics", label: "@GAB:EventDownloadIcs", download: true },
@@ -218,6 +224,11 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
       if (!isNew && d.invitedAt) d.sequence = (Number(d.sequence) || 0) + 1;
     },
     actions: {
+      /** Skutečná účast podle odpovědí z pozvánky (jen nezadaná), pak se upraví, kdo nepřišel / přišel navíc. */
+      async presenceFromResponses(ctx, e) {
+        const n = await presenceFromResponses(ctx.data, String(e.id));
+        return { message: ctx.t("@GAB:AttFromResponsesDone", { n: String(n) }) };
+      },
       /** Upravit jeden výskyt: kopie výskytu daného dne (řada ho vynechá); už upravený se jen otevře. */
       async editOccurrence(ctx, e, _file, input) {
         const day = String(input?.date ?? "").slice(0, 10);

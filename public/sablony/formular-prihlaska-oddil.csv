@@ -8,9 +8,9 @@
 70;obec;Obec;text;ano;address.city;;;half;;
 80;psc;PSČ;text;ano;address.zipCode;;;half;;
 90;oddilDite;Dítě (člen oddílu);heading;;form;;;full;;
-100;diteJmeno;Jméno dítěte;text;ano;form;;;half;;
-110;ditePrijmeni;Příjmení dítěte;text;ano;form;;;half;;
-120;diteNarozeni;Datum narození;date;ano;form;;;half;;
+100;diteJmeno;Jméno dítěte;text;ano;member.firstName;;;half;;
+110;ditePrijmeni;Příjmení dítěte;text;ano;member.lastName;;;half;;
+120;diteNarozeni;Datum narození;date;ano;member.birthDate;;;half;;
 130;skola;Škola a třída;text;;form;;Nepovinné – pomůže nám s rozdělením do skupinek.;half;;
 140;pojistovna;Zdravotní pojišťovna;select;ano;form;VZP (111) | VoZP (201) | ČPZP (205) | OZP (207) | ZPŠ (209) | ZPMV (211) | RBP (213);;half;;
 150;odchod;Odchod ze schůzky;select;ano;form;odchází samo | vyzvedává;Odchází dítě po schůzce samo, nebo si ho někdo vyzvedává?;half;;

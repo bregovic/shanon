@@ -54,11 +54,16 @@ Kontroly na portálu: povinná pole, platný e-mail, telefon aspoň 9 číslic, 
 
 ## Kam uložit
 
-- **Člen** (záznam v Adresáři): jméno, příjmení nebo celé jméno, e-mail, telefon, IČO, DIČ, poznámka. Formulář musí mít jméno a e-mail člena.
+- **Člen** (záznam v Adresáři): jméno, příjmení nebo celé jméno, e-mail, telefon, **datum narození**, IČO, DIČ, poznámka. Formulář musí mít jméno a e-mail člena.
+  Kdo už v Adresáři je, se nezaloží znovu: hledá se podle jména a data narození, jinak podle jména a e-mailu (i mezi kontakty).
+  Chybějící datum narození, e-mail a telefon se mu doplní.
+- **Zastoupený člen (dítě)**: jméno, příjmení, datum narození – přihláška, kterou vyplňuje rodič. Rodič je plátce (Člen výše),
+  dítě má vlastní záznam v Adresáři (najde se stejně, jinak se založí) s e-mailem a telefonem rodiče v kontaktech
+  („Zákonný zástupce: …“) a na smlouvě je v poli **Člen**. Stejné jméno s jiným datem narození = jiné dítě.
 - **Trvalá adresa** a **Kontaktní adresa**: ulice, obec, PSČ (trvalá i stát – výběr s názvy států, uloží se kód CZ, SK…; bez pole Stát = CZ).
 - **Firma (plátce)**: IČO s načtením z ARES, název, DIČ – ukládá se jen ke smlouvě (člen zůstane osobou).
 - **Smlouva**: začátek (nevyplněný = členství od první platby, začátek i kalendář splátek se posunou na den platby), konec, číslo členské karty, **počet karet**, popis, poznámka. Počet karet u tarifu s **Cena za kartu** (položka tarifu) násobí cenu smlouvy – firemní členství.
-- **Jen do smlouvy**: cokoli dalšího (datum narození, číslo dokladu, forma platby, souhlasy).
+- **Jen do smlouvy**: cokoli dalšího (číslo dokladu, forma platby, souhlasy).
 
 Podle Kam uložit prohlížeč zájemci sám nabídne uložené jméno, e-mail, telefon a adresu.
 

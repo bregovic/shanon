@@ -242,6 +242,7 @@ export const dimensionHandlers: Record<string, ObjectHandlers> = {
     },
     // smazání subjektu: jeho hodnoty dimenzí z adresáře pryč (zápisy drží kód hodnoty jako text)
     async beforeDelete(ctx, d) {
+      if (ctx.modules && !ctx.modules.has("gl")) return;
       for (const v of await ctx.data.find("gl.dimensionValue", { subjectId: d.id }, { take: 20 })) await ctx.data.remove("gl.dimensionValue", String(v.id));
     },
   },

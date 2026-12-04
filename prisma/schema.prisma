@@ -378,6 +378,7 @@ model SysCompany {
   gabContact_company               GabContact[]               @relation("GabContact_company")
   gabCalendar_company              GabCalendar[]              @relation("GabCalendar_company")
   gabEvent_company                 GabEvent[]                 @relation("GabEvent_company")
+  gabEventAttendee_company         GabEventAttendee[]         @relation("GabEventAttendee_company")
   gabMailingList_company           GabMailingList[]           @relation("GabMailingList_company")
   gabMailingListMember_company     GabMailingListMember[]     @relation("GabMailingListMember_company")
   glParameters_company             GlParameters[]             @relation("GlParameters_company")
@@ -1054,11 +1055,14 @@ model GabSubject {
   gabAddress_subject           GabAddress[]           @relation("GabAddress_subject")
   gabContact_subject           GabContact[]           @relation("GabContact_subject")
   gabEvent_subject             GabEvent[]             @relation("GabEvent_subject")
+  gabEventAttendee_subject     GabEventAttendee[]     @relation("GabEventAttendee_subject")
   gabMailingListMember_subject GabMailingListMember[] @relation("GabMailingListMember_subject")
   glDimensionValue_subject     GlDimensionValue[]     @relation("GlDimensionValue_subject")
   taxTrans_subject             TaxTrans[]             @relation("TaxTrans_subject")
   arCustomer_subject           ArCustomer[]           @relation("ArCustomer_subject")
+  arAgreement_member           ArAgreement[]          @relation("ArAgreement_member")
   apVendor_subject             ApVendor[]             @relation("ApVendor_subject")
+  apAgreement_member           ApAgreement[]          @relation("ApAgreement_member")
   cashVoucher_subject          CashVoucher[]          @relation("CashVoucher_subject")
   intDocument_subject          IntDocument[]          @relation("IntDocument_subject")
   hrEmployee_subject           HrEmployee[]           @relation("HrEmployee_subject")
@@ -1243,12 +1247,13 @@ model GabEvent {
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy      String?   @map("updated_by") @db.Uuid
 
-  company         SysCompany      @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
-  calendar        GabCalendar?    @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
-  subject         GabSubject?     @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
-  list            GabMailingList? @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
-  parent          GabEvent?       @relation("GabEvent_parent", fields: [parentId], references: [id], onDelete: Restrict)
-  gabEvent_parent GabEvent[]      @relation("GabEvent_parent")
+  company                SysCompany         @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
+  calendar               GabCalendar?       @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
+  subject                GabSubject?        @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  list                   GabMailingList?    @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
+  parent                 GabEvent?          @relation("GabEvent_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  gabEvent_parent        GabEvent[]         @relation("GabEvent_parent")
+  gabEventAttendee_event GabEventAttendee[] @relation("GabEventAttendee_event")
 
   @@index([tenantId, companyId])
   @@index([calendarId])
@@ -1256,6 +1261,41 @@ model GabEvent {
   @@index([listId])
   @@index([parentId])
   @@map("gab_event")
+}
+
+/// gab.eventAttendee — generováno z definice objektu
+model GabEventAttendee {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  eventId      String    @map("event_id") @db.Uuid
+  subjectId    String?   @map("subject_id") @db.Uuid
+  name         String?   @db.VarChar(120)
+  email        String?   @db.VarChar(254)
+  response     String    @default("none") @db.VarChar(40)
+  responseNote String?   @map("response_note") @db.VarChar(255)
+  respondedAt  DateTime? @map("responded_at")
+  attended     String    @default("unknown") @db.VarChar(40)
+  note         String?   @db.VarChar(255)
+  invitedAt    DateTime? @map("invited_at")
+  token        String?   @db.VarChar(40)
+  ext          Json      @default("{}")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?   @map("updated_by") @db.Uuid
+
+  company SysCompany  @relation("GabEventAttendee_company", fields: [companyId], references: [id], onDelete: Restrict)
+  event   GabEvent    @relation("GabEventAttendee_event", fields: [eventId], references: [id], onDelete: Restrict)
+  subject GabSubject? @relation("GabEventAttendee_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([eventId])
+  @@index([subjectId])
+  @@index([tenantId, companyId, eventId, email])
+  @@index([tenantId, companyId, token])
+  @@map("gab_event_attendee")
 }
 
 /// gab.mailingList — generováno z definice objektu
@@ -1728,7 +1768,7 @@ model GlJournal {
   journalType         String?  @map("journal_type") @db.VarChar(40)
   date                DateTime @default(now()) @db.Date
   description         String   @db.VarChar(255)
-  status              String   @default("draft") @db.VarChar(40)
+  status              String   @default("created") @db.VarChar(40)
   voucherId           String?  @map("voucher_id") @db.Uuid
   checkResult         String?  @map("check_result") @db.VarChar(255)
   offsetType          String?  @map("offset_type") @db.VarChar(40)
@@ -2660,6 +2700,7 @@ model ArAgreement {
   companyId      String    @map("company_id") @db.Uuid
   agreementNum   String    @map("agreement_num") @db.VarChar(20)
   customerId     String    @map("customer_id") @db.Uuid
+  memberId       String?   @map("member_id") @db.Uuid
   itemId         String?   @map("item_id") @db.Uuid
   description    String?   @db.VarChar(255)
   amount         Decimal?  @db.Decimal(18, 2)
@@ -2696,6 +2737,7 @@ model ArAgreement {
 
   company                       SysCompany            @relation("ArAgreement_company", fields: [companyId], references: [id], onDelete: Restrict)
   customer                      ArCustomer            @relation("ArAgreement_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  member                        GabSubject?           @relation("ArAgreement_member", fields: [memberId], references: [id], onDelete: Restrict)
   item                          InvItem?              @relation("ArAgreement_item", fields: [itemId], references: [id], onDelete: Restrict)
   currency                      SysCurrency?          @relation("ArAgreement_currency", fields: [currencyId], references: [id], onDelete: Restrict)
   bankAccount                   BankAccount?          @relation("ArAgreement_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
@@ -2712,6 +2754,7 @@ model ArAgreement {
 
   @@index([tenantId, companyId])
   @@index([customerId])
+  @@index([memberId])
   @@index([itemId])
   @@index([currencyId])
   @@index([bankAccountId])
@@ -3294,6 +3337,7 @@ model ApAgreement {
   companyId      String    @map("company_id") @db.Uuid
   agreementNum   String    @map("agreement_num") @db.VarChar(20)
   vendorId       String    @map("vendor_id") @db.Uuid
+  memberId       String?   @map("member_id") @db.Uuid
   itemId         String?   @map("item_id") @db.Uuid
   description    String?   @db.VarChar(255)
   amount         Decimal?  @db.Decimal(18, 2)
@@ -3330,6 +3374,7 @@ model ApAgreement {
 
   company                   SysCompany        @relation("ApAgreement_company", fields: [companyId], references: [id], onDelete: Restrict)
   vendor                    ApVendor          @relation("ApAgreement_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  member                    GabSubject?       @relation("ApAgreement_member", fields: [memberId], references: [id], onDelete: Restrict)
   item                      InvItem?          @relation("ApAgreement_item", fields: [itemId], references: [id], onDelete: Restrict)
   currency                  SysCurrency?      @relation("ApAgreement_currency", fields: [currencyId], references: [id], onDelete: Restrict)
   bankAccount               BankAccount?      @relation("ApAgreement_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
@@ -3344,6 +3389,7 @@ model ApAgreement {
 
   @@index([tenantId, companyId])
   @@index([vendorId])
+  @@index([memberId])
   @@index([itemId])
   @@index([currencyId])
   @@index([bankAccountId])

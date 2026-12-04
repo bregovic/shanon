@@ -213,7 +213,7 @@ async function unlinkStatementJournals(data: DataApi, by: { statementId?: string
   const ids = new Set([...sts.map((s) => s.journalId), ...lines.map((l) => l.journalId)].filter(Boolean).map(String));
   for (const id of ids) {
     const j = await data.get("gl.journal", id);
-    if (j && j.status !== "draft") throw new UserError("@BANK:UnlinkJournalPosted", { journal: String(j.journalNum ?? "") });
+    if (j && j.status === "posted") throw new UserError("@BANK:UnlinkJournalPosted", { journal: String(j.journalNum ?? "") });
   }
   for (const l of lines) if (l.journalId && (!by.journalId || String(l.journalId) === by.journalId)) await data.update("bank.statementLine", String(l.id), { journalId: null });
   for (const s of sts) if (s.journalId) await data.update("bank.statement", String(s.id), { journalId: null });
@@ -439,7 +439,7 @@ export const bankHandlers: Record<string, ObjectHandlers> = {
   "ar.agreement": { beforeDelete: (ctx, d) => unmatchLines(ctx.data, "agreementId", String(d.id)) },
   "gl.journal": {
     async beforeDelete(ctx, j) {
-      if (j.status && j.status !== "draft") return;
+      if (j.status === "posted") return;
       await unlinkStatementJournals(ctx.data, { journalId: String(j.id) });
     },
   },
@@ -451,7 +451,7 @@ export const bankHandlers: Record<string, ObjectHandlers> = {
     async beforeDelete(ctx, st) {
       if (st.journalId) {
         const j = await ctx.data.get("gl.journal", String(st.journalId));
-        if (j && j.status !== "draft") return "@BANK:StatementJournalPosted";
+        if (j && j.status === "posted") return "@BANK:StatementJournalPosted";
       }
       // odpoutat řádky od deníku, pak deník smazat
       for (const l of await ctx.data.find("bank.statementLine", { statementId: st.id }, { take: 5000 }))

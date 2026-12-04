@@ -673,11 +673,18 @@ export async function importRecords(
               for (const k of key) where[k] = coerce(def.fields[k].edt, values[k], registry)[0];
               existingId = ((await s.sys().find(objectId, where, 1))[0]?.id as string) ?? null;
             } else if (!key) {
-              // bez jedinečného klíče: podle `importKey` (IČO subjektu), jen jednoznačná shoda
-              const k = def.importKey?.find((ks) => ks.every((f) => values[f] !== undefined && values[f] !== ""));
-              if (k) {
+              // bez jedinečného klíče: podle `importKey` (IČO subjektu, jméno + narození…) — klíče postupně, první
+              // jednoznačná shoda, která ostatním polím klíčů neodporuje (stejné jméno, jiné datum narození = jiný člověk);
+              // víc shod = nic dalšího nezkoušet (raději nový záznam než přepsat cizí)
+              const keyFields = [...new Set(def.importKey?.flat() ?? [])];
+              const same = (f: string, a: unknown, b: unknown) => {
+                const n = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v ?? "")).slice(0, def.fields[f].edt.kind === "date" ? 10 : undefined).trim().toLowerCase();
+                return !n(a) || !n(b) || n(a) === n(b);
+              };
+              for (const k of def.importKey?.filter((ks) => ks.every((f) => values[f] !== undefined && values[f] !== "")) ?? []) {
                 const hit = await s.sys().find(objectId, Object.fromEntries(k.map((f) => [f, coerce(def.fields[f].edt, values[f], registry)[0]])), 2);
-                if (hit.length === 1) existingId = String(hit[0].id);
+                if (hit.length === 1 && keyFields.every((f) => values[f] === undefined || same(f, coerce(def.fields[f].edt, values[f], registry)[0], hit[0][f]))) existingId = String(hit[0].id);
+                if (hit.length) break;
               }
             }
             await s.tx.$executeRawUnsafe("SAVEPOINT shanon_import_row");
