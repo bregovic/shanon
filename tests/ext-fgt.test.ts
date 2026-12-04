@@ -43,11 +43,11 @@ describe("rozšíření FGT – hodnost a oddíl", () => {
     expect(((await getRecord(X, "gab.subject", String(kid.id), client))?.ext as Record<string, unknown>).xfgtTroop).toBe("bobr");
 
     // import: datum narození, hodnost názvem, oddíl popiskem
-    const rep = await importRecords(X, "gab.subject", parseCsv("Název;Typ;Datum narození;Hodnost;Oddíl\nEva Nová;Osoba;1. 2. 2012;Nováček;Vydra\n"), { dryRun: false, lang: "cs" }, client);
+    const rep = await importRecords(X, "gab.subject", parseCsv("Název;Typ;Datum narození;Hodnost;Oddíl;Registrace\nEva Nová;Osoba;1. 2. 2012;Nováček;Vydra;2024, 2022 2024\n"), { dryRun: false, lang: "cs" }, client);
     expect(rep.errors).toEqual([]);
     const eva = (await listRecords(X, "gab.subject", { filter: { name: "Eva Nová" } }, client)).rows[0];
     expect(String(eva.birthDate).slice(0, 10)).toBe("2012-02-01");
-    expect(eva.ext).toMatchObject({ xfgtTroop: "vydra", xfgtRankId: ranks.find((r) => r.code === "NOVACEK")!.id });
+    expect(eva.ext).toMatchObject({ xfgtRegistrations: "2022, 2024", xfgtTroop: "vydra", xfgtRankId: ranks.find((r) => r.code === "NOVACEK")!.id });
 
     // šablona s daty: sloupce rozšíření s hodnotami v tvaru pro import
     const def = getObject("gab.subject");

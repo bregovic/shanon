@@ -3,7 +3,7 @@
  * Pole jsou v `ext` subjektu — tabulka adresáře ani core se nemění, vše je v tomto souboru.
  * Kdo z Vydry dosáhne 18 let (datum narození v adresáři), přejde do Bobrů: při uložení a denní úlohou.
  */
-import { Edts, defineEnum, enumEdt, refEdt } from "@/core/edt";
+import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { defineExtension, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { pragueDay } from "@/lib/prague";
@@ -12,6 +12,12 @@ import { pragueDay } from "@/lib/prague";
 const OWNER = "TODO-FGT-TENANT";
 
 const ADULT_AGE = 18;
+
+/** Roky registrace („2022, 2024“); při uložení seřazené bez opakování. */
+const Years = defineEdt({ id: "XfgtYears", kind: "string", label: "@XFGT:Registrations", maxLength: 200, pattern: /^\d{4}(\s*[,;]?\s*\d{4})*$/, patternMessage: "@XFGT:RegistrationsHelp" });
+
+/** „2024;2022, 2022“ → „2022, 2024“ */
+export const normalizeYears = (v: unknown) => [...new Set(String(v ?? "").match(/\d{4}/g) ?? [])].sort().join(", ") || null;
 
 export const Troop = defineEnum({
   id: "XfgtTroop",
@@ -68,7 +74,7 @@ export default defineExtension({
   label: "@XFGT:Name",
   description: "@XFGT:Desc",
   help: "@XFGT:Help",
-  keywords: ["hodnost", "oddíl", "vydra", "bobr", "nováček", "plavčík"],
+  keywords: ["hodnost", "oddíl", "vydra", "bobr", "nováček", "plavčík", "registrace"],
   visibility: "private",
   owner: OWNER,
   dependsOn: ["gab"],
@@ -77,13 +83,16 @@ export default defineExtension({
     "gab.subject": {
       xfgtRankId: { edt: refEdt("xfgt.rank", "@XFGT:Rank"), aliases: ["hodnost", "rank"] },
       xfgtTroop: { edt: enumEdt(Troop), aliases: ["oddíl", "oddil", "troop"], help: "@XFGT:TroopHelp" },
+      xfgtRegistrations: { edt: Years, aliases: ["registrace", "registrations"], help: "@XFGT:RegistrationsHelp" },
     },
   },
   handlers: {
     "gab.subject": {
       beforeSave(_ctx, d) {
-        const x = (d.ext ?? {}) as RecordData;
-        if (x.xfgtTroop === "vydra" && isAdult(d.birthDate)) d.ext = { ...x, xfgtTroop: "bobr" };
+        const x = { ...((d.ext ?? {}) as RecordData) };
+        if (x.xfgtTroop === "vydra" && isAdult(d.birthDate)) x.xfgtTroop = "bobr";
+        if ("xfgtRegistrations" in x) x.xfgtRegistrations = normalizeYears(x.xfgtRegistrations);
+        d.ext = x;
       },
     },
   },
@@ -122,16 +131,18 @@ export default defineExtension({
       Name: "FGT – hodnosti a oddíly",
       Desc: "Hodnost a oddíl (Vydra, Bobr) u záznamů adresáře, s přechodem do Bobrů v 18 letech.",
       Help:
-        "Na záznamu adresáře přibudou pole Hodnost (číselník Hodnosti, výchozí Nováček až Důstojník) a Oddíl (Vydra, Bobr).\n" +
+        "Na záznamu adresáře přibudou pole Hodnost (číselník Hodnosti, výchozí Nováček až Důstojník), Oddíl (Vydra, Bobr) a Registrace (roky, např. 2022, 2024).\n" +
         "• Kdo je ve Vydrách a podle data narození mu je 18 let, přejde do Bobrů – při uložení záznamu a každou noc (úloha Přechod do Bobrů).\n" +
         "• Prázdný oddíl se nemění.\n" +
-        "• Obě pole jsou v importu, šabloně a exportu adresáře do Excelu.",
+        "• Pole jsou v importu, šabloně a exportu adresáře do Excelu.",
       Rank: "Hodnost",
       Ranks: "Hodnosti",
       Troop: "Oddíl",
       TroopVydra: "Vydra",
       TroopBobr: "Bobr",
       TroopHelp: "Z Vydry se v 18 letech (podle data narození) přejde do Bobrů samo.",
+      Registrations: "Registrace",
+      RegistrationsHelp: "Roky registrace oddělené čárkou, např. 2022, 2024.",
       JobAdults: "Přechod do Bobrů (18 let)",
       JobAdultsDone: "Do Bobrů přešlo: {n}.",
     },
@@ -139,16 +150,18 @@ export default defineExtension({
       Name: "FGT – ranks and troops",
       Desc: "Rank and troop (Otter, Beaver) on directory records, moving to Beavers at 18.",
       Help:
-        "Directory records get a Rank field (Ranks list, default Newcomer to Officer) and a Troop field (Otter, Beaver).\n" +
+        "Directory records get a Rank field (Ranks list, default Newcomer to Officer), a Troop field (Otter, Beaver) and Registrations (years, e.g. 2022, 2024).\n" +
         "• Otters who are 18 by their date of birth move to Beavers – on save and every night (job Move to Beavers).\n" +
         "• An empty troop is not changed.\n" +
-        "• Both fields are in the directory import, template and Excel export.",
+        "• The fields are in the directory import, template and Excel export.",
       Rank: "Rank",
       Ranks: "Ranks",
       Troop: "Troop",
       TroopVydra: "Otter",
       TroopBobr: "Beaver",
       TroopHelp: "An Otter moves to Beavers automatically at 18 (by date of birth).",
+      Registrations: "Registrations",
+      RegistrationsHelp: "Registration years separated by commas, e.g. 2022, 2024.",
       JobAdults: "Move to Beavers (age 18)",
       JobAdultsDone: "Moved to Beavers: {n}.",
     },
