@@ -188,6 +188,8 @@ export interface ActionOutcome {
   warn?: boolean;
   /** otevřít stránku aplikace (např. Zkouška váhy v prohlížeči) */
   href?: string;
+  /** ukázat QR kód (platba: text SPAYD) s popiskem */
+  qr?: { text: string; caption: string };
 }
 
 export interface ObjectHandlers {

@@ -398,7 +398,7 @@ export async function cancelWorkflowAction(instanceId: string, objectId: string,
   }
 }
 
-export async function runRecordAction(objectId: string, id: string, actionId: string, input?: Record<string, string>): Promise<ActionResult<{ open?: string; warnings?: string[]; message?: string; warn?: boolean } | undefined>> {
+export async function runRecordAction(objectId: string, id: string, actionId: string, input?: Record<string, string>): Promise<ActionResult<{ open?: string; warnings?: string[]; message?: string; warn?: boolean; qr?: { text: string; caption: string } } | undefined>> {
   const s = await requireSession();
   try {
     const wctx = { ...s.ctx, warnings: [] as string[] };
@@ -416,9 +416,9 @@ export async function runRecordAction(objectId: string, id: string, actionId: st
       return { ok: true, data: { open: n ? objectHref(objectId, String(n.id)) : objectHref(objectId), warnings } };
     }
     // akce může otevřít vzniklý záznam (koncept e-mailu…)
-    const msg = out?.message ? { message: out.message, warn: !!out.warn } : {};
+    const msg = { ...(out?.message ? { message: out.message, warn: !!out.warn } : {}), ...(out?.qr ? { qr: out.qr } : {}) };
     if (out?.href && out.href.startsWith("/")) return { ok: true, data: { open: out.href, warnings, ...msg } };
-    return { ok: true, data: out?.open ? { open: objectHref(out.open.object, out.open.id), warnings, ...msg } : warnings || out?.message ? { warnings, ...msg } : undefined };
+    return { ok: true, data: out?.open ? { open: objectHref(out.open.object, out.open.id), warnings, ...msg } : warnings || out?.message || out?.qr ? { warnings, ...msg } : undefined };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

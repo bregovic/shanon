@@ -33,6 +33,7 @@ import {
 } from "@fluentui/react-components";
 import { actionIcon } from "./action-icon";
 import { DateInput } from "./date-input";
+import QRCode from "qrcode";
 import { PrintDialog, type PrintDialogLabels } from "./print-dialog";
 import { printInFrame } from "@/lib/print-frame";
 import { printHref } from "@/lib/station-print";
@@ -460,6 +461,8 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   // nevratná akce s potvrzením opsáním hodnoty (Smazat firmu s daty)
   const [typed, setTyped] = useState<{ id: string; label: string; value: string; text: string; input: string } | null>(null);
   const [dialog, setDialog] = useState<"markSettle" | "stationDiag" | null>(null);
+  // akce vrátila QR kód (QR platba přijaté faktury): obrázek + popisek
+  const [qr, setQr] = useState<{ img: string; caption: string; title: string } | null>(null);
   // akce se zadáním data (Označit jako zaplacené): dialog s předvyplněným dneškem
   const [ask, setAsk] = useState<{ id: string; label: string; name: string; fieldLabel: string; value: string | null } | null>(null);
   const act = (actionId: string, input?: Record<string, string>) => {
@@ -478,6 +481,11 @@ export function ObjectDetailView(p: ObjectDetailProps) {
       const res = await runRecordAction(p.objectId, p.id!, actionId, input);
       if (res.ok && res.data?.warnings?.length) toast(res.data.warnings.join(" · "), "warning");
       if (res.ok && res.data?.message) toast(res.data.message, res.data.warn ? "warning" : "success");
+      if (res.ok && res.data?.qr) {
+        const { text, caption } = res.data.qr;
+        void QRCode.toDataURL(text, { margin: 1, width: 280, errorCorrectionLevel: "M" }).then((img) => setQr({ img, caption, title: a?.label ?? "" }));
+        return;
+      }
       if (!res.ok) setMessage({ intent: "error", text: res.message });
       // stažení ze serveru (instalace Shanonu pro Windows): obyčejná navigace, ne stránka aplikace
       else if (res.data?.open?.startsWith("/api/")) {
@@ -753,6 +761,25 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             router.refresh();
           }}
         />
+      )}
+      {qr && (
+        <Dialog open onOpenChange={(_, d) => !d.open && setQr(null)}>
+          <DialogSurface style={{ maxWidth: 360 }}>
+            <DialogBody>
+              <DialogTitle>{qr.title}</DialogTitle>
+              <DialogContent style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={qr.img} alt={qr.title} width={280} height={280} />
+                <Text align="center">{qr.caption}</Text>
+              </DialogContent>
+              <DialogActions>
+                <Button appearance="primary" onClick={() => setQr(null)}>
+                  {p.labels.drawer.close}
+                </Button>
+              </DialogActions>
+            </DialogBody>
+          </DialogSurface>
+        </Dialog>
       )}
       {dialog === "stationDiag" && p.id && (
         <Dialog open onOpenChange={(_, d) => !d.open && setDialog(null)}>

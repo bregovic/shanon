@@ -34,7 +34,7 @@ Tlačítkem **Nepřítomnost** zapíše dny od–do, kdy nepřijde: předvyplně
 
 Je-li pracovník zároveň dodavatelem (na kartě zaměstnance je **Subjekt** z adresáře, který má kartu dodavatele s IČO), nahrává v Portálu pod stejným přihlášením i své **faktury** a zálohy – jdou na jeho dodavatele, ne k proplacení.
 
-Po **uzávěrce měsíce** akce **Vyúčtovat spolupráci** připraví každému pracovníkovi koncept přijatého dokladu `VYK-<měsíc>-<osobní číslo>` (dny podle hodin dne nebo hodiny × sazba, řádek za kartu majetku). Pracovník musí mít dodavatele (na kartě zaměstnance **Vytvořit dodavatele**, tam i jeho bankovní účet pro platbu QR kódem). Opakované vyúčtování koncept přepíše, zaúčtovaný doklad nechá.
+Po **uzávěrce měsíce** akce **Vyúčtovat spolupráci** připraví každému pracovníkovi koncept přijatého dokladu `VYK-<měsíc>-<osobní číslo>` (dny s výkazem práce nebo hodiny výkazu × sazba, řádek za kartu majetku). Pracovník musí mít dodavatele (na kartě zaměstnance **Vytvořit dodavatele**, tam i jeho bankovní účet pro platbu QR kódem). Opakované vyúčtování koncept přepíše, zaúčtovaný doklad nechá. Zaúčtovaný doklad jde zaplatit bez výpisu: **QR platba** ukáže QR kód na účet pracovníka (částka, VS) k naskenování v bankovní aplikaci, **Uhradit** zapíše úhradu k zadanému datu (deník banky z účtu podle způsobu úhrady dokladu, jinak výchozího) a doklad vyrovná. Jinak ho nabídne Platební příkaz → Navrhnout úhrady.
 
 ## Žádosti
 

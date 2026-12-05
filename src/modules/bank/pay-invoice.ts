@@ -1,0 +1,89 @@
+/**
+ * Úhrada přijaté faktury bez výpisu (vyúčtování spolupracovníka, hotovost, převod z jiného účtu):
+ * Uhradit = deník banky (dodavatel MD proti bankovnímu účtu) s vyrovnáním faktury, hned zaúčtovaný;
+ * QR platba = kód SPAYD na účet dodavatele (otevřená částka, VS) k zaplacení v bankovní aplikaci.
+ */
+import { fromCents, toCents } from "@/core/money";
+import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
+import { czIban, spayd } from "@/core/print";
+import { runJournal } from "@/modules/gl/journal";
+
+const zero = BigInt(0);
+const day = (v: unknown) => (v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : "");
+
+/** Otevřená položka faktury (částka k úhradě, kladně). */
+async function openItem(data: DataApi, inv: RecordData): Promise<{ tr: RecordData; amount: bigint }> {
+  if (inv.status !== "posted") throw new UserError("@BANK:PayNotPosted");
+  const items = await data.find("ap.trans", { invoiceId: String(inv.id), closed: false }, { take: 5 });
+  const tr = items.find((t) => toCents(t.amount) !== zero);
+  if (!tr) throw new UserError("@BANK:PayNothing", { num: String(inv.invoiceNum ?? "") });
+  const a = toCents(tr.amount);
+  return { tr, amount: a < zero ? -a : a };
+}
+
+/** Náš účet, ze kterého se platí: podle způsobu úhrady faktury, jinak výchozí, jinak jediný. */
+async function payingAccount(data: DataApi, inv: RecordData): Promise<RecordData> {
+  const accs = (await data.find("bank.account", {}, { take: 100 })).filter((a) => !a.blocked);
+  if (inv.paymentMethodId) {
+    const ms = await data.find("bank.accountMethod", { paymentMethodId: String(inv.paymentMethodId) }, { take: 20 });
+    const hit = accs.find((a) => ms.some((m) => m.bankAccountId === a.id));
+    if (hit) return hit;
+  }
+  const acc = accs.find((a) => a.isDefault) ?? (accs.length === 1 ? accs[0] : undefined);
+  if (!acc) throw new UserError("@BANK:PayNoAccount");
+  return acc;
+}
+
+export const payInvoiceHandlers: Record<string, ObjectHandlers> = {
+  "ap.invoice": {
+    actions: {
+      async pay(ctx, inv, _file, input) {
+        const data = ctx.data;
+        const { tr, amount } = await openItem(data, inv);
+        const acc = await payingAccount(data, inv);
+        const date = day(input?.paidDate) || new Date().toISOString().slice(0, 10);
+        const num = String(inv.externalNum || inv.invoiceNum || "");
+        const [jn] = await data.find("gl.journalName", { journalType: "bank" }, { take: 1 });
+        const j = await data.create("gl.journal", { journalNameId: jn?.id ?? null, date, description: ctx.t("@BANK:PayText", { num }).slice(0, 255), offsetType: "bank", offsetBankAccountId: acc.id });
+        const line = await data.create("gl.journalLine", {
+          journalId: j.id,
+          date,
+          accountType: "vendor",
+          vendorId: inv.vendorId,
+          offsetType: "bank",
+          offsetBankAccountId: acc.id,
+          text: ctx.t("@BANK:PayText", { num }).slice(0, 255),
+          vs: tr.vs ?? inv.vs ?? null,
+          debit: fromCents(amount),
+          credit: null,
+        });
+        await data.create("gl.journalSettlement", { journalId: j.id, journalLineId: line.id, partnerType: "vendor", settleKind: "invoice", vendorTransId: tr.id, amount: fromCents(amount) });
+        await data.update("gl.journalLine", String(line.id), { settleStatus: "full" });
+        await runJournal(ctx, (await data.get("gl.journal", String(j.id)))!, false);
+        await data.update("ap.invoice", String(inv.id), { paymentState: "paid" });
+        const posted = await data.get("gl.journal", String(j.id));
+        return { message: ctx.t("@BANK:PaidDone", { num, journal: String(posted?.journalNum ?? ""), account: String(acc.code ?? acc.name ?? "") }) };
+      },
+      async payQr(ctx, inv) {
+        const data = ctx.data;
+        const { tr, amount } = await openItem(data, inv);
+        const vendor = await data.get("ap.vendor", String(inv.vendorId));
+        let ba = vendor?.bankAccountId ? await data.get("gab.bankAccount", String(vendor.bankAccountId)) : null;
+        if (!ba && vendor?.subjectId) {
+          const list = await data.find("gab.bankAccount", { subjectId: String(vendor.subjectId) }, { take: 20 });
+          ba = list.find((b) => b.isDefault) ?? list[0] ?? null;
+        }
+        const iban = ba ? String(ba.iban ?? "").replace(/\s/g, "") || czIban(String(ba.accountNum ?? "")) : null;
+        if (!iban) throw new UserError("@BANK:PayNoVendorAccount");
+        const cur = inv.currencyId ? await data.get("sys.currency", String(inv.currencyId)) : null;
+        const num = String(inv.externalNum || inv.invoiceNum || "");
+        const vs = String(tr.vs ?? inv.vs ?? "").replace(/\D/g, "") || num.replace(/\D/g, "").slice(0, 10);
+        const currency = String(cur?.code ?? "CZK");
+        const text = spayd({ iban, amount: fromCents(amount), currency, vs: vs || null, message: num });
+        const subj = vendor?.subjectId ? await data.get("gab.subject", String(vendor.subjectId)) : null;
+        const who = String(subj?.name ?? "");
+        return { qr: { text, caption: ctx.t("@BANK:PayQrCaption", { amount: Number(fromCents(amount)).toLocaleString("cs-CZ", { minimumFractionDigits: 2 }), currency, account: String(ba?.accountNum ?? iban), vs: vs || "–", who }) } };
+      },
+    },
+  },
+};

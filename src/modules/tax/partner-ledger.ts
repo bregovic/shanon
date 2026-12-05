@@ -360,6 +360,13 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       // úhrada z nezaúčtovaného řádku deníku (výpis) – vyrovná se zaúčtováním deníku
       { id: "markSettle", label: "@GL:MarkSettle", dialog: "markSettle", when: { field: "status", equals: "posted" }, group: "process" as const },
       { id: "unpost", label: "@TAX:Unpost", when: { field: "status", equals: "posted" }, adminOnly: true, group: "more" as const, confirm: { field: "invoiceNum", text: "@TAX:UnpostConfirm" } },
+      // přijatá faktura bez výpisu: zaplatit hned (deník banky s vyrovnáním) / QR kód na účet dodavatele
+      ...(sp.side === -1
+        ? [
+            { id: "pay", label: "@BANK:PayInvoice", icon: "money" as const, module: "bank", when: { field: "status", equals: "posted" }, input: { name: "paidDate", label: "@BANK:PaidDate", kind: "date" as const, default: "$today" as const } },
+            { id: "payQr", label: "@BANK:PayQr", module: "bank", when: { field: "status", equals: "posted" } },
+          ]
+        : []),
       ...(sp.side === 1
         ? [
             { id: "isdoc", label: "@TAX:Isdoc", download: true, bulk: true, module: "prt", group: "print" as const },
