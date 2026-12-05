@@ -8,7 +8,6 @@ import { Edts, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { createPartner } from "@/modules/gab/registry-lookup";
-import { nextPersonalNum } from "@/modules/hr/handlers";
 import { closeWorkItems } from "@/modules/wf/work";
 
 export const RegKind = defineEnum({
@@ -116,7 +115,6 @@ export async function createFromRegistration(data: DataApi, id: string, userId: 
     const emp =
       e ??
       (await data.create("hr.employee", {
-        personalNum: await nextPersonalNum(data),
         firstName: r.firstName,
         lastName: r.lastName,
         email: r.email,

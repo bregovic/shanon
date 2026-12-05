@@ -46,6 +46,8 @@ export const employee = defineObject({
     note: { edt: Edts.Notes },
   },
   titleField: "personalNum",
+  // osobní číslo z řady (ručně zadané zůstane) — stejné pro ruční založení, z adresáře i ze žádosti o přístup
+  numberSeq: { field: "personalNum", seq: "HREMPNUM" },
   list: ["personalNum", "name", "email", "position", "validFrom", "validTo", "active", "portalAccess", "portalLastLogin"],
   form: [
     { label: "@HR:Employee", fields: ["personalNum", "firstName", "lastName", "subjectId", "email", "phone", "position", "validFrom", "validTo", "active", "userId"] },
@@ -275,6 +277,7 @@ export default defineModule({
     { label: "@SYS:Setup", kind: "setup", items: [{ object: "hr.parameters" }] },
   ],
   numberSeqs: [
+    { code: "HREMPNUM", name: "@HR:Employees", format: "{####}", usedFor: "hr.employee" },
     { code: "HRCONTRACT", name: "@HR:Contracts", format: "KON{#####}", usedFor: "hr.contract" },
     { code: "HRTIMESHEET", name: "@HR:Timesheets", format: "VYK{YY}{#####}", usedFor: "hr.timesheet" },
     { code: "HREMP", name: "@HR:Employments", format: "PPV{#####}", usedFor: "hr.employment" },
@@ -289,7 +292,7 @@ export default defineModule({
       Employee: "Zaměstnanec",
       Employees: "Zaměstnanci",
       PersonalNum: "Osobní číslo",
-      PersonalNumHelp: "Písmena, číslice, tečka, pomlčka (do 20 znaků). Stejné číslo v jiné firmě = tentýž člověk s jedním přihlášením.",
+      PersonalNumHelp: "Nový zaměstnanec dostane další číslo z řady, lze ho přepsat: písmena, číslice, tečka, pomlčka (do 20 znaků). Stejné číslo v jiné firmě = tentýž člověk s jedním přihlášením.",
       EmployeeExists: "{name} už zaměstnance má.",
       FirstName: "Jméno",
       LastName: "Příjmení",
@@ -379,7 +382,7 @@ export default defineModule({
       Employee: "Employee",
       Employees: "Employees",
       PersonalNum: "Personal number",
-      PersonalNumHelp: "Letters, digits, dot, dash (up to 20). The same number in another company = the same person with one sign-in.",
+      PersonalNumHelp: "A new employee gets the next number from the sequence; it can be overwritten: letters, digits, dot, dash (up to 20). The same number in another company = the same person with one sign-in.",
       EmployeeExists: "{name} already has an employee.",
       FirstName: "First name",
       LastName: "Last name",

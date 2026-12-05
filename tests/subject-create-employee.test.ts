@@ -5,7 +5,7 @@ import { listRecords, runAction, saveRecord } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
 
 describe("adresář: založení zaměstnance a partnerů", () => {
-  it("zaměstnanec se dalším osobním číslem, dodavatel podle příznaku, opakovaně chyba", async () => {
+  it("zaměstnanec s osobním číslem z řady, dodavatel podle příznaku, opakovaně chyba", async () => {
     const client = createPrisma();
     const run = Date.now().toString(36);
     const T = (await provisionTenant(client, { code: `t-semp-${run}`, name: "S", adminEmail: `semp-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "hr", "ap"], company: { code: "S", name: "Spolek" } })).ctx;
@@ -13,7 +13,10 @@ describe("adresář: založení zaměstnance a partnerů", () => {
     const s = await saveRecord(T, "gab.subject", null, { name: "Jana Marie Nová", type: "person", email: "jana@spolek.cz" }, undefined, client);
     await runAction(T, "gab.subject", String(s.id), "createEmployee", client);
     const [e] = (await listRecords(T, "hr.employee", { filter: { subjectId: String(s.id) } }, client)).rows;
-    expect([e.personalNum, e.firstName, e.lastName, e.email, e.portalAccess]).toEqual(["0042", "Jana Marie", "Nová", "jana@spolek.cz", false]);
+    // osobní číslo z řady HREMPNUM (ručně zadané 0041 zůstalo, řada se mu vyhne až při shodě)
+    expect([e.personalNum, e.firstName, e.lastName, e.email, e.portalAccess]).toEqual(["0001", "Jana Marie", "Nová", "jana@spolek.cz", false]);
+    // ručně založený bez čísla dostane další z řady, stejně jako ze žádosti o přístup
+    expect((await saveRecord(T, "hr.employee", null, { firstName: "Petr", lastName: "Ruční" }, undefined, client)).personalNum).toBe("0002");
     await expect(runAction(T, "gab.subject", String(s.id), "createEmployee", client)).rejects.toMatchObject({ label: "@HR:EmployeeExists" });
 
     await runAction(T, "gab.subject", String(s.id), "createVendor", client);
