@@ -343,6 +343,17 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     defaultSort: { field: "invoiceDate", dir: "desc" },
     related: [{ object: "gl.trans", field: "voucherId", label: "@GL:VoucherLines", ref: "voucherId" }, { object: "tax.trans", field: "voucherId", label: "@TAX:VatShort", ref: "voucherId" }],
     lines: [{ object: id("invoiceLine"), field: "invoiceId", label: "@TAX:Lines" }],
+    // import faktur i s řádky (víc řádků = víc řádků souboru se stejnou hlavičkou); přijatá: opakovaný import
+    // podle dodavatele a jeho čísla dokladu nezdvojí (převod z jiného systému)
+    importLines: [
+      {
+        object: id("invoiceLine"),
+        field: "invoiceId",
+        fields: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxCodeId", "khItemCode", ...DIM_NAMES, ...(sp.side === -1 ? ["faAssetId", "faUse"] : [])],
+        match: ["description"],
+      },
+    ],
+    ...(sp.externalNum ? { importKey: [[partnerId, "externalNum"]] } : {}),
     actions: [
       // hromadně ze seznamu (vybrané faktury, každá zvlášť)
       { id: "post", label: "@GL:Post", when: { field: "status", equals: "draft" }, bulk: true },

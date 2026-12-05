@@ -4,6 +4,8 @@
  *
  *   npx tsx --conditions=react-server scripts/import-file.ts <tenant> <kód firmy> <objekt> <soubor> [--check] [--images=<složka>]
  *   npx tsx --conditions=react-server scripts/import-file.ts <tenant> <kód firmy> --ares     (sídla subjektů s IČO z ARES)
+ *
+ * --bez-workflow = import historických dokladů (převod z jiného systému) nespustí workflow (schválení, zaúčtování).
  */
 import "dotenv/config";
 import { existsSync, readFileSync } from "node:fs";
@@ -21,6 +23,7 @@ async function main() {
   const t = await client.sysTenant.findUniqueOrThrow({ where: { code: tenantCode }, include: { modules: true, users: { where: { role: "admin" }, take: 1 } } });
   const c = await withTenant(t.id, (tx) => tx.sysCompany.findFirstOrThrow({ where: { tenantId: t.id, code: companyCode } }), client);
   const modules = await companyModules(t.id, c.id, t.modules.map((m) => m.moduleId), client);
+  if (process.argv.includes("--bez-workflow")) modules.delete("wf");
   const ctx: Ctx = { tenantId: t.id, userId: t.users[0].id, companyId: c.id, role: "admin", perms: ADMIN, modules, extensions: new Set(), lang: "cs" };
 
   if (objectId === "--ares") {

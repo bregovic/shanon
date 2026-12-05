@@ -25,7 +25,7 @@ import { labelTable, registry } from "@/registry";
 import { can } from "@/core/security";
 import { extFields, forgetReads, getObject, handlersFor, inTenant, type Ctx, type Session } from "./data";
 import { imageMime, safeFileName } from "./docuref";
-import { defaultStorage, storageFor } from "./storage";
+import { defaultStorage, isLinkStorageId, linkConfig, storageFor } from "./storage";
 import { isXls, parseXls } from "./xls";
 import { unzipFiles, zipFiles } from "./zip";
 import { parsePragueDateTime, pragueParts } from "@/lib/prague";
@@ -304,6 +304,64 @@ export const norm = (s: string) =>
 
 const fieldLabel = (f: FieldDef, lang: Lang) => resolveLabel(labelTable, f.label ?? f.edt.label, lang);
 
+/**
+ * Sloupec „Přílohy (odkaz)“: soubory jiného systému jen odkazem (nic se nekopíruje), u každého objektu s přílohami.
+ * Hodnota = řádky `<úložiště>:<klíč> | <název souboru>` (úložiště jen ke čtení, `SHANON_LINK_<ÚLOŽIŠTĚ>_*` v prostředí);
+ * další odkaz i na navazujícím řádku souboru (řádky dokladu). Opakovaný import stejný odkaz nezdvojí.
+ */
+export const LINK_FIELD = "@links";
+const LINK_HEADERS = new Set(["prilohyodkaz", "prilohaodkaz", "prilohyodkazy", "attachmentlinks", "attachmentlink"]);
+const LINK_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  gif: "image/gif",
+  eml: "message/rfc822",
+  txt: "text/plain",
+  xml: "application/xml",
+  isdoc: "application/xml",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+export interface ImportLink {
+  storage: string;
+  key: string;
+  name: string;
+  mime: string;
+}
+
+/** Hodnota sloupce odkazů → odkazy; chybný řádek = text chyby. */
+export function parseLinks(raw: string): { links: ImportLink[]; error: string | null } {
+  const links: ImportLink[] = [];
+  for (const line of raw.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^([a-z][a-z0-9]{1,9}):([^|]+?)\s*(?:\|\s*(.+))?$/.exec(line);
+    if (!m || !isLinkStorageId(m[1])) return { links, error: line };
+    const key = m[2].trim();
+    const name = safeFileName((m[3] ?? key.split("/").pop() ?? key).trim());
+    const ext = name.split(".").pop()?.toLowerCase() ?? "";
+    links.push({ storage: m[1], key, name, mime: LINK_MIME[ext] ?? "application/octet-stream" });
+  }
+  return { links, error: null };
+}
+
+/** Odkazy k záznamu — jen ty, které ještě nemá (podle úložiště a klíče). */
+async function storeLinks(s: Session, objectId: string, recordId: string, links: ImportLink[]) {
+  if (!links.length) return;
+  const tenantId = s.ctx.tenantId;
+  const have = await s.tx.sysDocuRef.findMany({ where: { tenantId, objectId, recordId, kind: "file", storageKey: { in: links.map((l) => l.key) } }, select: { storage: true, storageKey: true } });
+  const seen = new Set(have.map((h) => `${h.storage}:${h.storageKey}`));
+  const fresh = links.filter((l) => !seen.has(`${l.storage}:${l.key}`) && seen.add(`${l.storage}:${l.key}`));
+  if (!fresh.length) return;
+  await s.tx.sysDocuRef.createMany({
+    data: fresh.map((l) => ({ tenantId, objectId, recordId, kind: "file", name: l.name, mime: l.mime, size: null, storage: l.storage, storageKey: l.key, createdBy: s.ctx.userId })),
+  });
+  await s.audit(objectId, recordId, "docuref", null, Object.fromEntries(fresh.map((l) => [`link:${l.storage}:${l.key}`, l.name])));
+}
+
 /** Sloupec → pole. Přednost má název pole, pak popisky, pak aliasy. */
 export function mapColumns(def: ObjectDef, headers: string[], lang: Lang, lines: LineColumn[] = []): ImportColumn[] {
   const keys = new Map<string, string>();
@@ -326,6 +384,11 @@ export function mapColumns(def: ObjectDef, headers: string[], lang: Lang, lines:
   }
   const used = new Set<string>();
   return headers.map((header) => {
+    if (LINK_HEADERS.has(norm(header)) && !keys.has(norm(header))) {
+      if (used.has(LINK_FIELD)) return { header, field: null, label: null, status: "ignored" as const };
+      used.add(LINK_FIELD);
+      return { header, field: LINK_FIELD, label: header, status: "mapped" as const };
+    }
     const lc = lineKeys.get(norm(header));
     if (lc && !keys.has(norm(header))) {
       const k = `${lc.idx}:${lc.name}`;
@@ -457,7 +520,7 @@ export async function importRecords(
   // odkazy omezené jiným polem (činnost podle kontraktu) až po ostatních — výběr mezi stejnými kódy podle řádku
   const mapped = columns
     .map((c, i) => ({ ...c, i }))
-    .filter((c) => c.status === "mapped" && c.child === undefined)
+    .filter((c) => c.status === "mapped" && c.child === undefined && c.field !== LINK_FIELD)
     .sort((a, b) => Number(!!def.fields[a.field!].lookupFilter) - Number(!!def.fields[b.field!].lookupFilter));
   if (!mapped.length) throw new UserError("@SYS:ImportNoColumns");
   const has = new Set(mapped.map((c) => c.field));
@@ -476,6 +539,21 @@ export async function importRecords(
   };
   // první datový řádek = řádek 2 souboru (pod hlavičkou)
   const lineNo = (i: number) => table.rows.indexOf(rows[i]) + 2;
+  // sloupec odkazů na soubory jiného systému (jen ke čtení)
+  const linkCol = columns.findIndex((c) => c.field === LINK_FIELD);
+  const rowLinks = (i: number): ImportLink[] | null => {
+    const raw = linkCol < 0 ? "" : (rows[i][linkCol] ?? "").trim();
+    if (!raw) return [];
+    const { links, error } = parseLinks(raw);
+    if (error) {
+      err(lineNo(i), columns[linkCol].header, t("@SYS:ImportLinkInvalid", { value: error }));
+      return null;
+    }
+    for (const st of new Set(links.map((l) => l.storage)))
+      if (!linkConfig(st) && !report.warnings.some((w) => w.column === columns[linkCol].header))
+        report.warnings.push({ row: lineNo(i), column: columns[linkCol].header, message: t("@SYS:ImportLinkNoStorage", { storage: st }) });
+    return links;
+  };
 
   // svázané záznamy (adresy, kontakty subjektu): řádek se stejnými hodnotami záznamu jako předchozí = další svázaný téhož záznamu
   const childCols = columns.map((c, i) => ({ ...c, i })).filter((c) => c.status === "mapped" && c.child !== undefined);
@@ -562,7 +640,8 @@ export async function importRecords(
                 if (f.edt.kind === "ref") {
                   const map = await lookup(f.edt.refObject!);
                   const code = raw.includes(" · ") ? raw.split(" · ")[0].trim() : raw;
-                  const id = map.get(norm(raw)) ?? map.get(norm(code));
+                  // účet zadaný syntetikou (491) = 491000 — jako u hlavičky
+                  const id = map.get(norm(raw)) ?? map.get(norm(code)) ?? (f.edt.refObject === "gl.account" && /^\d{3}$/.test(code) ? map.get(`${code}000`) : undefined);
                   if (!id) {
                     err(lineNo(i), c.header, t(id === null ? "@SYS:ImportAmbiguous" : "@SYS:ImportNotFound", { value: raw }));
                     bad = true;
@@ -611,6 +690,9 @@ export async function importRecords(
               await s.tx.$executeRawUnsafe("SAVEPOINT shanon_import_row");
               try {
                 await saveLines(i, last);
+                const more = rowLinks(i);
+                if (more === null) throw new LineFailed();
+                if (write) await storeLinks(s, objectId, String(last.id), more);
                 await s.tx.$executeRawUnsafe("RELEASE SAVEPOINT shanon_import_row");
               } catch (e) {
                 await s.tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT shanon_import_row");
@@ -665,6 +747,8 @@ export async function importRecords(
                 bad = true;
               } else values[c.field!] = v;
             }
+            const links = rowLinks(i);
+            if (links === null) bad = true;
             if (bad) continue;
 
             let existingId: string | null = null;
@@ -703,6 +787,7 @@ export async function importRecords(
               // obrázky jen při zápisu (kontrola nanečisto je jen ověří)
               if (write) for (const im of images) await storeImage(s, objectId, String(saved.id), im.field, saved[im.field] as string | null, im.file);
               await saveLines(i, saved);
+              if (write) await storeLinks(s, objectId, String(saved.id), links ?? []);
               await s.tx.$executeRawUnsafe("RELEASE SAVEPOINT shanon_import_row");
               last = saved;
               if (existingId) report.updated++;
