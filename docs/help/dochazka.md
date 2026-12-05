@@ -28,6 +28,8 @@ Pro výpomoc, OSVČ nebo lidi placené „mimo“ zvolte druh vztahu **Spoluprá
 
 Pracovník zapisuje práci v **Portálu**, agenda **Docházka a práce**: den, hodiny, kde, co dělal a fotky. Zápis nahradí, co v ten den už je; 0 hodin = ten den nepracoval. Pod formulářem vidí dny a hodiny za aktuální měsíc.
 
+Je-li pracovník zároveň dodavatelem (na kartě zaměstnance je **Subjekt** z adresáře, který má kartu dodavatele s IČO), nahrává v Portálu pod stejným přihlášením i své **faktury** a zálohy – jdou na jeho dodavatele, ne k proplacení.
+
 Po **uzávěrce měsíce** akce **Vyúčtovat spolupráci** připraví každému pracovníkovi koncept přijatého dokladu `VYK-<měsíc>-<osobní číslo>` (dny podle hodin dne nebo hodiny × sazba, řádek za kartu majetku). Pracovník musí mít dodavatele (na kartě zaměstnance **Vytvořit dodavatele**, tam i jeho bankovní účet pro platbu QR kódem). Opakované vyúčtování koncept přepíše, zaúčtovaný doklad nechá.
 
 ## Žádosti

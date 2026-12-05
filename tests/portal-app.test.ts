@@ -141,6 +141,18 @@ describe("aplikace Portál", () => {
     const [zam] = (await listRecords(T, "ap.postingProfile", { filter: { code: "ZAM" } }, client)).rows;
     expect(vendor.postingProfileId).toBe(zam.id);
     expect([apInv.docType, apInv.externalNum, apInv.description]).toEqual(["receipt", "P-991", "Parkoviště Centrum"]);
+
+    // zaměstnanec, který je zároveň dodavatelem (OSVČ): pod stejným přihlášením i faktura, ne na proplacení
+    expect((await portalAgendas(me, T.companyId!, client))!.agendas.map((a) => a.id)).not.toContain("invoice");
+    const osvc = await saveRecord(T, "gab.subject", null, { name: "Eva Malá – řemesla", type: "person", regNo: "87654321" }, undefined, client);
+    await runAction(T, "gab.subject", String(osvc.id), "createVendor", client);
+    await saveRecord(T, "hr.employee", String(emp.id), { subjectId: osvc.id }, undefined, client);
+    const ag3 = (await portalAgendas(me, T.companyId!, client))!;
+    expect(ag3.agendas.map((a) => a.id)).toContain("invoice");
+    const fi = await portalAppSubmit(me, { companyId: T.companyId!, agenda: "invoice", note: "Faktura za listopad", files: [{ name: "faktura.pdf", type: "application/pdf", data: pdf }] }, client);
+    expect(fi.ok).toBe(true);
+    const fdoc = (await listRecords(T, "int.document", { filter: { source: "app", senderNote: "Faktura za listopad" } }, client)).rows[0];
+    expect([fdoc.employeeId ?? null, fdoc.target, fdoc.paymentState]).toEqual([null, "apInvoice", "toPay"]);
   }, 180_000);
 
   it("dodavatel: odkaz jen pro známý e-mail, jen jeho firmy, odkaz platí jednou", async () => {

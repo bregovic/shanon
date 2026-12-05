@@ -10,6 +10,8 @@
  * převezmou) a má agendu Výkaz práce — hodiny, materiál a fotky / protokoly ke schválení (`fa.workReport`).
  * Zaměstnanec s platným vztahem má agendu Docházka a práce: den, hodiny, kde (karta z podmínek), co dělal, fotky
  * → `hr.attendance` (nahradí předvyplněný den; 0 h = nepracoval), přehled měsíce s počtem dnů / hodin.
+ * Zaměstnanec, jehož subjekt v adresáři je zároveň dodavatelem (OSVČ s IČO), má pod stejným přihlášením i agendy
+ * dodavatele povolené portálem (faktura, záloha…); doklad jde na dodavatele podle IČO z vytěžení, ne na proplacení.
  */
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -100,6 +102,15 @@ async function employeeWork(api: DataApi, identity: PortalIdentity, c: PortalCom
   };
 }
 
+/** Zaměstnanec, který je zároveň dodavatelem (jeho subjekt má kartu dodavatele mimo proplácení zaměstnanci). */
+async function employeeIsVendor(api: DataApi, identity: PortalIdentity, c: PortalCompany, modules: ReadonlySet<string>): Promise<boolean> {
+  if (identity.kind !== "employee" || !modules.has("ap")) return false;
+  const emp = await api.get("hr.employee", c.refId);
+  if (!emp?.subjectId) return false;
+  const vendors = await api.find("ap.vendor", { subjectId: emp.subjectId }, { take: 5 });
+  return vendors.some((v) => String(v.id) !== String(emp.vendorId ?? ""));
+}
+
 /** Karty majetku, ke kterým je dodavatel (kontakt portálu) přiřazený — jen nevyřazené. */
 async function vendorAssets(api: DataApi, identity: PortalIdentity, c: PortalCompany, modules: ReadonlySet<string>): Promise<PortalAsset[]> {
   if (identity.kind !== "vendor" || !modules.has("fa")) return [];
@@ -121,7 +132,7 @@ export async function portalAgendas(
   if (!c) return null;
   const ctx = await companyCtx(identity, c, client);
   const t = await getT("cs", identity.tenantId);
-  const [portal, assets, requests, work] = await inTenant(
+  const [portal, vAssets, requests, work, alsoVendor] = await inTenant(
     ctx,
     async (s) =>
       [
@@ -129,13 +140,16 @@ export async function portalAgendas(
         await vendorAssets(s.sys().api(), identity, c, ctx.modules),
         await employeeRequests(s.sys().api(), identity, c, ctx.modules, t),
         await employeeWork(s.sys().api(), identity, c, ctx.modules),
+        await employeeIsVendor(s.sys().api(), identity, c, ctx.modules),
       ] as const,
     client,
   );
   if (!portal) return null;
-  const ids: PortalAgenda[] =
-    identity.kind === "employee" ? ["receipt", "companyDoc"] : (["invoice", "advance", "order", "other"] as const).filter((k) => portal[`allow${k[0].toUpperCase()}${k.slice(1)}`] !== false);
-  if (assets.length) ids.push("workReport");
+  const vendorKinds = (["invoice", "advance", "order", "other"] as const).filter((k) => portal[`allow${k[0].toUpperCase()}${k.slice(1)}`] !== false);
+  const ids: PortalAgenda[] = identity.kind === "employee" ? ["receipt", "companyDoc", ...(alsoVendor ? vendorKinds.filter((k) => k !== "other") : [])] : [...vendorKinds];
+  if (vAssets.length) ids.push("workReport");
+  // zaměstnanec vybírá u dokladu dodavatele kartu z podmínek spolupráce
+  const assets = identity.kind === "employee" ? (alsoVendor ? (work?.assets ?? []) : []) : vAssets;
   if (requests) ids.unshift("request");
   if (work) ids.unshift("attendance");
   const key = (k: string) => k[0].toUpperCase() + k.slice(1);
