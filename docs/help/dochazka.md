@@ -17,6 +17,19 @@ U pracovního poměru se docházka vytváří sama ze smlouvy: každý pracovní
 
 DPP a DPČ plán nemají – skutečně odpracované hodiny zadejte do **Docházky** ručně (nebo žádostí s hodinami).
 
+## Spolupráce mimo pracovní poměr
+
+Pro výpomoc, OSVČ nebo lidi placené „mimo“ zvolte druh vztahu **Spolupráce**. V podmínkách vyplňte:
+
+- **Sazba** a **Sazba za** (den / hodinu),
+- **Kde (majetek)** – karta, na které se pracuje (docházka i vyúčtování ji převezmou),
+- **Účet nákladu** – prázdné = 518, práce placená soukromě = 491,
+- **Předvyplnit docházku** – pro toho, kdo chodí každý den: docházka se vytvoří podle pracovních dnů (svátek volno) a pracovník jen opraví, kdy nebyl nebo kolik hodin dělal. Hodinoví pracovníci si hodiny zapisují sami.
+
+Pracovník zapisuje práci v **Portálu**, agenda **Docházka a práce**: den, hodiny, kde, co dělal a fotky. Zápis nahradí, co v ten den už je; 0 hodin = ten den nepracoval. Pod formulářem vidí dny a hodiny za aktuální měsíc.
+
+Po **uzávěrce měsíce** akce **Vyúčtovat spolupráci** připraví každému pracovníkovi koncept přijatého dokladu `VYK-<měsíc>-<osobní číslo>` (dny podle hodin dne nebo hodiny × sazba, řádek za kartu majetku). Pracovník musí mít dodavatele (na kartě zaměstnance **Vytvořit dodavatele**, tam i jeho bankovní účet pro platbu QR kódem). Opakované vyúčtování koncept přepíše, zaúčtovaný doklad nechá.
+
 ## Žádosti
 
 Zaměstnanec podá žádost v **Portálu** (agenda Žádost – vidí i zbývající dovolenou) nebo ji zadá kdokoli v Zaměstnanci → **Žádosti**: dovolená, sick day, lékař, pracovní cesta, home office, náhradní volno, přesčas, neplacené volno. **Hodin za den** vyplňte jen u části dne (půlden dovolené, lékař 2 h); u přesčasu jsou povinné.

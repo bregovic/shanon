@@ -438,6 +438,58 @@ async function settleContractors(ctx: EventContext, p: RecordData) {
   return { message: [ctx.t("@HR:SettleDone", { n: String(n) }), ...warnings].join(" ") };
 }
 
+/** Den práce pracovníka (Portál): co nabídnout a co už je zapsané v měsíci. */
+export interface WorkDayInfo {
+  /** hodiny dne podle platné verze podmínek (předvyplnění) */
+  dayHours: number;
+  rateUnit: "day" | "hour" | null;
+  /** karty majetku z podmínek (kde se pracuje) */
+  assetIds: string[];
+  days: { date: string; hours: number; assetId: string | null; note: string | null }[];
+}
+
+/** Platný vztah ke dni: spolupráce / pracovní poměr, jinak první platný. */
+async function workEmploymentAt(data: DataApi, employeeId: string, date: string): Promise<RecordData | null> {
+  const emps = (await data.find("hr.employment", { employeeId, startDate: { lte: date } }, { take: 20 })).filter((e) => !e.endDate || String(e.endDate).slice(0, 10) >= date);
+  return emps.find((e) => e.kind === "contractor") ?? emps[0] ?? null;
+}
+
+/** Přehled práce zaměstnance za měsíc (RRRR-MM) — null = nemá platný vztah. */
+export async function workDayInfo(data: DataApi, employeeId: string, month: string): Promise<WorkDayInfo | null> {
+  const from = `${month}-01`;
+  const to = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const emp = await workEmploymentAt(data, employeeId, today < to ? today : to);
+  if (!emp) return null;
+  const [terms, rows] = await Promise.all([
+    data.find("hr.employmentTerms", { employmentId: emp.id }, { take: 100, orderBy: { validFrom: "asc" } }),
+    data.find("hr.attendance", { employmentId: emp.id, date: { gte: from, lte: to }, kind: { in: ["work", "overtime"] } }, { take: 200, orderBy: { date: "asc" } }),
+  ]);
+  const t = termsAt(terms, today) ?? terms[terms.length - 1] ?? null;
+  return {
+    dayHours: t ? dayHours(t) : 8,
+    rateUnit: t && Number(t.payRate) > 0 ? (t.rateUnit === "hour" ? "hour" : "day") : null,
+    assetIds: [...new Set(terms.map((x) => x.assetId).filter(Boolean).map(String))],
+    days: rows.map((r) => ({ date: String(r.date).slice(0, 10), hours: Number(r.hours ?? 0), assetId: (r.assetId as string) ?? null, note: (r.note as string) ?? null })),
+  };
+}
+
+/**
+ * Zápis dne práce pracovníkem (Portál): nahradí práci zapsanou v ten den (i předvyplněnou), 0 hodin = ten den
+ * nepracoval (práce se smaže). Uzavřený měsíc nejde. Vrací záznam docházky (null u 0 h).
+ */
+export async function recordWorkDay(data: DataApi, employeeId: string, w: { date: string; hours: number; assetId: string | null; note: string | null }): Promise<RecordData | null> {
+  await assertOpen(data, w.date);
+  const emp = await workEmploymentAt(data, employeeId, w.date);
+  if (!emp) throw new UserError("@HR:NoEmployment");
+  if (!(w.hours >= 0 && w.hours <= 24)) throw new UserError("@SYS:InvalidValue");
+  const same = await data.find("hr.attendance", { employmentId: emp.id, date: w.date, kind: "work" }, { take: 20 });
+  for (const r of same.slice(w.hours > 0 ? 1 : 0)) await data.remove("hr.attendance", String(r.id));
+  if (!(w.hours > 0)) return null;
+  const values = { hours: w.hours, assetId: w.assetId, note: w.note, source: "manual", start: null, end: null };
+  return same[0] ? data.update("hr.attendance", String(same[0].id), values) : data.create("hr.attendance", { employmentId: emp.id, employeeId, date: w.date, kind: "work", ...values });
+}
+
 /** Úloha: plán docházky na aktuální a příští měsíc pro platné vztahy (dny bez záznamu). */
 export async function attendanceJob(ctx: EventContext): Promise<string> {
   const from = today().slice(0, 8) + "01";

@@ -5,6 +5,7 @@
  * Poslední firma a agenda se nabídnou příště (server u přihlášeného + prohlížeč).
  * Dodavatel majetku vybere u dokladu kartu majetku; agenda Výkaz práce = hodiny, materiál a fotky na kartu.
  * Zaměstnanec podá žádost (dovolená, lékař, cesta…) se zůstatkem dovolené; příloha nepovinná.
+ * Docházka a práce: den, hodiny (předvyplněné podle podmínek), kde, co dělal, fotky; pod tím zapsané dny měsíce.
  */
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -214,6 +215,8 @@ export function PortalSetPassword({ tenant, token, login, minLength, L }: { tena
 }
 
 type Agenda = { id: string; label: string; hint: string };
+type WorkInfo = { dayHours: number; rateUnit: "day" | "hour" | null; assets: { id: string; label: string }[]; month: string; days: { date: string; hours: number; asset: string | null; note: string | null }[] };
+const today = () => new Date().toISOString().slice(0, 10);
 type Picked = { id: number; file: File; url: string | null };
 
 export function PortalApp(p: {
@@ -227,6 +230,7 @@ export function PortalApp(p: {
   limits: { maxFileMb: number; maxFiles: number };
   assets: { id: string; label: string }[];
   requests: { kinds: { id: string; label: string }[]; vacationLeft: number | null } | null;
+  work: WorkInfo | null;
   lastAgenda: string | null;
   L: PortalLabels;
 }) {
@@ -239,6 +243,8 @@ export function PortalApp(p: {
   const [assets, setAssets] = useState(p.assets);
   const [assetId, setAssetId] = useState("");
   const [requests, setRequests] = useState(p.requests);
+  const [workInfo, setWorkInfo] = useState(p.work);
+  const [att, setAtt] = useState({ date: today(), hours: p.work ? String(p.work.dayHours) : "", what: "", assetId: p.work?.assets.length === 1 ? p.work.assets[0].id : "" });
   const [req, setReq] = useState({ requestKind: "vacation", dateFrom: "", dateTo: "", hoursPerDay: "" });
   const [work, setWork] = useState({ workDate: new Date().toISOString().slice(0, 10), workDone: "", hours: "", material: "", amount: "" });
   const firstAgenda = (list: Agenda[], last: string | null) => (last && list.some((x) => x.id === last) ? last : list.length === 1 ? list[0].id : null);
@@ -270,8 +276,10 @@ export function PortalApp(p: {
 
   const isWork = agenda === "workReport";
   const isRequest = agenda === "request";
+  const isAtt = agenda === "attendance";
   const send = async () => {
-    if (!agenda || (!files.length && !isWork && !isRequest)) return;
+    if (!agenda || (!files.length && !isWork && !isRequest && !isAtt)) return;
+    if (isAtt && (!att.date || !att.hours.trim())) return setMsg({ intent: "error", text: L.AppAttMissing });
     if (isRequest && !req.dateFrom) return setMsg({ intent: "error", text: L.AppRequestMissing });
     if (isWork && (!assetId || !work.workDone.trim())) return setMsg({ intent: "error", text: L.AppWorkMissing });
     setBusy(true);
@@ -284,6 +292,12 @@ export function PortalApp(p: {
     if (assetId) fd.set("assetId", assetId);
     if (isWork) for (const [k, v] of Object.entries(work)) fd.set(k, v);
     if (isRequest) for (const [k, v] of Object.entries(req)) fd.set(k, v);
+    if (isAtt) {
+      fd.set("workDate", att.date);
+      fd.set("hours", att.hours);
+      fd.set("workDone", att.what);
+      if (att.assetId) fd.set("assetId", att.assetId);
+    }
     for (const f of files) fd.append("files", f.file, f.file.name);
     try {
       const r = await fetch(`/api/p/${p.tenant}/submit`, { method: "POST", body: fd });
@@ -298,6 +312,11 @@ export function PortalApp(p: {
         setNote("");
         if (isWork) setWork((w) => ({ ...w, workDone: "", hours: "", material: "", amount: "" }));
         if (isRequest) setReq((r) => ({ ...r, dateFrom: "", dateTo: "", hoursPerDay: "" }));
+        if (isAtt) {
+          setAtt((a) => ({ ...a, what: "" }));
+          const r2 = await portalAgendasAction(p.tenant, companyId);
+          if (r2.ok) setWorkInfo(r2.data.work);
+        }
         if (bad.length) setMsg({ intent: "error", text: bad.map((b) => `${b.name}: ${b.error}`).join(" · ") });
       }
     } catch {
@@ -317,6 +336,7 @@ export function PortalApp(p: {
     setLimits({ maxFileMb: r.data.maxFileMb, maxFiles: r.data.maxFiles });
     setAssets(r.data.assets);
     setRequests(r.data.requests);
+    setWorkInfo(r.data.work);
     setAssetId("");
   };
 
@@ -378,7 +398,7 @@ export function PortalApp(p: {
         <>
           <MessageBar intent="success">
             <MessageBarBody>
-              {isRequest ? `${L.AppRequestSent} ${[...new Set(sent)].join(", ")}` : isWork ? `${L.AppWorkSent} ${[...new Set(sent)].join(", ")}` : `${L.AppSent} ${sent.length ? `${L.AppSentDoc} ${sent.join(", ")}` : ""}`}
+              {isAtt ? `${L.AppAttSent} ${[...new Set(sent)].join(", ")}` : isRequest ? `${L.AppRequestSent} ${[...new Set(sent)].join(", ")}` : isWork ? `${L.AppWorkSent} ${[...new Set(sent)].join(", ")}` : `${L.AppSent} ${sent.length ? `${L.AppSentDoc} ${sent.join(", ")}` : ""}`}
             </MessageBarBody>
           </MessageBar>
           {msg && (
@@ -435,7 +455,35 @@ export function PortalApp(p: {
                   <Text size={200}>{L.AppAttachOptional}</Text>
                 </>
               )}
-              {assets.length > 0 && agenda !== "receipt" && agenda !== "companyDoc" && !isRequest && (
+              {isAtt && workInfo && (
+                <>
+                  <div className={s.row}>
+                    <Field label={L.AppWorkDate} required>
+                      <Input type="date" value={att.date} max={today()} onChange={(_, d) => setAtt((a) => ({ ...a, date: d.value }))} />
+                    </Field>
+                    <Field label={L.AppHours} required>
+                      <Input inputMode="decimal" value={att.hours} onChange={(_, d) => setAtt((a) => ({ ...a, hours: d.value }))} />
+                    </Field>
+                  </div>
+                  <Text size={200}>{L.AppAttHint}</Text>
+                  {workInfo.assets.length > 1 && (
+                    <Field label={L.AppAsset}>
+                      <Dropdown value={workInfo.assets.find((a) => a.id === att.assetId)?.label ?? L.AppAssetNone} selectedOptions={[att.assetId]} onOptionSelect={(_, d) => setAtt((a) => ({ ...a, assetId: d.optionValue ?? "" }))}>
+                        <Option value="">{L.AppAssetNone}</Option>
+                        {workInfo.assets.map((a) => (
+                          <Option key={a.id} value={a.id}>
+                            {a.label}
+                          </Option>
+                        ))}
+                      </Dropdown>
+                    </Field>
+                  )}
+                  <Field label={L.AppAttWhat}>
+                    <Textarea value={att.what} maxLength={200} resize="vertical" onChange={(_, d) => setAtt((a) => ({ ...a, what: d.value }))} />
+                  </Field>
+                </>
+              )}
+              {assets.length > 0 && agenda !== "receipt" && agenda !== "companyDoc" && !isRequest && !isAtt && (
                 <Field label={L.AppAsset} required={isWork}>
                   <Dropdown value={assets.find((a) => a.id === assetId)?.label ?? L.AppAssetNone} selectedOptions={[assetId]} onOptionSelect={(_, d) => setAssetId(d.optionValue ?? "")}>
                     {!isWork && <Option value="">{L.AppAssetNone}</Option>}
@@ -516,7 +564,7 @@ export function PortalApp(p: {
                   <MessageBarBody>{msg.text}</MessageBarBody>
                 </MessageBar>
               )}
-              <Button appearance="primary" size="large" className={s.big} disabled={busy || (!files.length && !isWork && !isRequest)} onClick={send}>
+              <Button appearance="primary" size="large" className={s.big} disabled={busy || (!files.length && !isWork && !isRequest && !isAtt)} onClick={send}>
                 {busy ? (
                   <>
                     <Spinner size="tiny" /> {L.AppSending}
@@ -525,6 +573,22 @@ export function PortalApp(p: {
                   L.AppSend
                 )}
               </Button>
+              {isAtt && workInfo && workInfo.days.length > 0 && (
+                <div>
+                  <Text weight="semibold">
+                    {L.AppAttMonth.replace("{days}", String(new Set(workInfo.days.map((d) => d.date)).size)).replace("{hours}", String(Math.round(workInfo.days.reduce((a, d) => a + d.hours, 0) * 100) / 100))}
+                  </Text>
+                  {[...workInfo.days].reverse().map((d, i) => (
+                    <div key={`${d.date}-${i}`} className={s.file} onClick={() => setAtt((a) => ({ ...a, date: d.date, hours: String(d.hours) }))} style={{ cursor: "pointer" }}>
+                      <Text weight="semibold">{`${Number(d.date.slice(8, 10))}. ${Number(d.date.slice(5, 7))}.`}</Text>
+                      <Text>{`${d.hours} h`}</Text>
+                      <Text className={s.grow} truncate wrap={false} size={200}>
+                        {[d.asset, d.note].filter(Boolean).join(" · ")}
+                      </Text>
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </>

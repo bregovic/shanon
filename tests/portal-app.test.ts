@@ -93,7 +93,21 @@ describe("aplikace Portál", () => {
     const start = `${new Date().getUTCFullYear()}-01-01`;
     const job = await saveRecord(T, "hr.employment", null, { employeeId: emp.id, kind: "full", startDate: start, manager: T.userId }, undefined, client);
     const ag2 = (await portalAgendas(me, T.companyId!, client))!;
-    expect(ag2.agendas[0].id).toBe("request");
+    expect(ag2.agendas.slice(0, 2).map((a) => a.id)).toEqual(["attendance", "request"]);
+    expect(ag2.work!.dayHours).toBe(8);
+
+    // docházka a práce: bez hodin ne, zápis nahradí den, 0 h = nepracoval
+    const day = new Date().toISOString().slice(0, 10);
+    const att = (hours: string, description = "") => portalAppSubmit(me, { companyId: T.companyId!, agenda: "attendance", note: "", files: [], work: { date: day, description, hours, material: "", amount: "" } }, client);
+    expect((await att("")).ok).toBe(false);
+    expect((await portalAppSubmit(me, { companyId: T.companyId!, agenda: "attendance", note: "", files: [], work: { date: "2999-01-01", description: "", hours: "8", material: "", amount: "" } }, client)).ok).toBe(false);
+    expect((await att("6,5", "Zdění")).ok).toBe(true);
+    expect((await att("7", "Omítky")).ok).toBe(true);
+    const work = async () => (await listRecords(T, "hr.attendance", { filter: { employeeId: String(emp.id), kind: "work" }, pageSize: 1000 }, client)).rows.filter((r) => String(r.date).startsWith(day));
+    expect((await work()).map((r) => [Number(r.hours), r.note, r.source])).toEqual([[7, "Omítky", "manual"]]);
+    expect((await portalAgendas(me, T.companyId!, client))!.work!.days.find((d) => d.date === day)).toMatchObject({ hours: 7, note: "Omítky" });
+    expect((await att("0")).ok).toBe(true);
+    expect(await work()).toEqual([]);
     expect(ag2.requests!.kinds.map((k) => k.id)).not.toContain("sickDay");
     expect(ag2.requests!.vacationLeft).toBe(160);
     const far = `${new Date().getUTCFullYear() + 1}-03-01`;
