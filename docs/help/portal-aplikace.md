@@ -20,6 +20,9 @@ zpracování → workflow). Adresa portálu organizace je `/p/<kód organizace>`
 1. **Integrace → [Dodavatelské portály](/int/portal)** – u portálu firmy v sekci *Aplikace Portál* zapněte
    **Dodavatelé v aplikaci Portál** a/nebo **Zaměstnanci v aplikaci Portál**. Platí i limity portálu (velikost a počet
    souborů, doklady za den) a jeho odpovědná osoba (dostává úkoly k dokladům).
+   Vzhled aplikace se bere z téhož portálu: **Nadpis** (místo „Portál“ v hlavičce), sekce *Vzhled* – logo, barva,
+   **Zobrazovat firmu** (vypnuté = aplikace název firmy neukazuje). Přihlašovací stránka organizace použije první
+   portál pro aplikaci, který má vlastní nadpis nebo vzhled.
 2. **Zaměstnanci → [Zaměstnanci](/hr/employee)** – karta s **osobním číslem**, jménem, e-mailem a úvazkem od–do.
    Stejné osobní číslo v jiné firmě = tentýž člověk s jedním přihlášením; v Portálu si firmu vybere.
    Tlačítko **Poslat pozvánku do Portálu** pošle odkaz na nastavení hesla (platí 7 dní).

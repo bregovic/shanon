@@ -110,11 +110,13 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 /** Vzhled z nastavení portálu; obrázky přes /api/portal/<adresa>/img/… (jen logo a pozadí portálu, ne jiné soubory). */
 export async function portalDesign(l: Loaded, tenant: string, token: string, client: PrismaClient = prisma): Promise<PortalDesign> {
-  const p = l.portal;
+  return designOf(l.portal, `/api/portal/${encodeURIComponent(tenant)}/${encodeURIComponent(token)}/img`, (l.portal.logo as string) || (await entityLogo(l, client)));
+}
+
+/** Vzhled ze záznamu portálu; `base` = adresa obrázků (logo, pozadí), `logoRef` = logo portálu nebo organizace. */
+function designOf(p: RecordData, base: string, logoRef: string | null): PortalDesign {
   const bgs = ["gradient", "solid", "photo", "light"] as const;
   const bg = (bgs as readonly string[]).includes(String(p.background)) ? (p.background as PortalDesign["background"]) : "gradient";
-  const logoRef = (p.logo as string) || (await entityLogo(l, client));
-  const base = `/api/portal/${encodeURIComponent(tenant)}/${encodeURIComponent(token)}/img`;
   return {
     accent: HEX.test(String(p.accentColor ?? "")) ? String(p.accentColor) : null,
     accent2: HEX.test(String(p.accent2Color ?? "")) ? String(p.accent2Color) : null,
@@ -149,6 +151,51 @@ export async function portalImage(tenant: string, token: string, kind: string, c
     if (e instanceof UserError) return null;
     throw e;
   }
+}
+
+/**
+ * Aplikace Portál (`/p/<kód>`) má vzhled, nadpis a zobrazení firmy z nastavení portálu firmy (Integrace → Portály).
+ * Přihlášení (firma ještě není známá) bere první portál organizace pro aplikaci s vlastním vzhledem / nadpisem.
+ * Obrázky přes `/api/p/<kód>/img/<portál>/<logo|bg>` — klíč portálu se do aplikace nedostane.
+ */
+export interface AppPortalView {
+  design: PortalDesign;
+  title: string;
+  companyName: string;
+}
+
+async function appPortalToken(tenantId: string, portalId: string | null, client: PrismaClient): Promise<string | null> {
+  const p = await withTenant(
+    tenantId,
+    async (tx) => {
+      const list = await (tx as unknown as { intPortal: { findMany(a: unknown): Promise<Record<string, unknown>[]> } }).intPortal.findMany({
+        where: { tenantId, active: true, OR: [{ appEmployees: true }, { appVendors: true }], ...(portalId ? { id: portalId } : {}) },
+        orderBy: { createdAt: "asc" },
+        take: 200,
+      });
+      const styled = (x: Record<string, unknown>) => !!(x.title || x.logo || x.accentColor || x.showCompany === false);
+      return list.find(styled) ?? list[0] ?? null;
+    },
+    client,
+  );
+  return p?.token ? String(p.token) : null;
+}
+
+export async function appPortalView(tenantId: string, tenantCode: string, portalId: string | null, client: PrismaClient = prisma): Promise<AppPortalView | null> {
+  if (portalId && !UUID.test(portalId)) return null;
+  const token = await appPortalToken(tenantId, portalId, client);
+  const l = token ? await loadPortal(tenantId, token, client) : null;
+  if (!l) return null;
+  const design = designOf(l.portal, `/api/p/${encodeURIComponent(tenantCode)}/img/${l.portal.id}`, (l.portal.logo as string) || (await entityLogo(l, client)));
+  return { design, title: String(l.portal.title ?? "").trim(), companyName: design.showCompany ? l.companyName : "" };
+}
+
+/** Logo / pozadí portálu aplikace (jen portál s aplikací). */
+export async function appPortalImage(tenantCode: string, portalId: string, kind: string, client: PrismaClient = prisma) {
+  if (!UUID.test(portalId) || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(tenantCode)) return null;
+  const t = await client.sysTenant.findUnique({ where: { code: tenantCode.toLowerCase() } });
+  const token = t ? await appPortalToken(t.id, portalId, client) : null;
+  return t && token ? portalImage(t.id, token, kind, client) : null;
 }
 
 const kindsOf = (p: RecordData): PortalKind[] =>

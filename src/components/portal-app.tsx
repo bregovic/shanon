@@ -32,6 +32,8 @@ import { Camera24Regular, Delete24Regular, DocumentArrowUp24Regular, Edit24Regul
 import { portalAgendasAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
+import { PortalTheme } from "./portal-theme";
+import type { PortalDesign } from "@/server/supplier-portal";
 import { PhotoEditor } from "./photo-editor";
 
 const useStyles = makeStyles({
@@ -57,13 +59,21 @@ const useStyles = makeStyles({
   hidden: { display: "none" },
 });
 
-function Shell({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
+/** Vzhled z nastavení portálu firmy (barvy, logo, nadpis); bez nastavení vzhled Shanonu. */
+export type PortalLook = { design: PortalDesign; title: string } | null;
+
+function Shell({ title, right, children, look }: { title: string; right?: React.ReactNode; children: React.ReactNode; look?: PortalLook }) {
+  const body = <ShellBody title={title} right={right} logo={look?.design.logo ?? null}>{children}</ShellBody>;
+  return look ? <PortalTheme design={look.design}>{body}</PortalTheme> : body;
+}
+
+function ShellBody({ title, right, children, logo }: { title: string; right?: React.ReactNode; children: React.ReactNode; logo: string | null }) {
   const s = useStyles();
   return (
     <div className={s.page}>
       <header className={s.header}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-header.png" alt="Shanon" className={s.logo} />
+        <img src={logo ?? "/logo-header.png"} alt="" className={s.logo} />
         <Text weight="semibold" size={400} className={s.grow} truncate wrap={false}>
           {title}
         </Text>
@@ -84,7 +94,7 @@ export function PortalNoTenant({ title, text }: { title: string; text: string })
   );
 }
 
-export function PortalLogin({ tenant, orgName, L, linkInvalid, initialTab }: { tenant: string; orgName: string; L: PortalLabels; linkInvalid?: boolean; initialTab: "employee" | "vendor" }) {
+export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab }: { tenant: string; orgName: string; look?: PortalLook; L: PortalLabels; linkInvalid?: boolean; initialTab: "employee" | "vendor" }) {
   const s = useStyles();
   const router = useRouter();
   const [tab, setTab] = useState<"employee" | "vendor">(initialTab);
@@ -105,7 +115,7 @@ export function PortalLogin({ tenant, orgName, L, linkInvalid, initialTab }: { t
   };
 
   return (
-    <Shell title={orgName ? `${L.AppTitle} · ${orgName}` : L.AppTitle} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
+    <Shell look={look} title={look?.title || (orgName ? `${L.AppTitle} · ${orgName}` : L.AppTitle)} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
       <TabList
         selectedValue={tab}
         onTabSelect={(_, d) => {
@@ -224,7 +234,7 @@ export function PortalApp(p: {
   kind: "employee" | "vendor";
   name: string;
   login: string;
-  companies: { id: string; name: string; display: string }[];
+  companies: { id: string; name: string; display: string; look: PortalLook }[];
   companyId: string;
   agendas: Agenda[];
   limits: { maxFileMb: number; maxFiles: number };
@@ -357,9 +367,10 @@ export function PortalApp(p: {
     </div>
   );
 
+  const look = p.companies.find((c) => c.id === companyId)?.look ?? null;
   if (editing)
     return (
-      <Shell title={L.AppEditPhoto} right={header}>
+      <Shell look={look} title={L.AppEditPhoto} right={header}>
         <PhotoEditor
           file={editing.file}
           L={{ rotate: L.AppRotate, enhance: L.AppEnhance, done: L.AppDone, cancel: L.AppRemove, reset: L.AppReset, hint: L.AppCornersHint }}
@@ -378,7 +389,7 @@ export function PortalApp(p: {
 
   const company = p.companies.find((c) => c.id === companyId);
   return (
-    <Shell title={L.AppTitle} right={header}>
+    <Shell look={look} title={look?.title || L.AppTitle} right={header}>
       <Text>{L.AppHello.replace("{name}", p.name)}</Text>
       {p.companies.length > 1 ? (
         <Field label={L.AppCompany}>
