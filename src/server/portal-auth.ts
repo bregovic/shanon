@@ -87,7 +87,8 @@ export async function identityCompanies(tenantId: string, kind: PortalKind, logi
       if (!cards.length) return [];
       const companyIds = [...new Set(cards.map((c) => String(c.companyId)))];
       const portals = await rows(tx, "intPortal").findMany({
-        where: { tenantId, companyId: { in: companyIds }, active: true, ...(kind === "employee" ? { appEmployees: true } : { appVendors: true }) },
+        // aplikace jen u portálů pro doklady (přihlášky, prezentace a displeje mají přepínače aplikace skryté)
+        where: { tenantId, companyId: { in: companyIds }, active: true, purpose: "documents", ...(kind === "employee" ? { appEmployees: true } : { appVendors: true }) },
         orderBy: { createdAt: "asc" },
       });
       const companies = await tx.sysCompany.findMany({ where: { tenantId, id: { in: companyIds } }, select: { id: true, name: true } });

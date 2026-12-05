@@ -169,7 +169,7 @@ async function appPortalToken(tenantId: string, portalId: string | null, client:
     tenantId,
     async (tx) => {
       const list = await (tx as unknown as { intPortal: { findMany(a: unknown): Promise<Record<string, unknown>[]> } }).intPortal.findMany({
-        where: { tenantId, active: true, OR: [{ appEmployees: true }, { appVendors: true }], ...(portalId ? { id: portalId } : {}) },
+        where: { tenantId, active: true, purpose: "documents", OR: [{ appEmployees: true }, { appVendors: true }], ...(portalId ? { id: portalId } : {}) },
         orderBy: { createdAt: "asc" },
         take: 200,
       });
