@@ -110,7 +110,9 @@ export async function createFromRegistration(data: DataApi, id: string, userId: 
     out = { object: "int.portalContact", id: String(contact.id) };
     await data.update("int.portalRegistration", id, { contactId: contact.id });
   } else {
-    const [e] = await data.find("hr.employee", { email: r.email }, { take: 1 });
+    // existující karta jen při shodě e-mailu i jména (stejný e-mail může mít víc lidí, např. při zkoušení)
+    const same = (x: RecordData) => clean(x.firstName).toLowerCase() === clean(r.firstName).toLowerCase() && clean(x.lastName).toLowerCase() === clean(r.lastName).toLowerCase();
+    const e = (await data.find("hr.employee", { email: r.email }, { take: 20 })).find(same);
     const emp =
       e ??
       (await data.create("hr.employee", {
