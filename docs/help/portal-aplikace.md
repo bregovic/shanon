@@ -23,6 +23,9 @@ zpracování → workflow). Adresa portálu organizace je `/p/<kód organizace>`
    Vzhled aplikace se bere z téhož portálu: **Nadpis** (místo „Portál“ v hlavičce), sekce *Vzhled* – logo, barva,
    **Zobrazovat firmu** (vypnuté = aplikace název firmy neukazuje). Přihlašovací stránka organizace použije první
    portál pro aplikaci, který má vlastní nadpis nebo vzhled.
+   **Adresa otevře aplikaci** = adresa portálu (i krátká `/<zkratka organizace>/<adresa portálu>`, např.
+   `/kral/pracovnici`) otevře přihlášení do aplikace s jeho vzhledem místo nahrání dokladů bez přihlášení – tu adresu
+   pak posílejte lidem. Zkratku organizace změníte v Organizaci (Veřejná adresa), adresu portálu u portálu.
 2. **Zaměstnanci → [Zaměstnanci](/hr/employee)** – karta s **osobním číslem**, jménem, e-mailem a úvazkem od–do.
    Stejné osobní číslo v jiné firmě = tentýž člověk s jedním přihlášením; v Portálu si firmu vybere.
    Tlačítko **Poslat pozvánku do Portálu** pošle odkaz na nastavení hesla (platí 7 dní).

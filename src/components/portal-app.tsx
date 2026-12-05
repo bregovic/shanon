@@ -121,7 +121,7 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab 
         onTabSelect={(_, d) => {
           setTab(d.value as "employee" | "vendor");
           // poslední záložka (zaměstnanec / dodavatel) se nabídne příště — čte ji server
-          document.cookie = `shanon_portal_tab=${String(d.value)}; path=/p/; max-age=31536000; samesite=lax`;
+          document.cookie = `shanon_portal_tab=${String(d.value)}; path=/; max-age=31536000; samesite=lax`;
           setMsg(null);
         }}
       >

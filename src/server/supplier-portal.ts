@@ -190,6 +190,15 @@ export async function appPortalView(tenantId: string, tenantCode: string, portal
   return { design, title: String(l.portal.title ?? "").trim(), companyName: design.showCompany ? l.companyName : "" };
 }
 
+/** Portál s „Adresa otevře aplikaci“: kód organizace a portál pro vzhled (null = běžná stránka portálu). */
+export async function appEntryOf(tenant: string, token: string, client: PrismaClient = prisma): Promise<{ tenantCode: string; portalId: string } | null> {
+  const l = await loadPortal(tenant, token, client);
+  const p = l?.portal;
+  if (!p || p.purpose !== "documents" || p.appEntry !== true || !(p.appEmployees || p.appVendors)) return null;
+  const t = await client.sysTenant.findUnique({ where: { id: l.ctx.tenantId }, select: { code: true } });
+  return t ? { tenantCode: t.code, portalId: String(p.id) } : null;
+}
+
 /** Logo / pozadí portálu aplikace (jen portál s aplikací). */
 export async function appPortalImage(tenantCode: string, portalId: string, kind: string, client: PrismaClient = prisma) {
   if (!UUID.test(portalId) || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(tenantCode)) return null;
