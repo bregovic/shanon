@@ -46,7 +46,7 @@ describe("aplikace Portál", () => {
   it("zaměstnanec: pozvánka, heslo, přihlášení, firmy, účtenka → dodavatel zaměstnance (ZAM)", async () => {
     vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 })); // registr / vytěžení mimo test
     const code = `t-pa-${run}`;
-    const T = (await provisionTenant(client, { code, name: "PortálApp", adminEmail: `pa-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "int", "hr"], company: { code: "A", name: "Alfa s.r.o." } })).ctx;
+    const T = (await provisionTenant(client, { code, name: "PortálApp", adminEmail: `pa-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "int", "hr", "bank"], company: { code: "A", name: "Alfa s.r.o." } })).ctx;
     // portál firmy pro aplikaci (zaměstnanci zapnutí)
     await saveRecord(T, "int.portal", null, { name: "Portál", appEmployees: true }, undefined, client);
     const emp = await saveRecord(T, "hr.employee", null, { personalNum: "e-007", firstName: "Eva", lastName: "Malá", email: `eva-${run}@test.local` }, undefined, client);
@@ -120,6 +120,11 @@ describe("aplikace Portál", () => {
     const ag2 = (await portalAgendas(me, T.companyId!, client))!;
     expect(ag2.agendas.slice(0, 2).map((a) => a.id)).toEqual(["attendance", "request"]);
     expect(ag2.work!.dayHours).toBe(8);
+    // způsoby úhrady: jen „Pro Portál“
+    expect(ag2.payMethods).toEqual([]);
+    await saveRecord(T, "bank.paymentMethod", null, { code: "REVOLUT", name: "Firemní karta", kind: "card", portal: true }, undefined, client);
+    await saveRecord(T, "bank.paymentMethod", null, { code: "GPAY", name: "Google Pay", kind: "card" }, undefined, client);
+    expect((await portalAgendas(me, T.companyId!, client))!.payMethods.map((m) => m.label)).toEqual(["Firemní karta"]);
 
     // docházka a práce: bez hodin ne, zápis nahradí den, 0 h = nepracoval
     const day = new Date().toISOString().slice(0, 10);

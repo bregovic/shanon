@@ -42,7 +42,7 @@ export interface PortalWork {
   calendar: { date: string; kind: string; label: string; hours: number; start: string | null; end: string | null; asset: string | null; address: string | null; note: string | null; planned: boolean }[];
 }
 
-/** Způsob úhrady dokladu zaměstnance: firemní karta / hotovost firmy (zaplaceno). */
+/** Způsob úhrady dokladu zaměstnance se zaškrtnutým „Pro Portál“ (firemní karta…) — doklad zaplacený tímto způsobem. */
 export interface PortalPayMethod {
   id: string;
   label: string;
@@ -157,7 +157,7 @@ export async function portalAgendas(
         await employeeRequests(s.sys().api(), identity, c, ctx.modules, t),
         await employeeWork(s.sys().api(), identity, c, ctx.modules, t),
         await employeeIsVendor(s.sys().api(), identity, c, ctx.modules),
-        identity.kind === "employee" && ctx.modules.has("bank") ? await s.sys().api().find("bank.paymentMethod", { kind: { in: ["card", "cash"] } }, { take: 50, orderBy: { code: "asc" } }) : [],
+        identity.kind === "employee" && ctx.modules.has("bank") ? await s.sys().api().find("bank.paymentMethod", { portal: true }, { take: 50, orderBy: { code: "asc" } }) : [],
       ] as const,
     client,
   );
