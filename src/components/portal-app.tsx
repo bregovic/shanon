@@ -24,8 +24,9 @@ import {
   Text,
   Textarea,
   tokens,
+  Link,
 } from "@fluentui/react-components";
-import { ArrowLeft24Regular, CalendarCancel24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
+import { Location20Regular, ArrowLeft24Regular, CalendarCancel24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
 import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
@@ -335,6 +336,16 @@ export function PortalSetPassword({ tenant, token, login, minLength, L, look }: 
 
 type Agenda = { id: string; label: string; hint: string };
 type WorkInfo = import("@/server/portal-app").PortalWork;
+/** Adresa místa práce s odkazem na mapu (navigace v telefonu). */
+function Place({ address, label }: { address: string; label?: string }) {
+  return (
+    <Link href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+      <Location20Regular />
+      {label ? `${label} · ${address}` : address}
+    </Link>
+  );
+}
+
 // den podle místního času zařízení (ne UTC — po půlnoci by „dnes“ byl včerejšek)
 const today = () => {
   const d = new Date();
@@ -625,9 +636,10 @@ export function PortalApp(p: {
             <Text weight="semibold">{dm(calDay)}</Text>
             {sel.length ? (
               sel.map((r, i) => (
-                <Text key={i}>
-                  {[r.label, r.hours ? `${r.hours} h` : "", r.start ? `${r.start}${r.end ? `–${r.end}` : ""}` : "", r.asset, r.note, r.planned ? `(${L.AppCalPlanned})` : ""].filter(Boolean).join(" · ")}
-                </Text>
+                <div key={i} style={{ display: "flex", flexDirection: "column" }}>
+                  <Text>{[r.label, r.hours ? `${r.hours} h` : "", r.start ? `${r.start}${r.end ? `–${r.end}` : ""}` : "", r.asset, r.note, r.planned ? `(${L.AppCalPlanned})` : ""].filter(Boolean).join(" · ")}</Text>
+                  {r.address && <Place address={r.address} />}
+                </div>
               ))
             ) : (
               <Text>{L.AppCalEmpty}</Text>
@@ -758,6 +770,10 @@ export function PortalApp(p: {
                   </Field>
                 )}
               </div>
+              {(() => {
+                const a = workInfo.assets.find((x) => x.id === att.assetId);
+                return a?.address ? <Place address={a.address} label={workInfo.assets.length > 1 ? undefined : a.label} /> : null;
+              })()}
               {workInfo.assets.length > 1 && (
                 <Field label={L.AppWhere}>
                   <Dropdown value={workInfo.assets.find((a) => a.id === att.assetId)?.label ?? L.AppAssetNone} selectedOptions={[att.assetId]} onOptionSelect={(_, d) => setAtt((a) => ({ ...a, assetId: d.optionValue ?? "" }))}>

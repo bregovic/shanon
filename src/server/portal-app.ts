@@ -39,7 +39,7 @@ export interface PortalWork {
   month: string;
   days: { date: string; hours: number; asset: string | null; note: string | null }[];
   /** kalendář měsíce: práce, svátky, nepřítomnost (`kind` = popisek druhu) */
-  calendar: { date: string; kind: string; label: string; hours: number; start: string | null; end: string | null; asset: string | null; note: string | null; planned: boolean }[];
+  calendar: { date: string; kind: string; label: string; hours: number; start: string | null; end: string | null; asset: string | null; address: string | null; note: string | null; planned: boolean }[];
 }
 
 /** Způsob úhrady dokladu zaměstnance: firemní karta / hotovost firmy (zaplaceno). */
@@ -72,6 +72,8 @@ async function companyCtx(identity: PortalIdentity, c: PortalCompany, client: Pr
 export interface PortalAsset {
   id: string;
   label: string;
+  /** adresa místa (Umístění na kartě majetku) — v Portálu s odkazem na mapu */
+  address?: string | null;
 }
 
 /** Žádosti zaměstnance v Portálu: nabízené druhy a zůstatek dovolené (hodiny) platného vztahu. */
@@ -101,13 +103,14 @@ async function employeeWork(api: DataApi, identity: PortalIdentity, c: PortalCom
   if (!info) return null;
   const ids = [...new Set([...info.assetIds, ...info.calendar.map((d) => d.assetId).filter((x): x is string => !!x)])];
   const assets = ids.length && modules.has("fa") ? await api.find("fa.asset", { id: { in: ids } }, { take: ids.length, orderBy: { assetNum: "asc" } }) : [];
-  const label = new Map(assets.map((a) => [String(a.id), `${a.assetNum} · ${a.name}`]));
+  const label = new Map(assets.map((a) => [String(a.id), String(a.name)]));
+  const address = new Map(assets.map((a) => [String(a.id), String(a.location ?? "").trim() || null]));
   return {
     dayHours: info.dayHours,
     rateUnit: info.rateUnit,
     dayStart: info.dayStart,
-    calendar: info.calendar.map((d) => ({ ...d, label: t(`@HR:Ak${d.kind[0].toUpperCase()}${d.kind.slice(1)}`), asset: d.assetId ? (label.get(d.assetId) ?? null) : null, assetId: undefined })),
-    assets: assets.filter((a) => info.assetIds.includes(String(a.id))).map((a) => ({ id: String(a.id), label: label.get(String(a.id))! })),
+    calendar: info.calendar.map((d) => ({ ...d, label: t(`@HR:Ak${d.kind[0].toUpperCase()}${d.kind.slice(1)}`), asset: d.assetId ? (label.get(d.assetId) ?? null) : null, address: d.assetId ? (address.get(d.assetId) ?? null) : null, assetId: undefined })),
+    assets: assets.filter((a) => info.assetIds.includes(String(a.id))).map((a) => ({ id: String(a.id), label: label.get(String(a.id))!, address: address.get(String(a.id)) ?? null })),
     month,
     days: info.days.map((d) => ({ date: d.date, hours: d.hours, asset: d.assetId ? (label.get(d.assetId) ?? null) : null, note: d.note })),
   };
