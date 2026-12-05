@@ -147,12 +147,29 @@ function tooMany(key: string, max: number) {
   return h.length > max;
 }
 
-/** Zaměstnanec: osobní číslo + heslo. Chyba = jedna obecná hláška (nic neprozradí). */
+/** Osobní čísla zaměstnanců s přístupem do Portálu podle e-mailu na kartě (přihlášení e-mailem). */
+async function employeeNumsByEmail(tenantId: string, email: string, client: PrismaClient): Promise<string[]> {
+  const nums = await withTenant(
+    tenantId,
+    async (tx) => (await rows(tx, "hrEmployee").findMany({ where: { tenantId, email: { equals: email, mode: "insensitive" }, active: true, portalAccess: true } })).map((e) => String(e.personalNum)),
+    client,
+  );
+  return [...new Set(nums)];
+}
+
+/** Zaměstnanec: osobní číslo (nebo e-mail z karty) + heslo. Chyba = jedna obecná hláška (nic neprozradí). */
 export async function employeeLogin(tenantCode: string, personalNum: string, password: string, ip: string, client: PrismaClient = prisma): Promise<void> {
   const tenant = await portalTenant(tenantCode, client);
   if (!tenant) throw new UserError("@INT:AppLoginFailed");
   if (tooMany(`emp:${tenant.id}:${ip}`, 30)) throw new UserError("@INT:AppTooMany");
-  const login = normLogin("employee", personalNum);
+  let login = normLogin("employee", personalNum);
+  if (personalNum.includes("@")) {
+    // e-mail: osobní číslo, jehož účet má heslo (stejný e-mail u víc karet = první s heslem)
+    const nums = (await employeeNumsByEmail(tenant.id, personalNum.trim(), client)).map((n) => normLogin("employee", n));
+    const accs = nums.length ? await client.sysPortalAccount.findMany({ where: { tenantId: tenant.id, kind: "employee", login: { in: nums }, passwordHash: { not: null } } }) : [];
+    if (!accs[0]) throw new UserError("@INT:AppLoginFailed");
+    login = accs[0].login;
+  }
   const acc = await client.sysPortalAccount.findUnique({ where: { tenantId_kind_login: { tenantId: tenant.id, kind: "employee", login } } });
   if (!acc || !acc.passwordHash) throw new UserError("@INT:AppLoginFailed");
   if (acc.lockedUntil && acc.lockedUntil > new Date()) throw new UserError("@INT:AppLocked", { minutes: String(Math.ceil((acc.lockedUntil.getTime() - Date.now()) / 60_000)) });
@@ -166,8 +183,8 @@ export async function employeeLogin(tenantCode: string, personalNum: string, pas
 }
 
 /**
- * Dodavatel: poslat přihlašovací odkaz — jen e-mailu z Kontaktů portálu. Neznámý e-mail: nic, bez chyby.
- * Vrací false jen při neplatném zápisu adresy.
+ * E-mail bez hesla: dodavatel (Kontakty portálu) dostane přihlašovací odkaz, zaměstnanec s tímto e-mailem na kartě
+ * odkaz na nastavení hesla (zapomenuté heslo). Neznámý e-mail: nic, bez chyby. Vrací false jen při neplatné adrese.
  */
 export async function requestVendorLink(tenantCode: string, email: string, ip: string, client: PrismaClient = prisma): Promise<boolean> {
   const e = email.trim().toLowerCase();
@@ -175,8 +192,11 @@ export async function requestVendorLink(tenantCode: string, email: string, ip: s
   const tenant = await portalTenant(tenantCode, client);
   if (!tenant || tooMany(`ip:${ip}`, 20) || tooMany(`mail:${tenant.id}:${e}`, 5)) return true;
   const companies = await identityCompanies(tenant.id, "vendor", e, client);
-  if (!companies.length) return true;
-  await sendLink(tenant.id, tenant.code, "vendor", e, companies, "login", client);
+  if (companies.length) await sendLink(tenant.id, tenant.code, "vendor", e, companies, "login", client);
+  for (const num of await employeeNumsByEmail(tenant.id, e, client)) {
+    const emp = await identityCompanies(tenant.id, "employee", num, client);
+    if (emp.length) await sendLink(tenant.id, tenant.code, "employee", num, emp, "invite", client);
+  }
   return true;
 }
 

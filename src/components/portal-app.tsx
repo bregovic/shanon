@@ -21,8 +21,6 @@ import {
   MessageBarBody,
   Option,
   Spinner,
-  Tab,
-  TabList,
   Text,
   Textarea,
   tokens,
@@ -161,13 +159,12 @@ export function PortalNoTenant({ title, text }: { title: string; text: string })
   );
 }
 
-export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab }: { tenant: string; orgName: string; look?: PortalLook; L: PortalLabels; linkInvalid?: boolean; initialTab: "employee" | "vendor" }) {
+export function PortalLogin({ tenant, orgName, look, L, linkInvalid }: { tenant: string; orgName: string; look?: PortalLook; L: PortalLabels; linkInvalid?: boolean; initialTab?: "employee" | "vendor" }) {
   const s = useStyles();
   const router = useRouter();
-  const [tab, setTab] = useState<"employee" | "vendor">(initialTab);
   const [num, setNum] = useState("");
   const [pw, setPw] = useState("");
-  const [email, setEmail] = useState("");
+  const linkOnly = num.includes("@") && !pw;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ intent: "error" | "success"; text: string } | null>(linkInvalid ? { intent: "error", text: L.AppLinkInvalid } : null);
 
@@ -252,59 +249,30 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab 
 
   return (
     <Shell look={look} title={look?.title || L.AppTitle} sub={orgName} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
-      <TabList
-        selectedValue={tab}
-        onTabSelect={(_, d) => {
-          setTab(d.value as "employee" | "vendor");
-          // poslední záložka (zaměstnanec / dodavatel) se nabídne příště — čte ji server
-          document.cookie = `shanon_portal_tab=${String(d.value)}; path=/; max-age=31536000; samesite=lax`;
-          setMsg(null);
-        }}
-      >
-        <Tab value="employee">{L.AppEmployee}</Tab>
-        <Tab value="vendor">{L.AppVendor}</Tab>
-      </TabList>
       {msg && (
         <MessageBar intent={msg.intent}>
           <MessageBarBody>{msg.text}</MessageBarBody>
         </MessageBar>
       )}
-      {tab === "employee" ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void go(() => portalEmployeeLoginAction(tenant, num, pw));
-          }}
-          style={{ display: "flex", flexDirection: "column", gap: 12 }}
-        >
-          <Text>{L.AppEmployeeHint}</Text>
-          <Field label={L.AppPersonalNum} required>
-            <Input value={num} onChange={(_, d) => setNum(d.value)} autoComplete="username" autoCapitalize="characters" className={s.big} />
-          </Field>
-          <Field label={L.AppPassword} required>
-            <Input type="password" value={pw} onChange={(_, d) => setPw(d.value)} autoComplete="current-password" className={s.big} />
-          </Field>
-          <Button appearance="primary" type="submit" disabled={busy || !num || !pw} className={s.big}>
-            {busy ? <Spinner size="tiny" /> : L.AppSignIn}
-          </Button>
-        </form>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void go(() => portalVendorLinkAction(tenant, email), L.AppLinkSent);
-          }}
-          style={{ display: "flex", flexDirection: "column", gap: 12 }}
-        >
-          <Text>{L.AppVendorHint}</Text>
-          <Field label={L.AppEmail} required>
-            <Input type="email" value={email} onChange={(_, d) => setEmail(d.value)} autoComplete="email" inputMode="email" className={s.big} />
-          </Field>
-          <Button appearance="primary" type="submit" disabled={busy || !email} className={s.big}>
-            {busy ? <Spinner size="tiny" /> : L.AppSendLink}
-          </Button>
-        </form>
-      )}
+      {/* jedno přihlášení: osobní číslo / e-mail + heslo; e-mail bez hesla = odkaz do e-mailu */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (linkOnly) void go(() => portalVendorLinkAction(tenant, num.trim()), L.AppLinkSent);
+          else void go(() => portalEmployeeLoginAction(tenant, num.trim(), pw));
+        }}
+        style={{ display: "flex", flexDirection: "column", gap: 12 }}
+      >
+        <Field label={L.AppLogin} required>
+          <Input value={num} onChange={(_, d) => setNum(d.value)} autoComplete="username" autoCapitalize="none" className={s.big} />
+        </Field>
+        <Field label={L.AppPassword} hint={num.includes("@") ? L.AppNoPasswordHint : undefined}>
+          <Input type="password" value={pw} onChange={(_, d) => setPw(d.value)} autoComplete="current-password" className={s.big} />
+        </Field>
+        <Button appearance="primary" type="submit" disabled={busy || !num.trim() || (!pw && !num.includes("@"))} className={s.big}>
+          {busy ? <Spinner size="tiny" /> : linkOnly ? L.AppSendLink : L.AppSignIn}
+        </Button>
+      </form>
       {regOpts && look?.portalId && (
         <Button appearance="subtle" onClick={() => (setMsg(null), setReg({ kind: regOpts.employee ? "employee" : "vendor" }))}>
           {L.AppRegister}

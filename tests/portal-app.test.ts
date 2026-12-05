@@ -89,6 +89,13 @@ describe("aplikace Portál", () => {
     await expect(employeeLogin(code, "e-007", "spatne", "1.1.1.1", client)).rejects.toMatchObject({ label: "@INT:AppLoginFailed" });
     await expect(employeeLogin(code, "neexistuje", "x", "1.1.1.1", client)).rejects.toMatchObject({ label: "@INT:AppLoginFailed" });
     await employeeLogin(code, "e-007", "heslo-eva-1", "1.1.1.1", client);
+    // jedno přihlášení: e-mail z karty místo osobního čísla; e-mail bez hesla = odkaz na nastavení hesla
+    await employeeLogin(code, `EVA-${run}@test.local`, "heslo-eva-1", "1.1.1.3", client);
+    await expect(employeeLogin(code, `eva-${run}@test.local`, "spatne", "1.1.1.3", client)).rejects.toMatchObject({ label: "@INT:AppLoginFailed" });
+    mails.length = 0;
+    expect(await requestVendorLink(code, `eva-${run}@test.local`, "1.1.1.3", client)).toBe(true);
+    expect(mails.map((m) => m.to)).toEqual([`eva-${run}@test.local`]);
+    expect(await employeeByToken(code, linkOf(mails[0].text), client)).toBe("E-007");
     expect((await portalIdentity(code, client))?.login).toBe("E-007");
     for (let i = 0; i < 5; i++) await employeeLogin(code, "e-007", "spatne", "1.1.1.2", client).catch(() => undefined);
     await expect(employeeLogin(code, "e-007", "heslo-eva-1", "1.1.1.2", client)).rejects.toMatchObject({ label: "@INT:AppLocked" });
