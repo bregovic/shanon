@@ -27,7 +27,7 @@ describe("docházka a žádosti", () => {
   it("výpočet plánu dne", () => {
     const emp = { kind: "full", startDate: "2026-01-01" };
     const terms = [{ validFrom: "2026-01-01", weeklyHours: 40, workDays: "12345", dayStart: "08:00", breakMinutes: 30 }];
-    expect(planDay(emp, terms, "2026-03-02", new Map())).toEqual({ kind: "work", hours: 8, start: "08:00", end: "16:30" });
+    expect(planDay(emp, terms, "2026-03-02", new Map())).toEqual({ kind: "work", hours: 8, start: "08:00", end: "16:30", assetId: null });
     expect(planDay(emp, terms, "2026-03-07", new Map())).toBeNull();
     expect(planDay(emp, terms, "2026-03-02", new Map([["2026-03-02", "Svátek"]]))).toMatchObject({ kind: "holiday", hours: 8 });
     expect(planDay({ ...emp, kind: "dpp" }, terms, "2026-03-02", new Map())).toBeNull();

@@ -20,6 +20,18 @@ export const EmploymentKind = defineEnum({
     { value: "dpp", label: "@HR:EkDpp", color: "informative" },
     { value: "dpc", label: "@HR:EkDpc", color: "informative" },
     { value: "statutory", label: "@HR:EkStatutory", color: "subtle" },
+    // spolupráce mimo pracovní poměr (OSVČ, výpomoc): sazba za den / hodinu, vyúčtování měsíce přijatým dokladem
+    { value: "contractor", label: "@HR:EkContractor", color: "important" },
+  ],
+});
+
+/** Jednotka sazby spolupráce. */
+export const RateUnit = defineEnum({
+  id: "HrRateUnit",
+  label: "@HR:RateUnit",
+  values: [
+    { value: "day", label: "@HR:RuDay" },
+    { value: "hour", label: "@HR:RuHour" },
   ],
 });
 
@@ -164,11 +176,23 @@ export const employmentTerms = defineObject({
     dayStart: { edt: TimeOfDay, label: "@HR:DayStart", default: "08:00" },
     breakMinutes: { edt: Edts.Int, label: "@HR:BreakMinutes", default: 30 },
     vacationWeeks: { edt: Weeks, default: 4 },
+    // předvyplnit docházku podle pracovních dnů i mimo pracovní poměr (výpomoc, která chodí denně)
+    planned: { edt: Edts.NoYes, label: "@HR:Planned", help: "@HR:PlannedHelp" },
+    // sazba spolupráce: vyúčtování měsíce = odpracované dny / hodiny × sazba
+    payRate: { edt: Edts.Price, label: "@HR:PayRate", help: "@HR:PayRateHelp" },
+    rateUnit: { edt: enumEdt(RateUnit), default: "day" },
+    // kde se pracuje (karta majetku) — docházka a vyúčtování ji převezmou
+    assetId: { edt: refEdt("fa.asset", "@HR:WorkAsset"), optionalRef: true, module: "fa" },
+    // účet nákladu vyúčtování (prázdné = 518); mimo podnikání např. 491 (účet individuálního podnikatele)
+    accountId: { edt: refEdt("gl.account", "@HR:PayAccount"), optionalRef: true, module: "gl", help: "@HR:PayAccountHelp" },
     note: { edt: Edts.Description },
   },
   titleField: "validFrom",
-  list: ["validFrom", "weeklyHours", "workDays", "dayStart", "breakMinutes", "vacationWeeks", "note"],
-  form: [{ label: "@SYS:General", fields: ["employmentId", "validFrom", "weeklyHours", "workDays", "dayStart", "breakMinutes", "vacationWeeks", "note"] }],
+  list: ["validFrom", "weeklyHours", "workDays", "dayStart", "breakMinutes", "vacationWeeks", "planned", "payRate", "rateUnit", "assetId", "note"],
+  form: [
+    { label: "@SYS:General", fields: ["employmentId", "validFrom", "weeklyHours", "workDays", "dayStart", "breakMinutes", "vacationWeeks", "planned", "note"] },
+    { label: "@HR:Pay", fields: ["payRate", "rateUnit", "assetId", "accountId"] },
+  ],
   unique: [["employmentId", "validFrom"]],
   defaultSort: { field: "validFrom", dir: "asc" },
 });
@@ -190,11 +214,12 @@ export const attendance = defineObject({
     end: { edt: TimeOfDay, label: "@HR:End" },
     source: { edt: enumEdt(AttSource), mandatory: true, default: "manual", readOnly: true },
     requestId: { edt: refEdt("hr.request", "@HR:Request"), readOnly: true },
+    assetId: { edt: refEdt("fa.asset", "@HR:WorkAsset"), optionalRef: true, module: "fa" },
     note: { edt: Edts.Description },
   },
   titleField: "date",
-  list: ["date", "employeeId", "employmentId", "kind", "hours", "start", "end", "source", "note"],
-  form: [{ label: "@SYS:General", fields: ["employmentId", "employeeId", "date", "kind", "hours", "start", "end", "source", "requestId", "note"] }],
+  list: ["date", "employeeId", "employmentId", "kind", "hours", "start", "end", "assetId", "source", "note"],
+  form: [{ label: "@SYS:General", fields: ["employmentId", "employeeId", "date", "kind", "hours", "start", "end", "assetId", "source", "requestId", "note"] }],
   indexes: [["employmentId", "date"], ["employeeId", "date"], ["requestId"]],
   defaultSort: { field: "date", dir: "desc" },
 });
@@ -252,14 +277,17 @@ export const attendancePeriod = defineObject({
     closedBy: { edt: Edts.User, label: "@HR:ClosedBy", readOnly: true },
     closedAt: { edt: Edts.DateTime, label: "@HR:ClosedAt", readOnly: true },
     pending: { edt: Edts.Int, label: "@HR:PendingRequests", readOnly: true },
+    settledAt: { edt: Edts.DateTime, label: "@HR:SettledAt", readOnly: true },
   },
   titleField: "period",
-  list: ["period", "status", "closedBy", "closedAt", "pending"],
-  form: [{ label: "@SYS:General", fields: ["period", "status", "closedBy", "closedAt", "pending"] }],
+  list: ["period", "status", "closedBy", "closedAt", "pending", "settledAt"],
+  form: [{ label: "@SYS:General", fields: ["period", "status", "closedBy", "closedAt", "pending", "settledAt"] }],
   unique: [["period"]],
   defaultSort: { field: "period", dir: "desc" },
   actions: [
     { id: "close", label: "@HR:ClosePeriod", icon: "done", when: { field: "status", equals: "open" } },
     { id: "reopen", label: "@HR:ReopenPeriod", icon: "unpost", when: { field: "status", equals: "closed" }, adminOnly: true },
+    // spolupráce se sazbou → koncept přijatého dokladu na dodavatele pracovníka (řádek za kartu majetku a sazbu)
+    { id: "settle", label: "@HR:Settle", icon: "post", module: "ap", when: { field: "status", equals: "closed" } },
   ],
 });

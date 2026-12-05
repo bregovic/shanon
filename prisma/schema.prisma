@@ -1609,6 +1609,7 @@ model GlAccount {
   whsParameters_lossAccount           WhsParameters[]        @relation("WhsParameters_lossAccount")
   whsParameters_gainAccount           WhsParameters[]        @relation("WhsParameters_gainAccount")
   whsParameters_scrapAccount          WhsParameters[]        @relation("WhsParameters_scrapAccount")
+  hrEmploymentTerms_account           HrEmploymentTerms[]    @relation("HrEmploymentTerms_account")
   faAssetType_assetAccount            FaAssetType[]          @relation("FaAssetType_assetAccount")
   faAssetType_accumAccount            FaAssetType[]          @relation("FaAssetType_accumAccount")
   faAssetType_inProgressAccount       FaAssetType[]          @relation("FaAssetType_inProgressAccount")
@@ -6452,6 +6453,11 @@ model HrEmploymentTerms {
   dayStart      String?  @default("08:00") @map("day_start") @db.VarChar(5)
   breakMinutes  Int?     @default(30) @map("break_minutes")
   vacationWeeks Decimal? @default(4) @map("vacation_weeks") @db.Decimal(5, 2)
+  planned       Boolean  @default(false)
+  payRate       Decimal? @map("pay_rate") @db.Decimal(18, 2)
+  rateUnit      String?  @default("day") @map("rate_unit") @db.VarChar(40)
+  assetId       String?  @map("asset_id") @db.Uuid
+  accountId     String?  @map("account_id") @db.Uuid
   note          String?  @db.VarChar(255)
   ext           Json     @default("{}")
   version       Int      @default(1)
@@ -6462,10 +6468,14 @@ model HrEmploymentTerms {
 
   company    SysCompany   @relation("HrEmploymentTerms_company", fields: [companyId], references: [id], onDelete: Restrict)
   employment HrEmployment @relation("HrEmploymentTerms_employment", fields: [employmentId], references: [id], onDelete: Restrict)
+  asset      FaAsset?     @relation("HrEmploymentTerms_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  account    GlAccount?   @relation("HrEmploymentTerms_account", fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, companyId, employmentId, validFrom])
   @@index([tenantId, companyId])
   @@index([employmentId])
+  @@index([assetId])
+  @@index([accountId])
   @@map("hr_employment_terms")
 }
 
@@ -6483,6 +6493,7 @@ model HrAttendance {
   end          String?  @db.VarChar(5)
   source       String   @default("manual") @db.VarChar(40)
   requestId    String?  @map("request_id") @db.Uuid
+  assetId      String?  @map("asset_id") @db.Uuid
   note         String?  @db.VarChar(255)
   ext          Json     @default("{}")
   version      Int      @default(1)
@@ -6495,11 +6506,13 @@ model HrAttendance {
   employment HrEmployment @relation("HrAttendance_employment", fields: [employmentId], references: [id], onDelete: Restrict)
   employee   HrEmployee?  @relation("HrAttendance_employee", fields: [employeeId], references: [id], onDelete: Restrict)
   request    HrRequest?   @relation("HrAttendance_request", fields: [requestId], references: [id], onDelete: Restrict)
+  asset      FaAsset?     @relation("HrAttendance_asset", fields: [assetId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([employmentId])
   @@index([employeeId])
   @@index([requestId])
+  @@index([assetId])
   @@index([tenantId, companyId, employmentId, date])
   @@index([tenantId, companyId, employeeId, date])
   @@index([tenantId, companyId, requestId])
@@ -6555,6 +6568,7 @@ model HrAttendancePeriod {
   closedBy  String?   @map("closed_by") @db.VarChar(36)
   closedAt  DateTime? @map("closed_at")
   pending   Int?
+  settledAt DateTime? @map("settled_at")
   ext       Json      @default("{}")
   version   Int       @default(1)
   createdAt DateTime  @default(now()) @map("created_at")
@@ -6748,6 +6762,8 @@ model FaAsset {
   vendor                   ApVendor?            @relation("FaAsset_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   apInvoiceLine_faAsset    ApInvoiceLine[]      @relation("ApInvoiceLine_faAsset")
   intDocument_faAsset      IntDocument[]        @relation("IntDocument_faAsset")
+  hrEmploymentTerms_asset  HrEmploymentTerms[]  @relation("HrEmploymentTerms_asset")
+  hrAttendance_asset       HrAttendance[]       @relation("HrAttendance_asset")
   faAsset_parent           FaAsset[]            @relation("FaAsset_parent")
   faBook_asset             FaBook[]             @relation("FaBook_asset")
   faTrans_asset            FaTrans[]            @relation("FaTrans_asset")

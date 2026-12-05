@@ -10,6 +10,7 @@ import { UserError, type DataApi, type EventContext, type ObjectHandlers, type R
 import { companyHolidays } from "@/modules/gab/holidays";
 import { addDays, holidaysInYear } from "@/lib/holidays";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
+import { postingAccount } from "@/modules/gl/setup";
 
 const PLANNED = new Set(["full", "part"]);
 /** druhy, které nahradí plán dne (přesčas se přidává k práci) */
@@ -42,16 +43,24 @@ export function shiftEnd(start: string, hours: number, breakMin: number): string
 }
 
 /** Plán dne podle smlouvy: práce, svátek, nebo nic (volný den, mimo vztah, dohoda). */
-export function planDay(emp: RecordData, terms: RecordData[], date: string, holidays: Map<string, string>): { kind: "work" | "holiday"; hours: number; start: string | null; end: string | null } | null {
-  if (!PLANNED.has(String(emp.kind))) return null;
+export function planDay(
+  emp: RecordData,
+  terms: RecordData[],
+  date: string,
+  holidays: Map<string, string>,
+): { kind: "work" | "holiday"; hours: number; start: string | null; end: string | null; assetId: string | null } | null {
   if (date < String(emp.startDate).slice(0, 10) || (emp.endDate && date > String(emp.endDate).slice(0, 10))) return null;
   const t = termsAt(terms, date);
-  if (!t || !String(t.workDays ?? "").includes(String(weekday(date)))) return null;
+  // plán: pracovní poměr vždy, jinak jen s předvyplněním ve verzi podmínek (výpomoc, která chodí denně)
+  if (!t || !(PLANNED.has(String(emp.kind)) || t.planned === true)) return null;
+  if (!String(t.workDays ?? "").includes(String(weekday(date)))) return null;
   const hours = dayHours(t);
   if (!(hours > 0)) return null;
-  if (holidays.has(date)) return { kind: "holiday", hours, start: null, end: null };
+  const assetId = (t.assetId as string) ?? null;
+  // svátek: pracovní poměr ho má jako placený den, spolupráce v něm nepracuje
+  if (holidays.has(date)) return PLANNED.has(String(emp.kind)) ? { kind: "holiday", hours, start: null, end: null, assetId: null } : null;
   const start = (t.dayStart as string) || null;
-  return { kind: "work", hours, start, end: start ? shiftEnd(start, hours, Number(t.breakMinutes ?? 0)) : null };
+  return { kind: "work", hours, start, end: start ? shiftEnd(start, hours, Number(t.breakMinutes ?? 0)) : null, assetId };
 }
 
 /** Svátky země firmy v rozmezí (modul Adresář vypnutý = bez svátků). */
@@ -77,7 +86,8 @@ const endOfNextMonth = (date: string) => {
 
 /** Vygeneruje plán docházky vztahů v [from, to] pro dny bez záznamu. Vrací počet nových záznamů. */
 export async function generateAttendance(data: DataApi, employments: RecordData[], from: string, to: string): Promise<number> {
-  const planned = employments.filter((e) => PLANNED.has(String(e.kind)));
+  // pracovní poměr vždy, ostatní podle verze podmínek (planDay)
+  const planned = employments;
   if (!planned.length || from > to) return 0;
   const ids = planned.map((e) => String(e.id));
   const [terms, existing, holidays, closed] = await Promise.all([
@@ -94,7 +104,7 @@ export async function generateAttendance(data: DataApi, employments: RecordData[
       if (have.has(`${e.id}|${d}`) || closed.has(d.slice(0, 7))) continue;
       const p = planDay(e, own, d, holidays);
       if (!p) continue;
-      await data.create("hr.attendance", { employmentId: e.id, employeeId: e.employeeId, date: d, kind: p.kind, hours: p.hours, start: p.start, end: p.end, source: "plan" });
+      await data.create("hr.attendance", { employmentId: e.id, employeeId: e.employeeId, date: d, kind: p.kind, hours: p.hours, start: p.start, end: p.end, source: "plan", ...(p.assetId ? { assetId: p.assetId } : {}) });
       n++;
     }
   }
@@ -224,6 +234,9 @@ export const attendanceHandlers: Record<string, ObjectHandlers> = {
       // výchozí verze podmínek od nástupu (plný úvazek 40 h, zkrácený 20 h); dohody plán nemají
       if (PLANNED.has(String(e.kind)) && !(await ctx.data.find("hr.employmentTerms", { employmentId: e.id }, { take: 1 })).length)
         await ctx.data.create("hr.employmentTerms", { employmentId: e.id, validFrom: e.startDate, weeklyHours: e.kind === "part" ? 20 : 40, workDays: "12345", dayStart: "08:00", breakMinutes: 30, vacationWeeks: 4 });
+      // spolupráce: verze bez dovolené, sazba za den; předvyplnění a sazbu doplní uživatel
+      if (e.kind === "contractor" && !(await ctx.data.find("hr.employmentTerms", { employmentId: e.id }, { take: 1 })).length)
+        await ctx.data.create("hr.employmentTerms", { employmentId: e.id, validFrom: e.startDate, weeklyHours: 40, workDays: "12345", dayStart: "07:00", breakMinutes: 30, vacationWeeks: 0, rateUnit: "day" });
       await recalcVacation(ctx.data, (await ctx.data.get("hr.employment", String(e.id)))!);
     },
     actions: {
@@ -342,12 +355,88 @@ export const attendanceHandlers: Record<string, ObjectHandlers> = {
         await generateAttendance(ctx.data, emps, from, to);
         await ctx.data.update("hr.attendancePeriod", String(p.id), { status: "closed", closedBy: ctx.userId, closedAt: new Date().toISOString(), pending: 0 });
       },
+      settle: (ctx, p) => settleContractors(ctx, p),
       async reopen(ctx, p) {
         await ctx.data.update("hr.attendancePeriod", String(p.id), { status: "open", closedBy: null, closedAt: null });
       },
     },
   },
 };
+
+/**
+ * Vyúčtování spolupráce za uzavřený měsíc: odpracované dny (hodiny / hodiny dne) nebo hodiny × sazba platné verze
+ * podmínek → koncept přijatého dokladu na dodavatele pracovníka, řádek za kartu majetku a sazbu. Opakování koncept
+ * přepíše (číslo dokladu VYK-<měsíc>-<osobní číslo>), zaúčtovaný doklad nechá.
+ */
+async function settleContractors(ctx: EventContext, p: RecordData) {
+  const data = ctx.data;
+  const period = String(p.period);
+  const from = `${period}-01`;
+  const to = new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const emps = (await data.find("hr.employment", { kind: "contractor", startDate: { lte: to } }, { take: 10000 })).filter((e) => !e.endDate || String(e.endDate).slice(0, 10) >= from);
+  const ids = emps.map((e) => String(e.id));
+  if (!ids.length) return { message: ctx.t("@HR:SettleDone", { n: "0" }) };
+  const [terms, rows, employees, assets, p0] = await Promise.all([
+    data.find("hr.employmentTerms", { employmentId: { in: ids } }, { take: 10000, orderBy: { validFrom: "asc" } }),
+    data.find("hr.attendance", { employmentId: { in: ids }, date: { gte: from, lte: to }, kind: { in: ["work", "overtime"] } }, { take: 100000 }),
+    data.find("hr.employee", { id: { in: [...new Set(emps.map((e) => String(e.employeeId)))] } }, { take: 10000 }),
+    ctx.modules?.has("fa") === false ? Promise.resolve([] as RecordData[]) : data.find("fa.asset", {}, { take: 10000 }).catch(() => [] as RecordData[]),
+    data.find("tax.taxCode", { code: "P0" }, { take: 1 }),
+  ]);
+  const empOf = new Map(employees.map((x) => [String(x.id), x]));
+  const assetName = new Map(assets.map((a) => [String(a.id), String(a.name)]));
+  const cost = await postingAccount(data, "518");
+  const warnings: string[] = [];
+  let n = 0;
+  for (const e of emps) {
+    const own = terms.filter((t) => t.employmentId === e.id);
+    // řádky: karta × sazba × jednotka
+    const groups = new Map<string, { assetId: string | null; accountId: string | null; rate: number; unit: string; qty: number }>();
+    for (const r of rows.filter((x) => x.employmentId === e.id)) {
+      const t = termsAt(own, String(r.date).slice(0, 10));
+      if (!t || !(Number(t.payRate) > 0)) continue;
+      const unit = String(t.rateUnit ?? "day");
+      const qty = unit === "hour" ? Number(r.hours ?? 0) : dayHours(t) > 0 ? Number(r.hours ?? 0) / dayHours(t) : 1;
+      const assetId = (r.assetId as string) ?? (t.assetId as string) ?? null;
+      const accountId = (t.accountId as string) ?? cost;
+      const k = `${assetId}|${t.payRate}|${unit}|${accountId}`;
+      const g = groups.get(k) ?? { assetId, accountId, rate: Number(t.payRate), unit, qty: 0 };
+      g.qty += qty;
+      groups.set(k, g);
+    }
+    if (!groups.size) continue;
+    const emp = empOf.get(String(e.employeeId));
+    if (!emp?.vendorId) {
+      warnings.push(ctx.t("@HR:SettleNoVendor", { name: String(emp?.name ?? emp?.personalNum ?? "") }));
+      continue;
+    }
+    const externalNum = `VYK-${period}-${emp.personalNum}`;
+    const [inv0] = await data.find("ap.invoice", { vendorId: emp.vendorId, externalNum }, { take: 1 });
+    if (inv0 && inv0.status !== "draft") {
+      warnings.push(ctx.t("@HR:SettlePosted", { num: externalNum }));
+      continue;
+    }
+    const inv =
+      inv0 ??
+      (await data.create("ap.invoice", { vendorId: emp.vendorId, externalNum, docType: "invoice", invoiceDate: to, taxDate: to, dueDate: to, description: ctx.t("@HR:SettleTitle", { period }) }));
+    for (const l of await data.find("ap.invoiceLine", { invoiceId: inv.id }, { take: 1000 })) await data.remove("ap.invoiceLine", String(l.id));
+    for (const g of groups.values()) {
+      const qty = Math.round(g.qty * 100) / 100;
+      await data.create("ap.invoiceLine", {
+        invoiceId: inv.id,
+        description: ctx.t("@HR:SettleLine", { period, asset: g.assetId && assetName.has(g.assetId) ? ` · ${assetName.get(g.assetId)}` : "", qty: String(qty), unit: ctx.t(g.unit === "hour" ? "@HR:UnitHours" : "@HR:UnitDays"), rate: String(g.rate) }),
+        qty: String(qty),
+        unitPrice: String(g.rate),
+        ...(g.accountId ? { expenseAccountId: g.accountId } : {}),
+        ...(p0[0] ? { taxCodeId: p0[0].id } : {}),
+        ...(g.assetId ? { faAssetId: g.assetId, faUse: "acquisition" } : {}),
+      });
+    }
+    n++;
+  }
+  await data.update("hr.attendancePeriod", String(p.id), { settledAt: new Date().toISOString() });
+  return { message: [ctx.t("@HR:SettleDone", { n: String(n) }), ...warnings].join(" ") };
+}
 
 /** Úloha: plán docházky na aktuální a příští měsíc pro platné vztahy (dny bez záznamu). */
 export async function attendanceJob(ctx: EventContext): Promise<string> {
