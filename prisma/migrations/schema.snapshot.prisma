@@ -5163,6 +5163,8 @@ model IntPortal {
   responsible      String?  @db.VarChar(36)
   appVendors       Boolean  @default(true) @map("app_vendors")
   appEmployees     Boolean  @default(false) @map("app_employees")
+  appName          String?  @map("app_name") @db.VarChar(255)
+  appShowName      Boolean  @default(true) @map("app_show_name")
   logo             String?  @db.VarChar(36)
   logoBadge        String   @default("none") @map("logo_badge") @db.VarChar(40)
   logoSize         String   @default("medium") @map("logo_size") @db.VarChar(40)

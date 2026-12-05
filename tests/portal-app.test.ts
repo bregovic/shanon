@@ -27,7 +27,7 @@ vi.mock("@/server/system-mail", async (orig) => ({
 import { createPrisma } from "@/server/db";
 import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
+import { consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, portalLoginName, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
 import { portalAgendas, portalAppSubmit } from "@/server/portal-app";
 import { applyExtraction } from "@/modules/int/documents";
 import type { OcrResult } from "@/modules/int/ocr";
@@ -65,6 +65,14 @@ describe("aplikace Portál", () => {
     expect(await employeeByToken(code, token, client)).toBeNull();
     const id = (await portalIdentity(code, client))!;
     expect([id.kind, id.login, id.name, id.companies.map((c) => c.companyName)]).toEqual(["employee", "E-007", "Eva Malá", ["Alfa s.r.o."]]);
+    // název v aplikaci: výchozí název firmy, vlastní název, nebo nic
+    expect(id.companies[0].displayName).toBe("Alfa s.r.o.");
+    expect(await portalLoginName(T.tenantId, "Org", client)).toBe("Org");
+    const [pApp] = (await listRecords(T, "int.portal", { filter: { appEmployees: true } }, client)).rows;
+    await saveRecord(T, "int.portal", String(pApp.id), { appName: "Stavba" }, undefined, client);
+    expect([await portalLoginName(T.tenantId, "Org", client), (await portalIdentity(code, client))!.companies[0].displayName]).toEqual(["Stavba", "Stavba"]);
+    await saveRecord(T, "int.portal", String(pApp.id), { appShowName: false }, undefined, client);
+    expect([await portalLoginName(T.tenantId, "Org", client), (await portalIdentity(code, client))!.companies[0].displayName]).toEqual(["", ""]);
 
     // přihlášení: špatné heslo → obecná hláška, 5× → zámek; správné po odemčení projde
     jar.clear();

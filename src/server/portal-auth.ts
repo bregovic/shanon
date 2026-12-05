@@ -37,6 +37,8 @@ const normLogin = (kind: PortalKind, login: string) => (kind === "vendor" ? logi
 export interface PortalCompany {
   companyId: string;
   companyName: string;
+  /** název firmy v aplikaci podle nastavení portálu ("" = nezobrazovat) */
+  displayName: string;
   portalId: string;
   /** karta zaměstnance / kontakt dodavatele v této firmě */
   refId: string;
@@ -59,6 +61,18 @@ type Rows = { findMany(a: unknown): Promise<Record<string, unknown>[]> };
 const rows = (tx: Tx, model: "hrEmployee" | "intPortalContact" | "intPortal") => (tx as unknown as Record<string, Rows>)[model];
 
 /** Tenant podle kódu z adresy /p/<kód>. */
+/** Název organizace na přihlášení do aplikace Portál podle nastavení portálů ("" = nezobrazovat). */
+export async function portalLoginName(tenantId: string, fallback: string, client: PrismaClient = prisma): Promise<string> {
+  const portals = await withTenant(
+    tenantId,
+    (tx) => rows(tx, "intPortal").findMany({ where: { tenantId, active: true, OR: [{ appEmployees: true }, { appVendors: true }] }, orderBy: { createdAt: "asc" } }),
+    client,
+  );
+  if (portals.length && portals.every((p) => p.appShowName === false)) return "";
+  const named = [...new Set(portals.filter((p) => p.appShowName !== false && String(p.appName ?? "").trim()).map((p) => String(p.appName).trim()))];
+  return named.length === 1 ? named[0] : fallback;
+}
+
 export async function portalTenant(code: string, client: PrismaClient = prisma) {
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(code)) return null;
   const t = await client.sysTenant.findUnique({ where: { code: code.toLowerCase() }, include: { modules: true } });
@@ -95,7 +109,8 @@ export async function identityCompanies(tenantId: string, kind: PortalKind, logi
         const p = portals.find((x) => x.companyId === c.companyId);
         const co = companies.find((x) => x.id === c.companyId);
         if (!p || !co) return [];
-        return [{ companyId: co.id, companyName: co.name, portalId: String(p.id), refId: String(c.id), name: String((kind === "employee" ? c.name : c.name || c.email) ?? ""), email: (c.email as string) ?? null }];
+        const displayName = p.appShowName === false ? "" : String(p.appName ?? "").trim() || co.name;
+        return [{ companyId: co.id, companyName: co.name, displayName, portalId: String(p.id), refId: String(c.id), name: String((kind === "employee" ? c.name : c.name || c.email) ?? ""), email: (c.email as string) ?? null }];
       });
     },
     client,

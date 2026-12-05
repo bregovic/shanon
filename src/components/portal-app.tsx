@@ -105,7 +105,7 @@ export function PortalLogin({ tenant, orgName, L, linkInvalid, initialTab }: { t
   };
 
   return (
-    <Shell title={`${L.AppTitle} · ${orgName}`} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
+    <Shell title={orgName ? `${L.AppTitle} · ${orgName}` : L.AppTitle} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
       <TabList
         selectedValue={tab}
         onTabSelect={(_, d) => {
@@ -224,7 +224,7 @@ export function PortalApp(p: {
   kind: "employee" | "vendor";
   name: string;
   login: string;
-  companies: { id: string; name: string }[];
+  companies: { id: string; name: string; display: string }[];
   companyId: string;
   agendas: Agenda[];
   limits: { maxFileMb: number; maxFiles: number };
@@ -391,7 +391,7 @@ export function PortalApp(p: {
           </Dropdown>
         </Field>
       ) : (
-        <Text weight="semibold">{company?.name}</Text>
+        company?.display && <Text weight="semibold">{company.display}</Text>
       )}
 
       {sent ? (

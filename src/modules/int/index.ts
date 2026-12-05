@@ -644,6 +644,9 @@ export const portal = defineObject({
     /** aplikace Portál: přihlášení dodavatelé (e-maily z Kontaktů portálu) a zaměstnanci (účtenky) */
     appVendors: { edt: Edts.NoYes, label: "@INT:AppVendors", default: true, help: "@INT:AppVendorsHelp" },
     appEmployees: { edt: Edts.NoYes, label: "@INT:AppEmployees", default: false, help: "@INT:AppEmployeesHelp" },
+    // název v aplikaci Portál místo názvu organizace / firmy; vypnuté zobrazení = bez názvu
+    appName: { edt: Edts.Description, label: "@INT:AppName", help: "@INT:AppNameHelp" },
+    appShowName: { edt: Edts.NoYes, label: "@INT:AppShowName", default: true, help: "@INT:AppShowNameHelp" },
     /** vzhled veřejné stránky (src/components/portal-theme.tsx) */
     logo: { edt: PortalImage, label: "@INT:PortalLogo", image: true, readOnly: true, help: "@INT:PortalLogoHelp" },
     logoBadge: { edt: enumEdt(PortalLogoBadge), mandatory: true, default: "none", help: "@INT:PortalLogoBadgeHelp" },
@@ -671,7 +674,7 @@ export const portal = defineObject({
     { label: "@INT:PortalDisplay", fields: ["registerId"], visibleWhen: { field: "purpose", in: ["display"] } },
     { label: "@INT:PortalShowcase", fields: ["showcaseVideo", "showcaseFeatures", "ctaLabel"], visibleWhen: { field: "purpose", in: ["showcase"] } },
     { label: "@INT:PortalKinds", fields: ["allowInvoice", "allowAdvance", "allowOrder", "allowOther", "requireRegNo", "autoExtract"], visibleWhen: { field: "purpose", in: ["documents"] } },
-    { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees"], visibleWhen: { field: "purpose", in: ["documents"] } },
+    { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees", "appName", "appShowName"], visibleWhen: { field: "purpose", in: ["documents"] } },
     { label: "@INT:PortalLimits", fields: ["maxFileMb", "maxFiles", "ipHourLimit", "dailyLimit"] },
   ],
   lines: [
@@ -1092,6 +1095,10 @@ export default defineModule({
       AppVendorsHelp: "Přihlášení e-mailem z Kontaktů portálu (odkaz do e-mailu) a nahrání dokladů.",
       AppEmployees: "Zaměstnanci v aplikaci Portál",
       AppEmployeesHelp: "Zaměstnanci s přístupem do Portálu nahrávají účtenky, které zaplatili (proplacení přes profil ZAM).",
+      AppName: "Název v aplikaci",
+      AppNameHelp: "Ukáže se v aplikaci Portál (přihlášení i po přihlášení) místo názvu organizace a firmy. Prázdné = název firmy.",
+      AppShowName: "Zobrazovat název",
+      AppShowNameHelp: "Vypnuté = aplikace Portál nezobrazuje název organizace ani firmy (jen „Portál“).",
       NoAppPortal: "Firma nemá zapnutý portál pro aplikaci Portál (Integrace → Dodavatelské portály).",
       DocNoEmployee: "Zaměstnanec dokladu neexistuje.",
       AppTitle: "Portál",
@@ -1952,6 +1959,10 @@ export default defineModule({
       AppVendorsHelp: "Sign-in with an e-mail from Portal contacts (link by e-mail) and document upload.",
       AppEmployees: "Employees in the Portal app",
       AppEmployeesHelp: "Employees with Portal access upload receipts they paid (reimbursed via the ZAM profile).",
+      AppName: "Name in the app",
+      AppNameHelp: "Shown in the Portal app (sign-in and after) instead of the organization and company name. Empty = company name.",
+      AppShowName: "Show name",
+      AppShowNameHelp: "Off = the Portal app shows no organization or company name (just “Portal”).",
       NoAppPortal: "The company has no portal enabled for the Portal app (Integration → Supplier portals).",
       DocNoEmployee: "The document's employee does not exist.",
       AppTitle: "Portal",
