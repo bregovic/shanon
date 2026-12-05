@@ -24,6 +24,8 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   "qa.devReport:send": async () => (await import("./dev-report")).sendDevReport,
   // pozvánka do aplikace Portál (systémová pošta)
   "hr.employee:invite": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./portal-app")).inviteToPortal(ctx, "hr.employee", id, client),
+  // žádost o přístup do Portálu: založit kartu / kontakt a poslat pozvánku
+  "int.portalRegistration:approve": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./portal-registration")).approveRegistration(ctx, id, client),
   "int.portalContact:invite": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./portal-app")).inviteToPortal(ctx, "int.portalContact", id, client),
   // smazání firmy i s daty (superuživatel — sys.company je adminOnly, ověří runAction)
   // podání přiznání / kontrolního hlášení datovou schránkou (potvrzení opsáním období ověřilo UI a runAction)

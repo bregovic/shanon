@@ -11,6 +11,7 @@ import { DRIVERS } from "./driver-kinds";
 import { DevicePaper, PrintJobStatus, PrinterState, PrinterUsage, PrintRuleDoc, device, devicePrinter, netPrintJob, printJob, printRule, printerModel } from "./devices";
 import { FORM_CS, FORM_EN, FormFieldKind, FormFieldWidth, FormMapping, form, formField } from "./forms";
 import { IMPORT_MAP_CS, IMPORT_MAP_EN, ImportMapKind, importMap, importMapLine } from "./import-maps";
+import { REG_CS, REG_EN, RegKind, RegStatus, portalRegistration } from "./registration";
 import { EMAIL_PATTERN, Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { defineModule, type DataApi } from "@/core/module";
 import { defineObject } from "@/core/object";
@@ -646,6 +647,8 @@ export const portal = defineObject({
     /** aplikace Portál: přihlášení dodavatelé (e-maily z Kontaktů portálu) a zaměstnanci (účtenky) */
     appVendors: { edt: Edts.NoYes, label: "@INT:AppVendors", default: true, help: "@INT:AppVendorsHelp" },
     appEmployees: { edt: Edts.NoYes, label: "@INT:AppEmployees", default: false, help: "@INT:AppEmployeesHelp" },
+    // přihlašovací stránka nabídne žádost o přístup (registrace ke schválení)
+    appRegistration: { edt: Edts.NoYes, label: "@INT:AppRegistration", default: false, help: "@INT:AppRegistrationHelp" },
     /** vzhled veřejné stránky (src/components/portal-theme.tsx) */
     logo: { edt: PortalImage, label: "@INT:PortalLogo", image: true, readOnly: true, help: "@INT:PortalLogoHelp" },
     logoBadge: { edt: enumEdt(PortalLogoBadge), mandatory: true, default: "none", help: "@INT:PortalLogoBadgeHelp" },
@@ -655,6 +658,8 @@ export const portal = defineObject({
     accent2Color: { edt: PortalColor, label: "@INT:PortalAccent2", help: "@INT:PortalAccent2Help" },
     background: { edt: enumEdt(PortalBackground), mandatory: true, default: "gradient" },
     backgroundImage: { edt: PortalImage, label: "@INT:PortalBgImage", image: true, readOnly: true, help: "@INT:PortalBgImageHelp" },
+    // nepovinná fotka pozadí na výšku pro mobil (do 600 px šířky), jinak se použije ta hlavní
+    backgroundImageMobile: { edt: PortalImage, label: "@INT:PortalBgImageMobile", image: true, readOnly: true, help: "@INT:PortalBgImageMobileHelp" },
     corners: { edt: enumEdt(PortalCorners), mandatory: true, default: "rounded" },
     showCompany: { edt: Edts.NoYes, label: "@INT:PortalShowCompany", default: true },
     footer: { edt: Edts.Notes, label: "@INT:PortalFooter", help: "@INT:PortalFooterHelp" },
@@ -668,12 +673,12 @@ export const portal = defineObject({
   form: [
     { label: "@SYS:General", fields: ["name", "active", "purpose", "slug", "publicUrl", "mailListId", "responsible"] },
     { label: "@INT:PortalPage", fields: ["title", "intro"] },
-    { label: "@INT:PortalDesign", fields: ["logo", "logoBadge", "logoSize", "logoAlign", "accentColor", "accent2Color", "background", "backgroundImage", "corners", "showCompany", "footer"] },
+    { label: "@INT:PortalDesign", fields: ["logo", "logoBadge", "logoSize", "logoAlign", "accentColor", "accent2Color", "background", "backgroundImage", "backgroundImageMobile", "corners", "showCompany", "footer"] },
     { label: "@INT:PortalAgreement", fields: ["formId", "agreementTerms", "tariffGroupId", "bankAccountId", "agreementGroupId", "mailAgreement"], visibleWhen: { field: "purpose", in: ["agreement"] } },
     { label: "@INT:PortalDisplay", fields: ["registerId"], visibleWhen: { field: "purpose", in: ["display"] } },
     { label: "@INT:PortalShowcase", fields: ["showcaseVideo", "showcaseFeatures", "ctaLabel"], visibleWhen: { field: "purpose", in: ["showcase"] } },
     { label: "@INT:PortalKinds", fields: ["allowInvoice", "allowAdvance", "allowOrder", "allowOther", "requireRegNo", "autoExtract"], visibleWhen: { field: "purpose", in: ["documents", "app"] } },
-    { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees"], visibleWhen: { field: "purpose", in: ["documents", "app"] } },
+    { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees", "appRegistration"], visibleWhen: { field: "purpose", in: ["documents", "app"] } },
     { label: "@INT:PortalLimits", fields: ["maxFileMb", "maxFiles", "ipHourLimit", "dailyLimit"] },
   ],
   lines: [
@@ -852,14 +857,14 @@ export default defineModule({
   icon: "PlugConnected",
   // úkoly k dokladům (doplnit údaje, zkontrolovat) jsou pracovní položky Workflow
   dependsOn: ["sys", "wf"],
-  enums: [DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
-  objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest],
+  enums: [RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
+  objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest, portalRegistration],
   numberSeqs: [{ code: "INTDOC", name: "@INT:Documents", format: "DOK{YY}{#####}", usedFor: "int.document" }],
   setup: intSetup,
   menu: [
     { label: "@INT:Module", items: [{ object: "int.connection" }, { object: "int.log" }, { object: "int.importMap" }] },
     { label: "@INT:Devices", items: [{ object: "int.device" }, { object: "int.printRule" }, { object: "int.printJob" }, { object: "int.netPrintJob" }, { object: "int.printerModel" }] },
-    { label: "@INT:Documents", items: [{ object: "int.document" }, { object: "int.portal" }, { object: "int.form" }, { object: "int.portalContact" }, { object: "int.demoRequest" }] },
+    { label: "@INT:Documents", items: [{ object: "int.document" }, { object: "int.portal" }, { object: "int.form" }, { object: "int.portalContact" }, { object: "int.portalRegistration" }, { object: "int.demoRequest" }] },
     { label: "@INT:Mails", items: [{ object: "int.mail" }] },
     { label: "@INT:Documents", kind: "functions", items: [{ href: "/int/doc-import", label: "@INT:DocImport" }] },
     { label: "@INT:Testing", kind: "functions", items: [{ href: "/int/test-env", label: "@INT:TestEnv" }] },
@@ -868,6 +873,7 @@ export default defineModule({
   labels: {
     cs: {
       ...FORM_CS,
+      ...REG_CS,
       ...IMPORT_MAP_CS,
       Device: "Zařízení",
       Devices: "Zařízení",
@@ -1281,6 +1287,8 @@ export default defineModule({
       PortalBgLight: "Světlé (bez barvy)",
       PortalBgImage: "Fotka na pozadí",
       PortalBgImageHelp: "Pro pozadí Fotka. Doporučeno: na šířku aspoň 1920 × 1080 px (JPG); ztmaví se, aby byl text čitelný.",
+      PortalBgImageMobile: "Fotka pozadí pro mobil",
+      PortalBgImageMobileHelp: "Nepovinné. Na mobilu (do 600 px šířky) se použije místo hlavní fotky. Doporučeno: na výšku aspoň 1080 × 1920 px (JPG).",
       PortalCorners: "Rohy",
       PortalCornersRounded: "Zaoblené",
       PortalCornersSquare: "Hranaté",
@@ -1729,6 +1737,7 @@ export default defineModule({
     },
     en: {
       ...FORM_EN,
+      ...REG_EN,
       ...IMPORT_MAP_EN,
       Device: "Device",
       Devices: "Devices",
@@ -2142,6 +2151,8 @@ export default defineModule({
       PortalBgLight: "Light (no colour)",
       PortalBgImage: "Background photo",
       PortalBgImageHelp: "For the Photo background. Recommended: landscape, at least 1920 × 1080 px (JPG); it is darkened so the text stays readable.",
+      PortalBgImageMobile: "Mobile background photo",
+      PortalBgImageMobileHelp: "Optional. Used instead of the main photo on mobile (up to 600 px wide). Recommended: portrait, at least 1080 × 1920 px (JPG).",
       PortalCorners: "Corners",
       PortalCornersRounded: "Rounded",
       PortalCornersSquare: "Square",

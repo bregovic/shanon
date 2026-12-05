@@ -18,7 +18,7 @@ import {
   ShieldCheckmark16Regular,
 } from "@fluentui/react-icons";
 import type { PortalInfo, PortalKind, PortalResult } from "@/server/supplier-portal";
-import { PortalLogo, portalBackground } from "@/components/portal-theme";
+import { PortalLogo, portalBackground, useNarrow } from "@/components/portal-theme";
 
 const useStyles = makeStyles({
   page: {
@@ -112,7 +112,7 @@ const fmtSize = (b: number) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1
 
 export function SupplierPortal({ action, info }: { action: string; info: PortalInfo }) {
   const s = useStyles();
-  const look = portalBackground(info.design);
+  const look = portalBackground(info.design, useNarrow());
   const radius = info.design.corners === "square" ? { borderRadius: 4 } : undefined;
   const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<PortalKind | null>(info.kinds.length === 1 ? info.kinds[0].value : null);

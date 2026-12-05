@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Button, Checkbox, Field, Input, makeStyles, Spinner, Text, tokens } from "@fluentui/react-components";
 import { Checkmark20Filled, CheckmarkCircle48Filled, MailCheckmark24Regular } from "@fluentui/react-icons";
 import type { DemoConfirmView, ShowcaseInfo } from "@/server/showcase-portal";
-import { PortalLogo, portalBackground } from "@/components/portal-theme";
+import { PortalLogo, portalBackground, useNarrow } from "@/components/portal-theme";
 
 const useStyles = makeStyles({
   page: { minHeight: "100vh", padding: "40px 16px 60px", "@media (max-width: 600px)": { padding: "20px 12px 40px" }, display: "flex", justifyContent: "center" },
@@ -33,7 +33,7 @@ const useStyles = makeStyles({
 
 export function ShowcasePortal({ action, info }: { action: string; info: ShowcaseInfo }) {
   const s = useStyles();
-  const look = portalBackground(info.design);
+  const look = portalBackground(info.design, useNarrow());
   const radius = info.design.corners === "square" ? { borderRadius: 4 } : undefined;
   const L = info.labels;
   const [form, setForm] = useState({ name: "", email: "", regNo: "", consent: false, website: "" });
@@ -129,7 +129,7 @@ export function ShowcasePortal({ action, info }: { action: string; info: Showcas
 /** Potvrzení žádosti o demo (odkaz z e-mailu): založení až tlačítkem — náhled odkazu poštovním programem nic nespustí. */
 export function DemoConfirm({ action, view }: { action: string; view: DemoConfirmView }) {
   const s = useStyles();
-  const look = portalBackground(view.design);
+  const look = portalBackground(view.design, useNarrow());
   const radius = view.design.corners === "square" ? { borderRadius: 4 } : undefined;
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(view.state === "done" ? { ok: true, text: view.labels.done } : null);

@@ -7,6 +7,7 @@ import { cookies, headers } from "next/headers";
 import { UserError } from "@/core/module";
 import { getT } from "@/server/i18n";
 import { employeeLogin, portalIdentity, portalLogout, requestVendorLink, savePortalPrefs, setEmployeePassword } from "@/server/portal-auth";
+import { submitRegistration, type RegistrationInput } from "@/server/portal-registration";
 import { portalAgendas, type PortalAgendaInfo, type PortalAsset, type PortalRequests, type PortalWork } from "@/server/portal-app";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string };
@@ -53,6 +54,17 @@ export async function portalSetPasswordAction(tenant: string, token: string, pas
   try {
     await setEmployeePassword(tenant, token, password);
     await rememberTenant(tenant);
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Žádost o přístup z přihlašovací stránky (ke schválení správcem). */
+export async function portalRegisterAction(tenant: string, portalId: string, input: RegistrationInput): Promise<Result> {
+  try {
+    const err = await submitRegistration(tenant, portalId, input, await ip());
+    if (err) return { ok: false, message: (await getT("cs"))(err) };
     return { ok: true, data: undefined };
   } catch (e) {
     return fail(e);

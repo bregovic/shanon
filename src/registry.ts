@@ -35,6 +35,7 @@ import { whsHandlers } from "@/modules/whs/stock";
 import { intHandlers, intJobs } from "@/modules/int/drivers";
 import { documentResultHandlers } from "@/modules/int/documents";
 import { deviceHandlers } from "@/modules/int/device-handlers";
+import { registrationHandlers } from "@/modules/int/registration";
 import org, { orgHandlers } from "@/modules/org";
 import { aresHandlers } from "@/modules/gab/registry-lookup";
 import { contactHandlers } from "@/modules/gab/contacts";
@@ -95,7 +96,7 @@ NumberedObject.values = modules.flatMap((m) =>
   m.objects.filter((o) => o.numberSeq).map((o) => ({ value: o.id, label: o.labelPlural })),
 );
 
-export const registry = buildRegistry(modules, extensions, [sysHandlers, glHandlers, journalHandlers, journalTaxHandlers, arLedger.handlers, apLedger.handlers, bankHandlers, vatReturnHandlers, vatPaymentHandlers, invHandlers, posHandlers, receiptFixHandlers, intHandlers, documentResultHandlers, deviceHandlers, orgHandlers, aresHandlers, contactHandlers, calendarHandlers, mailingListHandlers, holidayHandlers, subjectMergeHandlers, attendeeHandlers, qaHandlers, dimensionHandlers, batchHandlers, basketHandlers, cashHandlers, prtHandlers, whsHandlers, paymentHandlers, isdocHandlers, portalHandlers, shopHandlers, nonPayerHandlers, wfHandlers, hrHandlers, timesheetHandlers, attendanceHandlers, faHandlers]);
+export const registry = buildRegistry(modules, extensions, [sysHandlers, glHandlers, journalHandlers, journalTaxHandlers, arLedger.handlers, apLedger.handlers, bankHandlers, vatReturnHandlers, vatPaymentHandlers, invHandlers, posHandlers, receiptFixHandlers, intHandlers, documentResultHandlers, deviceHandlers, registrationHandlers, orgHandlers, aresHandlers, contactHandlers, calendarHandlers, mailingListHandlers, holidayHandlers, subjectMergeHandlers, attendeeHandlers, qaHandlers, dimensionHandlers, batchHandlers, basketHandlers, cashHandlers, prtHandlers, whsHandlers, paymentHandlers, isdocHandlers, portalHandlers, shopHandlers, nonPayerHandlers, wfHandlers, hrHandlers, timesheetHandlers, attendanceHandlers, faHandlers]);
 
 // odkazy na daňové kódy, skupiny DPH a položky DPH (zjednodušení DPH pro neplátce maže jen nepoužité)
 for (const o of registry.objects.values())

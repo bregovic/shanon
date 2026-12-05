@@ -29,10 +29,10 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { Camera24Regular, Delete24Regular, DocumentArrowUp24Regular, Edit24Regular, SignOut24Regular } from "@fluentui/react-icons";
-import { portalAgendasAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
+import { portalRegisterAction, portalAgendasAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
-import { PortalLogo, PortalTheme, portalBackground } from "./portal-theme";
+import { PortalLogo, PortalTheme, portalBackground, useNarrow } from "./portal-theme";
 import type { PortalDesign } from "@/server/supplier-portal";
 import { PhotoEditor } from "./photo-editor";
 
@@ -65,10 +65,10 @@ const useStyles = makeStyles({
 });
 
 /** Vzhled z nastavení portálu firmy (barvy, logo, nadpis); bez nastavení vzhled Shanonu. */
-export type PortalLook = { design: PortalDesign; title: string; intro: string } | null;
+export type PortalLook = { design: PortalDesign; title: string; intro: string; portalId?: string; registration?: { employee: boolean; vendor: boolean } | null } | null;
 
 /** Vzhled bez nastavení portálu (barvy Shanonu). */
-const PLAIN: PortalDesign = { accent: null, accent2: null, background: "gradient", corners: "rounded", logoBadge: "none", logoSize: "medium", logoAlign: "left", showCompany: true, footer: "", logo: null, backgroundImage: null };
+const PLAIN: PortalDesign = { accent: null, accent2: null, background: "gradient", corners: "rounded", logoBadge: "none", logoSize: "medium", logoAlign: "left", showCompany: true, footer: "", logo: null, backgroundImage: null, backgroundImageMobile: null };
 
 /**
  * Rám aplikace jako stránka portálu: pozadí, logo, nadpis a úvod z nastavení portálu (Integrace → Portály),
@@ -77,7 +77,7 @@ const PLAIN: PortalDesign = { accent: null, accent2: null, background: "gradient
 function Shell({ title, sub, right, children, look }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; look?: PortalLook }) {
   const s = useStyles();
   const design = look?.design ?? PLAIN;
-  const bg = portalBackground(design);
+  const bg = portalBackground(design, useNarrow());
   return (
     <PortalTheme design={design}>
       <div className={s.page} style={{ background: bg.background }}>
@@ -127,6 +127,9 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ intent: "error" | "success"; text: string } | null>(linkInvalid ? { intent: "error", text: L.AppLinkInvalid } : null);
 
+  const [reg, setReg] = useState<Record<string, string> | null>(null);
+  const [regDone, setRegDone] = useState(false);
+  const regOpts = look?.registration ?? null;
   const go = async (fn: () => Promise<{ ok: boolean; message?: string }>, okText?: string) => {
     setBusy(true);
     setMsg(null);
@@ -136,6 +139,72 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab 
     else if (okText) setMsg({ intent: "success", text: okText });
     else router.refresh();
   };
+
+  // žádost o přístup (registrace ke schválení)
+  if (reg && regOpts && look?.portalId) {
+    const set = (k: string) => (_: unknown, d: { value: string }) => setReg((r) => ({ ...r!, [k]: d.value }));
+    const vendor = reg.kind === "vendor";
+    const field = (k: string, label: string, opts: { required?: boolean; hint?: string; type?: "email" | "tel"; auto?: string; mode?: "tel" | "email" | "numeric" } = {}) => (
+      <Field label={label} required={opts.required} hint={opts.hint}>
+        <Input value={reg[k] ?? ""} onChange={set(k)} type={opts.type} autoComplete={opts.auto} inputMode={opts.mode} className={s.big} />
+      </Field>
+    );
+    return (
+      <Shell look={look} title={L.AppRegisterTitle} sub={orgName}>
+        {regDone ? (
+          <MessageBar intent="success">
+            <MessageBarBody>{L.AppRegSent}</MessageBarBody>
+          </MessageBar>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void go(async () => {
+                const r = await portalRegisterAction(tenant, look.portalId!, { kind: reg.kind, firstName: reg.firstName ?? "", lastName: reg.lastName ?? "", email: reg.email ?? "", phone: reg.phone ?? "", regNo: reg.regNo ?? "", companyName: reg.companyName ?? "", street: reg.street ?? "", city: reg.city ?? "", zipCode: reg.zipCode ?? "", bankAccount: reg.bankAccount ?? "", note: reg.note ?? "" });
+                if (r.ok) setRegDone(true);
+                return r.ok ? { ok: true, message: undefined } : r;
+              }, undefined);
+            }}
+            style={{ display: "flex", flexDirection: "column", gap: 12 }}
+          >
+            <Text>{L.AppRegisterHint}</Text>
+            {regOpts.employee && regOpts.vendor && (
+              <RadioGroup value={reg.kind} onChange={(_, d) => setReg((r) => ({ ...r!, kind: d.value }))}>
+                <Radio value="employee" label={L.AppRegWorker} />
+                <Radio value="vendor" label={L.AppRegVendor} />
+              </RadioGroup>
+            )}
+            {field("firstName", L.AppFirstName, { required: true, auto: "given-name" })}
+            {field("lastName", L.AppLastName, { required: true, auto: "family-name" })}
+            {field("email", L.AppEmail, { required: true, type: "email", auto: "email", mode: "email" })}
+            {field("phone", L.AppPhone, { type: "tel", auto: "tel", mode: "tel" })}
+            {field("regNo", L.AppRegNo, { required: vendor, hint: vendor ? undefined : L.AppRegNoHint, mode: "numeric" })}
+            {vendor && field("companyName", L.AppCompanyName, { auto: "organization" })}
+            {field("street", L.AppStreet, { auto: "street-address" })}
+            <div className={s.row}>
+              <div style={{ flex: "2 1 160px" }}>{field("city", L.AppCity, { auto: "address-level2" })}</div>
+              <div style={{ flex: "1 1 90px" }}>{field("zipCode", L.AppZip, { auto: "postal-code", mode: "numeric" })}</div>
+            </div>
+            {field("bankAccount", L.AppBankAccount, { hint: L.AppBankAccountHint })}
+            <Field label={L.AppNote}>
+              <Textarea value={reg.note ?? ""} onChange={(_, d) => setReg((r) => ({ ...r!, note: d.value }))} maxLength={1000} resize="vertical" />
+            </Field>
+            {msg && (
+              <MessageBar intent={msg.intent}>
+                <MessageBarBody>{msg.text}</MessageBarBody>
+              </MessageBar>
+            )}
+            <Button appearance="primary" type="submit" disabled={busy || !reg.firstName || !reg.lastName || !reg.email || (vendor && !reg.regNo)} className={s.big}>
+              {busy ? <Spinner size="tiny" /> : L.AppSend}
+            </Button>
+          </form>
+        )}
+        <Button appearance="subtle" onClick={() => (setReg(null), setRegDone(false), setMsg(null))}>
+          {L.AppBack}
+        </Button>
+      </Shell>
+    );
+  }
 
   return (
     <Shell look={look} title={look?.title || L.AppTitle} sub={orgName} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
@@ -191,6 +260,11 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab 
             {busy ? <Spinner size="tiny" /> : L.AppSendLink}
           </Button>
         </form>
+      )}
+      {regOpts && look?.portalId && (
+        <Button appearance="subtle" onClick={() => (setMsg(null), setReg({ kind: regOpts.employee ? "employee" : "vendor" }))}>
+          {L.AppRegister}
+        </Button>
       )}
     </Shell>
   );

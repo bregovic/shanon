@@ -1,4 +1,5 @@
 "use client";
+import { useSyncExternalStore } from "react";
 
 /**
  * Vzhled veřejné stránky portálu (doklady dodavatelů, smlouvy): barvy z nastavení portálu jako motiv Fluentu
@@ -32,8 +33,22 @@ export function isLight(hex: string): boolean {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45;
 }
 
-/** Pozadí stránky podle nastavení; `heroColor` = barva textu v horním pruhu. */
-export function portalBackground(d: PortalDesign): { background: string; heroColor: string } {
+/** Úzká obrazovka (mobil do 600 px) — pro fotku pozadí na výšku. Na serveru a do načtení ne. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia("(max-width: 600px)");
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia("(max-width: 600px)").matches,
+    () => false,
+  );
+}
+
+/** Pozadí stránky podle nastavení (`narrow` = mobil: fotka na výšku, je-li); `heroColor` = barva textu v horním pruhu. */
+export function portalBackground(design: PortalDesign, narrow = false): { background: string; heroColor: string } {
+  const d = narrow && design.backgroundImageMobile ? { ...design, backgroundImage: design.backgroundImageMobile } : design;
   const a = d.accent;
   const top = a ?? tokens.colorBrandBackground;
   const top2 = d.accent2 ?? (a ? toHex(mix(rgb(a), [0, 0, 0], 0.35)) : tokens.colorBrandBackgroundPressed);

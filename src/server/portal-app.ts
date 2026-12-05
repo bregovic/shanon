@@ -102,13 +102,15 @@ async function employeeWork(api: DataApi, identity: PortalIdentity, c: PortalCom
   };
 }
 
-/** Zaměstnanec, který je zároveň dodavatelem (jeho subjekt má kartu dodavatele mimo proplácení zaměstnanci). */
+/** Zaměstnanec, který je zároveň dodavatelem (OSVČ: jeho subjekt má IČO a kartu dodavatele). */
 async function employeeIsVendor(api: DataApi, identity: PortalIdentity, c: PortalCompany, modules: ReadonlySet<string>): Promise<boolean> {
   if (identity.kind !== "employee" || !modules.has("ap")) return false;
   const emp = await api.get("hr.employee", c.refId);
   if (!emp?.subjectId) return false;
-  const vendors = await api.find("ap.vendor", { subjectId: emp.subjectId }, { take: 5 });
-  return vendors.some((v) => String(v.id) !== String(emp.vendorId ?? ""));
+  // subjekt s IČO a kartou dodavatele (i když je zároveň dodavatelem pro proplácení)
+  const subj = await api.get("gab.subject", String(emp.subjectId));
+  if (!String(subj?.regNo ?? "").trim()) return false;
+  return (await api.find("ap.vendor", { subjectId: emp.subjectId }, { take: 1 })).length > 0;
 }
 
 /** Karty majetku, ke kterým je dodavatel (kontakt portálu) přiřazený — jen nevyřazené. */

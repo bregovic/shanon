@@ -9,7 +9,7 @@ import { Button, Checkbox, Field, Input, makeStyles, Select, Spinner, Text, Text
 import { CheckmarkCircle48Filled } from "@fluentui/react-icons";
 import QRCode from "qrcode";
 import type { AgreementPortalInfo, AgreementResult, PortalFormField } from "@/server/agreement-portal";
-import { PortalLogo, portalBackground } from "@/components/portal-theme";
+import { PortalLogo, portalBackground, useNarrow } from "@/components/portal-theme";
 import { formFieldVisible } from "@/lib/form-visible";
 
 const useStyles = makeStyles({
@@ -74,7 +74,7 @@ const date = (s: string) => (s ? s.split("-").reverse().map((x) => String(Number
 
 export function AgreementPortal({ action, info }: { action: string; info: AgreementPortalInfo }) {
   const s = useStyles();
-  const look = portalBackground(info.design);
+  const look = portalBackground(info.design, useNarrow());
   const radius = info.design.corners === "square" ? { borderRadius: 4 } : undefined;
   const footer = info.design.footer ? <Text style={{ whiteSpace: "pre-wrap", textAlign: "center", color: tokens.colorNeutralForeground3 }}>{info.design.footer}</Text> : null;
   const today = new Date().toISOString().slice(0, 10);

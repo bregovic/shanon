@@ -29,6 +29,7 @@ import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } fro
 import { provisionTenant } from "@/server/provision";
 import { appHome, consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
 import { portalAgendas, portalAppSubmit } from "@/server/portal-app";
+import { approveRegistration, submitRegistration } from "@/server/portal-registration";
 import { appEntryOf, appPortalImage, appPortalView, portalInfo } from "@/server/supplier-portal";
 import { applyExtraction } from "@/modules/int/documents";
 import type { OcrResult } from "@/modules/int/ocr";
@@ -257,5 +258,40 @@ describe("aplikace Portál", () => {
     await runAction(T, "fa.workReport", String(rep.id), "approve", client);
     expect((await getRecord(T, "fa.workReport", String(rep.id), client))!.status).toBe("approved");
     expect((await listRecords(T, "wf.workItem", { filter: { refId: String(rep.id) } }, client)).rows[0].status).toBe("done");
+  }, 180_000);
+
+  it("žádost o přístup: podání z přihlášení, schválení založí subjekt, účet, dodavatele a kartu a pošle pozvánku", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
+    const code = `t-pr-${run}`;
+    const T = (await provisionTenant(client, { code, name: "Registrace", adminEmail: `pr-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "int", "hr"], company: { code: "R", name: "Reg s.r.o." } })).ctx;
+    const portal = await saveRecord(T, "int.portal", null, { name: "Pracovníci", purpose: "app", appEmployees: true, appVendors: false }, undefined, client);
+    const input = { kind: "employee", firstName: "Jan", lastName: "Novák", email: `jan-${run}@test.local`, phone: "", regNo: "", companyName: "", street: "Hlavní 1", city: "Brno", zipCode: "60200", bankAccount: "123456789/0100", note: "" };
+    // registrace vypnutá → nic
+    expect(await submitRegistration(code, String(portal.id), input, "1.1.1.1", client)).toBe("@INT:AppError");
+    await saveRecord(T, "int.portal", String(portal.id), { appRegistration: true }, undefined, client);
+    expect((await appPortalView(T.tenantId, code, String(portal.id), client))!.registration).toEqual({ employee: true, vendor: false });
+    expect(await submitRegistration(code, String(portal.id), { ...input, lastName: "" }, "1.1.1.1", client)).toBe("@INT:AppRegMissing");
+    expect(await submitRegistration(code, String(portal.id), { ...input, kind: "vendor", regNo: "12345678" }, "1.1.1.1", client)).toBe("@INT:AppError");
+    expect(await submitRegistration(code, String(portal.id), input, "1.1.1.1", client)).toBeNull();
+    // opakovaná žádost stejného e-mailu jen upraví čekající
+    expect(await submitRegistration(code, String(portal.id), { ...input, phone: "777123456" }, "1.1.1.1", client)).toBeNull();
+    const regs = (await listRecords(T, "int.portalRegistration", {}, client)).rows;
+    expect(regs.map((r) => [r.name, r.status, r.phone])).toEqual([["Jan Novák", "new", "777123456"]]);
+    expect((await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows).toHaveLength(1);
+
+    mails.length = 0;
+    const out = await approveRegistration(T, String(regs[0].id), client);
+    expect(out.open?.object).toBe("hr.employee");
+    const emp = (await getRecord(T, "hr.employee", out.open!.id, client))!;
+    expect([emp.firstName, emp.lastName, emp.portalAccess]).toEqual(["Jan", "Novák", true]);
+    const acc = (await listRecords(T, "gab.bankAccount", { filter: { subjectId: String(emp.subjectId) } }, client)).rows;
+    expect(acc.map((a) => a.accountNum)).toEqual(["123456789/0100"]);
+    expect((await listRecords(T, "gab.address", { filter: { subjectId: String(emp.subjectId) } }, client)).rows[0].city).toBe("Brno");
+    expect(emp.vendorId).toBeTruthy();
+    expect(mails.map((m) => m.to)).toEqual([input.email]);
+    const reg = (await getRecord(T, "int.portalRegistration", String(regs[0].id), client))!;
+    expect([reg.status, String(reg.employeeId)]).toEqual(["approved", out.open!.id]);
+    expect((await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows[0].status).toBe("done");
+    await expect(approveRegistration(T, String(regs[0].id), client)).rejects.toThrow();
   }, 180_000);
 });

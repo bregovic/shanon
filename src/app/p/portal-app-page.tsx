@@ -20,7 +20,7 @@ export async function PortalAppPage({ tenant, link, portalId }: { tenant: string
   if (!id) {
     const tab = (await cookies()).get("shanon_portal_tab")?.value === "vendor" ? "vendor" : "employee";
     const view = await appPortalView(tn.id, tn.code, portalId ?? null);
-    return <PortalLogin tenant={tn.code} orgName={view ? view.companyName : tn.name} look={view ? { design: view.design, title: view.title, intro: view.intro } : null} L={L} linkInvalid={link === "invalid"} initialTab={tab} />;
+    return <PortalLogin tenant={tn.code} orgName={view ? view.companyName : tn.name} look={view ? { design: view.design, title: view.title, intro: view.intro, portalId: view.portalId, registration: view.registration } : null} L={L} linkInvalid={link === "invalid"} initialTab={tab} />;
   }
   const companyId = id.companies.some((c) => c.companyId === id.prefs.companyId) ? id.prefs.companyId! : id.companies[0].companyId;
   const first = await portalAgendas(id, companyId);

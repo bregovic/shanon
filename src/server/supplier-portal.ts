@@ -38,6 +38,8 @@ export interface PortalDesign {
   footer: string;
   logo: string | null;
   backgroundImage: string | null;
+  /** fotka pozadí pro mobil (nepovinná) */
+  backgroundImageMobile: string | null;
 }
 
 export interface PortalInfo {
@@ -129,6 +131,7 @@ function designOf(p: RecordData, base: string, logoRef: string | null): PortalDe
     footer: String(p.footer ?? ""),
     logo: logoRef ? `${base}/logo?v=${logoRef}` : null,
     backgroundImage: bg === "photo" && p.backgroundImage ? `${base}/bg?v=${p.backgroundImage}` : null,
+    backgroundImageMobile: bg === "photo" && p.backgroundImageMobile ? `${base}/bgm?v=${p.backgroundImageMobile}` : null,
   };
 }
 
@@ -141,7 +144,7 @@ async function entityLogo(l: Loaded, client: PrismaClient): Promise<string | nul
 export async function portalImage(tenant: string, token: string, kind: string, client: PrismaClient = prisma): Promise<{ data: Buffer; mime: string } | null> {
   const l = await loadPortal(tenant, token, client);
   if (!l) return null;
-  const ref = kind === "logo" ? (l.portal.logo as string) || (await entityLogo(l, client)) : kind === "bg" ? ((l.portal.backgroundImage as string) ?? null) : null;
+  const ref = kind === "logo" ? (l.portal.logo as string) || (await entityLogo(l, client)) : kind === "bg" ? ((l.portal.backgroundImage as string) ?? null) : kind === "bgm" ? ((l.portal.backgroundImageMobile as string) ?? null) : null;
   if (!ref) return null;
   try {
     const f = await readFile(l.ctx, ref, client);
@@ -159,13 +162,16 @@ export async function portalImage(tenant: string, token: string, kind: string, c
  * Obrázky přes `/api/p/<kód>/img/<portál>/<logo|bg>` — klíč portálu se do aplikace nedostane.
  */
 export interface AppPortalView {
+  portalId: string;
+  /** přihlášení nabízí žádost o přístup */
+  registration: { employee: boolean; vendor: boolean } | null;
   design: PortalDesign;
   title: string;
   intro: string;
   companyName: string;
 }
 
-async function appPortalToken(tenantId: string, portalId: string | null, client: PrismaClient): Promise<string | null> {
+export async function appPortalToken(tenantId: string, portalId: string | null, client: PrismaClient): Promise<string | null> {
   const p = await withTenant(
     tenantId,
     async (tx) => {
@@ -188,7 +194,9 @@ export async function appPortalView(tenantId: string, tenantCode: string, portal
   const l = token ? await loadPortal(tenantId, token, client) : null;
   if (!l) return null;
   const design = designOf(l.portal, `/api/p/${encodeURIComponent(tenantCode)}/img/${l.portal.id}`, (l.portal.logo as string) || (await entityLogo(l, client)));
-  return { design, title: String(l.portal.title ?? "").trim(), intro: String(l.portal.intro ?? "").trim(), companyName: design.showCompany ? l.companyName : "" };
+  const p = l.portal;
+  const registration = p.appRegistration === true && (p.appEmployees || p.appVendors) ? { employee: p.appEmployees === true, vendor: p.appVendors === true } : null;
+  return { portalId: String(p.id), registration, design, title: String(l.portal.title ?? "").trim(), intro: String(l.portal.intro ?? "").trim(), companyName: design.showCompany ? l.companyName : "" };
 }
 
 /** Portál s účelem Aplikace: kód organizace a portál pro vzhled (null = běžná stránka portálu). */

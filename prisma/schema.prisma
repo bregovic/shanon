@@ -488,6 +488,7 @@ model SysCompany {
   intImportMapLine_company         IntImportMapLine[]         @relation("IntImportMapLine_company")
   intParameters_company            IntParameters[]            @relation("IntParameters_company")
   intDemoRequest_company           IntDemoRequest[]           @relation("IntDemoRequest_company")
+  intPortalRegistration_company    IntPortalRegistration[]    @relation("IntPortalRegistration_company")
   shopShop_company                 ShopShop[]                 @relation("ShopShop_company")
   shopCategory_company             ShopCategory[]             @relation("ShopCategory_company")
   shopDelivery_company             ShopDelivery[]             @relation("ShopDelivery_company")
@@ -5132,69 +5133,72 @@ model IntLog {
 
 /// int.portal — generováno z definice objektu
 model IntPortal {
-  id               String   @id @default(uuid(7)) @db.Uuid
-  tenantId         String   @map("tenant_id") @db.Uuid
-  companyId        String   @map("company_id") @db.Uuid
-  name             String   @db.VarChar(120)
-  active           Boolean  @default(true)
-  purpose          String   @default("documents") @db.VarChar(40)
-  mailListId       String?  @map("mail_list_id") @db.Uuid
-  agreementTerms   String?  @map("agreement_terms")
-  agreementGroupId String?  @map("agreement_group_id") @db.Uuid
-  bankAccountId    String?  @map("bank_account_id") @db.Uuid
-  tariffGroupId    String?  @map("tariff_group_id") @db.Uuid
-  formId           String?  @map("form_id") @db.Uuid
-  mailAgreement    Boolean  @default(true) @map("mail_agreement")
-  showcaseVideo    String?  @map("showcase_video") @db.VarChar(300)
-  showcaseFeatures String?  @map("showcase_features")
-  ctaLabel         String?  @map("cta_label") @db.VarChar(60)
-  registerId       String?  @map("register_id") @db.Uuid
-  token            String?  @db.VarChar(64)
-  slug             String?  @default("doklady") @db.VarChar(40)
-  publicUrl        String?  @map("public_url") @db.VarChar(200)
-  title            String?  @db.VarChar(255)
-  intro            String?
-  allowInvoice     Boolean  @default(true) @map("allow_invoice")
-  allowAdvance     Boolean  @default(true) @map("allow_advance")
-  allowOrder       Boolean  @default(true) @map("allow_order")
-  allowOther       Boolean  @default(true) @map("allow_other")
-  requireRegNo     Boolean  @default(true) @map("require_reg_no")
-  autoExtract      Boolean  @default(true) @map("auto_extract")
-  responsible      String?  @db.VarChar(36)
-  appVendors       Boolean  @default(true) @map("app_vendors")
-  appEmployees     Boolean  @default(false) @map("app_employees")
-  logo             String?  @db.VarChar(36)
-  logoBadge        String   @default("none") @map("logo_badge") @db.VarChar(40)
-  logoSize         String   @default("medium") @map("logo_size") @db.VarChar(40)
-  logoAlign        String   @default("left") @map("logo_align") @db.VarChar(40)
-  accentColor      String?  @map("accent_color") @db.VarChar(7)
-  accent2Color     String?  @map("accent2_color") @db.VarChar(7)
-  background       String   @default("gradient") @db.VarChar(40)
-  backgroundImage  String?  @map("background_image") @db.VarChar(36)
-  corners          String   @default("rounded") @db.VarChar(40)
-  showCompany      Boolean  @default(true) @map("show_company")
-  footer           String?
-  maxFileMb        Int?     @default(10) @map("max_file_mb")
-  maxFiles         Int?     @default(5) @map("max_files")
-  ipHourLimit      Int?     @default(10) @map("ip_hour_limit")
-  dailyLimit       Int?     @default(100) @map("daily_limit")
-  ext              Json     @default("{}")
-  version          Int      @default(1)
-  createdAt        DateTime @default(now()) @map("created_at")
-  createdBy        String?  @map("created_by") @db.Uuid
-  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy        String?  @map("updated_by") @db.Uuid
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  tenantId              String   @map("tenant_id") @db.Uuid
+  companyId             String   @map("company_id") @db.Uuid
+  name                  String   @db.VarChar(120)
+  active                Boolean  @default(true)
+  purpose               String   @default("documents") @db.VarChar(40)
+  mailListId            String?  @map("mail_list_id") @db.Uuid
+  agreementTerms        String?  @map("agreement_terms")
+  agreementGroupId      String?  @map("agreement_group_id") @db.Uuid
+  bankAccountId         String?  @map("bank_account_id") @db.Uuid
+  tariffGroupId         String?  @map("tariff_group_id") @db.Uuid
+  formId                String?  @map("form_id") @db.Uuid
+  mailAgreement         Boolean  @default(true) @map("mail_agreement")
+  showcaseVideo         String?  @map("showcase_video") @db.VarChar(300)
+  showcaseFeatures      String?  @map("showcase_features")
+  ctaLabel              String?  @map("cta_label") @db.VarChar(60)
+  registerId            String?  @map("register_id") @db.Uuid
+  token                 String?  @db.VarChar(64)
+  slug                  String?  @default("doklady") @db.VarChar(40)
+  publicUrl             String?  @map("public_url") @db.VarChar(200)
+  title                 String?  @db.VarChar(255)
+  intro                 String?
+  allowInvoice          Boolean  @default(true) @map("allow_invoice")
+  allowAdvance          Boolean  @default(true) @map("allow_advance")
+  allowOrder            Boolean  @default(true) @map("allow_order")
+  allowOther            Boolean  @default(true) @map("allow_other")
+  requireRegNo          Boolean  @default(true) @map("require_reg_no")
+  autoExtract           Boolean  @default(true) @map("auto_extract")
+  responsible           String?  @db.VarChar(36)
+  appVendors            Boolean  @default(true) @map("app_vendors")
+  appEmployees          Boolean  @default(false) @map("app_employees")
+  appRegistration       Boolean  @default(false) @map("app_registration")
+  logo                  String?  @db.VarChar(36)
+  logoBadge             String   @default("none") @map("logo_badge") @db.VarChar(40)
+  logoSize              String   @default("medium") @map("logo_size") @db.VarChar(40)
+  logoAlign             String   @default("left") @map("logo_align") @db.VarChar(40)
+  accentColor           String?  @map("accent_color") @db.VarChar(7)
+  accent2Color          String?  @map("accent2_color") @db.VarChar(7)
+  background            String   @default("gradient") @db.VarChar(40)
+  backgroundImage       String?  @map("background_image") @db.VarChar(36)
+  backgroundImageMobile String?  @map("background_image_mobile") @db.VarChar(36)
+  corners               String   @default("rounded") @db.VarChar(40)
+  showCompany           Boolean  @default(true) @map("show_company")
+  footer                String?
+  maxFileMb             Int?     @default(10) @map("max_file_mb")
+  maxFiles              Int?     @default(5) @map("max_files")
+  ipHourLimit           Int?     @default(10) @map("ip_hour_limit")
+  dailyLimit            Int?     @default(100) @map("daily_limit")
+  ext                   Json     @default("{}")
+  version               Int      @default(1)
+  createdAt             DateTime @default(now()) @map("created_at")
+  createdBy             String?  @map("created_by") @db.Uuid
+  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy             String?  @map("updated_by") @db.Uuid
 
-  company                SysCompany        @relation("IntPortal_company", fields: [companyId], references: [id], onDelete: Restrict)
-  mailList               GabMailingList?   @relation("IntPortal_mailList", fields: [mailListId], references: [id], onDelete: Restrict)
-  agreementGroup         ArGroup?          @relation("IntPortal_agreementGroup", fields: [agreementGroupId], references: [id], onDelete: Restrict)
-  bankAccount            BankAccount?      @relation("IntPortal_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
-  tariffGroup            InvItemGroup?     @relation("IntPortal_tariffGroup", fields: [tariffGroupId], references: [id], onDelete: Restrict)
-  form                   IntForm?          @relation("IntPortal_form", fields: [formId], references: [id], onDelete: Restrict)
-  register               PosRegister?      @relation("IntPortal_register", fields: [registerId], references: [id], onDelete: Restrict)
-  intPortalUpload_portal IntPortalUpload[] @relation("IntPortalUpload_portal")
-  intDocument_portal     IntDocument[]     @relation("IntDocument_portal")
-  intDemoRequest_portal  IntDemoRequest[]  @relation("IntDemoRequest_portal")
+  company                      SysCompany              @relation("IntPortal_company", fields: [companyId], references: [id], onDelete: Restrict)
+  mailList                     GabMailingList?         @relation("IntPortal_mailList", fields: [mailListId], references: [id], onDelete: Restrict)
+  agreementGroup               ArGroup?                @relation("IntPortal_agreementGroup", fields: [agreementGroupId], references: [id], onDelete: Restrict)
+  bankAccount                  BankAccount?            @relation("IntPortal_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
+  tariffGroup                  InvItemGroup?           @relation("IntPortal_tariffGroup", fields: [tariffGroupId], references: [id], onDelete: Restrict)
+  form                         IntForm?                @relation("IntPortal_form", fields: [formId], references: [id], onDelete: Restrict)
+  register                     PosRegister?            @relation("IntPortal_register", fields: [registerId], references: [id], onDelete: Restrict)
+  intPortalUpload_portal       IntPortalUpload[]       @relation("IntPortalUpload_portal")
+  intDocument_portal           IntDocument[]           @relation("IntDocument_portal")
+  intDemoRequest_portal        IntDemoRequest[]        @relation("IntDemoRequest_portal")
+  intPortalRegistration_portal IntPortalRegistration[] @relation("IntPortalRegistration_portal")
 
   @@index([tenantId, companyId])
   @@index([mailListId])
@@ -5257,8 +5261,9 @@ model IntPortalContact {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy   String?   @map("updated_by") @db.Uuid
 
-  company SysCompany @relation("IntPortalContact_company", fields: [companyId], references: [id], onDelete: Restrict)
-  vendor  ApVendor?  @relation("IntPortalContact_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  company                       SysCompany              @relation("IntPortalContact_company", fields: [companyId], references: [id], onDelete: Restrict)
+  vendor                        ApVendor?               @relation("IntPortalContact_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  intPortalRegistration_contact IntPortalRegistration[] @relation("IntPortalRegistration_contact")
 
   @@unique([tenantId, companyId, email])
   @@index([tenantId, companyId])
@@ -5784,6 +5789,51 @@ model IntDemoRequest {
   @@map("int_demo_request")
 }
 
+/// int.portalRegistration — generováno z definice objektu
+model IntPortalRegistration {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  portalId    String?   @map("portal_id") @db.Uuid
+  kind        String    @default("employee") @db.VarChar(40)
+  status      String    @default("new") @db.VarChar(40)
+  name        String?   @db.VarChar(120)
+  firstName   String    @map("first_name") @db.VarChar(120)
+  lastName    String    @map("last_name") @db.VarChar(120)
+  email       String    @db.VarChar(254)
+  phone       String?   @db.VarChar(30)
+  regNo       String?   @map("reg_no") @db.VarChar(12)
+  companyName String?   @map("company_name") @db.VarChar(120)
+  street      String?   @db.VarChar(255)
+  city        String?   @db.VarChar(255)
+  zipCode     String?   @map("zip_code") @db.VarChar(255)
+  bankAccount String?   @map("bank_account") @db.VarChar(255)
+  note        String?
+  employeeId  String?   @map("employee_id") @db.Uuid
+  contactId   String?   @map("contact_id") @db.Uuid
+  decidedBy   String?   @map("decided_by") @db.VarChar(36)
+  decidedAt   DateTime? @map("decided_at")
+  ext         Json      @default("{}")
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  company  SysCompany        @relation("IntPortalRegistration_company", fields: [companyId], references: [id], onDelete: Restrict)
+  portal   IntPortal?        @relation("IntPortalRegistration_portal", fields: [portalId], references: [id], onDelete: Restrict)
+  employee HrEmployee?       @relation("IntPortalRegistration_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  contact  IntPortalContact? @relation("IntPortalRegistration_contact", fields: [contactId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([portalId])
+  @@index([employeeId])
+  @@index([contactId])
+  @@index([tenantId, companyId, status])
+  @@index([tenantId, companyId, email])
+  @@map("int_portal_registration")
+}
+
 /// shop.shop — generováno z definice objektu
 model ShopShop {
   id               String   @id @default(uuid(7)) @db.Uuid
@@ -6201,16 +6251,17 @@ model HrEmployee {
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy       String?   @map("updated_by") @db.Uuid
 
-  company                  SysCompany        @relation("HrEmployee_company", fields: [companyId], references: [id], onDelete: Restrict)
-  subject                  GabSubject?       @relation("HrEmployee_subject", fields: [subjectId], references: [id], onDelete: Restrict)
-  vendor                   ApVendor?         @relation("HrEmployee_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
-  intDocument_employee     IntDocument[]     @relation("IntDocument_employee")
-  hrActivity_employee      HrActivity[]      @relation("HrActivity_employee")
-  hrTimesheet_employee     HrTimesheet[]     @relation("HrTimesheet_employee")
-  hrTimesheetLine_employee HrTimesheetLine[] @relation("HrTimesheetLine_employee")
-  hrEmployment_employee    HrEmployment[]    @relation("HrEmployment_employee")
-  hrAttendance_employee    HrAttendance[]    @relation("HrAttendance_employee")
-  hrRequest_employee       HrRequest[]       @relation("HrRequest_employee")
+  company                        SysCompany              @relation("HrEmployee_company", fields: [companyId], references: [id], onDelete: Restrict)
+  subject                        GabSubject?             @relation("HrEmployee_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  vendor                         ApVendor?               @relation("HrEmployee_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  intDocument_employee           IntDocument[]           @relation("IntDocument_employee")
+  intPortalRegistration_employee IntPortalRegistration[] @relation("IntPortalRegistration_employee")
+  hrActivity_employee            HrActivity[]            @relation("HrActivity_employee")
+  hrTimesheet_employee           HrTimesheet[]           @relation("HrTimesheet_employee")
+  hrTimesheetLine_employee       HrTimesheetLine[]       @relation("HrTimesheetLine_employee")
+  hrEmployment_employee          HrEmployment[]          @relation("HrEmployment_employee")
+  hrAttendance_employee          HrAttendance[]          @relation("HrAttendance_employee")
+  hrRequest_employee             HrRequest[]             @relation("HrRequest_employee")
 
   @@unique([tenantId, companyId, personalNum])
   @@index([tenantId, companyId])
