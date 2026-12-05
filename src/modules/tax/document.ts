@@ -367,6 +367,25 @@ export function documentLineHandlers(cfg: InvoiceConfig): Record<string, ObjectH
  *   přijatá:  MD náklady (základ) / MD DPH na vstupu / D závazky (s DPH)
  * + otevřená položka partnera, daňové transakce, faktura se uzamkne.
  */
+/** Nárok na odpočet řádku v % (prázdné = 100). */
+export const deductPctOf = (l: RecordData): number => {
+  const v = l.deductPct;
+  if (v === null || v === undefined || v === "") return 100;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 100;
+};
+
+/** Část částky v haléřích podle procent (zaokrouhlení na haléř, i záporné). */
+export function shareOf(cents: bigint, pct: number): bigint {
+  if (pct >= 100) return cents;
+  if (pct <= 0) return BigInt(0);
+  const bp = BigInt(Math.round(pct * 10000)); // setiny bazického bodu
+  const neg = cents < BigInt(0);
+  const abs = neg ? -cents : cents;
+  const r = (abs * bp + BigInt(500000)) / BigInt(1000000);
+  return neg ? -r : r;
+}
+
 export async function postInvoice(data: DataApi, companyId: string | null, cfg: InvoiceConfig, header: RecordData) {
   if (header.status !== "draft") throw new UserError("@GL:Locked");
   const receipt = header.docType === "receipt";
@@ -397,7 +416,8 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
 
   const s = BigInt(cfg.side);
   const posting: PostingLine[] = [];
-  const taxByCode = new Map<string, { base: bigint; tax: bigint; baseCur: bigint; taxCur: bigint }>();
+  // pct < 100 = poměrný nárok (§ 75): neuplatněná daň jde na účet řádku (acc, dims)
+  const taxByCode = new Map<string, { base: bigint; tax: bigint; baseCur: bigint; taxCur: bigint; pct: number; acc?: string; dims?: PostingLine["dims"]; taxFull?: bigint }>();
   let grossAcc = BigInt(0);
   let grossCur = BigInt(0);
   for (const l of lines) {
@@ -418,8 +438,9 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
     });
     if (l.taxCodeId) {
       // klíč = kód DPH + kód předmětu plnění KH z řádku (PDP: stavební práce, šrot…; prázdné = z kódu DPH)
-      const key = `${l.taxCodeId}|${l.khItemCode ?? ""}`;
-      const t = taxByCode.get(key) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0) };
+      const pct = deductPctOf(l);
+      const key = `${l.taxCodeId}|${l.khItemCode ?? ""}${pct < 100 ? `|${pct}|${l[cfg.lineAccountField]}` : ""}`;
+      const t = taxByCode.get(key) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0), pct, ...(pct < 100 ? { acc: String(l[cfg.lineAccountField]), dims: dimsOf(l) } : {}) };
       t.base += net;
       t.tax += tax;
       t.baseCur += netCur;
@@ -431,12 +452,22 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
   for (const [codeKey, t] of taxByCode) {
     const code = (await data.get("tax.taxCode", codeKey.split("|")[0]))!;
     codeRecs.set(codeKey, code);
+    // poměrný nárok: uplatněná část na účet DPH, zbytek do nákladu řádku (jen nárok na vstupu)
+    const split = (tax: bigint, taxCur: bigint) => {
+      if (t.pct >= 100 || code.direction !== "input" || tax === BigInt(0)) return { tax, taxCur };
+      const ded = shareOf(tax, t.pct);
+      const dedCur = shareOf(taxCur, t.pct);
+      posting.push({ accountId: t.acc!, amount: fromCents(-s * (tax - ded)), amountCur: fromCents(-s * (taxCur - dedCur)), currencyId: curId, dims: t.dims, text: String(code.code) });
+      t.taxFull = tax;
+      return { tax: ded, taxCur: dedCur };
+    };
     if (code.reverseCharge) {
       // daň vyměří příjemce: nárok MD (vstup) a daň D (výstup), závazek bez daně
       t.tax = percentOf(t.base, code.rate);
       t.taxCur = percentOf(t.baseCur, code.rate);
       if (t.tax === BigInt(0)) continue;
-      posting.push({ accountId: String(code.accountId), amount: fromCents(-s * t.tax), amountCur: fromCents(-s * t.taxCur), currencyId: curId, text: String(code.code) });
+      const claim = split(t.tax, t.taxCur);
+      if (claim.tax !== BigInt(0)) posting.push({ accountId: String(code.accountId), amount: fromCents(-s * claim.tax), amountCur: fromCents(-s * claim.taxCur), currencyId: curId, text: String(code.code) });
       posting.push({ accountId: String(code.outputAccountId ?? code.accountId), amount: fromCents(s * t.tax), amountCur: fromCents(s * t.taxCur), currencyId: curId, text: String(code.code) });
       continue;
     }
@@ -447,7 +478,10 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
       t.tax = taxAcc;
     }
     if (t.tax === BigInt(0)) continue;
-    posting.push({ accountId: String(code.accountId), amount: fromCents(-s * t.tax), amountCur: fromCents(-s * t.taxCur), currencyId: curId });
+    const claim = split(t.tax, t.taxCur);
+    t.tax = claim.tax;
+    t.taxCur = claim.taxCur;
+    if (t.tax !== BigInt(0)) posting.push({ accountId: String(code.accountId), amount: fromCents(-s * t.tax), amountCur: fromCents(-s * t.taxCur), currencyId: curId });
   }
   // zaokrouhlení celkové částky (mimo DPH): výnos / náklad na systémový účet zaokrouhlení
   const roundCur = toCents(header.roundingAmount ?? "0");
@@ -511,9 +545,14 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
     const codeId = codeKey;
     const khItem = codeKey.split("|")[1] || null;
     // samovyměření = dvě transakce (daň na výstupu + nárok na vstupu)
-    for (const part of taxTransParts(codeRecs.get(codeId)!, fromCents(t.base), fromCents(t.tax)))
+    const code = codeRecs.get(codeId)!;
+    for (const part of taxTransParts(code, fromCents(t.base), fromCents(code.reverseCharge ? (t.taxFull ?? t.tax) : t.tax))) {
+      // poměrný nárok: nárok na vstupu jen uplatněná část (0 % = nic), výstup samovyměření v plné výši
+      const partial = t.pct < 100 && part.direction === "input";
+      if (partial && t.pct <= 0) continue;
       await data.create("tax.trans", {
         ...part,
+        ...(partial ? { tax: fromCents(shareOf(t.taxFull ?? t.tax, t.pct)), deductPct: String(t.pct), taxFull: fromCents(t.taxFull ?? t.tax) } : {}),
         ...(khItem ? { khItemCode: khItem } : {}),
         // oddíl KH podle dokladu: jednotlivě (A.4 / B.2) jen od 10 000 Kč s DIČ, jinak souhrnně (A.5 / B.3)
         ...(khSectionOf(part.khSection ?? codeRecs.get(codeId)!.khSection, grossAcc, subject?.vatId, receipt) ?? {}),
@@ -530,6 +569,7 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
         // účtenka → KH souhrnně (B.3 / A.5)
         simplified: receipt,
       });
+    }
   }
   // odpočet DPH zálohy v daňových transakcích (záporný základ a daň k DUZP faktury)
   if (adv && advCode && advTax > BigInt(0)) {

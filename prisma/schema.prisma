@@ -2191,6 +2191,8 @@ model TaxTrans {
   khSection    String?   @map("kh_section") @db.VarChar(4)
   khItemCode   String?   @map("kh_item_code") @db.VarChar(4)
   reportDate   DateTime? @map("report_date") @db.Date
+  deductPct    Decimal?  @map("deduct_pct") @db.Decimal(7, 4)
+  taxFull      Decimal?  @map("tax_full") @db.Decimal(18, 2)
   ext          Json      @default("{}")
   version      Int       @default(1)
   createdAt    DateTime  @default(now()) @map("created_at")
@@ -3664,6 +3666,7 @@ model ApInvoiceLine {
   dim6             String?  @db.VarChar(20)
   amountNet        Decimal? @map("amount_net") @db.Decimal(18, 2)
   taxAmount        Decimal? @map("tax_amount") @db.Decimal(18, 2)
+  deductPct        Decimal? @map("deduct_pct") @db.Decimal(7, 4)
   faAssetId        String?  @map("fa_asset_id") @db.Uuid
   faUse            String?  @map("fa_use") @db.VarChar(40)
   ext              Json     @default("{}")
@@ -6702,6 +6705,8 @@ model FaAsset {
   assetNum        String    @map("asset_num") @db.VarChar(20)
   name            String    @db.VarChar(120)
   regime          String    @default("company") @db.VarChar(40)
+  businessPct     Decimal?  @map("business_pct") @db.Decimal(7, 4)
+  businessFrom    DateTime? @map("business_from") @db.Date
   typeId          String?   @map("type_id") @db.Uuid
   kind            String    @default("movable") @db.VarChar(40)
   parentId        String?   @map("parent_id") @db.Uuid

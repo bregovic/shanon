@@ -10,7 +10,8 @@
  *    „N“ s vyplněnými částkami EPO odmítne („zaškrtnuto, že neexistují údaje pro C. ODDÍL“).
  *  - Věta D přiznání: druh daně `k_uladis="DPH"` (ne `k_uladb` — EPO ho odmítne fatální chybou);
  *    věta D hlášení (DPHKH1) má jiné atributy (`khdph_forma`).
- *  - `pomer` (krácení nároku) patří jen k přijatým plněním (B.2), ne k A.4.
+ *  - `pomer` (krácení nároku) patří jen k přijatým plněním (B.2), ne k A.4. Poměrný nárok (§ 75, `tax.trans.deductPct`):
+ *    v přiznání uplatněná daň (`tax`), v hlášení daň z dokladu (`taxFull`) s `pomer="A"`.
  *  - Jednotlivě (A.4 / B.2) jen doklady od 10 000 Kč včetně DPH s DIČ
  *    partnera; zbytek souhrnně v A.5 / B.3 bez DIČ a čísla dokladu.
  *  - Kód úřadu a pracoviště jsou čísla z číselníku, ne ID datové schránky.
@@ -57,6 +58,8 @@ export interface KhDoc {
   num: string;
   date: string;
   slots: Slots;
+  /** poměrný nárok na odpočet (B.2 `pomer`) */
+  pomer?: boolean;
 }
 
 /** Doklad v oddílu A.1 / A.2 / B.1 kontrolního hlášení. */
@@ -123,7 +126,7 @@ export async function computeVat(
   const lines = new Map<string, [bigint, bigint]>();
   const warnings = new Set<string>();
   // doklady pro KH: transakce jednoho dokladu (oddíl, směr, zdroj) dohromady
-  type Doc = { sec: string; dir: string; dic: string; num: string; date: string; slots: Slots; gross: bigint; simplified: boolean; kod: string };
+  type Doc = { sec: string; dir: string; dic: string; num: string; date: string; slots: Slots; gross: bigint; simplified: boolean; kod: string; pomer: boolean };
   const docs = new Map<string, Doc>();
   for (const t of trans) {
     const code = codes.get(String(t.taxCodeId))!;
@@ -153,11 +156,15 @@ export async function computeVat(
       gross: zero,
       simplified: !!t.simplified,
       kod: String(t.khItemCode ?? code.khItemCode ?? ""),
+      pomer: false,
     };
+    // poměrný nárok: hlášení uvádí daň z dokladu, přiznání uplatněnou
+    const taxDoc = t.taxFull !== null && t.taxFull !== undefined ? toCents(t.taxFull) : tax;
+    if (t.taxFull !== null && t.taxFull !== undefined) d.pomer = true;
     const s = slotOf(code.rate);
     d.slots[s].base += base;
-    d.slots[s].tax += tax;
-    d.gross += base + tax;
+    d.slots[s].tax += taxDoc;
+    d.gross += base + taxDoc;
     docs.set(key, d);
   }
 
@@ -183,7 +190,7 @@ export async function computeVat(
     const out = d.sec.startsWith("A");
     const czDic = /^CZ\d{8,10}$/.test(d.dic);
     if (d.gross >= KH_LIMIT_CENTS && czDic && d.num) {
-      (out ? a4 : b2).push({ dic: d.dic.replace(/^CZ/, ""), num: d.num, date: d.date, slots: d.slots });
+      (out ? a4 : b2).push({ dic: d.dic.replace(/^CZ/, ""), num: d.num, date: d.date, slots: d.slots, ...(d.pomer ? { pomer: true } : {}) });
       continue;
     }
     if (d.dic && !d.dic.startsWith("CZ")) warnings.add(warn("@TAX:WarnForeign", { doc: d.num, dic: d.dic }));
@@ -379,7 +386,7 @@ export function khXml(c: VatComputation, subj: Subject): string {
   // B.1 přenesená povinnost – odběratel
   c.b1.forEach((d, i) => vety.push(`<VetaB1 ${attr({ c_radku: i + 1, dic_dod: d.dic, c_evid_dd: d.num, duzp: czDate(d.date), ...slotAttrs(d.slots), kod_pred_pl: d.kod })}/>`));
   c.b2.forEach((d, i) =>
-    vety.push(`<VetaB2 ${attr({ c_radku: i + 1, dic_dod: d.dic, c_evid_dd: d.num, dppd: czDate(d.date), ...slotAttrs(d.slots), pomer: "N", zdph_44: "N" })}/>`),
+    vety.push(`<VetaB2 ${attr({ c_radku: i + 1, dic_dod: d.dic, c_evid_dd: d.num, dppd: czDate(d.date), ...slotAttrs(d.slots), pomer: d.pomer ? "A" : "N", zdph_44: "N" })}/>`),
   );
   if (hasAny(c.b3)) vety.push(`<VetaB3 ${attr(slotAttrs(c.b3))}/>`);
   // věta C: základy po sazbách = řádky 1, 2, 40, 41 přiznání

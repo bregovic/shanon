@@ -10,6 +10,7 @@ import { UserError, type DataApi, type EventContext, type ObjectHandlers, type R
 import { dimsOf } from "@/modules/gl/dimensions";
 import { postVoucher, type PostingLine } from "@/modules/gl/posting";
 import { postingAccount } from "@/modules/gl/setup";
+import { deductPctOf, shareOf } from "@/modules/tax/document";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 import { depreciationStart, linearAmount, recalcAssets, taxAmount } from "./depreciation";
 
@@ -299,8 +300,9 @@ async function invoicePosted(ctx: EventContext, inv: RecordData) {
   for (const l of lines) {
     const a = assetOf.get(String(l.faAssetId));
     if (!a) continue;
-    // Firemní: bez DPH (odpočet); osobní: včetně DPH
-    const amount = fromCents(conv(toCents(l.amountNet ?? 0) + (a.regime === "company" ? zero : toCents(l.taxAmount ?? 0))));
+    // náklad karty = základ + neuplatněná DPH (firemní s plným nárokem bez DPH, osobní bez nároku včetně DPH)
+    const tax = toCents(l.taxAmount ?? 0);
+    const amount = fromCents(conv(toCents(l.amountNet ?? 0) + tax - shareOf(tax, deductPctOf(l))));
     const use = String(l.faUse ?? "acquisition");
     const base = { assetId: a.id, date, amount, description: (l.description as string) ?? null, documentNum, sourceObject: "ap.invoice", sourceId: String(inv.id), voucherId: inv.voucherId ?? null };
     const own = books.filter((b) => b.assetId === a.id);
@@ -325,6 +327,14 @@ async function decide(ctx: EventContext, r: RecordData, status: "approved" | "re
   if (r.status !== "submitted") throw new UserError("@SYS:Locked");
   await ctx.data.update("fa.workReport", String(r.id), { status, decidedBy: ctx.userId });
   await closeWorkItems(ctx.data, { sourceKey: `fa.workReport:${r.id}` }, status === "approved" ? "done" : "cancelled", ctx.t(status === "approved" ? "@FA:WsApproved" : "@FA:WsRejected"), ctx.userId);
+}
+
+/** Použití karty pro podnikání v % k datu (firemní vždy 100, před datem „Od“ 0). */
+export function businessPctAt(a: RecordData, date: string): number {
+  if (a.regime === "company") return 100;
+  const pct = Number(a.businessPct ?? (a.regime === "personalTax" ? 100 : 0));
+  if (a.businessFrom && date && date.slice(0, 10) < String(a.businessFrom).slice(0, 10)) return 0;
+  return Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
 }
 
 export const faHandlers: Record<string, ObjectHandlers> = {
@@ -363,6 +373,10 @@ export const faHandlers: Record<string, ObjectHandlers> = {
         if (type) d.kind = type.kind;
       }
       if (d.regime === "company" && !d.typeId && !NO_BOOKS.has(String(d.kind))) return { typeId: "@FA:ErrNoType" };
+      // použití pro podnikání: firemní celé, osobní – daňově výchozí celé, osobní výchozí nic
+      if (d.regime === "company") d.businessPct = 100;
+      else if (d.businessPct === null || d.businessPct === undefined || d.businessPct === "") d.businessPct = d.regime === "personalTax" ? 100 : 0;
+      if (Number(d.businessPct) < 0 || Number(d.businessPct) > 100) return { businessPct: "@FA:ErrBusinessPct" };
     },
     async afterSave(ctx, a) {
       await ensureBooks(ctx.data, a);
@@ -410,6 +424,9 @@ export const faHandlers: Record<string, ObjectHandlers> = {
       if (a.kind === "group") return { faAssetId: "@FA:ErrGroupNoValue" };
       if (a.status === "disposed") return { faAssetId: "@FA:ErrDisposed" };
       if (!d.faUse) d.faUse = a.status === "inUse" ? "improvement" : "acquisition";
+      // nárok na odpočet podle použití karty pro podnikání k DUZP (před datem „Od“ = bez nároku)
+      const inv = d.invoiceId ? await ctx.data.get("ap.invoice", String(d.invoiceId)) : null;
+      d.deductPct = String(businessPctAt(a, String(inv?.taxDate ?? inv?.invoiceDate ?? "")));
       if (a.regime !== "company" || d.faUse === "cost") return;
       const type = await typeOf(ctx.data, a, []);
       const account = a.kind === "small" ? type.expenseAccountId : d.faUse === "improvement" && a.status === "inUse" ? type.assetAccountId : type.inProgressAccountId;

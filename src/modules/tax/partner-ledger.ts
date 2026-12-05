@@ -349,7 +349,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       {
         object: id("invoiceLine"),
         field: "invoiceId",
-        fields: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxCodeId", "khItemCode", ...DIM_NAMES, ...(sp.side === -1 ? ["faAssetId", "faUse"] : [])],
+        fields: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxCodeId", "khItemCode", ...DIM_NAMES, ...(sp.side === -1 ? ["deductPct", "faAssetId", "faUse"] : [])],
         match: ["description"],
       },
     ],
@@ -399,6 +399,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       // přijatá faktura: řádek patří ke kartě majetku (pořízení, technické zhodnocení, náklad) — modul Majetek
       ...(sp.side === -1
         ? {
+            // poměrný nárok na odpočet (§ 75): prázdné = 100 %, karta majetku ho dosadí podle použití pro podnikání
+            deductPct: { edt: Edts.Percent, label: "@TAX:DeductPct", help: "@TAX:DeductPctHelp" },
             faAssetId: { edt: refEdt("fa.asset", "@FA:Asset"), optionalRef: true, module: "fa", help: "@FA:LineAssetHelp" },
             faUse: { edt: enumEdt(FaUse), module: "fa" },
           }
@@ -408,7 +410,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     list: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", ...DIM_NAMES, "amountNet", "taxAmount"],
     form: [
       { label: "@SYS:General", fields: ["invoiceId", "itemId", "description", "qty", "unitId", "unitPrice"] },
-      { label: "@GL:Posting", fields: [sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", "khItemCode", "amountNet", "taxAmount"] },
+      { label: "@GL:Posting", fields: [sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", ...(sp.side === -1 ? ["deductPct"] : []), "khItemCode", "amountNet", "taxAmount"] },
       { label: "@GL:Dimensions", fields: DIM_NAMES },
       ...(sp.side === -1 ? [{ label: "@FA:Asset", fields: ["faAssetId", "faUse"] }] : []),
     ],
