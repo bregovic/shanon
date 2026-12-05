@@ -155,12 +155,13 @@ export async function portalImage(tenant: string, token: string, kind: string, c
 
 /**
  * Aplikace Portál (`/p/<kód>`) má vzhled, nadpis a zobrazení firmy z nastavení portálu firmy (Integrace → Portály).
- * Přihlášení (firma ještě není známá) bere první portál organizace pro aplikaci s vlastním vzhledem / nadpisem.
+ * Přihlášení (firma ještě není známá) bere portál s „Adresa otevře aplikaci“, jinak první s vlastním vzhledem / nadpisem.
  * Obrázky přes `/api/p/<kód>/img/<portál>/<logo|bg>` — klíč portálu se do aplikace nedostane.
  */
 export interface AppPortalView {
   design: PortalDesign;
   title: string;
+  intro: string;
   companyName: string;
 }
 
@@ -174,7 +175,7 @@ async function appPortalToken(tenantId: string, portalId: string | null, client:
         take: 200,
       });
       const styled = (x: Record<string, unknown>) => !!(x.title || x.logo || x.accentColor || x.showCompany === false);
-      return list.find(styled) ?? list[0] ?? null;
+      return list.find((x) => x.appEntry === true) ?? list.find(styled) ?? list[0] ?? null;
     },
     client,
   );
@@ -187,7 +188,7 @@ export async function appPortalView(tenantId: string, tenantCode: string, portal
   const l = token ? await loadPortal(tenantId, token, client) : null;
   if (!l) return null;
   const design = designOf(l.portal, `/api/p/${encodeURIComponent(tenantCode)}/img/${l.portal.id}`, (l.portal.logo as string) || (await entityLogo(l, client)));
-  return { design, title: String(l.portal.title ?? "").trim(), companyName: design.showCompany ? l.companyName : "" };
+  return { design, title: String(l.portal.title ?? "").trim(), intro: String(l.portal.intro ?? "").trim(), companyName: design.showCompany ? l.companyName : "" };
 }
 
 /** Portál s „Adresa otevře aplikaci“: kód organizace a portál pro vzhled (null = běžná stránka portálu). */

@@ -58,6 +58,20 @@ export interface PortalIdentity {
 type Rows = { findMany(a: unknown): Promise<Record<string, unknown>[]> };
 const rows = (tx: Tx, model: "hrEmployee" | "intPortalContact" | "intPortal") => (tx as unknown as Record<string, Rows>)[model];
 
+/**
+ * Domovská adresa aplikace Portál organizace: krátká adresa prvního portálu pro doklady s „Adresa otevře aplikaci“
+ * (např. /kral/prace), jinak /p/<kód>. Na ni vede pozvánka, přihlášení odkazem i /p/<kód>.
+ */
+export async function appHome(tenantId: string, tenantCode: string, client: PrismaClient = prisma): Promise<string> {
+  const p = await withTenant(
+    tenantId,
+    (tx) => rows(tx, "intPortal").findMany({ where: { tenantId, active: true, purpose: "documents", appEntry: true, OR: [{ appEmployees: true }, { appVendors: true }] }, orderBy: { createdAt: "asc" } }),
+    client,
+  );
+  const url = String(p[0]?.publicUrl ?? "");
+  return /^\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(url) ? url : `/p/${tenantCode}`;
+}
+
 /** Tenant podle kódu z adresy /p/<kód>. */
 export async function portalTenant(code: string, client: PrismaClient = prisma) {
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(code)) return null;
@@ -183,7 +197,7 @@ async function sendLink(tenantId: string, tenantCode: string, kind: PortalKind, 
   const mail =
     purpose === "login"
       ? portalLinkMail(t, { link, minutes: LINK_MIN, companies: companies.map((c) => c.companyName) })
-      : portalInviteMail(t, { kind, name: companies[0]?.name ?? "", login, link, days: INVITE_DAYS, companies: companies.map((c) => c.companyName), inviter: inviter ?? "", appUrl: base });
+      : portalInviteMail(t, { kind, name: companies[0]?.name ?? "", login, link, days: INVITE_DAYS, companies: companies.map((c) => c.companyName), inviter: inviter ?? "", appUrl: `${publicUrl()}${await appHome(tenantId, tenantCode, client)}` });
   try {
     await sendSystemMail({ to, ...mail });
   } catch (err) {

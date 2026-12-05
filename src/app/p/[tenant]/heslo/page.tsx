@@ -1,6 +1,7 @@
 /** Zaměstnanec: nastavení hesla z pozvánky (odkaz 7 dní). */
 import { PortalSetPassword } from "@/components/portal-app";
-import { employeeByToken, PORTAL_MIN_PASSWORD } from "@/server/portal-auth";
+import { employeeByToken, PORTAL_MIN_PASSWORD, portalTenant } from "@/server/portal-auth";
+import { appPortalView } from "@/server/supplier-portal";
 import { getT } from "@/server/i18n";
 import { portalLabels } from "../labels";
 
@@ -12,5 +13,7 @@ export default async function PortalPassword({ params, searchParams }: { params:
   const { t: token = "" } = await searchParams;
   const login = await employeeByToken(tenant, token);
   const t = await getT("cs");
-  return <PortalSetPassword tenant={tenant} token={token} login={login} minLength={PORTAL_MIN_PASSWORD} L={portalLabels(t)} />;
+  const tn = await portalTenant(tenant);
+  const view = tn ? await appPortalView(tn.id, tn.code, null) : null;
+  return <PortalSetPassword tenant={tenant} token={token} login={login} minLength={PORTAL_MIN_PASSWORD} L={portalLabels(t)} look={view ? { design: view.design, title: view.title, intro: "" } : null} />;
 }

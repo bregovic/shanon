@@ -21,11 +21,11 @@ export async function generateMetadata({ params }: { params: Promise<{ tenant: s
   return { ...base, manifest: "/portal-app.webmanifest", appleWebApp: { capable: true, title: "Portál", statusBarStyle: "default" }, icons: { apple: "/icons/portal-192.png" } };
 }
 
-export default async function PortalPage({ params }: { params: Promise<{ tenant: string; token: string }> }) {
+export default async function PortalPage({ params, searchParams }: { params: Promise<{ tenant: string; token: string }>; searchParams: Promise<{ link?: string }> }) {
   const { tenant, token } = await params;
   // portál pro aplikaci: adresa otevře přihlášení do aplikace Portál (s vzhledem tohoto portálu)
   const app = await appEntryOf(tenant, token);
-  if (app) return <PortalAppPage tenant={app.tenantCode} portalId={app.portalId} />;
+  if (app) return <PortalAppPage tenant={app.tenantCode} portalId={app.portalId} link={(await searchParams).link} />;
   // zákaznická obrazovka pokladny
   const disp = await displayPortalInfo(tenant, token);
   if (disp)

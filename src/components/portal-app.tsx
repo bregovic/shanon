@@ -32,23 +32,28 @@ import { Camera24Regular, Delete24Regular, DocumentArrowUp24Regular, Edit24Regul
 import { portalAgendasAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
-import { PortalTheme } from "./portal-theme";
+import { PortalLogo, PortalTheme, portalBackground } from "./portal-theme";
 import type { PortalDesign } from "@/server/supplier-portal";
 import { PhotoEditor } from "./photo-editor";
 
 const useStyles = makeStyles({
-  page: { minHeight: "100dvh", backgroundColor: tokens.colorNeutralBackground2, display: "flex", flexDirection: "column" },
-  header: {
+  page: { minHeight: "100dvh", padding: "28px 16px 48px", "@media (max-width: 600px)": { padding: "14px 10px 32px" }, display: "flex", justifyContent: "center", boxSizing: "border-box" },
+  wrap: { width: "100%", maxWidth: "640px", display: "flex", flexDirection: "column", gap: "16px" },
+  hero: { display: "flex", flexDirection: "column", gap: "6px", padding: "0 4px" },
+  heroTop: { display: "flex", alignItems: "flex-start", gap: tokens.spacingHorizontalS, minHeight: "32px" },
+  company: { fontSize: tokens.fontSizeBase300, opacity: 0.85, letterSpacing: "0.04em", textTransform: "uppercase" },
+  title: { fontSize: "28px", lineHeight: "36px", fontWeight: tokens.fontWeightSemibold, margin: 0 },
+  card: {
+    backgroundColor: tokens.colorNeutralBackground1,
+    borderRadius: "16px",
+    boxShadow: tokens.shadow28,
+    padding: "24px",
+    "@media (max-width: 600px)": { padding: "16px 12px" },
     display: "flex",
-    alignItems: "center",
-    gap: tokens.spacingHorizontalM,
-    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
-    backgroundColor: tokens.colorBrandBackground,
-    color: tokens.colorNeutralForegroundOnBrand,
+    flexDirection: "column",
+    gap: tokens.spacingVerticalL,
   },
-  logo: { height: "28px", backgroundColor: "#fff", borderRadius: tokens.borderRadiusMedium, padding: "2px 6px" },
   grow: { flexGrow: 1, minWidth: 0 },
-  main: { width: "100%", maxWidth: "640px", margin: "0 auto", padding: tokens.spacingHorizontalL, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
   agendas: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: tokens.spacingHorizontalS },
   agenda: { cursor: "pointer", minHeight: "72px" },
   agendaOn: { outline: `2px solid ${tokens.colorBrandStroke1}`, backgroundColor: tokens.colorBrandBackground2 },
@@ -60,27 +65,45 @@ const useStyles = makeStyles({
 });
 
 /** Vzhled z nastavení portálu firmy (barvy, logo, nadpis); bez nastavení vzhled Shanonu. */
-export type PortalLook = { design: PortalDesign; title: string } | null;
+export type PortalLook = { design: PortalDesign; title: string; intro: string } | null;
 
-function Shell({ title, right, children, look }: { title: string; right?: React.ReactNode; children: React.ReactNode; look?: PortalLook }) {
-  const body = <ShellBody title={title} right={right} logo={look?.design.logo ?? null}>{children}</ShellBody>;
-  return look ? <PortalTheme design={look.design}>{body}</PortalTheme> : body;
-}
+/** Vzhled bez nastavení portálu (barvy Shanonu). */
+const PLAIN: PortalDesign = { accent: null, accent2: null, background: "gradient", corners: "rounded", logoBadge: "none", logoSize: "medium", logoAlign: "left", showCompany: true, footer: "", logo: null, backgroundImage: null };
 
-function ShellBody({ title, right, children, logo }: { title: string; right?: React.ReactNode; children: React.ReactNode; logo: string | null }) {
+/**
+ * Rám aplikace jako stránka portálu: pozadí, logo, nadpis a úvod z nastavení portálu (Integrace → Portály),
+ * obsah na kartě. `title` = nadpis obrazovky (bez vlastního nadpisu portálu), `sub` = řádek nad nadpisem.
+ */
+function Shell({ title, sub, right, children, look }: { title: string; sub?: string; right?: React.ReactNode; children: React.ReactNode; look?: PortalLook }) {
   const s = useStyles();
+  const design = look?.design ?? PLAIN;
+  const bg = portalBackground(design);
   return (
-    <div className={s.page}>
-      <header className={s.header}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo ?? "/logo-header.png"} alt="" className={s.logo} />
-        <Text weight="semibold" size={400} className={s.grow} truncate wrap={false}>
-          {title}
-        </Text>
-        {right}
-      </header>
-      <main className={s.main}>{children}</main>
-    </div>
+    <PortalTheme design={design}>
+      <div className={s.page} style={{ background: bg.background }}>
+        <div className={s.wrap}>
+          <header className={s.hero} style={{ color: bg.heroColor }}>
+            <div className={s.heroTop}>
+              <div className={s.grow} style={{ display: "flex", flexDirection: "column" }}>
+                <PortalLogo design={design} />
+              </div>
+              <div style={{ color: bg.heroColor }}>{right}</div>
+            </div>
+            {sub && <span className={s.company}>{sub}</span>}
+            <h1 className={s.title}>{title}</h1>
+            {look?.intro && <Text style={{ color: "inherit", opacity: 0.9, whiteSpace: "pre-wrap" }}>{look.intro}</Text>}
+          </header>
+          <main className={s.card} style={design.corners === "square" ? { borderRadius: 4 } : undefined}>
+            {children}
+          </main>
+          {design.footer && (
+            <Text size={200} style={{ whiteSpace: "pre-wrap", textAlign: "center", color: tokens.colorNeutralForeground3 }}>
+              {design.footer}
+            </Text>
+          )}
+        </div>
+      </div>
+    </PortalTheme>
   );
 }
 
@@ -115,7 +138,7 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab 
   };
 
   return (
-    <Shell look={look} title={look?.title || (orgName ? `${L.AppTitle} · ${orgName}` : L.AppTitle)} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
+    <Shell look={look} title={look?.title || L.AppTitle} sub={orgName} right={<InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="subtle" iconOnly />}>
       <TabList
         selectedValue={tab}
         onTabSelect={(_, d) => {
@@ -173,7 +196,7 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialTab 
   );
 }
 
-export function PortalSetPassword({ tenant, token, login, minLength, L }: { tenant: string; token: string; login: string | null; minLength: number; L: PortalLabels }) {
+export function PortalSetPassword({ tenant, token, login, minLength, L, look }: { tenant: string; token: string; login: string | null; minLength: number; L: PortalLabels; look?: PortalLook }) {
   const s = useStyles();
   const router = useRouter();
   const [pw, setPw] = useState("");
@@ -182,14 +205,14 @@ export function PortalSetPassword({ tenant, token, login, minLength, L }: { tena
   const [err, setErr] = useState<string | null>(null);
   if (!login)
     return (
-      <Shell title={L.AppSetPassword}>
+      <Shell look={look} title={L.AppSetPassword}>
         <MessageBar intent="error">
           <MessageBarBody>{L.AppLinkExpired}</MessageBarBody>
         </MessageBar>
       </Shell>
     );
   return (
-    <Shell title={L.AppSetPassword}>
+    <Shell look={look} title={L.AppSetPassword}>
       <form
         style={{ display: "flex", flexDirection: "column", gap: 12 }}
         onSubmit={async (e) => {
@@ -389,7 +412,7 @@ export function PortalApp(p: {
 
   const company = p.companies.find((c) => c.id === companyId);
   return (
-    <Shell look={look} title={look?.title || L.AppTitle} right={header}>
+    <Shell look={look} title={look?.title || L.AppTitle} sub={p.companies.length > 1 ? undefined : company?.display} right={header}>
       <Text>{L.AppHello.replace("{name}", p.name)}</Text>
       {p.companies.length > 1 ? (
         <Field label={L.AppCompany}>
@@ -401,9 +424,7 @@ export function PortalApp(p: {
             ))}
           </Dropdown>
         </Field>
-      ) : (
-        company?.display && <Text weight="semibold">{company.display}</Text>
-      )}
+      ) : null}
 
       {sent ? (
         <>

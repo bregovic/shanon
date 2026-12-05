@@ -27,7 +27,7 @@ vi.mock("@/server/system-mail", async (orig) => ({
 import { createPrisma } from "@/server/db";
 import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
+import { appHome, consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
 import { portalAgendas, portalAppSubmit } from "@/server/portal-app";
 import { appEntryOf, appPortalImage, appPortalView } from "@/server/supplier-portal";
 import { applyExtraction } from "@/modules/int/documents";
@@ -78,6 +78,9 @@ describe("aplikace Portál", () => {
     expect(await appEntryOf(T.tenantId, String(pApp.token), client)).toBeNull();
     await saveRecord(T, "int.portal", String(pApp.id), { appEntry: true }, undefined, client);
     expect(await appEntryOf(T.tenantId, String(pApp.token), client)).toEqual({ tenantCode: code, portalId: String(pApp.id) });
+    // domovská adresa aplikace = krátká adresa portálu (jen s nastavenou zkratkou organizace), jinak /p/<kód>
+    const url = String((await getRecord(T, "int.portal", String(pApp.id), client))!.publicUrl);
+    expect(await appHome(T.tenantId, code, client)).toBe(/^\/[a-z0-9-]+\/[a-z0-9-]+$/.test(url) ? url : `/p/${code}`);
 
     // přihlášení: špatné heslo → obecná hláška, 5× → zámek; správné po odemčení projde
     jar.clear();
