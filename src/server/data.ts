@@ -1180,6 +1180,12 @@ export const downloadFile = (ctx: Ctx, objectId: string, id: string, actionId: s
   inTenant(ctx, (s) => s.download(objectId, id, actionId), client);
 
 export async function runAction(ctx: Ctx, objectId: string, id: string, actionId: string, client?: PrismaClient, file?: ActionFile, input?: RecordData): Promise<void | ActionOutcome> {
+  // úkol schválení k záznamu s ObjectDef.approval: vyřídí i záznam (žádost o přístup → Schválit a pozvat)
+  if (objectId === "wf.workItem" && (actionId === "approve" || actionId === "reject")) {
+    const { approvalAction } = await import("./workflow-bar");
+    const handled = await approvalAction(ctx, id, actionId, client);
+    if (handled !== false) return handled;
+  }
   if (objectActions(ctx, getObject(objectId).id).find((x) => x.id === actionId)?.outside) {
     // síť mimo transakci: oprávnění a podmínky ověří transakce, práci obsluha po krocích
     await inTenant(ctx, (s) => s.action(objectId, id, actionId, file, true), client);

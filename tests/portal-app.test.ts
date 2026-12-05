@@ -315,5 +315,12 @@ describe("aplikace Portál", () => {
     expect([reg.status, String(reg.employeeId)]).toEqual(["approved", out.open!.id]);
     expect((await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows[0].status).toBe("done");
     await expect(approveRegistration(T, String(regs[0].id), client)).rejects.toThrow();
+    // tlačítko přímo na úkolu (akce wf.workItem) vyřídí žádost taky: Zamítnout → žádost zamítnutá
+    expect(await submitRegistration(code, String(portal.id), { ...input, firstName: "Kryštof", lastName: "Ježek", email: `kj-${run}@test.local` }, "1.1.1.1", client)).toBeNull();
+    const [reg2] = (await listRecords(T, "int.portalRegistration", { filter: { status: "new" } }, client)).rows;
+    const [task2] = (await listRecords(T, "wf.workItem", { filter: { refId: String(reg2.id) } }, client)).rows;
+    await runAction(T, "wf.workItem", String(task2.id), "reject", client);
+    expect((await getRecord(T, "int.portalRegistration", String(reg2.id), client))!.status).toBe("rejected");
+    expect((await getRecord(T, "wf.workItem", String(task2.id), client))!.status).not.toBe("open");
   }, 180_000);
 });
