@@ -413,7 +413,13 @@ export function PortalApp(p: {
   const company = p.companies.find((c) => c.id === companyId);
   return (
     <Shell look={look} title={look?.title || L.AppTitle} sub={p.companies.length > 1 ? undefined : company?.display} right={header}>
-      <Text>{L.AppHello.replace("{name}", p.name)}</Text>
+      {/* jméno zvlášť – oslovení se neskloňuje */}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <Text weight="semibold" size={400}>
+          {p.name}
+        </Text>
+        <Text>{L.AppHello}</Text>
+      </div>
       {p.companies.length > 1 ? (
         <Field label={L.AppCompany}>
           <Dropdown value={company?.name ?? ""} selectedOptions={[companyId]} onOptionSelect={(_, d) => d.optionValue && void changeCompany(d.optionValue)}>
