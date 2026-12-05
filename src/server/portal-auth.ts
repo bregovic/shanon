@@ -59,13 +59,13 @@ type Rows = { findMany(a: unknown): Promise<Record<string, unknown>[]> };
 const rows = (tx: Tx, model: "hrEmployee" | "intPortalContact" | "intPortal") => (tx as unknown as Record<string, Rows>)[model];
 
 /**
- * Domovská adresa aplikace Portál organizace: krátká adresa prvního portálu pro doklady s „Adresa otevře aplikaci“
+ * Domovská adresa aplikace Portál organizace: krátká adresa prvního portálu s účelem Aplikace
  * (např. /kral/prace), jinak /p/<kód>. Na ni vede pozvánka, přihlášení odkazem i /p/<kód>.
  */
 export async function appHome(tenantId: string, tenantCode: string, client: PrismaClient = prisma): Promise<string> {
   const p = await withTenant(
     tenantId,
-    (tx) => rows(tx, "intPortal").findMany({ where: { tenantId, active: true, purpose: "documents", appEntry: true, OR: [{ appEmployees: true }, { appVendors: true }] }, orderBy: { createdAt: "asc" } }),
+    (tx) => rows(tx, "intPortal").findMany({ where: { tenantId, active: true, purpose: "app", OR: [{ appEmployees: true }, { appVendors: true }] }, orderBy: { createdAt: "asc" } }),
     client,
   );
   const url = String(p[0]?.publicUrl ?? "");
@@ -101,8 +101,8 @@ export async function identityCompanies(tenantId: string, kind: PortalKind, logi
       if (!cards.length) return [];
       const companyIds = [...new Set(cards.map((c) => String(c.companyId)))];
       const portals = await rows(tx, "intPortal").findMany({
-        // aplikace jen u portálů pro doklady (přihlášky, prezentace a displeje mají přepínače aplikace skryté)
-        where: { tenantId, companyId: { in: companyIds }, active: true, purpose: "documents", ...(kind === "employee" ? { appEmployees: true } : { appVendors: true }) },
+        // aplikace jen u portálů pro doklady a aplikaci (přihlášky, prezentace a displeje mají přepínače aplikace skryté)
+        where: { tenantId, companyId: { in: companyIds }, active: true, purpose: { in: ["documents", "app"] }, ...(kind === "employee" ? { appEmployees: true } : { appVendors: true }) },
         orderBy: { createdAt: "asc" },
       });
       const companies = await tx.sysCompany.findMany({ where: { tenantId, id: { in: companyIds } }, select: { id: true, name: true } });

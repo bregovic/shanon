@@ -155,7 +155,7 @@ export async function portalImage(tenant: string, token: string, kind: string, c
 
 /**
  * Aplikace Portál (`/p/<kód>`) má vzhled, nadpis a zobrazení firmy z nastavení portálu firmy (Integrace → Portály).
- * Přihlášení (firma ještě není známá) bere portál s „Adresa otevře aplikaci“, jinak první s vlastním vzhledem / nadpisem.
+ * Přihlášení (firma ještě není známá) bere portál s účelem Aplikace, jinak první s vlastním vzhledem / nadpisem.
  * Obrázky přes `/api/p/<kód>/img/<portál>/<logo|bg>` — klíč portálu se do aplikace nedostane.
  */
 export interface AppPortalView {
@@ -170,12 +170,12 @@ async function appPortalToken(tenantId: string, portalId: string | null, client:
     tenantId,
     async (tx) => {
       const list = await (tx as unknown as { intPortal: { findMany(a: unknown): Promise<Record<string, unknown>[]> } }).intPortal.findMany({
-        where: { tenantId, active: true, purpose: "documents", OR: [{ appEmployees: true }, { appVendors: true }], ...(portalId ? { id: portalId } : {}) },
+        where: { tenantId, active: true, purpose: { in: ["documents", "app"] }, OR: [{ appEmployees: true }, { appVendors: true }], ...(portalId ? { id: portalId } : {}) },
         orderBy: { createdAt: "asc" },
         take: 200,
       });
       const styled = (x: Record<string, unknown>) => !!(x.title || x.logo || x.accentColor || x.showCompany === false);
-      return list.find((x) => x.appEntry === true) ?? list.find(styled) ?? list[0] ?? null;
+      return list.find((x) => x.purpose === "app") ?? list.find(styled) ?? list[0] ?? null;
     },
     client,
   );
@@ -191,11 +191,11 @@ export async function appPortalView(tenantId: string, tenantCode: string, portal
   return { design, title: String(l.portal.title ?? "").trim(), intro: String(l.portal.intro ?? "").trim(), companyName: design.showCompany ? l.companyName : "" };
 }
 
-/** Portál s „Adresa otevře aplikaci“: kód organizace a portál pro vzhled (null = běžná stránka portálu). */
+/** Portál s účelem Aplikace: kód organizace a portál pro vzhled (null = běžná stránka portálu). */
 export async function appEntryOf(tenant: string, token: string, client: PrismaClient = prisma): Promise<{ tenantCode: string; portalId: string } | null> {
   const l = await loadPortal(tenant, token, client);
   const p = l?.portal;
-  if (!p || p.purpose !== "documents" || p.appEntry !== true || !(p.appEmployees || p.appVendors)) return null;
+  if (!p || p.purpose !== "app" || !(p.appEmployees || p.appVendors)) return null;
   const t = await client.sysTenant.findUnique({ where: { id: l.ctx.tenantId }, select: { code: true } });
   return t ? { tenantCode: t.code, portalId: String(p.id) } : null;
 }
@@ -214,7 +214,8 @@ const kindsOf = (p: RecordData): PortalKind[] =>
 /** Údaje pro veřejnou stránku (null = odkaz neplatí). */
 export async function portalInfo(tenantId: string, token: string, client: PrismaClient = prisma): Promise<PortalInfo | null> {
   const l = await loadPortal(tenantId, token, client);
-  if (!l) return null;
+  // portál aplikace (s přihlášením) nahrání bez přihlášení nenabízí
+  if (!l || l.portal.purpose === "app") return null;
   const t = await getT("cs", l.ctx.tenantId);
   const labels: Record<PortalKind, string> = { invoice: t("@AP:Invoice"), advance: t("@AP:Advance"), order: t("@AP:Order"), other: t("@INT:OtherDoc") };
   return {
@@ -246,7 +247,7 @@ export interface PortalResult {
 /** Přijetí dokladů z veřejné stránky. `ip` slouží jen k limitu (ukládá se otisk, ne adresa). */
 export async function portalSubmit(tenantId: string, token: string, input: PortalInput, ip: string, client: PrismaClient = prisma): Promise<PortalResult | null> {
   const l = await loadPortal(tenantId, token, client);
-  if (!l) return null;
+  if (!l || l.portal.purpose === "app") return null;
   const t = await getT("cs", l.ctx.tenantId);
   const p = l.portal;
   const ipHash = createHash("sha256").update(`${l.ctx.tenantId}|${ip}`).digest("hex").slice(0, 32);

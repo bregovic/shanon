@@ -1,6 +1,6 @@
 /**
  * Obsah aplikace Portál organizace: přihlášení (zaměstnanec / dodavatel), jinak agendy vybrané firmy. Používá ji
- * `/p/<kód>` i adresa portálu s „Adresa otevře aplikaci“ (`portalId` = vzhled přihlášení z tohoto portálu).
+ * `/p/<kód>` i adresa portálu s účelem Aplikace (`portalId` = vzhled přihlášení z tohoto portálu).
  */
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";

@@ -29,7 +29,7 @@ import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } fro
 import { provisionTenant } from "@/server/provision";
 import { appHome, consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
 import { portalAgendas, portalAppSubmit } from "@/server/portal-app";
-import { appEntryOf, appPortalImage, appPortalView } from "@/server/supplier-portal";
+import { appEntryOf, appPortalImage, appPortalView, portalInfo } from "@/server/supplier-portal";
 import { applyExtraction } from "@/modules/int/documents";
 import type { OcrResult } from "@/modules/int/ocr";
 import { fireWorkflowEvent } from "@/server/workflow";
@@ -74,9 +74,10 @@ describe("aplikace Portál", () => {
     expect([view.title, view.companyName, view.design.accent]).toEqual(["Stavba", "", "#2e7d32"]);
     expect(JSON.stringify(view)).not.toContain(String(pApp.token));
     expect(await appPortalImage(code, String(pApp.id), "logo", client)).toBeNull();
-    // adresa portálu otevře aplikaci jen se zapnutým „Adresa otevře aplikaci“
+    // adresa portálu otevře aplikaci jen s účelem Aplikace; nahrání bez přihlášení pak nejde
     expect(await appEntryOf(T.tenantId, String(pApp.token), client)).toBeNull();
-    await saveRecord(T, "int.portal", String(pApp.id), { appEntry: true }, undefined, client);
+    await saveRecord(T, "int.portal", String(pApp.id), { purpose: "app" }, undefined, client);
+    expect(await portalInfo(T.tenantId, String(pApp.token), client)).toBeNull();
     expect(await appEntryOf(T.tenantId, String(pApp.token), client)).toEqual({ tenantCode: code, portalId: String(pApp.id) });
     // domovská adresa aplikace = krátká adresa portálu (jen s nastavenou zkratkou organizace), jinak /p/<kód>
     const url = String((await getRecord(T, "int.portal", String(pApp.id), client))!.publicUrl);

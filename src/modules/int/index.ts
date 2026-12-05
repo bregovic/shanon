@@ -571,6 +571,8 @@ export const PortalPurpose = defineEnum({
   label: "@INT:PortalPurpose",
   values: [
     { value: "documents", label: "@INT:PortalPurposeDocs" },
+    // aplikace Portál s přihlášením (zaměstnanci, dodavatelé): adresa portálu otevře přihlášení, ne nahrání bez přihlášení
+    { value: "app", label: "@INT:PortalPurposeApp" },
     { value: "agreement", label: "@INT:PortalPurposeAgreement" },
     // obrazovka pro zákazníka u pokladny: co se markuje, součet, QR k zaplacení (src/server/pos-display.ts)
     { value: "display", label: "@INT:PortalPurposeDisplay" },
@@ -644,8 +646,6 @@ export const portal = defineObject({
     /** aplikace Portál: přihlášení dodavatelé (e-maily z Kontaktů portálu) a zaměstnanci (účtenky) */
     appVendors: { edt: Edts.NoYes, label: "@INT:AppVendors", default: true, help: "@INT:AppVendorsHelp" },
     appEmployees: { edt: Edts.NoYes, label: "@INT:AppEmployees", default: false, help: "@INT:AppEmployeesHelp" },
-    // adresa portálu (i krátká /<organizace>/<portál>) otevře přihlášení do aplikace místo nahrání bez přihlášení
-    appEntry: { edt: Edts.NoYes, label: "@INT:AppEntry", default: false, help: "@INT:AppEntryHelp" },
     /** vzhled veřejné stránky (src/components/portal-theme.tsx) */
     logo: { edt: PortalImage, label: "@INT:PortalLogo", image: true, readOnly: true, help: "@INT:PortalLogoHelp" },
     logoBadge: { edt: enumEdt(PortalLogoBadge), mandatory: true, default: "none", help: "@INT:PortalLogoBadgeHelp" },
@@ -672,8 +672,8 @@ export const portal = defineObject({
     { label: "@INT:PortalAgreement", fields: ["formId", "agreementTerms", "tariffGroupId", "bankAccountId", "agreementGroupId", "mailAgreement"], visibleWhen: { field: "purpose", in: ["agreement"] } },
     { label: "@INT:PortalDisplay", fields: ["registerId"], visibleWhen: { field: "purpose", in: ["display"] } },
     { label: "@INT:PortalShowcase", fields: ["showcaseVideo", "showcaseFeatures", "ctaLabel"], visibleWhen: { field: "purpose", in: ["showcase"] } },
-    { label: "@INT:PortalKinds", fields: ["allowInvoice", "allowAdvance", "allowOrder", "allowOther", "requireRegNo", "autoExtract"], visibleWhen: { field: "purpose", in: ["documents"] } },
-    { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees", "appEntry"], visibleWhen: { field: "purpose", in: ["documents"] } },
+    { label: "@INT:PortalKinds", fields: ["allowInvoice", "allowAdvance", "allowOrder", "allowOther", "requireRegNo", "autoExtract"], visibleWhen: { field: "purpose", in: ["documents", "app"] } },
+    { label: "@INT:PortalApp", fields: ["appVendors", "appEmployees"], visibleWhen: { field: "purpose", in: ["documents", "app"] } },
     { label: "@INT:PortalLimits", fields: ["maxFileMb", "maxFiles", "ipHourLimit", "dailyLimit"] },
   ],
   lines: [
@@ -1094,8 +1094,6 @@ export default defineModule({
       AppVendorsHelp: "Přihlášení e-mailem z Kontaktů portálu (odkaz do e-mailu) a nahrání dokladů.",
       AppEmployees: "Zaměstnanci v aplikaci Portál",
       AppEmployeesHelp: "Zaměstnanci s přístupem do Portálu nahrávají účtenky, které zaplatili (proplacení přes profil ZAM).",
-      AppEntry: "Adresa otevře aplikaci",
-      AppEntryHelp: "Adresa portálu (i krátká /organizace/portál) otevře přihlášení do aplikace Portál s jeho vzhledem místo nahrání dokladů bez přihlášení.",
       NoAppPortal: "Firma nemá zapnutý portál pro aplikaci Portál (Integrace → Dodavatelské portály).",
       DocNoEmployee: "Zaměstnanec dokladu neexistuje.",
       AppTitle: "Portál",
@@ -1242,6 +1240,7 @@ export default defineModule({
       PortalLimits: "Limity (ochrana před zahlcením)",
       PortalPurpose: "Účel portálu",
       PortalPurposeDocs: "Nahrání dokladů",
+      PortalPurposeApp: "Aplikace pro pracovníky a dodavatele (s přihlášením)",
       PortalPurposeAgreement: "Smlouva (členství, předplatné)",
       PortalPurposeDisplay: "Zákaznická obrazovka (pokladna)",
       PortalDisplay: "Zákaznická obrazovka",
@@ -1956,8 +1955,6 @@ export default defineModule({
       AppVendorsHelp: "Sign-in with an e-mail from Portal contacts (link by e-mail) and document upload.",
       AppEmployees: "Employees in the Portal app",
       AppEmployeesHelp: "Employees with Portal access upload receipts they paid (reimbursed via the ZAM profile).",
-      AppEntry: "Address opens the app",
-      AppEntryHelp: "The portal address (also the short /organization/portal) opens the Portal app sign-in with its look instead of the upload without sign-in.",
       NoAppPortal: "The company has no portal enabled for the Portal app (Integration → Supplier portals).",
       DocNoEmployee: "The document's employee does not exist.",
       AppTitle: "Portal",
@@ -2104,6 +2101,7 @@ export default defineModule({
       PortalLimits: "Limits (flood protection)",
       PortalPurpose: "Portal purpose",
       PortalPurposeDocs: "Document upload",
+      PortalPurposeApp: "App for workers and suppliers (with sign-in)",
       PortalPurposeAgreement: "Agreement (membership, subscription)",
       PortalPurposeDisplay: "Customer display (register)",
       PortalDisplay: "Customer display",
