@@ -117,15 +117,22 @@ describe("aplikace Portál", () => {
     // docházka a práce: bez hodin ne, zápis nahradí den, 0 h = nepracoval
     const day = new Date().toISOString().slice(0, 10);
     const att = (hours: string, description = "") => portalAppSubmit(me, { companyId: T.companyId!, agenda: "attendance", note: "", files: [], work: { date: day, description, hours, material: "", amount: "" } }, client);
-    expect((await att("")).ok).toBe(false);
+    // bez hodin = celý den podle smlouvy
+    expect((await att("")).ok).toBe(true);
     expect((await portalAppSubmit(me, { companyId: T.companyId!, agenda: "attendance", note: "", files: [], work: { date: "2999-01-01", description: "", hours: "8", material: "", amount: "" } }, client)).ok).toBe(false);
     expect((await att("6,5", "Zdění")).ok).toBe(true);
     expect((await att("7", "Omítky")).ok).toBe(true);
     const work = async () => (await listRecords(T, "hr.attendance", { filter: { employeeId: String(emp.id), kind: "work" }, pageSize: 1000 }, client)).rows.filter((r) => String(r.date).startsWith(day));
     expect((await work()).map((r) => [Number(r.hours), r.note, r.source])).toEqual([[7, "Omítky", "manual"]]);
     expect((await portalAgendas(me, T.companyId!, client))!.work!.days.find((d) => d.date === day)).toMatchObject({ hours: 7, note: "Omítky" });
+    // příchod a odchod → hodiny z časů
+    expect((await portalAppSubmit(me, { companyId: T.companyId!, agenda: "attendance", note: "", files: [], start: "07:00", end: "15:30", work: { date: day, description: "", hours: "", material: "", amount: "" } }, client)).ok).toBe(true);
+    expect((await work()).map((r) => [Number(r.hours), r.start, r.end])).toEqual([[8.5, "07:00", "15:30"]]);
     expect((await att("0")).ok).toBe(true);
     expect(await work()).toEqual([]);
+    // nepracoval: zůstane den bez práce s 0 h, aby ho plán znovu nepředvyplnil; kalendář ho ukáže
+    const cal = (await portalAgendas(me, T.companyId!, client))!.work!.calendar.filter((d) => d.date === day);
+    expect(cal.map((d) => [d.kind, d.hours])).toEqual([["unpaid", 0]]);
     expect(ag2.requests!.kinds.map((k) => k.id)).not.toContain("sickDay");
     expect(ag2.requests!.vacationLeft).toBe(160);
     const far = `${new Date().getUTCFullYear() + 1}-03-01`;

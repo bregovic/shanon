@@ -38,6 +38,7 @@ export async function PortalAppPage({ tenant, link, portalId }: { tenant: string
       assets={first?.assets ?? []}
       requests={first?.requests ?? null}
       work={first?.work ?? null}
+      payMethods={first?.payMethods ?? []}
       lastAgenda={id.prefs.agenda ?? null}
       L={L}
     />

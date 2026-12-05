@@ -339,6 +339,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
             docType: checked.docType === "receipt" || checked.docType === "donation" ? checked.docType : "invoice",
             // úhrada z nahrání: zaplacený doklad nejde do platebního příkazu
             paymentState: checked.paymentState === "paid" ? "paid" : checked.paymentState === "employee" || checked.employeeId ? "employee" : "toPay",
+            ...(checked.paymentMethodId ? { paymentMethodId: checked.paymentMethodId } : {}),
           }
         : {}),
       // přenesená povinnost: skupina DPH PDP (jinak skupina partnera — doplní faktura sama)

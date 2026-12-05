@@ -5,9 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
-import { listRecords, runAction, saveRecord } from "@/server/data";
+import { inTenant, listRecords, runAction, saveRecord } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { planDay } from "@/modules/hr/attendance";
+import { hoursBetween, planDay, recordAbsence } from "@/modules/hr/attendance";
 
 const client = createPrisma();
 const run = Date.now().toString(36);
@@ -19,6 +19,14 @@ describe("spolupráce se sazbou", () => {
     expect(planDay(emp, [t], "2026-03-02", new Map())).toBeNull();
     expect(planDay(emp, [{ ...t, planned: true }], "2026-03-02", new Map())).toMatchObject({ kind: "work", hours: 8, assetId: "A" });
     expect(planDay(emp, [{ ...t, planned: true }], "2026-03-02", new Map([["2026-03-02", "Svátek"]]))).toBeNull();
+  });
+
+  it("hodiny z příchodu a odchodu", () => {
+    expect(hoursBetween("07:00", "15:30")).toBe(8.5);
+    expect(hoursBetween("07:00", "15:30", 30)).toBe(8);
+    expect(hoursBetween("07:00", "10:00", 30)).toBe(3);
+    expect(hoursBetween("15:00", "07:00")).toBeNull();
+    expect(hoursBetween("7", "15:00")).toBeNull();
   });
 
   it("denní a hodinová sazba → vyúčtování měsíce", async () => {
@@ -46,17 +54,21 @@ describe("spolupráce se sazbou", () => {
     await saveRecord(T, "hr.attendance", String(half.id), { ...half, hours: "4" }, half.version as number, client);
     for (const [d, h] of [["2026-03-03", "6"], ["2026-03-04", "4.5"]])
       await saveRecord(T, "hr.attendance", null, { employmentId: novy.rel.id, employeeId: novy.emp.id, date: d, kind: "work", hours: h }, undefined, client);
+    // nepřítomnost čt–ne 5.–8. 3.: jen 2 pracovní dny, místo práce neplacené volno s 0 h
+    expect(await inTenant(T, (x) => recordAbsence(x.sys().api(), String(petr.emp.id), { from: "2026-03-05", to: "2026-03-08", note: "Nemoc" }), client)).toBe(2);
+    const off = (await listRecords(T, "hr.attendance", { filter: { employmentId: String(petr.rel.id), kind: "unpaid" }, pageSize: 100 }, client)).rows;
+    expect(off.map((r) => [String(r.date).slice(0, 10), Number(r.hours), r.note]).sort()).toEqual([["2026-03-05", 0, "Nemoc"], ["2026-03-06", 0, "Nemoc"]]);
     await runAction(T, "hr.attendancePeriod", String(per.id), "close", client);
     await runAction(T, "hr.attendancePeriod", String(per.id), "settle", client);
     await runAction(T, "hr.attendancePeriod", String(per.id), "settle", client);
 
     const inv = (await listRecords(T, "ap.invoice", {}, client)).rows;
     expect(inv).toHaveLength(2);
-    // Petr 21,5 dne × 3000, nový 10,5 h × 300
-    expect(inv.map((i) => [i.externalNum, Number(i.amountGross)]).sort()).toEqual([["VYK-2026-03-201", 64500], ["VYK-2026-03-202", 3150]]);
+    // Petr 19,5 dne × 3000 (2 dny nepřítomnost), nový 10,5 h × 300
+    expect(inv.map((i) => [i.externalNum, Number(i.amountGross)]).sort()).toEqual([["VYK-2026-03-201", 58500], ["VYK-2026-03-202", 3150]]);
     const lines = (await listRecords(T, "ap.invoiceLine", {}, client)).rows;
     expect(lines).toHaveLength(2);
     expect(lines.every((l) => l.faAssetId === garage.id && l.expenseAccountId === acc491)).toBe(true);
-    expect(lines.map((l) => Number(l.qty)).sort((a, b) => a - b)).toEqual([10.5, 21.5]);
+    expect(lines.map((l) => Number(l.qty)).sort((a, b) => a - b)).toEqual([10.5, 19.5]);
   }, 120_000);
 });

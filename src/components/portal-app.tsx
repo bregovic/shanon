@@ -7,11 +7,10 @@
  * Zaměstnanec podá žádost (dovolená, lékař, cesta…) se zůstatkem dovolené; příloha nepovinná.
  * Docházka a práce: den, hodiny (předvyplněné podle podmínek), kde, co dělal, fotky; pod tím zapsané dny měsíce.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
-  Card,
   Dropdown,
   Field,
   Input,
@@ -28,8 +27,8 @@ import {
   Textarea,
   tokens,
 } from "@fluentui/react-components";
-import { Camera24Regular, Delete24Regular, DocumentArrowUp24Regular, Edit24Regular, SignOut24Regular } from "@fluentui/react-icons";
-import { portalRegisterAction, portalAgendasAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
+import { ArrowLeft24Regular, CalendarCancel24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
+import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
 import { PortalLogo, PortalTheme, portalBackground, useNarrow } from "./portal-theme";
@@ -62,6 +61,51 @@ const useStyles = makeStyles({
   thumb: { width: "56px", height: "56px", objectFit: "cover", borderRadius: tokens.borderRadiusSmall, backgroundColor: tokens.colorNeutralBackground3 },
   big: { minHeight: "48px", fontSize: tokens.fontSizeBase400 },
   hidden: { display: "none" },
+  tiles: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: tokens.spacingHorizontalM },
+  tile: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: tokens.spacingVerticalS,
+    minHeight: "104px",
+    padding: tokens.spacingVerticalM,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: "14px",
+    backgroundColor: tokens.colorNeutralBackground2,
+    color: tokens.colorNeutralForeground1,
+    fontSize: tokens.fontSizeBase400,
+    fontWeight: tokens.fontWeightSemibold,
+    fontFamily: "inherit",
+    cursor: "pointer",
+    "& svg": { width: "32px", height: "32px", color: tokens.colorBrandForeground1 },
+    ":hover": { backgroundColor: tokens.colorNeutralBackground2Hover },
+    ":active": { backgroundColor: tokens.colorNeutralBackground2Pressed },
+  },
+  cal: { display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: "4px" },
+  calHead: { color: tokens.colorNeutralForeground3 },
+  calDay: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: "48px",
+    padding: "2px",
+    border: `1px solid ${tokens.colorNeutralStroke3}`,
+    borderRadius: "8px",
+    backgroundColor: tokens.colorNeutralBackground1,
+    color: tokens.colorNeutralForeground1,
+    fontFamily: "inherit",
+    cursor: "pointer",
+  },
+  calNum: { fontWeight: tokens.fontWeightSemibold },
+  calInfo: { fontSize: tokens.fontSizeBase100, lineHeight: tokens.lineHeightBase100, whiteSpace: "nowrap", overflow: "hidden", maxWidth: "100%" },
+  calWork: { backgroundColor: tokens.colorPaletteGreenBackground2 },
+  calPlan: { backgroundColor: tokens.colorNeutralBackground3, color: tokens.colorNeutralForeground3 },
+  calOff: { backgroundColor: tokens.colorPaletteMarigoldBackground2 },
+  calToday: { border: `2px solid ${tokens.colorBrandStroke1}` },
+  calSel: { outline: `2px solid ${tokens.colorNeutralForeground1}` },
+  calDetail: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS, padding: tokens.spacingVerticalS, borderRadius: "10px", backgroundColor: tokens.colorNeutralBackground2 },
 });
 
 /** Vzhled z nastavení portálu firmy (barvy, logo, nadpis); bez nastavení vzhled Shanonu. */
@@ -322,9 +366,31 @@ export function PortalSetPassword({ tenant, token, login, minLength, L, look }: 
 }
 
 type Agenda = { id: string; label: string; hint: string };
-type WorkInfo = { dayHours: number; rateUnit: "day" | "hour" | null; assets: { id: string; label: string }[]; month: string; days: { date: string; hours: number; asset: string | null; note: string | null }[] };
-const today = () => new Date().toISOString().slice(0, 10);
+type WorkInfo = import("@/server/portal-app").PortalWork;
+// den podle místního času zařízení (ne UTC — po půlnoci by „dnes“ byl včerejšek)
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const nowTime = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+const dm = (d: string) => `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.`;
+const shiftMonth = (m: string, by: number) => {
+  const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + by, 1));
+  return d.toISOString().slice(0, 7);
+};
 type Picked = { id: number; file: File; url: string | null };
+type PayMethod = { id: string; label: string };
+const ICONS: Record<string, React.ReactElement> = {
+  attendance: <Clock24Regular />,
+  receipt: <Receipt24Regular />,
+  absence: <CalendarCancel24Regular />,
+  request: <CalendarCancel24Regular />,
+  calendar: <CalendarLtr24Regular />,
+  workReport: <Wrench24Regular />,
+};
 
 export function PortalApp(p: {
   tenant: string;
@@ -338,6 +404,7 @@ export function PortalApp(p: {
   assets: { id: string; label: string }[];
   requests: { kinds: { id: string; label: string }[]; vacationLeft: number | null } | null;
   work: WorkInfo | null;
+  payMethods: PayMethod[];
   lastAgenda: string | null;
   L: PortalLabels;
 }) {
@@ -348,29 +415,43 @@ export function PortalApp(p: {
   const [agendas, setAgendas] = useState(p.agendas);
   const [limits, setLimits] = useState(p.limits);
   const [assets, setAssets] = useState(p.assets);
+  const [payMethods, setPayMethods] = useState(p.payMethods);
   const [assetId, setAssetId] = useState("");
   const [requests, setRequests] = useState(p.requests);
   const [workInfo, setWorkInfo] = useState(p.work);
-  const [att, setAtt] = useState({ date: today(), hours: p.work ? String(p.work.dayHours) : "", what: "", assetId: p.work?.assets.length === 1 ? p.work.assets[0].id : "" });
+  const [cal, setCal] = useState<WorkInfo | null>(p.work);
+  const [calDay, setCalDay] = useState<string | null>(null);
+  const firstAsset = (w: WorkInfo | null) => (w?.assets.length === 1 ? w.assets[0].id : "");
+  const [att, setAtt] = useState({ date: today(), start: "", end: "", what: "", assetId: firstAsset(p.work) });
   const [req, setReq] = useState({ requestKind: "vacation", dateFrom: "", dateTo: "", hoursPerDay: "" });
-  const [work, setWork] = useState({ workDate: new Date().toISOString().slice(0, 10), workDone: "", hours: "", material: "", amount: "" });
-  const firstAgenda = (list: Agenda[], last: string | null) => (last && list.some((x) => x.id === last) ? last : list.length === 1 ? list[0].id : null);
-  // poslední agenda (uložená u přihlášeného) — jen když je pořád k dispozici
-  const [agenda, setAgenda] = useState<string | null>(() => firstAgenda(p.agendas, p.lastAgenda));
+  const [work, setWork] = useState({ workDate: today(), workDone: "", hours: "", material: "", amount: "" });
+  // obrazovka: null = dlaždice, jinak agenda nebo kalendář
+  const [agenda, setAgenda] = useState<string | null>(null);
   const [files, setFiles] = useState<Picked[]>([]);
   const [editing, setEditing] = useState<Picked | null>(null);
   const [note, setNote] = useState("");
-  // účtenka zaměstnance: platil zaměstnanec (proplatit), nebo firma (zaplaceno)
-  const [paidBy, setPaidBy] = useState<"employee" | "paid">("employee");
+  // platba dokladu zaměstnance: me = proplatit, later = zaplatí firma, jinak id způsobu úhrady (firemní karta…); prohlížeč si pamatuje poslední
+  const payKey = (cid: string) => `shanon.portal.pay.${p.tenant}.${cid}`;
+  const [pay, setPay] = useState<string>("me");
+  useEffect(() => {
+    const v = window.localStorage.getItem(payKey(companyId));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hodnota z prohlížeče až po načtení (server ji nezná)
+    if (v && (v === "me" || v === "later" || payMethods.some((m) => m.id === v))) setPay(v);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, payMethods]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ intent: "error" | "success"; text: string } | null>(null);
-  const [sent, setSent] = useState<string[] | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
-  const pickAgenda = (id: string) => {
+
+  const open = (id: string | null) => {
     setAgenda(id);
-    void portalRememberAgendaAction(p.tenant, companyId, id);
+    setMsg(null);
+    setSent(null);
+    if (id === "attendance") setAtt((a) => ({ ...a, start: a.start || (workInfo?.rateUnit === "hour" ? nowTime() : "") }));
+    if (id && id !== "calendar") void portalRememberAgendaAction(p.tenant, companyId, id);
   };
 
   const addFiles = (list: FileList | null, fromCamera: boolean) => {
@@ -381,28 +462,45 @@ export function PortalApp(p: {
     if (fromCamera && add[0]?.url) setEditing(add[0]);
   };
 
+  const hourly = workInfo?.rateUnit === "hour";
   const isWork = agenda === "workReport";
   const isRequest = agenda === "request";
+  const isAbsence = agenda === "absence";
   const isAtt = agenda === "attendance";
+  const isEmpDoc = agenda === "receipt";
+  const noFiles = isWork || isRequest || isAtt || isAbsence;
+  const refreshWork = async () => {
+    const r2 = await portalAgendasAction(p.tenant, companyId);
+    if (r2.ok) {
+      setWorkInfo(r2.data.work);
+      setCal(r2.data.work);
+    }
+  };
   const send = async () => {
-    if (!agenda || (!files.length && !isWork && !isRequest && !isAtt)) return;
-    if (isAtt && (!att.date || !att.hours.trim())) return setMsg({ intent: "error", text: L.AppAttMissing });
-    if (isRequest && !req.dateFrom) return setMsg({ intent: "error", text: L.AppRequestMissing });
+    if (!agenda || (!files.length && !noFiles)) return;
+    if (isAtt && (!att.date || (hourly && (!att.start || !att.end)))) return setMsg({ intent: "error", text: L.AppAttMissing });
+    if ((isRequest || isAbsence) && !req.dateFrom) return setMsg({ intent: "error", text: L.AppRequestMissing });
     if (isWork && (!assetId || !work.workDone.trim())) return setMsg({ intent: "error", text: L.AppWorkMissing });
     setBusy(true);
     setMsg(null);
     const fd = new FormData();
     fd.set("companyId", companyId);
-    fd.set("agenda", agenda);
+    // doklad zaměstnance: nezaplacený jde jako doklad pro firmu
+    fd.set("agenda", isEmpDoc && pay === "later" ? "companyDoc" : agenda);
     fd.set("note", note);
-    if (agenda === "receipt") fd.set("paymentState", paidBy);
+    if (isEmpDoc) {
+      fd.set("paymentState", pay === "me" ? "employee" : "paid");
+      if (pay !== "me" && pay !== "later") fd.set("paymentMethodId", pay);
+      window.localStorage.setItem(payKey(companyId), pay);
+    }
     if (assetId) fd.set("assetId", assetId);
     if (isWork) for (const [k, v] of Object.entries(work)) fd.set(k, v);
-    if (isRequest) for (const [k, v] of Object.entries(req)) fd.set(k, v);
+    if (isRequest || isAbsence) for (const [k, v] of Object.entries(req)) fd.set(k, v);
     if (isAtt) {
       fd.set("workDate", att.date);
-      fd.set("hours", att.hours);
       fd.set("workDone", att.what);
+      if (att.start) fd.set("start", att.start);
+      if (att.end && att.start) fd.set("end", att.end);
       if (att.assetId) fd.set("assetId", att.assetId);
     }
     for (const f of files) fd.append("files", f.file, f.file.name);
@@ -413,17 +511,15 @@ export function PortalApp(p: {
       const bad = j.files.filter((f) => !f.ok);
       if (!j.ok) setMsg({ intent: "error", text: j.error ?? L.AppError });
       else {
-        setSent(j.files.filter((f) => f.ok).map((f) => f.docNum ?? f.name));
+        const nums = [...new Set(j.files.filter((f) => f.ok).map((f) => f.docNum ?? f.name))].join(", ");
+        setSent(isAtt ? `${L.AppAttSent} ${nums}` : isAbsence ? nums : isRequest ? `${L.AppRequestSent} ${nums}` : isWork ? `${L.AppWorkSent} ${nums}` : `${L.AppSent} ${nums ? `${L.AppSentDoc} ${nums}` : ""}`);
         files.forEach((f) => f.url && URL.revokeObjectURL(f.url));
         setFiles([]);
         setNote("");
         if (isWork) setWork((w) => ({ ...w, workDone: "", hours: "", material: "", amount: "" }));
-        if (isRequest) setReq((r) => ({ ...r, dateFrom: "", dateTo: "", hoursPerDay: "" }));
-        if (isAtt) {
-          setAtt((a) => ({ ...a, what: "" }));
-          const r2 = await portalAgendasAction(p.tenant, companyId);
-          if (r2.ok) setWorkInfo(r2.data.work);
-        }
+        if (isRequest || isAbsence) setReq((r) => ({ ...r, dateFrom: "", dateTo: "", hoursPerDay: "" }));
+        if (isAtt) setAtt((a) => ({ ...a, what: "", start: "", end: "", date: today() }));
+        if (isAtt || isAbsence || isRequest) await refreshWork();
         if (bad.length) setMsg({ intent: "error", text: bad.map((b) => `${b.name}: ${b.error}`).join(" · ") });
       }
     } catch {
@@ -439,12 +535,21 @@ export function PortalApp(p: {
     const r = await portalAgendasAction(p.tenant, id);
     if (!r.ok) return setMsg({ intent: "error", text: r.message });
     setAgendas(r.data.agendas);
-    setAgenda((a) => firstAgenda(r.data.agendas, a));
+    setAgenda(null);
     setLimits({ maxFileMb: r.data.maxFileMb, maxFiles: r.data.maxFiles });
     setAssets(r.data.assets);
+    setPayMethods(r.data.payMethods);
     setRequests(r.data.requests);
     setWorkInfo(r.data.work);
+    setCal(r.data.work);
+    setAtt((a) => ({ ...a, assetId: firstAsset(r.data.work) }));
     setAssetId("");
+  };
+
+  const loadMonth = async (month: string) => {
+    setCalDay(null);
+    const r = await portalCalendarAction(p.tenant, companyId, month);
+    if (r.ok && r.data) setCal(r.data);
   };
 
   const header = (
@@ -485,61 +590,224 @@ export function PortalApp(p: {
     );
 
   const company = p.companies.find((c) => c.id === companyId);
-  return (
-    <Shell look={look} title={look?.title || L.AppTitle} sub={p.companies.length > 1 ? undefined : company?.display} right={header}>
-      {/* jméno zvlášť – oslovení se neskloňuje */}
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        <Text weight="semibold" size={400}>
-          {p.name}
-        </Text>
-        <Text>{L.AppHello}</Text>
-      </div>
-      {p.companies.length > 1 ? (
-        <Field label={L.AppCompany}>
-          <Dropdown value={company?.name ?? ""} selectedOptions={[companyId]} onOptionSelect={(_, d) => d.optionValue && void changeCompany(d.optionValue)}>
-            {p.companies.map((c) => (
-              <Option key={c.id} value={c.id}>
-                {c.name}
-              </Option>
-            ))}
-          </Dropdown>
-        </Field>
-      ) : null}
+  // dlaždice: doklad zaměstnance = jedna dlaždice (účtenka i doklad pro firmu podle platby), kalendář k docházce
+  const tiles = [
+    ...agendas.filter((a) => a.id !== "companyDoc").map((a) => ({ id: a.id, label: a.id === "receipt" ? L.AppTileDoc : a.label })),
+    ...(workInfo ? [{ id: "calendar", label: L.AppTileCalendar }] : []),
+  ];
+  const title = agenda ? (tiles.find((t) => t.id === agenda)?.label ?? "") : look?.title || L.AppTitle;
+  const back = (
+    <Button appearance="subtle" icon={<ArrowLeft24Regular />} onClick={() => open(null)} style={{ alignSelf: "flex-start" }}>
+      {L.AppHome}
+    </Button>
+  );
+  const errorBar = msg && (
+    <MessageBar intent={msg.intent}>
+      <MessageBarBody>{msg.text}</MessageBarBody>
+    </MessageBar>
+  );
 
-      {sent ? (
+  // kalendář měsíce
+  const calendar = () => {
+    if (!cal) return null;
+    const [y, m] = cal.month.split("-").map(Number);
+    const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+    const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const byDay = new Map<string, WorkInfo["calendar"]>();
+    for (const d of cal.calendar) byDay.set(d.date, [...(byDay.get(d.date) ?? []), d]);
+    const work = cal.calendar.filter((d) => d.kind === "work" || d.kind === "overtime");
+    const confirmed = work.filter((d) => !d.planned || d.date <= today());
+    const monthName = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("cs-CZ", { month: "long", year: "numeric", timeZone: "UTC" });
+    const sel = calDay ? (byDay.get(calDay) ?? []) : [];
+    return (
+      <>
+        <div className={s.row} style={{ justifyContent: "space-between" }}>
+          <Button appearance="subtle" icon={<ChevronLeft24Regular />} aria-label="‹" onClick={() => void loadMonth(shiftMonth(cal.month, -1))} />
+          <Text weight="semibold" size={400} style={{ textTransform: "capitalize" }}>
+            {monthName}
+          </Text>
+          <Button appearance="subtle" icon={<ChevronRight24Regular />} aria-label="›" onClick={() => void loadMonth(shiftMonth(cal.month, 1))} />
+        </div>
+        <div className={s.cal}>
+          {L.AppWeekdays.split(",").map((w) => (
+            <Text key={w} size={200} align="center" className={s.calHead}>
+              {w}
+            </Text>
+          ))}
+          {Array.from({ length: first }, (_, i) => (
+            <div key={`e${i}`} />
+          ))}
+          {Array.from({ length: days }, (_, i) => {
+            const date = `${cal.month}-${String(i + 1).padStart(2, "0")}`;
+            const rows = byDay.get(date) ?? [];
+            const w = rows.filter((r) => r.kind === "work" || r.kind === "overtime");
+            const other = rows.find((r) => r.kind !== "work" && r.kind !== "overtime");
+            const hours = Math.round(w.reduce((a, r) => a + r.hours, 0) * 100) / 100;
+            const cls = [s.calDay, w.length ? (w.every((r) => r.planned) ? s.calPlan : s.calWork) : other ? s.calOff : "", date === today() ? s.calToday : "", calDay === date ? s.calSel : ""].join(" ");
+            return (
+              <button key={date} type="button" className={cls} onClick={() => setCalDay(calDay === date ? null : date)}>
+                <span className={s.calNum}>{i + 1}</span>
+                <span className={s.calInfo}>{w.length ? `${hours} h` : other ? other.label.slice(0, 6) : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+        {calDay && (
+          <div className={s.calDetail}>
+            <Text weight="semibold">{dm(calDay)}</Text>
+            {sel.length ? (
+              sel.map((r, i) => (
+                <Text key={i}>
+                  {[r.label, r.hours ? `${r.hours} h` : "", r.start ? `${r.start}${r.end ? `–${r.end}` : ""}` : "", r.asset, r.note, r.planned ? `(${L.AppCalPlanned})` : ""].filter(Boolean).join(" · ")}
+                </Text>
+              ))
+            ) : (
+              <Text>{L.AppCalEmpty}</Text>
+            )}
+            {calDay <= today() && agendas.some((a) => a.id === "attendance") && (
+              <Button
+                appearance="primary"
+                onClick={() => {
+                  const w = sel.find((r) => r.kind === "work");
+                  setAtt((a) => ({ ...a, date: calDay, start: w?.start ?? "", end: w?.end ?? "", what: w?.planned ? "" : (w?.note ?? "") }));
+                  setAgenda("attendance");
+                }}
+              >
+                {L.AppCalWrite}
+              </Button>
+            )}
+          </div>
+        )}
+        <Text>{L.AppCalTotal.replace("{days}", String(new Set(confirmed.map((d) => d.date)).size)).replace("{hours}", String(Math.round(confirmed.reduce((a, d) => a + d.hours, 0) * 100) / 100))}</Text>
+      </>
+    );
+  };
+
+  const filesBlock = (
+    <>
+      <div className={s.row}>
+        <Button appearance="primary" icon={<Camera24Regular />} className={`${s.big} ${s.grow}`} disabled={files.length >= limits.maxFiles} onClick={() => camera.current?.click()}>
+          {L.AppTakePhoto}
+        </Button>
+        <Button icon={<DocumentArrowUp24Regular />} className={`${s.big} ${s.grow}`} disabled={files.length >= limits.maxFiles} onClick={() => picker.current?.click()}>
+          {L.AppChooseFile}
+        </Button>
+        <input ref={camera} className={s.hidden} type="file" accept="image/*" capture="environment" onChange={(e) => (addFiles(e.target.files, true), (e.target.value = ""))} />
+        <input ref={picker} className={s.hidden} type="file" multiple accept=".pdf,.isdoc,.isdocx,.xml,image/png,image/jpeg,image/webp" onChange={(e) => (addFiles(e.target.files, false), (e.target.value = ""))} />
+      </div>
+      {files.map((f) => (
+        <div key={f.id} className={s.file}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {f.url ? <img src={f.url} alt="" className={s.thumb} /> : <DocumentArrowUp24Regular />}
+          <Text className={s.grow} truncate wrap={false}>
+            {f.file.name}
+          </Text>
+          {f.url && <Button appearance="subtle" icon={<Edit24Regular />} aria-label={L.AppEditPhoto} onClick={() => setEditing(f)} />}
+          <Button appearance="subtle" icon={<Delete24Regular />} aria-label={L.AppRemove} onClick={() => setFiles((x) => (f.url && URL.revokeObjectURL(f.url), x.filter((y) => y.id !== f.id)))} />
+        </div>
+      ))}
+    </>
+  );
+
+  const sendButton = (
+    <Button appearance="primary" size="large" className={s.big} disabled={busy || (!files.length && !noFiles)} onClick={send}>
+      {busy ? (
+        <>
+          <Spinner size="tiny" /> {L.AppSending}
+        </>
+      ) : (
+        L.AppSend
+      )}
+    </Button>
+  );
+
+  return (
+    <Shell look={look} title={title} sub={p.companies.length > 1 || agenda ? undefined : company?.display} right={header}>
+      {!agenda && (
+        <>
+          {/* jméno zvlášť – oslovení se neskloňuje */}
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <Text weight="semibold" size={400}>
+              {p.name}
+            </Text>
+            <Text>{L.AppHello}</Text>
+          </div>
+          {p.companies.length > 1 && (
+            <Dropdown value={company?.name ?? ""} selectedOptions={[companyId]} onOptionSelect={(_, d) => d.optionValue && void changeCompany(d.optionValue)} aria-label={L.AppCompany}>
+              {p.companies.map((c) => (
+                <Option key={c.id} value={c.id}>
+                  {c.name}
+                </Option>
+              ))}
+            </Dropdown>
+          )}
+          {errorBar}
+          {!tiles.length ? (
+            <MessageBar>
+              <MessageBarBody>{L.AppNoAgenda}</MessageBarBody>
+            </MessageBar>
+          ) : (
+            <div className={s.tiles}>
+              {tiles.map((t) => (
+                <button key={t.id} type="button" className={s.tile} onClick={() => open(t.id)}>
+                  {ICONS[t.id] ?? <DocumentText24Regular />}
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {agenda && back}
+
+      {agenda && sent ? (
         <>
           <MessageBar intent="success">
-            <MessageBarBody>
-              {isAtt ? `${L.AppAttSent} ${[...new Set(sent)].join(", ")}` : isRequest ? `${L.AppRequestSent} ${[...new Set(sent)].join(", ")}` : isWork ? `${L.AppWorkSent} ${[...new Set(sent)].join(", ")}` : `${L.AppSent} ${sent.length ? `${L.AppSentDoc} ${sent.join(", ")}` : ""}`}
-            </MessageBarBody>
+            <MessageBarBody>{sent}</MessageBarBody>
           </MessageBar>
-          {msg && (
-            <MessageBar intent={msg.intent}>
-              <MessageBarBody>{msg.text}</MessageBarBody>
-            </MessageBar>
-          )}
+          {errorBar}
           <Button appearance="primary" className={s.big} onClick={() => (setSent(null), setMsg(null))}>
             {L.AppAnother}
           </Button>
         </>
-      ) : !agendas.length ? (
-        <MessageBar>
-          <MessageBarBody>{L.AppNoAgenda}</MessageBarBody>
-        </MessageBar>
-      ) : (
+      ) : agenda === "calendar" ? (
+        calendar()
+      ) : agenda ? (
         <>
-          <Field label={L.AppAgenda}>
-            <div className={s.agendas} role="radiogroup">
-              {agendas.map((a) => (
-                <Card key={a.id} role="radio" aria-checked={agenda === a.id} tabIndex={0} className={`${s.agenda} ${agenda === a.id ? s.agendaOn : ""}`} onClick={() => pickAgenda(a.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && pickAgenda(a.id)}>
-                  <Text weight="semibold">{a.label}</Text>
-                  <Text size={200}>{a.hint}</Text>
-                </Card>
-              ))}
-            </div>
-          </Field>
-
-          {agenda && (
+          {isAtt && workInfo && (
+            <>
+              <Field label={L.AppWorkDate} required>
+                <Input type="date" value={att.date} max={today()} onChange={(_, d) => setAtt((a) => ({ ...a, date: d.value }))} className={s.big} />
+              </Field>
+              <div className={s.row}>
+                <Field label={L.AppArrival} required={hourly} className={s.grow}>
+                  <Input type="time" value={att.start} onChange={(_, d) => setAtt((a) => ({ ...a, start: d.value }))} className={s.big} />
+                </Field>
+                {hourly && (
+                  <Field label={L.AppDeparture} required className={s.grow}>
+                    <Input type="time" value={att.end} min={att.start} onChange={(_, d) => setAtt((a) => ({ ...a, end: d.value }))} className={s.big} />
+                  </Field>
+                )}
+              </div>
+              {workInfo.assets.length > 1 && (
+                <Field label={L.AppWhere}>
+                  <Dropdown value={workInfo.assets.find((a) => a.id === att.assetId)?.label ?? L.AppAssetNone} selectedOptions={[att.assetId]} onOptionSelect={(_, d) => setAtt((a) => ({ ...a, assetId: d.optionValue ?? "" }))}>
+                    <Option value="">{L.AppAssetNone}</Option>
+                    {workInfo.assets.map((a) => (
+                      <Option key={a.id} value={a.id}>
+                        {a.label}
+                      </Option>
+                    ))}
+                  </Dropdown>
+                </Field>
+              )}
+              <Field label={L.AppActivity}>
+                <Input value={att.what} maxLength={200} onChange={(_, d) => setAtt((a) => ({ ...a, what: d.value }))} className={s.big} />
+              </Field>
+            </>
+          )}
+          {(isRequest || isAbsence) && (
             <>
               {isRequest && requests && (
                 <>
@@ -553,52 +821,28 @@ export function PortalApp(p: {
                       ))}
                     </Dropdown>
                   </Field>
-                  <div className={s.row}>
-                    <Field label={L.AppDateFrom} required>
-                      <Input type="date" value={req.dateFrom} onChange={(_, d) => setReq((r) => ({ ...r, dateFrom: d.value, dateTo: r.dateTo && r.dateTo >= d.value ? r.dateTo : d.value }))} />
-                    </Field>
-                    <Field label={L.AppDateTo}>
-                      <Input type="date" value={req.dateTo} min={req.dateFrom} onChange={(_, d) => setReq((r) => ({ ...r, dateTo: d.value }))} />
-                    </Field>
-                  </div>
-                  <Field label={L.AppHoursPerDay}>
-                    <Input inputMode="decimal" value={req.hoursPerDay} onChange={(_, d) => setReq((r) => ({ ...r, hoursPerDay: d.value }))} />
-                  </Field>
-                  <Text size={200}>{L.AppAttachOptional}</Text>
                 </>
               )}
-              {isAtt && workInfo && (
-                <>
-                  <div className={s.row}>
-                    <Field label={L.AppWorkDate} required>
-                      <Input type="date" value={att.date} max={today()} onChange={(_, d) => setAtt((a) => ({ ...a, date: d.value }))} />
-                    </Field>
-                    <Field label={L.AppHours} required>
-                      <Input inputMode="decimal" value={att.hours} onChange={(_, d) => setAtt((a) => ({ ...a, hours: d.value }))} />
-                    </Field>
-                  </div>
-                  <Text size={200}>{L.AppAttHint}</Text>
-                  {workInfo.assets.length > 1 && (
-                    <Field label={L.AppAsset}>
-                      <Dropdown value={workInfo.assets.find((a) => a.id === att.assetId)?.label ?? L.AppAssetNone} selectedOptions={[att.assetId]} onOptionSelect={(_, d) => setAtt((a) => ({ ...a, assetId: d.optionValue ?? "" }))}>
-                        <Option value="">{L.AppAssetNone}</Option>
-                        {workInfo.assets.map((a) => (
-                          <Option key={a.id} value={a.id}>
-                            {a.label}
-                          </Option>
-                        ))}
-                      </Dropdown>
-                    </Field>
-                  )}
-                  <Field label={L.AppAttWhat}>
-                    <Textarea value={att.what} maxLength={200} resize="vertical" onChange={(_, d) => setAtt((a) => ({ ...a, what: d.value }))} />
-                  </Field>
-                </>
+              <div className={s.row}>
+                <Field label={L.AppDateFrom} required className={s.grow}>
+                  <Input type="date" value={req.dateFrom} onChange={(_, d) => setReq((r) => ({ ...r, dateFrom: d.value, dateTo: r.dateTo && r.dateTo >= d.value ? r.dateTo : d.value }))} className={s.big} />
+                </Field>
+                <Field label={L.AppDateTo} className={s.grow}>
+                  <Input type="date" value={req.dateTo} min={req.dateFrom} onChange={(_, d) => setReq((r) => ({ ...r, dateTo: d.value }))} className={s.big} />
+                </Field>
+              </div>
+              {isRequest && (
+                <Field label={L.AppHoursPerDay}>
+                  <Input inputMode="decimal" value={req.hoursPerDay} onChange={(_, d) => setReq((r) => ({ ...r, hoursPerDay: d.value }))} />
+                </Field>
               )}
-              {assets.length > 0 && agenda !== "receipt" && agenda !== "companyDoc" && !isRequest && !isAtt && (
-                <Field label={L.AppAsset} required={isWork}>
-                  <Dropdown value={assets.find((a) => a.id === assetId)?.label ?? L.AppAssetNone} selectedOptions={[assetId]} onOptionSelect={(_, d) => setAssetId(d.optionValue ?? "")}>
-                    {!isWork && <Option value="">{L.AppAssetNone}</Option>}
+            </>
+          )}
+          {isWork && (
+            <>
+              {assets.length > 0 && (
+                <Field label={L.AppAsset} required>
+                  <Dropdown value={assets.find((a) => a.id === assetId)?.label ?? ""} selectedOptions={[assetId]} onOptionSelect={(_, d) => setAssetId(d.optionValue ?? "")}>
                     {assets.map((a) => (
                       <Option key={a.id} value={a.id}>
                         {a.label}
@@ -607,104 +851,58 @@ export function PortalApp(p: {
                   </Dropdown>
                 </Field>
               )}
-              {isWork && (
-                <>
-                  <Field label={L.AppWorkDate}>
-                    <Input type="date" value={work.workDate} onChange={(_, d) => setWork((w) => ({ ...w, workDate: d.value }))} />
-                  </Field>
-                  <Field label={L.AppWorkDone} required>
-                    <Textarea value={work.workDone} maxLength={255} resize="vertical" onChange={(_, d) => setWork((w) => ({ ...w, workDone: d.value }))} />
-                  </Field>
-                  <div className={s.row}>
-                    <Field label={L.AppHours}>
-                      <Input inputMode="decimal" value={work.hours} onChange={(_, d) => setWork((w) => ({ ...w, hours: d.value }))} />
-                    </Field>
-                    <Field label={L.AppAmount}>
-                      <Input inputMode="decimal" value={work.amount} onChange={(_, d) => setWork((w) => ({ ...w, amount: d.value }))} />
-                    </Field>
-                  </div>
-                  <Field label={L.AppMaterial}>
-                    <Textarea value={work.material} maxLength={1000} resize="vertical" onChange={(_, d) => setWork((w) => ({ ...w, material: d.value }))} />
-                  </Field>
-                  <Text size={200}>{L.AppPhotos}</Text>
-                </>
-              )}
-              <div className={s.row}>
-                <Button appearance="primary" icon={<Camera24Regular />} className={s.big} disabled={files.length >= limits.maxFiles} onClick={() => camera.current?.click()}>
-                  {L.AppTakePhoto}
-                </Button>
-                <Button icon={<DocumentArrowUp24Regular />} className={s.big} disabled={files.length >= limits.maxFiles} onClick={() => picker.current?.click()}>
-                  {L.AppChooseFile}
-                </Button>
-                <input ref={camera} className={s.hidden} type="file" accept="image/*" capture="environment" onChange={(e) => (addFiles(e.target.files, true), (e.target.value = ""))} />
-                <input ref={picker} className={s.hidden} type="file" multiple accept=".pdf,.isdoc,.isdocx,.xml,image/png,image/jpeg,image/webp" onChange={(e) => (addFiles(e.target.files, false), (e.target.value = ""))} />
-              </div>
-              {files.length > 0 && (
-                <div>
-                  <Text size={200}>{L.AppFiles.replace("{n}", String(files.length)).replace("{max}", String(limits.maxFiles))}</Text>
-                  {files.map((f) => (
-                    <div key={f.id} className={s.file}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {f.url ? <img src={f.url} alt="" className={s.thumb} /> : <DocumentArrowUp24Regular />}
-                      <Text className={s.grow} truncate wrap={false}>
-                        {f.file.name} · {(f.file.size / 1024 / 1024).toFixed(1)} MB
-                      </Text>
-                      {f.url && <Button appearance="subtle" icon={<Edit24Regular />} aria-label={L.AppEditPhoto} onClick={() => setEditing(f)} />}
-                      <Button
-                        appearance="subtle"
-                        icon={<Delete24Regular />}
-                        aria-label={L.AppRemove}
-                        onClick={() => setFiles((x) => (f.url && URL.revokeObjectURL(f.url), x.filter((y) => y.id !== f.id)))}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-              {agenda === "receipt" && (
-                <Field label={L.AppPaidBy}>
-                  <RadioGroup layout="horizontal" value={paidBy} onChange={(_, d) => setPaidBy(d.value as "employee" | "paid")}>
-                    <Radio value="employee" label={L.AppPaidByMe} />
-                    <Radio value="paid" label={L.AppPaidByCompany} />
-                  </RadioGroup>
-                </Field>
-              )}
-              <Field label={L.AppNote}>
-                <Textarea value={note} onChange={(_, d) => setNote(d.value)} maxLength={255} placeholder={L.AppNotePlaceholder} resize="vertical" />
+              <Field label={L.AppWorkDate}>
+                <Input type="date" value={work.workDate} onChange={(_, d) => setWork((w) => ({ ...w, workDate: d.value }))} />
               </Field>
-              {msg && (
-                <MessageBar intent={msg.intent}>
-                  <MessageBarBody>{msg.text}</MessageBarBody>
-                </MessageBar>
-              )}
-              <Button appearance="primary" size="large" className={s.big} disabled={busy || (!files.length && !isWork && !isRequest && !isAtt)} onClick={send}>
-                {busy ? (
-                  <>
-                    <Spinner size="tiny" /> {L.AppSending}
-                  </>
-                ) : (
-                  L.AppSend
-                )}
-              </Button>
-              {isAtt && workInfo && workInfo.days.length > 0 && (
-                <div>
-                  <Text weight="semibold">
-                    {L.AppAttMonth.replace("{days}", String(new Set(workInfo.days.map((d) => d.date)).size)).replace("{hours}", String(Math.round(workInfo.days.reduce((a, d) => a + d.hours, 0) * 100) / 100))}
-                  </Text>
-                  {[...workInfo.days].reverse().map((d, i) => (
-                    <div key={`${d.date}-${i}`} className={s.file} onClick={() => setAtt((a) => ({ ...a, date: d.date, hours: String(d.hours) }))} style={{ cursor: "pointer" }}>
-                      <Text weight="semibold">{`${Number(d.date.slice(8, 10))}. ${Number(d.date.slice(5, 7))}.`}</Text>
-                      <Text>{`${d.hours} h`}</Text>
-                      <Text className={s.grow} truncate wrap={false} size={200}>
-                        {[d.asset, d.note].filter(Boolean).join(" · ")}
-                      </Text>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <Field label={L.AppWorkDone} required>
+                <Textarea value={work.workDone} maxLength={255} resize="vertical" onChange={(_, d) => setWork((w) => ({ ...w, workDone: d.value }))} />
+              </Field>
+              <div className={s.row}>
+                <Field label={L.AppHours} className={s.grow}>
+                  <Input inputMode="decimal" value={work.hours} onChange={(_, d) => setWork((w) => ({ ...w, hours: d.value }))} />
+                </Field>
+                <Field label={L.AppAmount} className={s.grow}>
+                  <Input inputMode="decimal" value={work.amount} onChange={(_, d) => setWork((w) => ({ ...w, amount: d.value }))} />
+                </Field>
+              </div>
+              <Field label={L.AppMaterial}>
+                <Textarea value={work.material} maxLength={1000} resize="vertical" onChange={(_, d) => setWork((w) => ({ ...w, material: d.value }))} />
+              </Field>
             </>
           )}
+          {!isAtt && !isAbsence && filesBlock}
+          {isEmpDoc && (
+            <Field label={L.AppPayment}>
+              <Dropdown
+                className={s.big}
+                value={pay === "me" ? L.AppPayMe : pay === "later" ? L.AppPayLater : (payMethods.find((m) => m.id === pay)?.label ?? L.AppPayMe)}
+                selectedOptions={[pay]}
+                onOptionSelect={(_, d) => d.optionValue && setPay(d.optionValue)}
+              >
+                <Option value="me">{L.AppPayMe}</Option>
+                {payMethods.map((m) => (
+                  <Option key={m.id} value={m.id}>
+                    {m.label}
+                  </Option>
+                ))}
+                <Option value="later">{L.AppPayLater}</Option>
+              </Dropdown>
+            </Field>
+          )}
+          {(isAbsence || isRequest) && (
+            <Field label={L.AppReason}>
+              <Input value={note} maxLength={255} onChange={(_, d) => setNote(d.value)} className={s.big} />
+            </Field>
+          )}
+          {!isAtt && !isAbsence && !isRequest && (
+            <Field label={L.AppNote}>
+              <Input value={note} maxLength={255} onChange={(_, d) => setNote(d.value)} />
+            </Field>
+          )}
+          {errorBar}
+          {sendButton}
         </>
-      )}
+      ) : null}
     </Shell>
   );
 }

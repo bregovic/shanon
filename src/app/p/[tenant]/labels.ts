@@ -11,6 +11,8 @@ const KEYS = [
   "AppAttMissing", "AppAttSent", "AppAttHint", "AppAttMonth", "AppAttWhat",
   "AppRegister", "AppRegisterTitle", "AppRegisterHint", "AppRegWorker", "AppRegVendor", "AppFirstName", "AppLastName", "AppPhone", "AppRegNo",
   "AppRegNoHint", "AppCompanyName", "AppStreet", "AppCity", "AppZip", "AppBankAccount", "AppBankAccountHint", "AppRegSent", "AppRegMissing", "AppRegRate", "AppBack",
+  "AppHome", "AppTileDoc", "AppTileCalendar", "AppPayment", "AppPayMe", "AppPayLater", "AppArrival", "AppDeparture", "AppActivity", "AppWhere",
+  "AppReason", "AppAbsenceSent", "AppCalTotal", "AppCalPlanned", "AppCalWrite", "AppCalEmpty", "AppWeekdays",
 ] as const;
 
 export type PortalLabels = Record<(typeof KEYS)[number], string>;

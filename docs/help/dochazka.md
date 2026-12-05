@@ -26,7 +26,9 @@ Pro výpomoc, OSVČ nebo lidi placené „mimo“ zvolte druh vztahu **Spoluprá
 - **Účet nákladu** – prázdné = 518, práce placená soukromě = 491,
 - **Předvyplnit docházku** – pro toho, kdo chodí každý den: docházka se vytvoří podle pracovních dnů (svátek volno) a pracovník jen opraví, kdy nebyl nebo kolik hodin dělal. Hodinoví pracovníci si hodiny zapisují sami.
 
-Pracovník zapisuje práci v **Portálu**, agenda **Docházka a práce**: den, hodiny, kde, co dělal a fotky. Zápis nahradí, co v ten den už je; 0 hodin = ten den nepracoval. Pod formulářem vidí dny a hodiny za aktuální měsíc.
+Pracovník zapisuje práci v **Portálu** tlačítkem **Docházka**: den (předvyplněný dnešek), příchod, kde a co dělal. S hodinovou sazbou zadá příchod a odchod a hodiny se spočítají; s denní sazbou je příchod nepovinný a den se počítá celý. Zápis nahradí, co v ten den už je.
+
+Tlačítkem **Nepřítomnost** zapíše dny od–do, kdy nepřijde: předvyplněná práce se nahradí neplaceným volnem s 0 h a do vyúčtování se nezapočte. **Kalendář** ukazuje měsíc: zelené dny potvrzená práce, šedé předvyplněné, žluté nepřítomnost a svátky; klepnutím na den jde zapsat docházku.
 
 Je-li pracovník zároveň dodavatelem (na kartě zaměstnance je **Subjekt** z adresáře, který má kartu dodavatele s IČO), nahrává v Portálu pod stejným přihlášením i své **faktury** a zálohy – jdou na jeho dodavatele, ne k proplacení.
 

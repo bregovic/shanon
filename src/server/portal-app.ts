@@ -18,7 +18,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
 import { PORTAL_CAPS, sniffPortalFile } from "@/modules/int/portal";
-import { recordWorkDay, workDayInfo } from "@/modules/hr/attendance";
+import { hoursBetween, recordAbsence, recordWorkDay, workDayInfo } from "@/modules/hr/attendance";
 import { inTenant, type Ctx } from "./data";
 import { prisma } from "./db";
 import { addFile } from "./docuref";
@@ -27,16 +27,25 @@ import { companyModules } from "./modules";
 import type { PortalCompany, PortalIdentity } from "./portal-auth";
 
 /** Agenda Portálu: doklady dodavatele (podle povolených druhů portálu) a zaměstnance. */
-export type PortalAgenda = "invoice" | "advance" | "order" | "other" | "receipt" | "companyDoc" | "workReport" | "request" | "attendance";
-const TARGET: Record<PortalAgenda, string> = { invoice: "apInvoice", advance: "apAdvance", order: "apOrder", other: "auto", receipt: "apInvoice", companyDoc: "auto", workReport: "auto", request: "auto", attendance: "auto" };
+export type PortalAgenda = "invoice" | "advance" | "order" | "other" | "receipt" | "companyDoc" | "workReport" | "request" | "attendance" | "absence";
+const TARGET: Record<PortalAgenda, string> = { invoice: "apInvoice", advance: "apAdvance", order: "apOrder", other: "auto", receipt: "apInvoice", companyDoc: "auto", workReport: "auto", request: "auto", attendance: "auto", absence: "auto" };
 
 /** Docházka a práce zaměstnance v Portálu: předvyplnění, karty majetku a zapsané dny aktuálního měsíce. */
 export interface PortalWork {
   dayHours: number;
   rateUnit: "day" | "hour" | null;
+  dayStart: string | null;
   assets: PortalAsset[];
   month: string;
   days: { date: string; hours: number; asset: string | null; note: string | null }[];
+  /** kalendář měsíce: práce, svátky, nepřítomnost (`kind` = popisek druhu) */
+  calendar: { date: string; kind: string; label: string; hours: number; start: string | null; end: string | null; asset: string | null; note: string | null; planned: boolean }[];
+}
+
+/** Způsob úhrady dokladu zaměstnance: firemní karta / hotovost firmy (zaplaceno). */
+export interface PortalPayMethod {
+  id: string;
+  label: string;
 }
 
 export interface PortalAgendaInfo {
@@ -80,22 +89,24 @@ async function employeeRequests(api: DataApi, identity: PortalIdentity, c: Porta
   const valid = emps.filter((e) => String(e.startDate).slice(0, 10) <= today && (!e.endDate || String(e.endDate).slice(0, 10) >= today));
   const future = emps.filter((e) => String(e.startDate).slice(0, 10) > today);
   const emp = valid.find((e) => e.kind === "full" || e.kind === "part") ?? valid[0] ?? future[0];
-  if (!emp) return null;
+  // spolupráce nežádá — nepřítomnost zapíše sám (agenda Nepřítomnost)
+  if (!emp || emp.kind === "contractor") return null;
   const kinds = REQUEST_KINDS.filter((k) => k !== "sickDay" || Number(params[0]?.sickDays ?? 0) > 0);
   return { kinds: kinds.map((k) => ({ id: k, label: t(`@HR:Ak${k[0].toUpperCase()}${k.slice(1)}`) })), vacationLeft: emp.vacationLeft === null || emp.vacationLeft === undefined ? null : Number(emp.vacationLeft) };
 }
 
-async function employeeWork(api: DataApi, identity: PortalIdentity, c: PortalCompany, modules: ReadonlySet<string>): Promise<PortalWork | null> {
+async function employeeWork(api: DataApi, identity: PortalIdentity, c: PortalCompany, modules: ReadonlySet<string>, t: (r: string) => string, month = new Date().toISOString().slice(0, 7)): Promise<PortalWork | null> {
   if (identity.kind !== "employee" || !modules.has("hr")) return null;
-  const month = new Date().toISOString().slice(0, 7);
   const info = await workDayInfo(api, c.refId, month);
   if (!info) return null;
-  const ids = [...new Set([...info.assetIds, ...info.days.map((d) => d.assetId).filter((x): x is string => !!x)])];
+  const ids = [...new Set([...info.assetIds, ...info.calendar.map((d) => d.assetId).filter((x): x is string => !!x)])];
   const assets = ids.length && modules.has("fa") ? await api.find("fa.asset", { id: { in: ids } }, { take: ids.length, orderBy: { assetNum: "asc" } }) : [];
   const label = new Map(assets.map((a) => [String(a.id), `${a.assetNum} · ${a.name}`]));
   return {
     dayHours: info.dayHours,
     rateUnit: info.rateUnit,
+    dayStart: info.dayStart,
+    calendar: info.calendar.map((d) => ({ ...d, label: t(`@HR:Ak${d.kind[0].toUpperCase()}${d.kind.slice(1)}`), asset: d.assetId ? (label.get(d.assetId) ?? null) : null, assetId: undefined })),
     assets: assets.filter((a) => info.assetIds.includes(String(a.id))).map((a) => ({ id: String(a.id), label: label.get(String(a.id))! })),
     month,
     days: info.days.map((d) => ({ date: d.date, hours: d.hours, asset: d.assetId ? (label.get(d.assetId) ?? null) : null, note: d.note })),
@@ -129,20 +140,21 @@ export async function portalAgendas(
   identity: PortalIdentity,
   companyId: string,
   client: PrismaClient = prisma,
-): Promise<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null } | null> {
+): Promise<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null; payMethods: PortalPayMethod[] } | null> {
   const c = identity.companies.find((x) => x.companyId === companyId);
   if (!c) return null;
   const ctx = await companyCtx(identity, c, client);
   const t = await getT("cs", identity.tenantId);
-  const [portal, vAssets, requests, work, alsoVendor] = await inTenant(
+  const [portal, vAssets, requests, work, alsoVendor, methods] = await inTenant(
     ctx,
     async (s) =>
       [
         await s.sys().api().get("int.portal", c.portalId),
         await vendorAssets(s.sys().api(), identity, c, ctx.modules),
         await employeeRequests(s.sys().api(), identity, c, ctx.modules, t),
-        await employeeWork(s.sys().api(), identity, c, ctx.modules),
+        await employeeWork(s.sys().api(), identity, c, ctx.modules, t),
         await employeeIsVendor(s.sys().api(), identity, c, ctx.modules),
+        identity.kind === "employee" && ctx.modules.has("bank") ? await s.sys().api().find("bank.paymentMethod", { kind: { in: ["card", "cash"] } }, { take: 50, orderBy: { code: "asc" } }) : [],
       ] as const,
     client,
   );
@@ -153,6 +165,7 @@ export async function portalAgendas(
   // zaměstnanec vybírá u dokladu dodavatele kartu z podmínek spolupráce
   const assets = identity.kind === "employee" ? (alsoVendor ? (work?.assets ?? []) : []) : vAssets;
   if (requests) ids.unshift("request");
+  else if (work) ids.unshift("absence");
   if (work) ids.unshift("attendance");
   const key = (k: string) => k[0].toUpperCase() + k.slice(1);
   return {
@@ -162,7 +175,17 @@ export async function portalAgendas(
     assets,
     requests,
     work,
+    payMethods: methods.filter((m) => !m.blocked).map((m) => ({ id: String(m.id), label: String(m.name) })),
   };
+}
+
+/** Kalendář pracovníka za měsíc (RRRR-MM) — přepínání měsíců v Portálu. */
+export async function portalCalendar(identity: PortalIdentity, companyId: string, month: string, client: PrismaClient = prisma): Promise<PortalWork | null> {
+  const c = identity.companies.find((x) => x.companyId === companyId);
+  if (!c || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+  const ctx = await companyCtx(identity, c, client);
+  const t = await getT("cs", identity.tenantId);
+  return inTenant(ctx, (s) => employeeWork(s.sys().api(), identity, c, ctx.modules, t, month), client);
 }
 
 export interface PortalSubmitResult {
@@ -179,6 +202,11 @@ export async function portalAppSubmit(
     agenda: string;
     note: string;
     paymentState?: string;
+    /** způsob úhrady (firemní karta, hotovost) — jen z nabízených */
+    paymentMethodId?: string;
+    /** docházka: příchod a odchod */
+    start?: string;
+    end?: string;
     files: { name: string; type: string; data: Buffer }[];
     /** karta majetku (jen z karet přiřazených dodavateli) */
     assetId?: string;
@@ -199,6 +227,8 @@ export async function portalAppSubmit(
   if (agenda === "workReport") return submitWork(identity, c, info, assetId, input, t, client);
   if (agenda === "request") return submitRequest(identity, c, info, input, t, client);
   if (agenda === "attendance") return submitAttendance(identity, c, info, input, t, client);
+  if (agenda === "absence") return submitAbsence(identity, c, input, t, client);
+  const paymentMethodId = input.paymentMethodId && info.payMethods.some((m) => m.id === input.paymentMethodId) ? input.paymentMethodId : null;
   if (!input.files.length) return { ok: false, error: t("@SYS:Required"), files: [] };
   if (input.files.length > info.maxFiles) return { ok: false, error: t("@INT:PortalErrCount", { max: String(info.maxFiles) }), files: [] };
   const ctx = await companyCtx(identity, c, client);
@@ -237,6 +267,7 @@ export async function portalAppSubmit(
           // účtenka zaměstnance: platil on (proplatit, jeho dodavatel) / firma (zaplaceno, dodavatel z dokladu)
           employeeId: agenda === "receipt" && input.paymentState !== "paid" ? c.refId : null,
           paymentState: agenda === "receipt" ? (input.paymentState === "paid" ? "paid" : "employee") : "toPay",
+          ...(paymentMethodId && agenda === "receipt" && input.paymentState === "paid" ? { paymentMethodId } : {}),
           ...(assetId ? { faAssetId: assetId } : {}),
         });
         await log("accepted", null, { name: fname, size: f.data.length }, String(doc.id));
@@ -328,20 +359,25 @@ async function submitAttendance(
   identity: PortalIdentity,
   c: PortalCompany,
   info: { maxFileMb: number; maxFiles: number; work: PortalWork | null },
-  input: { files: { name: string; type: string; data: Buffer }[]; note: string; assetId?: string; work?: { date: string; description: string; hours: string } },
+  input: { files: { name: string; type: string; data: Buffer }[]; note: string; assetId?: string; start?: string; end?: string; work?: { date: string; description: string; hours: string } },
   t: (r: string, p?: Record<string, string>) => string,
   client: PrismaClient,
 ): Promise<PortalSubmitResult> {
   const w = input.work;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(w?.date ?? "") ? w!.date : null;
-  const hours = Number(String(w?.hours ?? "").replace(",", ".").replace(/\s/g, ""));
-  if (!info.work || !date || !String(w?.hours ?? "").trim() || date > new Date().toISOString().slice(0, 10) || !Number.isFinite(hours) || hours < 0 || hours > 24) return { ok: false, error: t("@INT:AppAttMissing"), files: [] };
+  const time = (v: string | undefined) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v ?? "") ? v! : null);
+  const start = time(input.start);
+  const end = time(input.end);
+  // hodinová sazba: hodiny z příchodu a odchodu; jinak zadané hodiny, prázdné = celý den podle smlouvy
+  const typed = String(w?.hours ?? "").trim();
+  const hours = start && end ? (hoursBetween(start, end) ?? NaN) : typed ? Number(typed.replace(",", ".").replace(/\s/g, "")) : (info.work?.rateUnit === "hour" ? NaN : (info.work?.dayHours ?? NaN));
+  if (!info.work || !date || date > new Date().toISOString().slice(0, 10) || !Number.isFinite(hours) || hours < 0 || hours > 24) return { ok: false, error: t("@INT:AppAttMissing"), files: [] };
   const assetId = input.assetId && info.work.assets.some((a) => a.id === input.assetId) ? input.assetId : (info.work.assets.length === 1 ? info.work.assets[0].id : null);
   const note = [w?.description?.trim(), input.note.trim()].filter(Boolean).join(" · ").slice(0, 255) || null;
   const ctx = await companyCtx(identity, c, client);
   let rec: RecordData | null;
   try {
-    rec = await inTenant(ctx, (s) => recordWorkDay(s.sys().api(), c.refId, { date, hours, assetId, note }), client);
+    rec = await inTenant(ctx, (s) => recordWorkDay(s.sys().api(), c.refId, { date, hours, assetId, note, start, end }), client);
   } catch (e) {
     if (e instanceof UserError) return { ok: false, error: t(e.label, e.params), files: [] };
     throw e;
@@ -358,6 +394,30 @@ async function submitAttendance(
     files.push({ name, ok: true, docNum: label });
   }
   return { ok: true, files: files.some((f) => f.ok) ? files : [...files, { name: label, ok: true, docNum: label }] };
+}
+
+/** Nepřítomnost spolupracovníka od–do (bez schválení): dny bez práce. */
+async function submitAbsence(
+  identity: PortalIdentity,
+  c: PortalCompany,
+  input: { note: string; request?: { dateFrom: string; dateTo: string } },
+  t: (r: string, p?: Record<string, string>) => string,
+  client: PrismaClient,
+): Promise<PortalSubmitResult> {
+  const day = (v: string | undefined) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? "") ? v! : null);
+  const from = day(input.request?.dateFrom);
+  if (!from) return { ok: false, error: t("@INT:AppRequestMissing"), files: [] };
+  const to = day(input.request?.dateTo) ?? from;
+  const ctx = await companyCtx(identity, c, client);
+  try {
+    const n = await inTenant(ctx, (s) => recordAbsence(s.sys().api(), c.refId, { from, to: to < from ? from : to, note: input.note.trim().slice(0, 255) || null }), client);
+    const fmt = (d: string) => `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.`;
+    const label = from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
+    return { ok: true, files: [{ name: label, ok: true, docNum: t("@INT:AppAbsenceDays", { range: label, n: String(n) }) }] };
+  } catch (e) {
+    if (e instanceof UserError) return { ok: false, error: t(e.label, e.params), files: [] };
+    throw e;
+  }
 }
 
 /** Žádost zaměstnance (dovolená, lékař…) ke schválení nadřízeným; příloha nepovinná (potvrzení od lékaře). */

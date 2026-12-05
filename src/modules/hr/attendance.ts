@@ -443,9 +443,15 @@ export interface WorkDayInfo {
   /** hodiny dne podle platné verze podmínek (předvyplnění) */
   dayHours: number;
   rateUnit: "day" | "hour" | null;
+  /** obvyklý příchod a přestávka z podmínek */
+  dayStart: string | null;
+  breakMinutes: number;
   /** karty majetku z podmínek (kde se pracuje) */
   assetIds: string[];
+  /** práce v měsíci */
   days: { date: string; hours: number; assetId: string | null; note: string | null }[];
+  /** všechny záznamy měsíce (kalendář): práce, svátky, nepřítomnost; `planned` = předvyplněno, nepotvrzeno */
+  calendar: { date: string; kind: string; hours: number; start: string | null; end: string | null; assetId: string | null; note: string | null; planned: boolean }[];
 }
 
 /** Platný vztah ke dni: spolupráce / pracovní poměr, jinak první platný. */
@@ -459,35 +465,95 @@ export async function workDayInfo(data: DataApi, employeeId: string, month: stri
   const from = `${month}-01`;
   const to = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
-  const emp = await workEmploymentAt(data, employeeId, today < to ? today : to);
+  const emp = (await workEmploymentAt(data, employeeId, today < to ? today : to)) ?? (await workEmploymentAt(data, employeeId, today));
   if (!emp) return null;
   const [terms, rows] = await Promise.all([
     data.find("hr.employmentTerms", { employmentId: emp.id }, { take: 100, orderBy: { validFrom: "asc" } }),
-    data.find("hr.attendance", { employmentId: emp.id, date: { gte: from, lte: to }, kind: { in: ["work", "overtime"] } }, { take: 200, orderBy: { date: "asc" } }),
+    data.find("hr.attendance", { employmentId: emp.id, date: { gte: from, lte: to } }, { take: 300, orderBy: { date: "asc" } }),
   ]);
   const t = termsAt(terms, today) ?? terms[terms.length - 1] ?? null;
+  const day = (r: RecordData) => String(r.date).slice(0, 10);
   return {
     dayHours: t ? dayHours(t) : 8,
     rateUnit: t && Number(t.payRate) > 0 ? (t.rateUnit === "hour" ? "hour" : "day") : null,
+    dayStart: (t?.dayStart as string) || null,
+    breakMinutes: Number(t?.breakMinutes ?? 0),
     assetIds: [...new Set(terms.map((x) => x.assetId).filter(Boolean).map(String))],
-    days: rows.map((r) => ({ date: String(r.date).slice(0, 10), hours: Number(r.hours ?? 0), assetId: (r.assetId as string) ?? null, note: (r.note as string) ?? null })),
+    days: rows.filter((r) => r.kind === "work" || r.kind === "overtime").map((r) => ({ date: day(r), hours: Number(r.hours ?? 0), assetId: (r.assetId as string) ?? null, note: (r.note as string) ?? null })),
+    calendar: rows.map((r) => ({
+      date: day(r),
+      kind: String(r.kind),
+      hours: Number(r.hours ?? 0),
+      start: (r.start as string) || null,
+      end: (r.end as string) || null,
+      assetId: (r.assetId as string) ?? null,
+      note: (r.note as string) ?? null,
+      planned: r.source === "plan",
+    })),
   };
 }
 
+const minutesOf = (hm: string | null | undefined) => (hm && /^\d{2}:\d{2}$/.test(hm) ? Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5)) : null);
+
+/** Hodiny z příchodu a odchodu (bez přestávky z podmínek; odchod po půlnoci neumíme). */
+export function hoursBetween(start: string, end: string, breakMin = 0): number | null {
+  const a = minutesOf(start);
+  const b = minutesOf(end);
+  if (a === null || b === null || b <= a) return null;
+  const m = b - a - (b - a > 360 ? breakMin : 0);
+  return round2(Math.max(m, 0) / 60);
+}
+
 /**
- * Zápis dne práce pracovníkem (Portál): nahradí práci zapsanou v ten den (i předvyplněnou), 0 hodin = ten den
- * nepracoval (práce se smaže). Uzavřený měsíc nejde. Vrací záznam docházky (null u 0 h).
+ * Zápis dne práce pracovníkem (Portál): nahradí práci i nepřítomnost zapsanou v ten den (i předvyplněnou).
+ * 0 hodin = ten den nepracoval (zůstane den „neplacené volno“ s 0 h, aby ho plán znovu nepředvyplnil).
+ * Uzavřený měsíc nejde. Vrací záznam práce (null u 0 h).
  */
-export async function recordWorkDay(data: DataApi, employeeId: string, w: { date: string; hours: number; assetId: string | null; note: string | null }): Promise<RecordData | null> {
+export async function recordWorkDay(
+  data: DataApi,
+  employeeId: string,
+  w: { date: string; hours: number; assetId: string | null; note: string | null; start?: string | null; end?: string | null },
+): Promise<RecordData | null> {
   await assertOpen(data, w.date);
   const emp = await workEmploymentAt(data, employeeId, w.date);
   if (!emp) throw new UserError("@HR:NoEmployment");
   if (!(w.hours >= 0 && w.hours <= 24)) throw new UserError("@SYS:InvalidValue");
-  const same = await data.find("hr.attendance", { employmentId: emp.id, date: w.date, kind: "work" }, { take: 20 });
-  for (const r of same.slice(w.hours > 0 ? 1 : 0)) await data.remove("hr.attendance", String(r.id));
-  if (!(w.hours > 0)) return null;
-  const values = { hours: w.hours, assetId: w.assetId, note: w.note, source: "manual", start: null, end: null };
-  return same[0] ? data.update("hr.attendance", String(same[0].id), values) : data.create("hr.attendance", { employmentId: emp.id, employeeId, date: w.date, kind: "work", ...values });
+  const same = await data.find("hr.attendance", { employmentId: emp.id, date: w.date, kind: { in: ["work", "unpaid"] } }, { take: 20 });
+  const work = same.filter((r) => r.kind === "work");
+  for (const r of [...same.filter((r) => r.kind === "unpaid"), ...work.slice(w.hours > 0 ? 1 : 0)]) await data.remove("hr.attendance", String(r.id));
+  if (!(w.hours > 0)) {
+    await data.create("hr.attendance", { employmentId: emp.id, employeeId, date: w.date, kind: "unpaid", hours: 0, source: "manual", note: w.note });
+    return null;
+  }
+  const values = { hours: w.hours, assetId: w.assetId, note: w.note, source: "manual", start: w.start ?? null, end: w.end ?? null };
+  return work[0] && w.hours > 0 ? data.update("hr.attendance", String(work[0].id), values) : data.create("hr.attendance", { employmentId: emp.id, employeeId, date: w.date, kind: "work", ...values });
+}
+
+/**
+ * Nepřítomnost spolupracovníka (Portál, bez schvalování — spolupráce nemá dovolenou): v dnech od–do
+ * (nejvýš 62) práce pryč a místo ní „neplacené volno“ s 0 h. Dny bez plánu i bez práce se přeskočí. Vrací počet dnů.
+ */
+export async function recordAbsence(data: DataApi, employeeId: string, a: { from: string; to: string; note: string | null }): Promise<number> {
+  const to = a.to && a.to >= a.from ? a.to : a.from;
+  const emp = await workEmploymentAt(data, employeeId, a.from);
+  if (!emp) throw new UserError("@HR:NoEmployment");
+  const [terms, holidays, closed, rows] = await Promise.all([
+    data.find("hr.employmentTerms", { employmentId: emp.id }, { take: 100, orderBy: { validFrom: "asc" } }),
+    holidaysIn(data, a.from, to),
+    closedPeriods(data),
+    data.find("hr.attendance", { employmentId: emp.id, date: { gte: a.from, lte: to }, kind: { in: ["work", "unpaid"] } }, { take: 1000 }),
+  ]);
+  let n = 0;
+  for (let d = a.from, i = 0; d <= to && i < 62; d = addDays(d, 1), i++) {
+    const own = rows.filter((r) => String(r.date).slice(0, 10) === d);
+    const plan = planDay(emp, terms, d, holidays);
+    if (!own.some((r) => r.kind === "work") && plan?.kind !== "work") continue;
+    await assertOpen(data, d, closed);
+    for (const r of own) await data.remove("hr.attendance", String(r.id));
+    await data.create("hr.attendance", { employmentId: emp.id, employeeId, date: d, kind: "unpaid", hours: 0, source: "manual", note: a.note });
+    n++;
+  }
+  return n;
 }
 
 /** Úloha: plán docházky na aktuální a příští měsíc pro platné vztahy (dny bez záznamu). */

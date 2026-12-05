@@ -8,7 +8,7 @@ import { UserError } from "@/core/module";
 import { getT } from "@/server/i18n";
 import { employeeLogin, portalIdentity, portalLogout, requestVendorLink, savePortalPrefs, setEmployeePassword } from "@/server/portal-auth";
 import { submitRegistration, type RegistrationInput } from "@/server/portal-registration";
-import { portalAgendas, type PortalAgendaInfo, type PortalAsset, type PortalRequests, type PortalWork } from "@/server/portal-app";
+import { portalAgendas, portalCalendar, type PortalAgendaInfo, type PortalAsset, type PortalPayMethod, type PortalRequests, type PortalWork } from "@/server/portal-app";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -76,7 +76,7 @@ export async function portalLogoutAction(): Promise<void> {
 }
 
 /** Agendy vybrané firmy (a zapamatovat si ji). */
-export async function portalAgendasAction(tenant: string, companyId: string): Promise<Result<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null }>> {
+export async function portalAgendasAction(tenant: string, companyId: string): Promise<Result<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null; payMethods: PortalPayMethod[] }>> {
   const id = await portalIdentity(tenant);
   if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
   try {
@@ -84,6 +84,17 @@ export async function portalAgendasAction(tenant: string, companyId: string): Pr
     if (!a) return { ok: false, message: (await getT("cs", id.tenantId))("@INT:AppNoCompany") };
     await savePortalPrefs(id.accountId, { ...id.prefs, companyId });
     return { ok: true, data: a };
+  } catch (e) {
+    return fail(e, id.tenantId);
+  }
+}
+
+/** Kalendář pracovníka za měsíc (RRRR-MM). */
+export async function portalCalendarAction(tenant: string, companyId: string, month: string): Promise<Result<PortalWork | null>> {
+  const id = await portalIdentity(tenant);
+  if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
+  try {
+    return { ok: true, data: await portalCalendar(id, companyId, month) };
   } catch (e) {
     return fail(e, id.tenantId);
   }
