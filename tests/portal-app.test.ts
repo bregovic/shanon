@@ -30,6 +30,7 @@ import { provisionTenant } from "@/server/provision";
 import { appHome, consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
 import { portalAgendas, portalAppSubmit } from "@/server/portal-app";
 import { approveRegistration, submitRegistration } from "@/server/portal-registration";
+import { actOnWorkItem } from "@/server/workflow-bar";
 import { appEntryOf, appPortalImage, appPortalView, portalInfo } from "@/server/supplier-portal";
 import { applyExtraction } from "@/modules/int/documents";
 import type { OcrResult } from "@/modules/int/ocr";
@@ -299,7 +300,9 @@ describe("aplikace Portál", () => {
     expect((await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows).toHaveLength(1);
 
     mails.length = 0;
-    const out = await approveRegistration(T, String(regs[0].id), client);
+    // schválení úkolu v Mých úkolech vyřídí žádost (akce záznamu podle ObjectDef.approval)
+    const [task] = (await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows;
+    const out = (await actOnWorkItem(T, String(task.id), "approve", null)) as { open: { object: string; id: string } };
     expect(out.open?.object).toBe("hr.employee");
     const emp = (await getRecord(T, "hr.employee", out.open!.id, client))!;
     expect([emp.firstName, emp.lastName, emp.portalAccess]).toEqual(["Jan", "Novák", true]);

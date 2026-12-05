@@ -67,6 +67,8 @@ export const portalRegistration = defineObject({
   ],
   indexes: [["status"], ["email"]],
   defaultSort: { field: "createdAt", dir: "desc" },
+  // úkol ke schválení v Mých úkolech vyřídí žádost
+  approval: { approve: "approve", reject: "reject" },
   actions: [
     { id: "approve", label: "@INT:RegApprove", icon: "approve", outside: true, when: { field: "status", equals: "new" } },
     { id: "reject", label: "@INT:RegReject", icon: "reject", when: { field: "status", equals: "new" } },

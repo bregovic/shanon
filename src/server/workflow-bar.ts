@@ -5,7 +5,8 @@
  */
 import type { RecordData } from "@/core/module";
 import { ADMIN, can } from "@/core/security";
-import { UserError } from "@/core/module";
+import { UserError, type ActionOutcome } from "@/core/module";
+import { registry } from "@/registry";
 import { inTenant, runAction, saveRecord, type Ctx } from "./data";
 
 export interface WorkflowBarItem {
@@ -110,7 +111,15 @@ export async function actOnWorkItem(ctx: Ctx, itemId: string, action: "approve" 
   if (action === "approve" && w.kind !== "approval") throw new UserError("@SYS:Locked");
   const asAssignee: Ctx = { ...ctx, perms: ADMIN };
   if (comment?.trim()) await saveRecord(asAssignee, "wf.workItem", itemId, { result: comment.trim().slice(0, 255) });
-  await runAction(asAssignee, "wf.workItem", itemId, action);
+  // úkol mimo běh workflow k objektu s `approval`: nejdřív akce záznamu (chyba = úkol zůstane otevřený)
+  const def = !w.instanceId && w.refObject && w.refId ? registry.objects.get(String(w.refObject)) : undefined;
+  const recordAction = action === "approve" ? def?.approval?.approve : action === "reject" ? def?.approval?.reject : undefined;
+  let outcome: ActionOutcome | void = undefined;
+  if (recordAction) outcome = await runAction(asAssignee, String(w.refObject), String(w.refId), recordAction);
+  // akce záznamu mohla úkol uzavřít sama
+  const still = recordAction ? await inTenant(ctx, (s) => s.sys().get("wf.workItem", itemId)) : w;
+  if (still?.status === "open") await runAction(asAssignee, "wf.workItem", itemId, action);
+  return outcome;
 }
 
 /**

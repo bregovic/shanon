@@ -133,6 +133,11 @@ export interface ObjectDef {
   /** Sloučit vybrané záznamy do jednoho (odkazy se přepojí, ostatní smažou) — `src/server/merge.ts`, úpravy v `ObjectHandlers.merge` */
   mergeable?: boolean;
   /**
+   * Úkol schválení k záznamu mimo běh workflow (Moje úkoly, proužek): Schválit / Zamítnout spustí tuto akci
+   * záznamu (např. žádost o přístup → Schválit a pozvat). Selže-li akce, úkol zůstane otevřený.
+   */
+  approval?: { approve?: string; reject?: string };
+  /**
    * Import / export se svázanými záznamy (adresy, kontakty, účty subjektu): sloupce „<objekt>: <pole>“,
    * záznam s víc svázanými = víc řádků se stejnými hodnotami záznamu (import je spojí). Svázaný záznam se najde
    * podle jedinečného klíče objektu, jinak podle `match` u téhož záznamu; nenalezený se založí, nic se nemaže.
