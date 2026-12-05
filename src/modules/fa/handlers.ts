@@ -329,12 +329,12 @@ async function decide(ctx: EventContext, r: RecordData, status: "approved" | "re
   await closeWorkItems(ctx.data, { sourceKey: `fa.workReport:${r.id}` }, status === "approved" ? "done" : "cancelled", ctx.t(status === "approved" ? "@FA:WsApproved" : "@FA:WsRejected"), ctx.userId);
 }
 
-/** Použití karty pro podnikání v % k datu (firemní vždy 100, před datem „Od“ 0). */
-export function businessPctAt(a: RecordData, date: string): number {
-  if (a.regime === "company") return 100;
-  const pct = Number(a.businessPct ?? (a.regime === "personalTax" ? 100 : 0));
+/** Použití karty pro podnikání v % k datu (před datem „Od“ 0); null = podíl nezadán (firemní, nebo nárok podle kódu DPH). */
+export function businessPctAt(a: RecordData, date: string): number | null {
+  if (a.regime === "company" || a.businessPct === null || a.businessPct === undefined || a.businessPct === "") return null;
   if (a.businessFrom && date && date.slice(0, 10) < String(a.businessFrom).slice(0, 10)) return 0;
-  return Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
+  const pct = Number(a.businessPct);
+  return Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : null;
 }
 
 export const faHandlers: Record<string, ObjectHandlers> = {
@@ -373,10 +373,10 @@ export const faHandlers: Record<string, ObjectHandlers> = {
         if (type) d.kind = type.kind;
       }
       if (d.regime === "company" && !d.typeId && !NO_BOOKS.has(String(d.kind))) return { typeId: "@FA:ErrNoType" };
-      // použití pro podnikání: firemní celé, osobní – daňově výchozí celé, osobní výchozí nic
-      if (d.regime === "company") d.businessPct = 100;
-      else if (d.businessPct === null || d.businessPct === undefined || d.businessPct === "") d.businessPct = d.regime === "personalTax" ? 100 : 0;
-      if (Number(d.businessPct) < 0 || Number(d.businessPct) > 100) return { businessPct: "@FA:ErrBusinessPct" };
+      // použití pro podnikání: firemní celé; osobní prázdné = nárok podle kódu DPH na dokladu
+      if (d.regime === "company") d.businessPct = null;
+      const pct = d.businessPct === null || d.businessPct === undefined || d.businessPct === "" ? null : Number(d.businessPct);
+      if (pct !== null && (pct < 0 || pct > 100)) return { businessPct: "@FA:ErrBusinessPct" };
     },
     async afterSave(ctx, a) {
       await ensureBooks(ctx.data, a);
@@ -424,9 +424,12 @@ export const faHandlers: Record<string, ObjectHandlers> = {
       if (a.kind === "group") return { faAssetId: "@FA:ErrGroupNoValue" };
       if (a.status === "disposed") return { faAssetId: "@FA:ErrDisposed" };
       if (!d.faUse) d.faUse = a.status === "inUse" ? "improvement" : "acquisition";
-      // nárok na odpočet podle použití karty pro podnikání k DUZP (před datem „Od“ = bez nároku)
-      const inv = d.invoiceId ? await ctx.data.get("ap.invoice", String(d.invoiceId)) : null;
-      d.deductPct = String(businessPctAt(a, String(inv?.taxDate ?? inv?.invoiceDate ?? "")));
+      // nárok na odpočet podle použití karty pro podnikání k DUZP (před datem „Od“ = bez nároku); bez podílu rozhoduje kód DPH
+      const pct = businessPctAt(a, "");
+      if (pct !== null) {
+        const inv = d.invoiceId ? await ctx.data.get("ap.invoice", String(d.invoiceId)) : null;
+        d.deductPct = String(businessPctAt(a, String(inv?.taxDate ?? inv?.invoiceDate ?? "")));
+      }
       if (a.regime !== "company" || d.faUse === "cost") return;
       const type = await typeOf(ctx.data, a, []);
       const account = a.kind === "small" ? type.expenseAccountId : d.faUse === "improvement" && a.status === "inUse" ? type.assetAccountId : type.inProgressAccountId;

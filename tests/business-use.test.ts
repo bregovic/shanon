@@ -31,7 +31,7 @@ describe("použití pro podnikání", () => {
 
     const house = await saveRecord(C, "fa.asset", null, { name: "Dům", kind: "building", regime: "personal" }, undefined, client);
     const garage = await saveRecord(C, "fa.asset", null, { name: "Garáž", kind: "building", regime: "personalTax", parentId: house.id, businessPct: "30", businessFrom: "2026-03-01" }, undefined, client);
-    expect([Number(house.businessPct), Number(garage.businessPct)]).toEqual([0, 30]);
+    expect([house.businessPct ?? null, Number(garage.businessPct)]).toEqual([null, 30]);
 
     const subj = await saveRecord(C, "gab.subject", null, { name: "Stavebniny CZ", vatId: "CZ87654321", regNo: "87654321" }, undefined, client);
     const vendor = await saveRecord(C, "ap.vendor", null, { subjectId: subj.id, groupId: (await one("ap.group", {})).id, taxGroupId: await id("tax.taxGroup", "TUZ") }, undefined, client);
@@ -64,12 +64,14 @@ describe("použití pro podnikání", () => {
     const [tr] = (await listRecords(C, "tax.trans", { filter: { documentNum: "F-G1" } }, client)).rows;
     expect([Number(tr.base), Number(tr.tax), Number(tr.taxFull), Number(tr.deductPct)]).toEqual([10000, 630, 2100, 30]);
 
-    // únor (před datem „Od“) a dům: bez nároku, žádná daňová transakce, celá DPH v nákladu
+    // únor (před datem „Od“): bez nároku, žádná daňová transakce, celá DPH v nákladu
     const early = await invoice("F-G0", "2026-02-10", garage.id);
     expect(Number(early.line.deductPct)).toBe(0);
+    // dům bez podílu: rozhoduje kód DPH — P21 = plný nárok
     const h = await invoice("F-D1", "2026-03-11", house.id);
-    expect((await glOf(h.inv.voucherId))[cost]).toBe(12100);
-    expect((await listRecords(C, "tax.trans", { filter: { documentNum: "F-D1" } }, client)).rows).toHaveLength(0);
+    expect(h.line.deductPct ?? null).toBeNull();
+    expect((await glOf(h.inv.voucherId))[cost]).toBe(10000);
+    expect((await listRecords(C, "tax.trans", { filter: { documentNum: "F-D1" } }, client)).rows).toHaveLength(1);
     expect((await listRecords(C, "tax.trans", { filter: { documentNum: "F-G0" } }, client)).rows).toHaveLength(0);
 
     // karta: náklad = základ + neuplatněná DPH
@@ -78,9 +80,9 @@ describe("použití pro podnikání", () => {
 
     // přiznání: uplatněná daň; KH B.2: daň z dokladu s příznakem poměr
     const vat = await inTenant(C, (s) => computeVat(s.sys().api(), { year: 2026, month: 3 }), client);
-    expect(vat.deduction).toBe(BigInt(63000));
-    expect(vat.b2).toHaveLength(1);
-    expect(vat.b2[0].slots[1]).toEqual({ base: BigInt(1000000), tax: BigInt(210000) });
+    expect(vat.deduction).toBe(BigInt(63000 + 210000));
+    expect(vat.b2).toHaveLength(2);
+    expect(vat.b2.find((d) => d.pomer)!.slots[1]).toEqual({ base: BigInt(1000000), tax: BigInt(210000) });
     const xml = khXml(vat, { company: { name: "BU", vatId: "CZ12345678" }, params: { subjectType: "P" } } as never);
     expect(xml).toMatch(/<VetaB2 [^>]*pomer="A"/);
   }, 120_000);
