@@ -291,6 +291,8 @@ describe("aplikace Portál", () => {
     await saveRecord(T, "int.portal", String(portal.id), { appRegistration: true }, undefined, client);
     expect((await appPortalView(T.tenantId, code, String(portal.id), client))!.registration).toEqual({ employee: true, vendor: false });
     expect(await submitRegistration(code, String(portal.id), { ...input, lastName: "" }, "1.1.1.1", client)).toBe("@INT:AppRegMissing");
+    // účet bez kódu banky odmítne už formulář
+    expect(await submitRegistration(code, String(portal.id), { ...input, bankAccount: "123456465" }, "1.1.1.1", client)).toBe("@INT:AppRegBadAccount");
     expect(await submitRegistration(code, String(portal.id), { ...input, kind: "vendor", regNo: "12345678" }, "1.1.1.1", client)).toBe("@INT:AppError");
     expect(await submitRegistration(code, String(portal.id), input, "1.1.1.1", client)).toBeNull();
     // opakovaná žádost stejného e-mailu jen upraví čekající
@@ -316,7 +318,7 @@ describe("aplikace Portál", () => {
     expect((await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows[0].status).toBe("done");
     await expect(approveRegistration(T, String(regs[0].id), client)).rejects.toThrow();
     // tlačítko přímo na úkolu (akce wf.workItem) vyřídí žádost taky: Zamítnout → žádost zamítnutá
-    expect(await submitRegistration(code, String(portal.id), { ...input, firstName: "Kryštof", lastName: "Ježek", email: `kj-${run}@test.local` }, "1.1.1.1", client)).toBeNull();
+    expect(await submitRegistration(code, String(portal.id), { ...input, firstName: "Kryštof", lastName: "Ježek", email: `kj-${run}@test.local` }, "2.2.2.2", client)).toBeNull();
     const [reg2] = (await listRecords(T, "int.portalRegistration", { filter: { status: "new" } }, client)).rows;
     const [task2] = (await listRecords(T, "wf.workItem", { filter: { refId: String(reg2.id) } }, client)).rows;
     await runAction(T, "wf.workItem", String(task2.id), "reject", client);

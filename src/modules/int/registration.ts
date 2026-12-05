@@ -76,6 +76,15 @@ export const portalRegistration = defineObject({
 
 const clean = (v: unknown) => String(v ?? "").trim();
 
+/** Číslo účtu ze žádosti: tuzemské (předčíslí-číslo/kód banky) nebo IBAN; mezery pryč. null = prázdné, false = špatný tvar. */
+export function regAccount(v: unknown): { accountNum: string } | { iban: string } | null | false {
+  const a = clean(v).replace(/\s/g, "").toUpperCase();
+  if (!a) return null;
+  if (/^(\d{1,6}-)?\d{2,10}\/\d{4}$/.test(a)) return { accountNum: a };
+  if (/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(a)) return { iban: a };
+  return false;
+}
+
 /**
  * Schválení: subjekt (podle IČO, jinak nový), adresa a bankovní účet, dodavatel (bez IČO s profilem ZAM — proplácení),
  * karta zaměstnance s přístupem do Portálu / kontakt portálu dodavatele. Vrací, komu poslat pozvánku.
@@ -92,9 +101,10 @@ export async function createFromRegistration(data: DataApi, id: string, userId: 
     subj = await data.create("gab.subject", { name: (org || person).slice(0, 120), type: org ? "organization" : "person", regNo: regNo || null, email: r.email, phone: r.phone ?? null });
     if (clean(r.city)) await data.create("gab.address", { subjectId: subj.id, kind: "registered", street: clean(r.street) || null, city: clean(r.city), zipCode: clean(r.zipCode) || null });
   }
-  const account = clean(r.bankAccount);
-  if (account && !(await data.find("gab.bankAccount", { subjectId: subj.id, accountNum: account }, { take: 1 })).length)
-    await data.create("gab.bankAccount", { subjectId: subj.id, accountNum: account, isDefault: true });
+  const account = regAccount(r.bankAccount);
+  if (account === false) throw new UserError("@INT:RegBadAccount");
+  if (account && !(await data.find("gab.bankAccount", { subjectId: subj.id, ...account }, { take: 1 })).length)
+    await data.create("gab.bankAccount", { subjectId: subj.id, ...account, isDefault: true });
   let vendor = (await data.find("ap.vendor", { subjectId: subj.id }, { take: 1 }))[0];
   if (!vendor) {
     vendor = await createPartner(data, String(subj.id), "ap.vendor");
@@ -135,7 +145,9 @@ export const registrationHandlers: Record<string, ObjectHandlers> = {
   "int.portalRegistration": {
     beforeSave(_ctx, d) {
       d.name = [d.firstName, d.lastName].map(clean).filter(Boolean).join(" ").slice(0, 120);
-      if (d.kind === "vendor" && !clean(d.regNo)) return { regNo: "@SYS:Required" };
+      const err: Record<string, string> = {};
+      if (d.kind === "vendor" && !clean(d.regNo)) err.regNo = "@SYS:Required";
+      if (Object.keys(err).length) return err;
     },
     actions: {
       async reject(ctx, r) {
@@ -170,6 +182,8 @@ export const REG_CS = {
   RegApprove: "Schválit a pozvat",
   RegReject: "Zamítnout",
   RegApproved2: "Schváleno, pozvánka odeslána na {email}.",
+  RegBadAccount: "Číslo účtu není ve tvaru 123456789/0100 (s kódem banky) ani IBAN. Opravte ho v žádosti.",
+  AppRegBadAccount: "Číslo účtu zadejte s kódem banky, např. 123456789/0100, nebo jako IBAN.",
   RegApprovedNoMail: "Schváleno a založeno, pozvánku se nepodařilo odeslat: {error}",
   RegTask: "Žádost o přístup do Portálu: {name}",
   AppRegister: "Registrace",
@@ -187,7 +201,7 @@ export const REG_CS = {
   AppCity: "Obec",
   AppZip: "PSČ",
   AppBankAccount: "Číslo účtu",
-  AppBankAccountHint: "Na tento účet vám budeme posílat peníze.",
+  AppBankAccountHint: "S kódem banky, např. 123456789/0100. Sem vám budeme posílat peníze.",
   AppRegSent: "Žádost jsme přijali. Po schválení vám přijde e-mail s pozvánkou.",
   AppRegMissing: "Vyplňte jméno, příjmení a platný e-mail (dodavatel i IČO).",
   AppRegRate: "Z vaší adresy přišlo příliš mnoho žádostí. Zkuste to prosím později.",
@@ -242,6 +256,8 @@ export const REG_EN: typeof REG_CS = {
   RegApprove: "Approve and invite",
   RegReject: "Reject",
   RegApproved2: "Approved, invitation sent to {email}.",
+  RegBadAccount: "The account number is neither in the form 123456789/0100 (with bank code) nor an IBAN. Correct it in the request.",
+  AppRegBadAccount: "Enter the account with the bank code, e.g. 123456789/0100, or as an IBAN.",
   RegApprovedNoMail: "Approved and created, the invitation could not be sent: {error}",
   RegTask: "Portal access request: {name}",
   AppRegister: "Sign up",
@@ -259,7 +275,7 @@ export const REG_EN: typeof REG_CS = {
   AppCity: "City",
   AppZip: "ZIP code",
   AppBankAccount: "Bank account",
-  AppBankAccountHint: "We will send money to this account.",
+  AppBankAccountHint: "With the bank code, e.g. 123456789/0100. We will send money here.",
   AppRegSent: "We have received your request. You will get an e-mail with an invitation after approval.",
   AppRegMissing: "Fill in first name, last name and a valid e-mail (supplier also the company ID).",
   AppRegRate: "Too many requests from your address. Please try again later.",

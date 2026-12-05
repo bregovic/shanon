@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome } from "@/core/module";
 import { EMAIL_PATTERN } from "@/core/edt";
-import { createFromRegistration } from "@/modules/int/registration";
+import { createFromRegistration, regAccount } from "@/modules/int/registration";
 import { createWorkItem } from "@/modules/wf/work";
 import { inTenant, type Ctx } from "./data";
 import { prisma } from "./db";
@@ -69,6 +69,7 @@ export async function submitRegistration(tenantCode: string, portalId: string, i
     note: cut(input.note, 1000) || null,
   };
   if (!d.firstName || !d.lastName || !EMAIL_PATTERN.test(email) || (kind === "vendor" && !d.regNo)) return "@INT:AppRegMissing";
+  if (regAccount(d.bankAccount) === false) return "@INT:AppRegBadAccount";
   const tr = await getT("cs", l.ctx.tenantId);
   await inTenant(
     l.ctx,
