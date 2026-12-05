@@ -28,7 +28,7 @@ Pro výpomoc, OSVČ nebo lidi placené „mimo“ zvolte druh vztahu **Spoluprá
 
 Pracovník zapisuje práci v **Portálu** tlačítkem **Docházka**: den (předvyplněný dnešek), příchod, kde a co dělal. S hodinovou sazbou zadá příchod a odchod a hodiny se spočítají; s denní sazbou je příchod nepovinný a den se počítá celý. Zápis nahradí, co v ten den už je.
 
-Tlačítkem **Nepřítomnost** zapíše dny od–do, kdy nepřijde: předvyplněná práce se nahradí neplaceným volnem s 0 h a do vyúčtování se nezapočte. **Kalendář** ukazuje měsíc: zelené dny potvrzená práce, šedé předvyplněné, žluté nepřítomnost a svátky; klepnutím na den jde zapsat docházku.
+Tlačítkem **Nepřítomnost** zapíše dny od–do, kdy nepřijde: předvyplněná práce se nahradí volnem s 0 h a do vyúčtování se nezapočte. **Kalendář** ukazuje měsíc: zelené dny potvrzená práce, šedé předvyplněné, žluté nepřítomnost a svátky; klepnutím na den jde zapsat docházku.
 
 Je-li pracovník zároveň dodavatelem (na kartě zaměstnance je **Subjekt** z adresáře, který má kartu dodavatele s IČO), nahrává v Portálu pod stejným přihlášením i své **faktury** a zálohy – jdou na jeho dodavatele, ne k proplacení.
 
@@ -36,7 +36,7 @@ Po **uzávěrce měsíce** akce **Vyúčtovat spolupráci** připraví každému
 
 ## Žádosti
 
-Zaměstnanec podá žádost v **Portálu** (agenda Žádost – vidí i zbývající dovolenou) nebo ji zadá kdokoli v Zaměstnanci → **Žádosti**: dovolená, sick day, lékař, pracovní cesta, home office, náhradní volno, přesčas, neplacené volno. **Hodin za den** vyplňte jen u části dne (půlden dovolené, lékař 2 h); u přesčasu jsou povinné.
+Zaměstnanec podá žádost v **Portálu** (agenda Žádost – vidí i zbývající dovolenou) nebo ji zadá kdokoli v Zaměstnanci → **Žádosti**: dovolená, sick day, lékař, pracovní cesta, home office, náhradní volno, přesčas, volno. **Hodin za den** vyplňte jen u části dne (půlden dovolené, lékař 2 h); u přesčasu jsou povinné.
 
 - Žádost dostane schvalovatele (nadřízený ze vztahu, jinak **Schvalovatel** v Parametrech zaměstnanců) a ten úkol ke schválení.
 - **Schválit** zapíše výjimku do docházky místo plánu (u části dne zůstane zbytek jako práce, přesčas se přidá k práci) a přepočte dovolenou.

@@ -506,7 +506,7 @@ export function hoursBetween(start: string, end: string, breakMin = 0): number |
 
 /**
  * Zápis dne práce pracovníkem (Portál): nahradí práci i nepřítomnost zapsanou v ten den (i předvyplněnou).
- * 0 hodin = ten den nepracoval (zůstane den „neplacené volno“ s 0 h, aby ho plán znovu nepředvyplnil).
+ * 0 hodin = ten den nepracoval (zůstane den „volno“ s 0 h, aby ho plán znovu nepředvyplnil).
  * Uzavřený měsíc nejde. Vrací záznam práce (null u 0 h).
  */
 export async function recordWorkDay(
@@ -531,7 +531,7 @@ export async function recordWorkDay(
 
 /**
  * Nepřítomnost spolupracovníka (Portál, bez schvalování — spolupráce nemá dovolenou): v dnech od–do
- * (nejvýš 62) práce pryč a místo ní „neplacené volno“ s 0 h. Dny bez plánu i bez práce se přeskočí. Vrací počet dnů.
+ * (nejvýš 62) práce pryč a místo ní „volno“ s 0 h. Dny bez plánu i bez práce se přeskočí. Vrací počet dnů.
  */
 export async function recordAbsence(data: DataApi, employeeId: string, a: { from: string; to: string; note: string | null }): Promise<number> {
   const to = a.to && a.to >= a.from ? a.to : a.from;
