@@ -28,6 +28,8 @@ Pro výpomoc, OSVČ nebo lidi placené „mimo“ zvolte druh vztahu **Spoluprá
 
 Pracovník zapisuje práci v **Portálu** tlačítkem **Docházka**: den (předvyplněný dnešek), příchod, kde a co dělal. S hodinovou sazbou zadá příchod a odchod a hodiny se spočítají; s denní sazbou je příchod nepovinný a den se počítá celý. Zápis nahradí, co v ten den už je.
 
+Spolupracovník platený z výkazů musí u dne napsat, co dělal: z dne vznikne řádek **výkazu práce** (nefakturovatelný, místo z docházky) a vyúčtování měsíce počítá dny / hodiny z výkazů. Bez předvyplnění docházky (podmínky: Předvyplnit docházku = Ne) se den do kalendáře zapíše až z výkazu, i z výkazu zadaného v agendě Výkazy práce.
+
 Tlačítkem **Nepřítomnost** zapíše dny od–do, kdy nepřijde: předvyplněná práce se nahradí volnem s 0 h a do vyúčtování se nezapočte. **Kalendář** ukazuje měsíc: zelené dny potvrzená práce, šedé předvyplněné, žluté nepřítomnost a svátky; klepnutím na den jde zapsat docházku.
 
 Je-li pracovník zároveň dodavatelem (na kartě zaměstnance je **Subjekt** z adresáře, který má kartu dodavatele s IČO), nahrává v Portálu pod stejným přihlášením i své **faktury** a zálohy – jdou na jeho dodavatele, ne k proplacení.

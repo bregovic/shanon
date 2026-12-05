@@ -30,7 +30,7 @@ import { coerce, missingMandatory, normalizeRecord } from "@/core/validate";
 import { labelTable, registry } from "@/registry";
 import { fillLabel, resolveLabel } from "@/core/labels";
 import type { Lang } from "@/core/labels";
-import { can, type Level, type Perms } from "@/core/security";
+import { ADMIN, can, type Level, type Perms } from "@/core/security";
 import { prisma, withTenant, type Tx } from "./db";
 import { fieldWhere, orderByFor } from "./filter-where";
 import { setupCompany } from "./setup";
@@ -1182,7 +1182,6 @@ export const downloadFile = (ctx: Ctx, objectId: string, id: string, actionId: s
 export async function runAction(ctx: Ctx, objectId: string, id: string, actionId: string, client?: PrismaClient, file?: ActionFile, input?: RecordData): Promise<void | ActionOutcome> {
   // úkol schválení k záznamu s ObjectDef.approval: vyřídí i záznam (žádost o přístup → Schválit a pozvat)
   if (objectId === "wf.workItem" && (actionId === "approve" || actionId === "reject")) {
-    const { approvalAction } = await import("./workflow-bar");
     const handled = await approvalAction(ctx, id, actionId, client);
     if (handled !== false) return handled;
   }
@@ -1219,3 +1218,22 @@ export const refOptions = (ctx: Ctx, objectId: string, q: string, client?: Prism
   );
 
 export type { ValidationErrors };
+
+/**
+ * Schválit / Zamítnout úkol mimo běh workflow k objektu s `ObjectDef.approval` (volá `runAction`, ať se úkol vyřizuje
+ * odkudkoli — proužek, Moje úkoly, tlačítko na úkolu): nejdřív akce záznamu (chyba = úkol zůstane otevřený), pak úkol,
+ * pokud ho akce neuzavřela sama. `false` = úkol bez takové akce, vyřídí ho běžná akce.
+ */
+export async function approvalAction(ctx: Ctx, itemId: string, action: "approve" | "reject", client?: PrismaClient): Promise<ActionOutcome | void | false> {
+  const w = await inTenant(ctx, (s) => s.sys().get("wf.workItem", itemId), client);
+  if (!w || w.status !== "open" || w.instanceId || !w.refObject || !w.refId) return false;
+  const def = registry.objects.get(String(w.refObject));
+  const recordAction = action === "approve" ? def?.approval?.approve : def?.approval?.reject;
+  if (!recordAction) return false;
+  // oprávnění k úkolu ověří transakce akce úkolu (checkOnly) — před akcí záznamu
+  await inTenant(ctx, (s) => s.action("wf.workItem", itemId, action, undefined, true), client);
+  const outcome = await runAction({ ...ctx, perms: ADMIN }, String(w.refObject), String(w.refId), recordAction, client);
+  const still = await inTenant(ctx, (s) => s.sys().get("wf.workItem", itemId), client);
+  if (still?.status === "open") await inTenant(ctx, (s) => s.action("wf.workItem", itemId, action), client);
+  return outcome;
+}

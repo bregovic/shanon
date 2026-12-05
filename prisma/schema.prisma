@@ -5796,43 +5796,50 @@ model IntDemoRequest {
 
 /// int.portalRegistration — generováno z definice objektu
 model IntPortalRegistration {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  tenantId    String    @map("tenant_id") @db.Uuid
-  companyId   String    @map("company_id") @db.Uuid
-  portalId    String?   @map("portal_id") @db.Uuid
-  kind        String    @default("employee") @db.VarChar(40)
-  status      String    @default("new") @db.VarChar(40)
-  name        String?   @db.VarChar(120)
-  firstName   String    @map("first_name") @db.VarChar(120)
-  lastName    String    @map("last_name") @db.VarChar(120)
-  email       String    @db.VarChar(254)
-  phone       String?   @db.VarChar(30)
-  regNo       String?   @map("reg_no") @db.VarChar(12)
-  companyName String?   @map("company_name") @db.VarChar(120)
-  street      String?   @db.VarChar(255)
-  city        String?   @db.VarChar(255)
-  zipCode     String?   @map("zip_code") @db.VarChar(255)
-  bankAccount String?   @map("bank_account") @db.VarChar(255)
-  note        String?
-  employeeId  String?   @map("employee_id") @db.Uuid
-  contactId   String?   @map("contact_id") @db.Uuid
-  decidedBy   String?   @map("decided_by") @db.VarChar(36)
-  decidedAt   DateTime? @map("decided_at")
-  ext         Json      @default("{}")
-  version     Int       @default(1)
-  createdAt   DateTime  @default(now()) @map("created_at")
-  createdBy   String?   @map("created_by") @db.Uuid
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?   @map("updated_by") @db.Uuid
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  portalId        String?   @map("portal_id") @db.Uuid
+  kind            String    @default("employee") @db.VarChar(40)
+  status          String    @default("new") @db.VarChar(40)
+  name            String?   @db.VarChar(120)
+  firstName       String    @map("first_name") @db.VarChar(120)
+  lastName        String    @map("last_name") @db.VarChar(120)
+  email           String    @db.VarChar(254)
+  phone           String?   @db.VarChar(30)
+  regNo           String?   @map("reg_no") @db.VarChar(12)
+  companyName     String?   @map("company_name") @db.VarChar(120)
+  street          String?   @db.VarChar(255)
+  city            String?   @db.VarChar(255)
+  zipCode         String?   @map("zip_code") @db.VarChar(255)
+  bankAccount     String?   @map("bank_account") @db.VarChar(255)
+  note            String?
+  employmentKind  String?   @map("employment_kind") @db.VarChar(40)
+  employmentStart DateTime? @map("employment_start") @db.Date
+  payRate         Decimal?  @map("pay_rate") @db.Decimal(18, 2)
+  rateUnit        String?   @map("rate_unit") @db.VarChar(40)
+  employeeId      String?   @map("employee_id") @db.Uuid
+  employmentId    String?   @map("employment_id") @db.Uuid
+  contactId       String?   @map("contact_id") @db.Uuid
+  decidedBy       String?   @map("decided_by") @db.VarChar(36)
+  decidedAt       DateTime? @map("decided_at")
+  ext             Json      @default("{}")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?   @map("updated_by") @db.Uuid
 
-  company  SysCompany        @relation("IntPortalRegistration_company", fields: [companyId], references: [id], onDelete: Restrict)
-  portal   IntPortal?        @relation("IntPortalRegistration_portal", fields: [portalId], references: [id], onDelete: Restrict)
-  employee HrEmployee?       @relation("IntPortalRegistration_employee", fields: [employeeId], references: [id], onDelete: Restrict)
-  contact  IntPortalContact? @relation("IntPortalRegistration_contact", fields: [contactId], references: [id], onDelete: Restrict)
+  company    SysCompany        @relation("IntPortalRegistration_company", fields: [companyId], references: [id], onDelete: Restrict)
+  portal     IntPortal?        @relation("IntPortalRegistration_portal", fields: [portalId], references: [id], onDelete: Restrict)
+  employee   HrEmployee?       @relation("IntPortalRegistration_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  employment HrEmployment?     @relation("IntPortalRegistration_employment", fields: [employmentId], references: [id], onDelete: Restrict)
+  contact    IntPortalContact? @relation("IntPortalRegistration_contact", fields: [contactId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([portalId])
   @@index([employeeId])
+  @@index([employmentId])
   @@index([contactId])
   @@index([tenantId, companyId, status])
   @@index([tenantId, companyId, email])
@@ -6379,43 +6386,47 @@ model HrTimesheet {
 
 /// hr.timesheetLine — generováno z definice objektu
 model HrTimesheetLine {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  companyId   String   @map("company_id") @db.Uuid
-  timesheetId String?  @map("timesheet_id") @db.Uuid
-  date        DateTime @default(now()) @db.Date
-  employeeId  String?  @map("employee_id") @db.Uuid
-  contractId  String?  @map("contract_id") @db.Uuid
-  activityId  String?  @map("activity_id") @db.Uuid
-  hours       Decimal? @db.Decimal(9, 2)
-  qty         Decimal? @db.Decimal(18, 4)
-  unitId      String?  @map("unit_id") @db.Uuid
-  byQty       Boolean  @default(false) @map("by_qty")
-  description String?  @db.VarChar(255)
-  billable    Boolean  @default(true)
-  rate        Decimal? @db.Decimal(18, 2)
-  amount      Decimal? @db.Decimal(18, 2)
-  currencyId  String?  @map("currency_id") @db.Uuid
-  customerId  String?  @map("customer_id") @db.Uuid
-  status      String   @default("open") @db.VarChar(40)
-  invoiceId   String?  @map("invoice_id") @db.Uuid
-  externalId  String?  @map("external_id") @db.VarChar(80)
-  ext         Json     @default("{}")
-  version     Int      @default(1)
-  createdAt   DateTime @default(now()) @map("created_at")
-  createdBy   String?  @map("created_by") @db.Uuid
-  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy   String?  @map("updated_by") @db.Uuid
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  timesheetId  String?  @map("timesheet_id") @db.Uuid
+  date         DateTime @default(now()) @db.Date
+  employeeId   String?  @map("employee_id") @db.Uuid
+  contractId   String?  @map("contract_id") @db.Uuid
+  activityId   String?  @map("activity_id") @db.Uuid
+  hours        Decimal? @db.Decimal(9, 2)
+  qty          Decimal? @db.Decimal(18, 4)
+  unitId       String?  @map("unit_id") @db.Uuid
+  byQty        Boolean  @default(false) @map("by_qty")
+  description  String?  @db.VarChar(255)
+  billable     Boolean  @default(true)
+  assetId      String?  @map("asset_id") @db.Uuid
+  rate         Decimal? @db.Decimal(18, 2)
+  amount       Decimal? @db.Decimal(18, 2)
+  currencyId   String?  @map("currency_id") @db.Uuid
+  customerId   String?  @map("customer_id") @db.Uuid
+  status       String   @default("open") @db.VarChar(40)
+  invoiceId    String?  @map("invoice_id") @db.Uuid
+  attendanceId String?  @map("attendance_id") @db.Uuid
+  externalId   String?  @map("external_id") @db.VarChar(80)
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
 
-  company   SysCompany   @relation("HrTimesheetLine_company", fields: [companyId], references: [id], onDelete: Restrict)
-  timesheet HrTimesheet? @relation("HrTimesheetLine_timesheet", fields: [timesheetId], references: [id], onDelete: Restrict)
-  employee  HrEmployee?  @relation("HrTimesheetLine_employee", fields: [employeeId], references: [id], onDelete: Restrict)
-  contract  HrContract?  @relation("HrTimesheetLine_contract", fields: [contractId], references: [id], onDelete: Restrict)
-  activity  HrActivity?  @relation("HrTimesheetLine_activity", fields: [activityId], references: [id], onDelete: Restrict)
-  unit      InvUnit?     @relation("HrTimesheetLine_unit", fields: [unitId], references: [id], onDelete: Restrict)
-  currency  SysCurrency? @relation("HrTimesheetLine_currency", fields: [currencyId], references: [id], onDelete: Restrict)
-  customer  ArCustomer?  @relation("HrTimesheetLine_customer", fields: [customerId], references: [id], onDelete: Restrict)
-  invoice   ArInvoice?   @relation("HrTimesheetLine_invoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  company    SysCompany    @relation("HrTimesheetLine_company", fields: [companyId], references: [id], onDelete: Restrict)
+  timesheet  HrTimesheet?  @relation("HrTimesheetLine_timesheet", fields: [timesheetId], references: [id], onDelete: Restrict)
+  employee   HrEmployee?   @relation("HrTimesheetLine_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  contract   HrContract?   @relation("HrTimesheetLine_contract", fields: [contractId], references: [id], onDelete: Restrict)
+  activity   HrActivity?   @relation("HrTimesheetLine_activity", fields: [activityId], references: [id], onDelete: Restrict)
+  unit       InvUnit?      @relation("HrTimesheetLine_unit", fields: [unitId], references: [id], onDelete: Restrict)
+  asset      FaAsset?      @relation("HrTimesheetLine_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  currency   SysCurrency?  @relation("HrTimesheetLine_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  customer   ArCustomer?   @relation("HrTimesheetLine_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  invoice    ArInvoice?    @relation("HrTimesheetLine_invoice", fields: [invoiceId], references: [id], onDelete: Restrict)
+  attendance HrAttendance? @relation("HrTimesheetLine_attendance", fields: [attendanceId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, companyId, externalId])
   @@index([tenantId, companyId])
@@ -6424,11 +6435,14 @@ model HrTimesheetLine {
   @@index([contractId])
   @@index([activityId])
   @@index([unitId])
+  @@index([assetId])
   @@index([currencyId])
   @@index([customerId])
   @@index([invoiceId])
+  @@index([attendanceId])
   @@index([tenantId, companyId, contractId, status, date])
   @@index([tenantId, companyId, employeeId, date])
+  @@index([tenantId, companyId, attendanceId])
   @@map("hr_timesheet_line")
 }
 
@@ -6484,11 +6498,12 @@ model HrEmployment {
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy        String?   @map("updated_by") @db.Uuid
 
-  company                      SysCompany          @relation("HrEmployment_company", fields: [companyId], references: [id], onDelete: Restrict)
-  employee                     HrEmployee          @relation("HrEmployment_employee", fields: [employeeId], references: [id], onDelete: Restrict)
-  hrEmploymentTerms_employment HrEmploymentTerms[] @relation("HrEmploymentTerms_employment")
-  hrAttendance_employment      HrAttendance[]      @relation("HrAttendance_employment")
-  hrRequest_employment         HrRequest[]         @relation("HrRequest_employment")
+  company                          SysCompany              @relation("HrEmployment_company", fields: [companyId], references: [id], onDelete: Restrict)
+  employee                         HrEmployee              @relation("HrEmployment_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  intPortalRegistration_employment IntPortalRegistration[] @relation("IntPortalRegistration_employment")
+  hrEmploymentTerms_employment     HrEmploymentTerms[]     @relation("HrEmploymentTerms_employment")
+  hrAttendance_employment          HrAttendance[]          @relation("HrAttendance_employment")
+  hrRequest_employment             HrRequest[]             @relation("HrRequest_employment")
 
   @@unique([tenantId, companyId, employmentNum])
   @@index([tenantId, companyId])
@@ -6558,11 +6573,12 @@ model HrAttendance {
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?  @map("updated_by") @db.Uuid
 
-  company    SysCompany   @relation("HrAttendance_company", fields: [companyId], references: [id], onDelete: Restrict)
-  employment HrEmployment @relation("HrAttendance_employment", fields: [employmentId], references: [id], onDelete: Restrict)
-  employee   HrEmployee?  @relation("HrAttendance_employee", fields: [employeeId], references: [id], onDelete: Restrict)
-  request    HrRequest?   @relation("HrAttendance_request", fields: [requestId], references: [id], onDelete: Restrict)
-  asset      FaAsset?     @relation("HrAttendance_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  company                    SysCompany        @relation("HrAttendance_company", fields: [companyId], references: [id], onDelete: Restrict)
+  employment                 HrEmployment      @relation("HrAttendance_employment", fields: [employmentId], references: [id], onDelete: Restrict)
+  employee                   HrEmployee?       @relation("HrAttendance_employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  request                    HrRequest?        @relation("HrAttendance_request", fields: [requestId], references: [id], onDelete: Restrict)
+  asset                      FaAsset?          @relation("HrAttendance_asset", fields: [assetId], references: [id], onDelete: Restrict)
+  hrTimesheetLine_attendance HrTimesheetLine[] @relation("HrTimesheetLine_attendance")
 
   @@index([tenantId, companyId])
   @@index([employmentId])
@@ -6818,6 +6834,7 @@ model FaAsset {
   vendor                   ApVendor?            @relation("FaAsset_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   apInvoiceLine_faAsset    ApInvoiceLine[]      @relation("ApInvoiceLine_faAsset")
   intDocument_faAsset      IntDocument[]        @relation("IntDocument_faAsset")
+  hrTimesheetLine_asset    HrTimesheetLine[]    @relation("HrTimesheetLine_asset")
   hrEmploymentTerms_asset  HrEmploymentTerms[]  @relation("HrEmploymentTerms_asset")
   hrAttendance_asset       HrAttendance[]       @relation("HrAttendance_asset")
   faAsset_parent           FaAsset[]            @relation("FaAsset_parent")

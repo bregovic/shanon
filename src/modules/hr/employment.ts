@@ -151,7 +151,17 @@ export const employment = defineObject({
   indexes: [["employeeId"]],
   defaultSort: { field: "employmentNum", dir: "asc" },
   lines: [
-    { object: "hr.employmentTerms", field: "employmentId", label: "@HR:Terms", inline: true },
+    {
+      object: "hr.employmentTerms",
+      field: "employmentId",
+      label: "@HR:Terms",
+      inline: true,
+      // v mřížce to hlavní, zbytek vybrané verze pod ní
+      details: [
+        { label: "@SYS:General", fields: ["dayStart", "breakMinutes", "vacationWeeks", "note"] },
+        { label: "@HR:Pay", fields: ["payRate", "rateUnit", "assetId", "accountId"] },
+      ],
+    },
     { object: "hr.request", field: "employmentId", label: "@HR:Requests", owned: false },
     { object: "hr.attendance", field: "employmentId", label: "@HR:Attendance", owned: false },
   ],
@@ -188,7 +198,7 @@ export const employmentTerms = defineObject({
     note: { edt: Edts.Description },
   },
   titleField: "validFrom",
-  list: ["validFrom", "weeklyHours", "workDays", "dayStart", "breakMinutes", "vacationWeeks", "planned", "payRate", "rateUnit", "assetId", "note"],
+  list: ["validFrom", "workDays", "weeklyHours", "planned", "payRate", "rateUnit", "assetId"],
   form: [
     { label: "@SYS:General", fields: ["employmentId", "validFrom", "weeklyHours", "workDays", "dayStart", "breakMinutes", "vacationWeeks", "planned", "note"] },
     { label: "@HR:Pay", fields: ["payRate", "rateUnit", "assetId", "accountId"] },

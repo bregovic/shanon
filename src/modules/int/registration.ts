@@ -8,6 +8,7 @@ import { Edts, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { createPartner } from "@/modules/gab/registry-lookup";
+import { EmploymentKind, RateUnit } from "@/modules/hr/employment";
 import { closeWorkItems } from "@/modules/wf/work";
 
 export const RegKind = defineEnum({
@@ -51,7 +52,13 @@ export const portalRegistration = defineObject({
     zipCode: { edt: Edts.Description, label: "@INT:RegZip" },
     bankAccount: { edt: Edts.Description, label: "@INT:RegBankAccount", help: "@INT:RegBankAccountHelp" },
     note: { edt: Edts.Notes },
+    // pracovní vztah, který schválení založí (vyplní schvalovatel; prázdný druh = jen karta zaměstnance)
+    employmentKind: { edt: enumEdt(EmploymentKind), module: "hr", help: "@INT:RegEmploymentHelp" },
+    employmentStart: { edt: Edts.TransDate, label: "@HR:StartDate", module: "hr" },
+    payRate: { edt: Edts.Price, label: "@HR:PayRate", module: "hr" },
+    rateUnit: { edt: enumEdt(RateUnit), module: "hr" },
     employeeId: { edt: refEdt("hr.employee", "@HR:Employee"), optionalRef: true, module: "hr", readOnly: true },
+    employmentId: { edt: refEdt("hr.employment", "@HR:Employment"), optionalRef: true, module: "hr", readOnly: true },
     contactId: { edt: refEdt("int.portalContact", "@INT:PortalContact"), optionalRef: true, readOnly: true },
     decidedBy: { edt: Edts.User, label: "@INT:RegDecidedBy", readOnly: true },
     decidedAt: { edt: Edts.DateTime, label: "@INT:RegDecidedAt", readOnly: true },
@@ -62,7 +69,8 @@ export const portalRegistration = defineObject({
     { label: "@INT:Registration", fields: ["kind", "status", "firstName", "lastName", "email", "phone", "portalId"] },
     { label: "@INT:RegBusiness", fields: ["regNo", "companyName", "street", "city", "zipCode", "bankAccount"] },
     { label: "@SYS:Notes", fields: ["note"] },
-    { label: "@INT:RegResult", fields: ["employeeId", "contactId", "decidedBy", "decidedAt"] },
+    { label: "@HR:Employment", fields: ["employmentKind", "employmentStart", "payRate", "rateUnit"], visibleWhen: { field: "kind", in: ["employee"] } },
+    { label: "@INT:RegResult", fields: ["employeeId", "employmentId", "contactId", "decidedBy", "decidedAt"] },
   ],
   indexes: [["status"], ["email"]],
   defaultSort: { field: "createdAt", dir: "desc" },
@@ -135,6 +143,13 @@ export async function createFromRegistration(data: DataApi, id: string, userId: 
       }));
     out = { object: "hr.employee", id: String(emp.id) };
     await data.update("int.portalRegistration", id, { employeeId: emp.id });
+    if (r.employmentKind) {
+      // pracovní vztah od data nástupu (prázdné = dnes); výchozí verzi podmínek založí obsluha, sem sazba
+      const rel = await data.create("hr.employment", { employeeId: emp.id, kind: r.employmentKind, startDate: r.employmentStart || new Date().toISOString().slice(0, 10) });
+      const [terms] = await data.find("hr.employmentTerms", { employmentId: String(rel.id) }, { take: 1 });
+      if (terms && (r.payRate || r.rateUnit)) await data.update("hr.employmentTerms", String(terms.id), { ...(r.payRate ? { payRate: r.payRate } : {}), ...(r.rateUnit ? { rateUnit: r.rateUnit } : {}) });
+      await data.update("int.portalRegistration", id, { employmentId: rel.id });
+    }
   }
   await data.update("int.portalRegistration", id, { status: "approved", decidedBy: userId, decidedAt: new Date().toISOString() });
   await closeWorkItems(data, { sourceKey: `int.portalRegistration:${id}` }, "done", undefined, userId);
@@ -182,6 +197,7 @@ export const REG_CS = {
   RegApprove: "Schválit a pozvat",
   RegReject: "Zamítnout",
   RegApproved2: "Schváleno, pozvánka odeslána na {email}.",
+  RegEmploymentHelp: "Vyplňte před schválením: schválení založí i pracovní vztah se sazbou. Prázdné = jen karta zaměstnance.",
   RegBadAccount: "Číslo účtu není ve tvaru 123456789/0100 (s kódem banky) ani IBAN. Opravte ho v žádosti.",
   AppRegBadAccount: "Číslo účtu zadejte s kódem banky, např. 123456789/0100, nebo jako IBAN.",
   RegApprovedNoMail: "Schváleno a založeno, pozvánku se nepodařilo odeslat: {error}",
@@ -256,6 +272,7 @@ export const REG_EN: typeof REG_CS = {
   RegApprove: "Approve and invite",
   RegReject: "Reject",
   RegApproved2: "Approved, invitation sent to {email}.",
+  RegEmploymentHelp: "Fill in before approving: approval also creates the employment with the rate. Empty = employee card only.",
   RegBadAccount: "The account number is neither in the form 123456789/0100 (with bank code) nor an IBAN. Correct it in the request.",
   AppRegBadAccount: "Enter the account with the bank code, e.g. 123456789/0100, or as an IBAN.",
   RegApprovedNoMail: "Approved and created, the invitation could not be sent: {error}",

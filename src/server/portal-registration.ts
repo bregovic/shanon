@@ -81,6 +81,8 @@ export async function submitRegistration(tenantCode: string, portalId: string, i
       await createWorkItem(api, {
         title: tr("@INT:RegTask", { name: `${d.firstName} ${d.lastName}` }),
         kind: "approval",
+        // zpráva žadatele do popisu úkolu (vidět hned v Mých úkolech)
+        description: d.note,
         assignedTo: (p.responsible as string) ?? null,
         ref: { object: "int.portalRegistration", id: String(rec.id), title: String(rec.name ?? "") },
         sourceKey: `int.portalRegistration:${rec.id}`,

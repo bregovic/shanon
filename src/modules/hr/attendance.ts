@@ -274,6 +274,39 @@ export const attendanceHandlers: Record<string, ObjectHandlers> = {
     },
     async beforeDelete(ctx, a) {
       await assertOpen(ctx.data, String(a.date).slice(0, 10));
+      // řádek výkazu ze dne jde s ním (vyfakturovaný zůstane); vazbu napřed zrušit, ať řádek nemaže tento den znovu
+      for (const l of await ctx.data.find("hr.timesheetLine", { attendanceId: String(a.id) }, { take: 20 })) {
+        await ctx.data.update("hr.timesheetLine", String(l.id), { attendanceId: null });
+        if (l.status !== "invoiced") await ctx.data.remove("hr.timesheetLine", String(l.id));
+      }
+    },
+  },
+  /**
+   * Výkaz spolupracovníka zapsaný v agendě Výkazy → den do docházky (kalendář se doplní zpětně podle výkazu);
+   * změna hodin / popisu / místa se do dne propíše, smazaný řádek smaže svůj den.
+   */
+  "hr.timesheetLine": {
+    async afterSave(ctx, l) {
+      if (!l.employeeId || !(Number(l.hours ?? 0) > 0)) return;
+      const v = { hours: l.hours, note: l.description ?? null, assetId: l.assetId ?? null };
+      if (l.attendanceId) {
+        const a = await ctx.data.get("hr.attendance", String(l.attendanceId));
+        const date = String(l.date).slice(0, 10);
+        if (a && (Number(a.hours) !== Number(v.hours) || (a.note ?? null) !== v.note || (a.assetId ?? null) !== v.assetId || String(a.date).slice(0, 10) !== date))
+          await ctx.data.update("hr.attendance", String(a.id), { ...v, date });
+        return;
+      }
+      const date = String(l.date).slice(0, 10);
+      const emp = await workEmploymentAt(ctx.data, String(l.employeeId), date);
+      if (emp?.kind !== "contractor") return;
+      await assertOpen(ctx.data, date);
+      // předvyplněný den nahradí skutečnost z výkazu
+      for (const p of await ctx.data.find("hr.attendance", { employmentId: emp.id, date, kind: { in: ["work", "unpaid"] }, source: "plan" }, { take: 5 })) await ctx.data.remove("hr.attendance", String(p.id));
+      const a = await ctx.data.create("hr.attendance", { employmentId: emp.id, employeeId: l.employeeId, date, kind: "work", source: "manual", ...v });
+      await ctx.data.update("hr.timesheetLine", String(l.id), { attendanceId: a.id });
+    },
+    async afterDelete(ctx, l) {
+      if (l.attendanceId && (await ctx.data.get("hr.attendance", String(l.attendanceId)))) await ctx.data.remove("hr.attendance", String(l.attendanceId));
     },
   },
   "hr.request": {
@@ -364,9 +397,10 @@ export const attendanceHandlers: Record<string, ObjectHandlers> = {
 };
 
 /**
- * Vyúčtování spolupráce za uzavřený měsíc: odpracované dny (hodiny / hodiny dne) nebo hodiny × sazba platné verze
- * podmínek → koncept přijatého dokladu na dodavatele pracovníka, řádek za kartu majetku a sazbu. Opakování koncept
- * přepíše (číslo dokladu VYK-<měsíc>-<osobní číslo>), zaúčtovaný doklad nechá.
+ * Vyúčtování spolupráce za uzavřený měsíc z pracovních výkazů: denní sazba × dny s výkazem, hodinová × hodiny výkazu
+ * (sazba platné verze podmínek) → koncept přijatého dokladu na dodavatele pracovníka, řádek za kartu majetku a sazbu.
+ * Den docházky bez výkazu se nezaplatí (upozornění). Opakování koncept přepíše (číslo dokladu VYK-<měsíc>-<osobní
+ * číslo>), zaúčtovaný doklad nechá.
  */
 async function settleContractors(ctx: EventContext, p: RecordData) {
   const data = ctx.data;
@@ -376,10 +410,12 @@ async function settleContractors(ctx: EventContext, p: RecordData) {
   const emps = (await data.find("hr.employment", { kind: "contractor", startDate: { lte: to } }, { take: 10000 })).filter((e) => !e.endDate || String(e.endDate).slice(0, 10) >= from);
   const ids = emps.map((e) => String(e.id));
   if (!ids.length) return { message: ctx.t("@HR:SettleDone", { n: "0" }) };
-  const [terms, rows, employees, assets, p0] = await Promise.all([
+  const empIds = [...new Set(emps.map((e) => String(e.employeeId)))];
+  const [terms, rows, manual, employees, assets, p0] = await Promise.all([
     data.find("hr.employmentTerms", { employmentId: { in: ids } }, { take: 10000, orderBy: { validFrom: "asc" } }),
-    data.find("hr.attendance", { employmentId: { in: ids }, date: { gte: from, lte: to }, kind: { in: ["work", "overtime"] } }, { take: 100000 }),
-    data.find("hr.employee", { id: { in: [...new Set(emps.map((e) => String(e.employeeId)))] } }, { take: 10000 }),
+    data.find("hr.timesheetLine", { employeeId: { in: empIds }, date: { gte: from, lte: to } }, { take: 100000 }),
+    data.find("hr.attendance", { employmentId: { in: ids }, date: { gte: from, lte: to }, kind: "work", source: "manual" }, { take: 100000 }),
+    data.find("hr.employee", { id: { in: empIds } }, { take: 10000 }),
     ctx.modules?.has("fa") === false ? Promise.resolve([] as RecordData[]) : data.find("fa.asset", {}, { take: 10000 }).catch(() => [] as RecordData[]),
     data.find("tax.taxCode", { code: "P0" }, { take: 1 }),
   ]);
@@ -392,11 +428,20 @@ async function settleContractors(ctx: EventContext, p: RecordData) {
     const own = terms.filter((t) => t.employmentId === e.id);
     // řádky: karta × sazba × jednotka
     const groups = new Map<string, { assetId: string | null; accountId: string | null; rate: number; unit: string; qty: number }>();
-    for (const r of rows.filter((x) => x.employmentId === e.id)) {
-      const t = termsAt(own, String(r.date).slice(0, 10));
+    const inRange = (d: string) => d >= String(e.startDate).slice(0, 10) && (!e.endDate || d <= String(e.endDate).slice(0, 10));
+    const mine = rows.filter((x) => x.employeeId === e.employeeId && Number(x.hours ?? 0) > 0 && inRange(String(x.date).slice(0, 10)));
+    // denní sazba: den s výkazem = 1 den, kratší než pracovní den poměrně (víc řádků dne se sečte, nejvýš 1 den)
+    const dayTotal = new Map<string, number>();
+    for (const r of mine) dayTotal.set(String(r.date).slice(0, 10), (dayTotal.get(String(r.date).slice(0, 10)) ?? 0) + Number(r.hours));
+    const missing = manual.filter((a) => a.employmentId === e.id && Number(a.hours ?? 0) > 0 && !dayTotal.has(String(a.date).slice(0, 10))).length;
+    if (missing) warnings.push(ctx.t("@HR:SettleNoLines", { name: String(empOf.get(String(e.employeeId))?.name ?? ""), n: String(missing) }));
+    for (const r of mine) {
+      const date = String(r.date).slice(0, 10);
+      const t = termsAt(own, date);
       if (!t || !(Number(t.payRate) > 0)) continue;
       const unit = String(t.rateUnit ?? "day");
-      const qty = unit === "hour" ? Number(r.hours ?? 0) : dayHours(t) > 0 ? Number(r.hours ?? 0) / dayHours(t) : 1;
+      const total = dayTotal.get(date)!;
+      const qty = unit === "hour" ? Number(r.hours) : Number(r.hours) / Math.max(dayHours(t) || total, total);
       const assetId = (r.assetId as string) ?? (t.assetId as string) ?? null;
       const accountId = (t.accountId as string) ?? cost;
       const k = `${assetId}|${t.payRate}|${unit}|${accountId}`;
@@ -518,6 +563,9 @@ export async function recordWorkDay(
   const emp = await workEmploymentAt(data, employeeId, w.date);
   if (!emp) throw new UserError("@HR:NoEmployment");
   if (!(w.hours >= 0 && w.hours <= 24)) throw new UserError("@SYS:InvalidValue");
+  // spolupráce se platí z výkazu: den práce bez popisu nejde
+  const contractor = emp.kind === "contractor";
+  if (contractor && w.hours > 0 && !w.note?.trim()) throw new UserError("@HR:WorkNoteRequired");
   const same = await data.find("hr.attendance", { employmentId: emp.id, date: w.date, kind: { in: ["work", "unpaid"] } }, { take: 20 });
   const work = same.filter((r) => r.kind === "work");
   for (const r of [...same.filter((r) => r.kind === "unpaid"), ...work.slice(w.hours > 0 ? 1 : 0)]) await data.remove("hr.attendance", String(r.id));
@@ -526,7 +574,17 @@ export async function recordWorkDay(
     return null;
   }
   const values = { hours: w.hours, assetId: w.assetId, note: w.note, source: "manual", start: w.start ?? null, end: w.end ?? null };
-  return work[0] && w.hours > 0 ? data.update("hr.attendance", String(work[0].id), values) : data.create("hr.attendance", { employmentId: emp.id, employeeId, date: w.date, kind: "work", ...values });
+  const rec = work[0] ? await data.update("hr.attendance", String(work[0].id), values) : await data.create("hr.attendance", { employmentId: emp.id, employeeId, date: w.date, kind: "work", ...values });
+  if (contractor) await workLine(data, rec);
+  return rec;
+}
+
+/** Řádek výkazu ke dni práce spolupracovníka (vlastní práce, nefakturovatelná, dokud ji někdo nepřiřadí ke kontraktu). */
+async function workLine(data: DataApi, a: RecordData): Promise<void> {
+  const [line] = await data.find("hr.timesheetLine", { attendanceId: String(a.id) }, { take: 1 });
+  const v = { date: a.date, employeeId: a.employeeId, hours: a.hours, description: a.note, assetId: a.assetId ?? null };
+  if (!line) await data.create("hr.timesheetLine", { ...v, attendanceId: a.id });
+  else if (line.status !== "invoiced") await data.update("hr.timesheetLine", String(line.id), v);
 }
 
 /**

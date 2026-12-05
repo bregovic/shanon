@@ -304,6 +304,9 @@ describe("aplikace Portál", () => {
     mails.length = 0;
     // schválení úkolu v Mých úkolech vyřídí žádost (akce záznamu podle ObjectDef.approval)
     const [task] = (await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows;
+    expect(task.description ?? null).toBe(input.note || null);
+    // schvalovatel doplní pracovní vztah: spolupráce 2500 Kč/den od 1. 12.
+    await saveRecord(T, "int.portalRegistration", String(regs[0].id), { employmentKind: "contractor", employmentStart: "2026-12-01", payRate: "2500", rateUnit: "day" }, undefined, client);
     const out = (await actOnWorkItem(T, String(task.id), "approve", null)) as { open: { object: string; id: string } };
     expect(out.open?.object).toBe("hr.employee");
     const emp = (await getRecord(T, "hr.employee", out.open!.id, client))!;
@@ -315,6 +318,10 @@ describe("aplikace Portál", () => {
     expect(mails.map((m) => m.to)).toEqual([input.email]);
     const reg = (await getRecord(T, "int.portalRegistration", String(regs[0].id), client))!;
     expect([reg.status, String(reg.employeeId)]).toEqual(["approved", out.open!.id]);
+    const rel = (await getRecord(T, "hr.employment", String(reg.employmentId), client))!;
+    expect([rel.kind, String(rel.startDate).slice(0, 10), String(rel.employeeId)]).toEqual(["contractor", "2026-12-01", out.open!.id]);
+    const [terms] = (await listRecords(T, "hr.employmentTerms", { filter: { employmentId: String(rel.id) } }, client)).rows;
+    expect([Number(terms.payRate), terms.rateUnit]).toEqual([2500, "day"]);
     expect((await listRecords(T, "wf.workItem", { filter: { refId: String(regs[0].id) } }, client)).rows[0].status).toBe("done");
     await expect(approveRegistration(T, String(regs[0].id), client)).rejects.toThrow();
     // tlačítko přímo na úkolu (akce wf.workItem) vyřídí žádost taky: Zamítnout → žádost zamítnutá

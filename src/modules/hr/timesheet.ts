@@ -111,6 +111,15 @@ async function invoiceLines(ctx: { data: DataApi; t: (l: string, p?: Record<stri
   return { id: String(inv.id), num: String(fresh.invoiceNum ?? ""), hours: hoursText(sumCents([...groups.values()].map((g) => g.hours))) };
 }
 
+/** Výkaz řádku: zadaný, jinak nejnovější otevřený (s datem v období), jinak nový za měsíc; do uzavřeného nový řádek ne. */
+async function placeLine(data: DataApi, d: RecordData, isNew: boolean): Promise<void> {
+  if (!d.timesheetId) d.timesheetId = await timesheetFor(data, d.date);
+  if (isNew) {
+    const ts = await data.get("hr.timesheet", String(d.timesheetId));
+    if (ts && ts.status !== "open") throw new UserError("@HR:TimesheetClosed", { num: String(ts.timesheetNum) });
+  }
+}
+
 /** Řádky k fakturaci: otevřené, fakturovatelné, s nenulovým množstvím. */
 const toInvoice = (lines: RecordData[]) => lines.filter((l) => toScaled(empty(l.qty) ? l.hours : l.qty, 4) > BigInt(0));
 
@@ -215,7 +224,13 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
       // kontrakt = kontrakt činnosti (zaměstnanec vybírá jen činnost)
       if (act && (!d.contractId || isNew)) d.contractId = act.contractId;
       const c = d.contractId ? await data.get("hr.contract", String(d.contractId)) : null;
-      if (!c) return d.contractId ? { contractId: "@SYS:InvalidValue" } : { activityId: "@HR:NoContract" };
+      if (!c) {
+        if (d.contractId) return { contractId: "@SYS:InvalidValue" };
+        // vlastní práce bez kontraktu (spolupracovník na stavbě firmy): nefakturovatelná, jen hodiny
+        if (empty(d.hours)) return { hours: "@HR:HoursRequired" };
+        Object.assign(d, { activityId: null, byQty: false, qty: null, unitId: null, billable: false, rate: null, amount: null, currencyId: null, customerId: null, hours: roundHours(d.hours, 0) });
+        return placeLine(data, d, isNew);
+      }
       if ((c.validFrom && day(d.date) < day(c.validFrom)) || (c.validTo && day(d.date) > day(c.validTo))) return { date: "@HR:ContractNotValid" };
       if (!act) {
         // jediná činnost kontraktu pro zaměstnance = doplnit (import bez sloupce činnosti)
@@ -246,12 +261,7 @@ export const timesheetHandlers: Record<string, ObjectHandlers> = {
       d.amount = d.rate === null ? null : fromCents(mulCents(empty(d.qty) ? d.hours : d.qty, 4, d.rate, 2));
       d.currencyId = c.currencyId ?? null;
       d.customerId = c.customerId ?? null;
-      // výkaz: zadaný, jinak nejnovější otevřený (s datem v období), jinak nový za měsíc
-      if (!d.timesheetId) d.timesheetId = await timesheetFor(data, d.date);
-      if (isNew) {
-        const ts = await data.get("hr.timesheet", String(d.timesheetId));
-        if (ts && ts.status !== "open") throw new UserError("@HR:TimesheetClosed", { num: String(ts.timesheetNum) });
-      }
+      return placeLine(data, d, isNew);
     },
     async afterSave(ctx, d) {
       await refreshTimesheet(ctx.data, d.timesheetId);

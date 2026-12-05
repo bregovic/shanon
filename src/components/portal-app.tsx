@@ -786,7 +786,7 @@ export function PortalApp(p: {
                   </Dropdown>
                 </Field>
               )}
-              <Field label={L.AppActivity}>
+              <Field label={L.AppActivity} required={!!workInfo?.rateUnit}>
                 <Input value={att.what} maxLength={200} onChange={(_, d) => setAtt((a) => ({ ...a, what: d.value }))} className={s.big} />
               </Field>
             </>
