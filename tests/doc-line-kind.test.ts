@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
 import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { applyExtraction, docLineValues } from "@/modules/int/documents";
+import { applyExtraction, docLineValues, sameCompany } from "@/modules/int/documents";
 import type { OcrResult } from "@/modules/int/ocr";
 
 const client = createPrisma();
@@ -30,6 +30,14 @@ describe("vytěžené řádky: meze polí a druh řádku", () => {
     expect(docLineValues({ description: "Pásky, balení 10 ks", qty: 10, unit: "ks", unitPrice: 13.884, taxRate: 21, amountNet: 138.84 })).toEqual({ description: "Pásky, balení 10 ks (10 × 13.884)", qty: 1, unitPrice: 138.84, amountNet: "138.84" });
     expect(docLineValues({ description: "Kabel", qty: 2, unit: "ks", unitPrice: 50.5, taxRate: 21, amountNet: 101 })).toEqual({ description: "Kabel", qty: 2, unitPrice: 50.5, amountNet: "101.00" });
     expect(docLineValues({ description: null, qty: null, unit: null, unitPrice: null, taxRate: null, amountNet: 99.999 })).toEqual({ description: "—", qty: 1, unitPrice: 100, amountNet: "100.00" });
+  });
+
+  it("název z registru proti dokladu: právní forma, diakritika a obecná slova nerozhodují", () => {
+    expect(sameCompany("HORNBACH Baumarkt CS spol. s r.o.", "HORNBACH BAUMARKT CS spol. s r. o.")).toBe(true);
+    expect(sameCompany("Auto Kopačka s.r.o.", "AUTO KOPAČKA")).toBe(true);
+    expect(sameCompany("DE257375233", "Thomann GmbH")).toBe(true); // VIES bez názvu
+    expect(sameCompany("VIENNA INTERNATIONAL a.s.", "Firma Neexistuje s.r.o.")).toBe(false);
+    expect(sameCompany("Kaufland Česká republika v.o.s.", "Lidl Česká republika v.o.s.")).toBe(false);
   });
 
   it("zahraniční dodavatel se uloží; materiál → položka materiálu (501), služba → položka služeb", async () => {

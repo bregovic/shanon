@@ -51,6 +51,8 @@ Chybějícího dodavatele (u vydaných dokladů odběratele) jde založit ješt�
 
 - s IČO se ověří v **ARES** (název, sídlo, DIČ), u plátce DPH i spolehlivost a zveřejněné účty v registru plátců;
 - se zahraničním DIČ ve **VIES** – když VIES název nezveřejňuje (Německo), doplní se název a adresa z dokladu;
+- když registr pod IČO / DIČ vede **jinou firmu** (špatně přečtené IČO), partner se nezaloží a Shanon napíše, koho registr
+  vede – opravte IČO na dokladu;
 - když ho registr nenajde nebo doklad IČO ani DIČ nemá, založí se z údajů dokladu (i s adresou) a Shanon upozorní, ať ho
   zkontrolujete v [adresáři](/gab/subject). Nespolehlivého plátce DPH ohlásí taky.
 

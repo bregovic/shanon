@@ -10,7 +10,7 @@
 import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import type { OcrParty, OcrResult } from "./ocr";
-import { createFromRegistry, createPartner } from "@/modules/gab/registry-lookup";
+import { createFromRegistry, createPartner, lookupRegistry } from "@/modules/gab/registry-lookup";
 import { taxCodeFor as groupTaxCode } from "@/modules/tax/tax-groups";
 
 /** Cíl dokladu → objekt agendy a strana partnera. */
@@ -248,6 +248,25 @@ export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promi
   });
 }
 
+/** obecná slova názvů firem — shoda v nich nic neznamená */
+const COMMON_WORDS = new Set(["ceska", "cesky", "ceske", "republika", "czech", "republic", "cz", "praha", "brno", "group", "trading", "holding", "international", "servis", "service", "services", "company", "spolecnost", "the", "and", "pro", "stavby", "obchod"]);
+
+/** Název bez právní formy, diakritiky a interpunkce — slova k porovnání. */
+function nameWords(s: string): string[] {
+  const n = s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/(s\.?\s?r\.?\s?o|spol|a\.?\s?s|v\.?\s?o\.?\s?s|k\.?\s?s|z\.?\s?s|o\.?\s?p\.?\s?s|se|gmbh|co|kg|ag|ltd|llc|inc|sa|sro|as|s|r|o)\.?/g, " ")
+    .replace(/[^a-z0-9]+/g, " ");
+  return n.split(" ").filter((w) => w.length > 1 && !COMMON_WORDS.has(w));
+}
+
+/** Je to stejná firma? (registr „---“ / jen DIČ = nelze porovnat → ano; jinak společné slovo názvu) */
+export function sameCompany(registry: string, doc: string): boolean {
+  const a = nameWords(registry);
+  const b = nameWords(doc);
+  if (!a.length || !b.length || /^[A-Z]{2}[0-9A-Z]+$/.test(registry.trim())) return true;
+  return a.some((w) => b.includes(w) || b.some((x) => (x.length >= 4 && w.startsWith(x)) || (w.length >= 4 && x.startsWith(w))));
+}
+
 /** Vytěžená strana dokladu, která je partnerem (podle uloženého výsledku vytěžení). */
 function docParty(doc: RecordData): OcrParty | null {
   try {
@@ -277,7 +296,13 @@ export async function createDocPartner(data: DataApi, doc: RecordData, t: T): Pr
   if (!subj) {
     const query = String(doc.regNo || doc.vatId || "");
     let id: string | null = null;
-    if (query) id = await createFromRegistry(data, query, {}).catch(() => null);
+    if (query) {
+      // špatně přečtené IČO může patřit jiné firmě: název z registru musí odpovídat dokladu
+      const hit = await lookupRegistry(data, query).catch(() => null);
+      if (hit && doc.partnerName && !sameCompany(hit.name, String(doc.partnerName)))
+        throw new UserError("@INT:DocPartnerMismatch", { query, registry: hit.name, doc: String(doc.partnerName) });
+      if (hit) id = await createFromRegistry(data, query, {}).catch(() => null);
+    }
     if (id) {
       subj = await data.get("gab.subject", id);
       // registr DIČ potvrdil, ale název nezveřejňuje → z dokladu
