@@ -311,7 +311,8 @@ export async function createDocPartner(data: DataApi, doc: RecordData, t: T): Pr
         await address(id);
       }
     } else {
-      subj = await data.create("gab.subject", { name, regNo: doc.regNo ?? null, vatId: doc.vatId ?? null });
+      const cc = String(doc.vatId ?? "").slice(0, 2);
+      subj = await data.create("gab.subject", { name, regNo: doc.regNo ?? null, vatId: doc.vatId ?? null, ...(/^[A-Z]{2}$/.test(cc) ? { country: cc === "EL" ? "GR" : cc } : {}) });
       await address(String(subj.id));
       data.warn?.("@INT:DocPartnerUnverified", { name });
     }
@@ -402,6 +403,21 @@ export async function employeeVendor(data: DataApi, employeeId: string): Promise
   return String(vendor.id);
 }
 
+/**
+ * Doklad bez DPH od dodavatele se samovyměřením (pořízení z EU, služba ze zahraničí): daň přizná odběratel podle
+ * položky, ne podle nulové sazby na dokladu. Položka DPH položky (jinak její skupiny), když kombinace se skupinou
+ * hlavičky dává kód s přenesením daně; jinak null.
+ */
+async function selfAssessedItemGroup(data: DataApi, headerGroup: unknown, itemId: string, side: "sales" | "purchase"): Promise<string | null> {
+  if (!headerGroup) return null;
+  const item = await data.get("inv.item", itemId);
+  const ig = item ? (item.itemTaxGroupId ?? (await data.get("inv.itemGroup", String(item.groupId)))?.itemTaxGroupId ?? null) : null;
+  if (!ig) return null;
+  const code = await groupTaxCode(data, headerGroup, ig, side);
+  const tc = code ? await data.get("tax.taxCode", code) : null;
+  return tc?.reverseCharge ? String(ig) : null;
+}
+
 /** Položky pro druhy řádků (Parametry integrace); bez modulu Zásoby nebo nastavení prázdné. */
 async function kindItems(data: DataApi): Promise<Record<string, string>> {
   const [p] = await data.find("int.parameters", {}, { take: 1 });
@@ -475,13 +491,15 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
     if (lines.length) {
       for (const l of lines) {
         const itemId = l.lineKind ? (kindItem[String(l.lineKind)] ?? null) : null;
+        const rate = l.taxRate === null || l.taxRate === undefined ? rateOf(checked) : Number(l.taxRate);
+        const selfTax = itemId && !rate ? await selfAssessedItemGroup(data, headerGroup, itemId, side) : null;
         await data.create(lineObj, {
           [headerField]: header.id,
           ...(itemId ? { itemId } : {}),
           description: String(l.description ?? "—").slice(0, 255),
           qty: l.qty ?? 1,
           unitPrice: l.unitPrice ?? l.amountNet ?? 0,
-          ...(await lineTax(l.taxRate === null || l.taxRate === undefined ? rateOf(checked) : Number(l.taxRate))),
+          ...(selfTax ? { itemTaxGroupId: selfTax } : await lineTax(rate)),
           ...(kind === "invoice" && l.khItemCode ? { khItemCode: l.khItemCode } : {}),
           ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
         });

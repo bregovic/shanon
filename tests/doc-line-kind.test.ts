@@ -100,4 +100,31 @@ describe("vytěžené řádky: meze polí a druh řádku", () => {
     expect((await listRecords(T, "gab.address", { filter: { subjectId: String(subj.id) } }, client)).rows.map((a) => a.city)).toEqual(["Tábor"]);
     await expect(runAction(T, "int.document", String(d.id), "createPartner", client)).rejects.toThrow();
   });
+
+  it("dodavatel z EU: skupina DPH EU, materiál bez DPH na dokladu → samovyměření podle položky (PEUZ21)", async () => {
+    const T = (await provisionTenant(client, { code: `t-deu-${run}`, name: "DEU", adminEmail: `deu-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "inv", "int"], company: { code: "E", name: "Nákup z EU" } })).ctx;
+    const one = async (obj: string, filter: Record<string, string>) => (await listRecords(T, obj, { filter }, client)).rows[0];
+    const z21 = await one("tax.itemTaxGroup", { code: "Z21" });
+    const unit = (await listRecords(T, "inv.unit", {}, client)).rows[0];
+    const mat = await saveRecord(T, "inv.itemGroup", null, { code: "MATERIAL", name: "Materiál", costAccountId: (await one("gl.account", { accountNum: "501000" })).id, itemTaxGroupId: z21.id }, undefined, client);
+    const goods = await saveRecord(T, "inv.item", null, { itemNum: "MAT", name: "Spotřeba materiálu", itemType: "service", groupId: mat.id, unitId: unit.id }, undefined, client);
+    const par = (await listRecords(T, "int.parameters", {}, client)).rows[0];
+    await saveRecord(T, "int.parameters", String(par.id), { ...par, goodsItemId: goods.id }, undefined, client);
+    // partner z adresáře s německým DIČ → skupina DPH EU
+    const subj = await saveRecord(T, "gab.subject", null, { name: "Musikhaus EU GmbH", vatId: "DE811111111", country: "DE", isVendor: true }, undefined, client);
+    const vendor = await one("ap.vendor", { subjectId: String(subj.id) });
+    expect(vendor.taxGroupId).toBe((await one("tax.taxGroup", { code: "EU" })).id);
+    const d = await extracted(T, {
+      docType: "invoice", confidence: "high", uncertainFields: [],
+      issuer: party("Musikhaus EU GmbH", null, "DE811111111"), recipient: party("Nákup z EU", null, null),
+      docNumber: "EU-1", orderNumber: null, issueDate: "2026-11-20", taxDate: "2026-11-20", dueDate: "2026-12-04", vs: null, currency: "CZK",
+      amountNet: 1000, taxAmount: 0, amountGross: 1000, reverseCharge: false,
+      lines: [{ description: "Kabel XLR", qty: 1, unit: null, unitPrice: 1000, taxRate: 0, amountNet: 1000, kind: "goods" }], note: null,
+    });
+    expect(d.status).toBe("ready");
+    await runAction(T, "int.document", String(d.id), "list", client);
+    const inv = (await getRecord(T, "ap.invoice", String((await getRecord(T, "int.document", String(d.id), client))!.resultId), client))!;
+    const [line] = (await listRecords(T, "ap.invoiceLine", { filter: { invoiceId: String(inv.id) } }, client)).rows;
+    expect([line.itemTaxGroupId, line.taxCodeId, inv.amountGross]).toEqual([z21.id, (await one("tax.taxCode", { code: "PEUZ21" })).id, "1000.00"]);
+  });
 });

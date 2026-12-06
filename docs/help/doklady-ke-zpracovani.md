@@ -56,6 +56,10 @@ Chybějícího dodavatele (u vydaných dokladů odběratele) jde založit ješt�
 - když ho registr nenajde nebo doklad IČO ani DIČ nemá, založí se z údajů dokladu (i s adresou) a Shanon upozorní, ať ho
   zkontrolujete v [adresáři](/gab/subject). Nespolehlivého plátce DPH ohlásí taky.
 
+Partner s DIČ z jiného státu EU dostane skupinu DPH **EU** (odběratel z EU bez DIČ **EUNP**), partner mimo EU **ZAH**.
+Faktura z EU bez DPH (pořízení zboží) pak při zalistování dostane u řádků s položkou kód samovyměření podle položky
+(materiál → PEUZ21): daň přiznáte na ř. 3 a uplatníte na ř. 43, částka faktury zůstane bez daně.
+
 Doklad se pak znovu zkontroluje a napojí na nového partnera. Bez IČO i DIČ se partner dohledá podle přesného názvu,
 jen když je v adresáři jediný.
 

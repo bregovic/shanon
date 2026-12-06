@@ -94,11 +94,34 @@ export async function lookupRegistry(data: DataApi, query: string, target: "subj
 }
 
 /** Dodavatel / odběratel subjektu (výchozí skupina, číslo z řady). */
+/** členské státy EU (kódy DIČ; Řecko EL) */
+const EU = new Set(["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "GR", "ES", "FI", "FR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"]);
+
+/**
+ * Skupina DPH partnera ze země subjektu (stát z DIČ, jinak země): plátce z jiného státu EU → EU, odběratel z EU bez DIČ →
+ * EUNP, mimo EU → ZAH; tuzemsko nic (skupina partnerů). Jen když skupina s tím kódem ve firmě je (výchozí sada daní).
+ */
+async function partnerTaxGroup(data: DataApi, subjectId: string, objectId: "ap.vendor" | "ar.customer"): Promise<string | null> {
+  const s = await data.get("gab.subject", subjectId);
+  const vat = String(s?.vatId ?? "").toUpperCase();
+  const cc = (/^[A-Z]{2}/.test(vat) ? vat.slice(0, 2) : String(s?.country ?? "CZ").toUpperCase()) || "CZ";
+  if (cc === "CZ") return null;
+  const code = !EU.has(cc) ? "ZAH" : vat ? "EU" : objectId === "ar.customer" ? "EUNP" : null;
+  if (!code) return null;
+  try {
+    const [g] = await data.find("tax.taxGroup", { code }, { take: 1 });
+    return g ? String(g.id) : null;
+  } catch {
+    return null; // modul Daně ve firmě není
+  }
+}
+
 export async function createPartner(data: DataApi, subjectId: string, objectId: "ap.vendor" | "ar.customer"): Promise<RecordData> {
   if ((await data.find(objectId, { subjectId }, { take: 1 })).length) throw new UserError("@GAB:PartnerExists");
   const [group] = await data.find(objectId === "ap.vendor" ? "ap.group" : "ar.group", {}, { take: 1 });
   if (!group) throw new UserError("@GAB:NoPartnerGroup");
-  return data.create(objectId, { subjectId, groupId: group.id });
+  const taxGroupId = await partnerTaxGroup(data, subjectId, objectId);
+  return data.create(objectId, { subjectId, groupId: group.id, ...(taxGroupId ? { taxGroupId } : {}) });
 }
 
 /** Údaje subjektu a sídlo z nálezu registru (aktualizace existujícího subjektu). */
