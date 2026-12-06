@@ -581,6 +581,12 @@ export const intHandlers: Record<string, ObjectHandlers> = {
     ]),
   ),
   "int.connection": {
+    /** protokol patří napojení – smaže se s ním (velký protokol pokladny/EET: napojení raději vypnout, smazání by trvalo dlouho) */
+    async beforeDelete(ctx, conn) {
+      const logs = await ctx.data.find("int.log", { connectionId: conn.id }, { take: 501 });
+      if (logs.length > 500) return "@INT:ConnectionDeleteBigLog";
+      for (const l of logs) await ctx.data.remove("int.log", String(l.id));
+    },
     beforeSave(ctx, d) {
       const e: Record<string, string> = {};
       // Server Direct Print: adresa s klíčem pro tiskárnu se založí sama (v DB jen otisk klíče)
