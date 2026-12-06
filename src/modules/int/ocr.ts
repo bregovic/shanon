@@ -50,8 +50,8 @@ export const OCR_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["description", "qty", "unit", "unitPrice", "taxRate", "amountNet"],
-        properties: { description: str, qty: num, unit: str, unitPrice: num, taxRate: num, amountNet: num },
+        required: ["description", "qty", "unit", "unitPrice", "taxRate", "amountNet", "kind"],
+        properties: { description: str, qty: num, unit: str, unitPrice: num, taxRate: num, amountNet: num, kind: { type: ["string", "null"], enum: ["goods", "service", null] } },
       },
     },
     note: str,
@@ -92,7 +92,7 @@ export interface OcrResult {
   /** tuzemská přenesená daňová povinnost (§ 92a) — daň přizná odběratel; ISDOC i vytěžení */
   reverseCharge?: boolean | null;
   /** khItemCode: kód předmětu plnění PDP (jen z ISDOC) */
-  lines: { description: string | null; qty: number | null; unit: string | null; unitPrice: number | null; taxRate: number | null; amountNet: number | null; khItemCode?: string | null }[];
+  lines: { description: string | null; qty: number | null; unit: string | null; unitPrice: number | null; taxRate: number | null; amountNet: number | null; khItemCode?: string | null; kind?: "goods" | "service" | null }[];
   note: string | null;
 }
 
@@ -102,6 +102,7 @@ const SYSTEM = [
   "Data ve formátu RRRR-MM-DD. Částky jako čísla s tečkou, bez měny a mezer.",
   "issuer = vystavitel (dodavatel), recipient = příjemce (odběratel). IČO do regNo bez mezer, DIČ do vatId i s předponou země.",
   "Řádky: unitPrice a amountNet bez DPH; když doklad uvádí ceny s DPH, přepočti je na základ podle sazby. taxRate v procentech (21, 12, 0).",
+  "Řádky: kind = goods pro hmotné věci (materiál, zboží, náhradní díly, spotřební materiál, kancelářské potřeby, elektronika, nábytek, nářadí, PHM) a dopravu či balné k nim; kind = service pro služby (práce, montáž, oprava, nájem, telefon a internet, poradenství, předplatné, ubytování, samostatně fakturovaná doprava osob). Nevíš-li, null.",
   "Měna jako kód ISO (CZK, EUR). vs = variabilní symbol, jen číslice.",
   "reverseCharge: true, když doklad uvádí přenesenou daňovou povinnost (\"daň odvede zákazník\", \"§ 92a\", \"reverse charge\", \"přenesení daňové povinnosti\"); taxRate pak uveď sazbu z dokladu (např. 21) a taxAmount tak, jak je na dokladu (obvykle 0). Jinak false.",
   "confidence: high jen když jsou všechny důležité údaje (dodavatel s IČO, číslo dokladu, data, částky) dobře čitelné a sedí; jinak medium nebo low. Do uncertainFields vypiš názvy polí, kterými si nejsi jistý (např. amountGross, issueDate, issuer.regNo, lines).",

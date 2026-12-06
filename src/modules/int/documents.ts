@@ -50,6 +50,34 @@ const digits = (s: unknown) => String(s ?? "").replace(/\D/g, "");
 const normVat = (s: unknown) => String(s ?? "").replace(/\s/g, "").toUpperCase();
 const amount = (n: number | null | undefined) => (n === null || n === undefined || Number.isNaN(n) ? null : n.toFixed(2));
 const isoDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
+/** číslo na `d` desetinných míst (nečíslo → null) */
+const round = (n: number | null | undefined, d: number) => (n === null || n === undefined || !Number.isFinite(n) ? null : Math.round(n * 10 ** d) / 10 ** d);
+/** IČO / DIČ jen ve tvaru, který pole přijme (zahraniční registrační číslo „HRB 2367“ by zablokovalo uložení celého vytěžení) */
+const regNoOf = (s: unknown) => {
+  const d = digits(s);
+  return /^\d{6,12}$/.test(d) ? d : null;
+};
+const vatIdOf = (s: unknown) => {
+  const v = normVat(s).replace(/[^0-9A-Z]/g, "");
+  return /^[A-Z]{2}[0-9A-Z]{2,14}$/.test(v) ? v : null;
+};
+
+/**
+ * Řádek z vytěžení v mezích polí: cena na 2 desetinná místa, množství na 4. Cena za kus, která na haléře nedá
+ * částku řádku (balení po 10 ks za 138,84), → 1 × částka řádku a množství s cenou do popisu.
+ */
+export function docLineValues(l: OcrResult["lines"][number]): { description: string; qty: number; unitPrice: number | null; amountNet: string | null } {
+  let qty = round(l.qty, 4) || 1;
+  const net = round(l.amountNet ?? (l.unitPrice !== null && l.unitPrice !== undefined ? l.unitPrice * (l.qty ?? 1) : null), 2);
+  let price = round(l.unitPrice ?? (net !== null ? net / qty : null), 2);
+  let description = (l.description ?? "").trim();
+  if (net !== null && price !== null && Math.abs(price * qty - net) > 0.005) {
+    description = `${description} (${qty} × ${l.unitPrice ?? round(net / qty, 4)})`.trim();
+    qty = 1;
+    price = net;
+  }
+  return { description: description.slice(0, 255) || "—", qty, unitPrice: price, amountNet: amount(net) };
+}
 
 /** Jsme to my? (podle IČO, DIČ nebo názvu firmy) */
 function isUs(p: OcrParty, company: RecordData | null): boolean {
@@ -81,8 +109,8 @@ export async function applyExtraction(data: DataApi, doc: RecordData, r: OcrResu
     confidence,
     uncertain,
     partnerName: other.name?.slice(0, 120) ?? null,
-    regNo: other.regNo ? digits(other.regNo).slice(0, 12) || null : null,
-    vatId: other.vatId ? normVat(other.vatId).slice(0, 16) : null,
+    regNo: regNoOf(other.regNo),
+    vatId: vatIdOf(other.vatId),
     bankAccount: (other.bankAccount ?? other.iban)?.slice(0, 60) ?? null,
     docNumber: r.docNumber?.slice(0, 40) ?? null,
     orderNumber: r.orderNumber?.slice(0, 40) ?? null,
@@ -104,13 +132,11 @@ export async function applyExtraction(data: DataApi, doc: RecordData, r: OcrResu
     await data.create("int.documentLine", {
       documentId: doc.id,
       lineNum: ++n,
-      description: (l.description ?? "").slice(0, 255) || "—",
-      qty: l.qty ?? 1,
-      unit: l.unit?.slice(0, 10) ?? null,
-      unitPrice: l.unitPrice ?? (l.amountNet !== null ? l.amountNet / (l.qty || 1) : null),
-      taxRate: l.taxRate ?? null,
-      amountNet: amount(l.amountNet ?? (l.unitPrice !== null ? l.unitPrice * (l.qty ?? 1) : null)),
+      ...docLineValues(l),
+      unit: l.unit?.trim().slice(0, 10) || null,
+      taxRate: round(l.taxRate, 4),
       khItemCode: l.khItemCode?.slice(0, 4) || null,
+      lineKind: l.kind === "goods" || l.kind === "service" ? l.kind : null,
     });
   }
   const checked = await checkDocument(data, (await data.get("int.document", String(doc.id)))!, t);
@@ -315,6 +341,15 @@ export async function employeeVendor(data: DataApi, employeeId: string): Promise
   return String(vendor.id);
 }
 
+/** Položky pro druhy řádků (Parametry integrace); bez modulu Zásoby nebo nastavení prázdné. */
+async function kindItems(data: DataApi): Promise<Record<string, string>> {
+  const [p] = await data.find("int.parameters", {}, { take: 1 });
+  const out: Record<string, string> = {};
+  if (p?.goodsItemId) out.goods = String(p.goodsItemId);
+  if (p?.serviceItemId) out.service = String(p.serviceItemId);
+  return out;
+}
+
 /** Zalistovat: koncept dokladu v agendě (faktura, záloha, objednávka) s řádky. */
 export async function listDocument(data: DataApi, doc: RecordData, t: T): Promise<{ object: string; id: string; title: string }> {
   if (doc.status !== "ready" && doc.status !== "attention") throw new UserError("@SYS:Locked");
@@ -374,10 +409,14 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
       if (ig && (await groupTaxCode(data, headerGroup, ig, side))) return { itemTaxGroupId: ig };
       return { taxCodeId: await taxCodeFor(data, rate, direction, rc) };
     };
+    // přijatý doklad: položka podle druhu řádku z Parametrů integrace (účet a DPH dá její skupina položek)
+    const kindItem = tg.partner === "ap.vendor" ? await kindItems(data) : {};
     if (lines.length) {
       for (const l of lines) {
+        const itemId = l.lineKind ? (kindItem[String(l.lineKind)] ?? null) : null;
         await data.create(lineObj, {
           [headerField]: header.id,
+          ...(itemId ? { itemId } : {}),
           description: String(l.description ?? "—").slice(0, 255),
           qty: l.qty ?? 1,
           unitPrice: l.unitPrice ?? l.amountNet ?? 0,

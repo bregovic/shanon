@@ -41,6 +41,21 @@ dodavatelského portálu se samy nezalistují. Na vzniklou přijatou fakturu pak
 
 - Vytěžené údaje vždy zkontrolujte – hlavně datum zdanitelného plnění a sazby DPH.
 - Napojení OCR má denní limit dokladů (u testovacího 30).
+- Zahraniční registrační číslo (např. „HRB 2367“) se do IČO nepřevezme; cena za kus, která nedá částku řádku na haléře
+  (balení po 10 ks), se zalistuje jako 1 × částka řádku a množství s cenou zůstane v popisu.
+
+## Účty řádků: materiál a služby
+
+Vytěžení u každého řádku pozná **druh řádku** – *Materiál* (materiál, zboží, díly, elektronika, nábytek a doprava k nim) nebo
+*Služba* (práce, oprava, nájem, telefon, poradenství…). Druh jde na řádku dokladu ke zpracování změnit.
+
+V [Parametrech integrace](/int/parameters) nastavte **Položku pro materiál** (např. položka ve skupině s nákladovým účtem
+501 Spotřeba materiálu) a **Položku pro služby** (skupina s účtem 518). Zalistovaná přijatá faktura dá řádkům položku podle
+druhu – účet a DPH převezme ze skupiny položek, popis řádku zůstane z dokladu. Bez nastavení (nebo bez druhu) dostane řádek
+účet ze skupiny dodavatele (obvykle 518).
+
+Kdo doklady zpracovává, potřebuje v roli právo na **Doklady ke zpracování** (`int.document`) a jejich řádky
+(`int.documentLine`) – jinak modul Integrace vůbec neuvidí.
 
 ## Přenesená daňová povinnost (PDP)
 

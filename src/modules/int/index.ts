@@ -170,6 +170,16 @@ export const DocPaymentState = defineEnum({
   ],
 });
 
+/** Druh vytěženého řádku: věc (materiál, zboží, díly, drobný majetek) nebo služba — zalistování podle něj vybere položku z Parametrů. */
+export const LineKind = defineEnum({
+  id: "IntLineKind",
+  label: "@INT:LineKind",
+  values: [
+    { value: "goods", label: "@INT:LineGoods" },
+    { value: "service", label: "@INT:LineService" },
+  ],
+});
+
 export const OcrDocType = defineEnum({
   id: "IntOcrDocType",
   label: "@INT:DocType",
@@ -797,10 +807,11 @@ export const documentLine = defineObject({
     amountNet: { edt: Edts.Amount, label: "@INT:AmountNet" },
     /** kód předmětu plnění PDP (z ISDOC), přejde na řádek faktury do KH */
     khItemCode: { edt: Str("IntKhItemCode", "@INT:KhItemCode", 4) },
+    lineKind: { edt: enumEdt(LineKind) },
   },
   titleField: "description",
-  list: ["lineNum", "description", "qty", "unit", "unitPrice", "taxRate", "amountNet", "khItemCode"],
-  form: [{ label: "@SYS:General", fields: ["documentId", "lineNum", "description", "qty", "unit", "unitPrice", "taxRate", "amountNet", "khItemCode"] }],
+  list: ["lineNum", "description", "lineKind", "qty", "unit", "unitPrice", "taxRate", "amountNet", "khItemCode"],
+  form: [{ label: "@SYS:General", fields: ["documentId", "lineNum", "description", "lineKind", "qty", "unit", "unitPrice", "taxRate", "amountNet", "khItemCode"] }],
   defaultSort: { field: "lineNum", dir: "asc" },
 });
 
@@ -817,11 +828,14 @@ export const parameters = defineObject({
     importPaymentState: { edt: enumEdt(DocPaymentState), label: "@INT:ImportPaymentState", help: "@INT:ImportPaymentStateHelp" },
     /** komu jdou úkoly k dokladům bez původce (dávka, e-mail) */
     responsible: { edt: Edts.User, label: "@INT:Responsible", help: "@INT:ResponsibleHelp" },
+    /** položky pro řádky přijatých dokladů podle druhu (účet a DPH dá skupina položek) */
+    goodsItemId: { edt: refEdt("inv.item", "@INT:GoodsItem"), optionalRef: true, help: "@INT:GoodsItemHelp" },
+    serviceItemId: { edt: refEdt("inv.item", "@INT:ServiceItem"), optionalRef: true, help: "@INT:ServiceItemHelp" },
   },
   titleField: "code",
   list: ["code", "importPaymentState", "responsible"],
   form: [
-    { label: "@INT:DocSettings", fields: ["importPaymentState"] },
+    { label: "@INT:DocSettings", fields: ["importPaymentState", "goodsItemId", "serviceItemId"] },
     { label: "@SYS:General", fields: ["responsible"] },
   ],
   unique: [["code"]],
@@ -859,7 +873,7 @@ export default defineModule({
   icon: "PlugConnected",
   // úkoly k dokladům (doplnit údaje, zkontrolovat) jsou pracovní položky Workflow
   dependsOn: ["sys", "wf"],
-  enums: [RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
+  enums: [RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, LineKind, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
   objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest, portalRegistration],
   numberSeqs: [{ code: "INTDOC", name: "@INT:Documents", format: "DOK{YY}{#####}", usedFor: "int.document" }],
   setup: intSetup,
@@ -1524,6 +1538,13 @@ export default defineModule({
       TypeReceipt: "Účtenka",
       TypeCreditNote: "Dobropis",
       TypeOther: "Jiný",
+      LineKind: "Druh řádku",
+      LineGoods: "Materiál",
+      LineService: "Služba",
+      GoodsItem: "Položka pro materiál",
+      GoodsItemHelp: "Přijatý doklad: řádky s materiálem, zbožím, díly a drobným majetkem dostanou tuto položku (účet a DPH podle její skupiny, např. 501).",
+      ServiceItem: "Položka pro služby",
+      ServiceItemHelp: "Přijatý doklad: řádky se službami dostanou tuto položku (účet a DPH podle její skupiny, např. 518). Prázdné = účet ze skupiny dodavatele.",
       TypeDonation: "Dar",
       DocNew: "Nový",
       DocProcessing: "Zpracovává se",
@@ -2388,6 +2409,13 @@ export default defineModule({
       TypeReceipt: "Receipt",
       TypeCreditNote: "Credit note",
       TypeOther: "Other",
+      LineKind: "Line kind",
+      LineGoods: "Material",
+      LineService: "Service",
+      GoodsItem: "Item for material",
+      GoodsItemHelp: "Received document: lines with material, goods, parts and small assets get this item (account and VAT from its group, e.g. 501).",
+      ServiceItem: "Item for services",
+      ServiceItemHelp: "Received document: service lines get this item (account and VAT from its group, e.g. 518). Empty = account from the vendor group.",
       TypeDonation: "Donation",
       DocNew: "New",
       DocProcessing: "Processing",
