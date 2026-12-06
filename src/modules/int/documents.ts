@@ -171,6 +171,11 @@ async function findSubject(data: DataApi, doc: RecordData): Promise<RecordData |
     const [s] = await data.find("gab.subject", { vatId: String(doc.vatId) }, { take: 1 });
     if (s) return s;
   }
+  // bez IČO i DIČ (drobný dodavatel, účtenka): jen jednoznačná shoda přesného názvu
+  if (!doc.regNo && !doc.vatId && doc.partnerName) {
+    const same = await data.find("gab.subject", { name: String(doc.partnerName).trim() }, { take: 2 });
+    if (same.length === 1) return same[0];
+  }
   return null;
 }
 
@@ -243,18 +248,49 @@ export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promi
   });
 }
 
-/** Založit partnera z registru (IČO / DIČ), jinak z vytěžených údajů. */
+/** Vytěžená strana dokladu, která je partnerem (podle uloženého výsledku vytěžení). */
+function docParty(doc: RecordData): OcrParty | null {
+  try {
+    const r = JSON.parse(String(doc.raw ?? "")) as OcrResult;
+    const name = String(doc.partnerName ?? "").trim().toLowerCase();
+    return [r.issuer, r.recipient].find((p) => p?.name && p.name.trim().toLowerCase() === name) ?? r.issuer ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Založit partnera z registru (ARES podle IČO, VIES podle DIČ), jinak z vytěžených údajů — pak upozornit, že ho registr
+ * neověřil. Registr bez názvu (VIES u německých firem vrací jen DIČ) → název a adresa z dokladu.
+ */
 export async function createDocPartner(data: DataApi, doc: RecordData, t: T): Promise<RecordData> {
   const tg = TARGETS[String(doc.target)];
   if (!tg) throw new UserError("@INT:DocNoTarget");
+  const name = String(doc.partnerName || doc.regNo || doc.vatId || "?").slice(0, 120);
+  const party = docParty(doc);
+  const address = async (subjectId: string) => {
+    if (!party?.street && !party?.city) return;
+    if ((await data.find("gab.address", { subjectId }, { take: 1 })).length) return;
+    await data.create("gab.address", { subjectId, kind: "registered", street: party.street?.slice(0, 120) ?? null, city: party.city?.slice(0, 80) ?? null, zipCode: party.zip?.slice(0, 10) ?? null });
+  };
   let subj = await findSubject(data, doc);
   if (!subj) {
     const query = String(doc.regNo || doc.vatId || "");
     let id: string | null = null;
     if (query) id = await createFromRegistry(data, query, {}).catch(() => null);
-    subj = id
-      ? await data.get("gab.subject", id)
-      : await data.create("gab.subject", { name: String(doc.partnerName || doc.regNo || doc.vatId || "?").slice(0, 120), regNo: doc.regNo ?? null, vatId: doc.vatId ?? null });
+    if (id) {
+      subj = await data.get("gab.subject", id);
+      // registr DIČ potvrdil, ale název nezveřejňuje → z dokladu
+      if (subj && doc.partnerName && (String(subj.name) === String(subj.vatId) || String(subj.name) === "---")) {
+        subj = await data.update("gab.subject", id, { name });
+        await address(id);
+      }
+    } else {
+      subj = await data.create("gab.subject", { name, regNo: doc.regNo ?? null, vatId: doc.vatId ?? null });
+      await address(String(subj.id));
+      data.warn?.("@INT:DocPartnerUnverified", { name });
+    }
+    if (subj?.vatReliability === "unreliable") data.warn?.("@INT:DocPartnerUnreliable", { name: String(subj.name) });
   }
   const [has] = await data.find(tg.partner, { subjectId: subj!.id }, { take: 1 });
   if (!has) {

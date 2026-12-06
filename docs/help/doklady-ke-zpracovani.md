@@ -44,6 +44,19 @@ dodavatelského portálu se samy nezalistují. Na vzniklou přijatou fakturu pak
 - Zahraniční registrační číslo (např. „HRB 2367“) se do IČO nepřevezme; cena za kus, která nedá částku řádku na haléře
   (balení po 10 ks), se zalistuje jako 1 × částka řádku a množství s cenou zůstane v popisu.
 
+## Založit partnera a ověřit ho v registru
+
+Chybějícího dodavatele (u vydaných dokladů odběratele) jde založit ještě před zalistováním tlačítkem **Založit partnera**
+(i pro víc vybraných dokladů v seznamu):
+
+- s IČO se ověří v **ARES** (název, sídlo, DIČ), u plátce DPH i spolehlivost a zveřejněné účty v registru plátců;
+- se zahraničním DIČ ve **VIES** – když VIES název nezveřejňuje (Německo), doplní se název a adresa z dokladu;
+- když ho registr nenajde nebo doklad IČO ani DIČ nemá, založí se z údajů dokladu (i s adresou) a Shanon upozorní, ať ho
+  zkontrolujete v [adresáři](/gab/subject). Nespolehlivého plátce DPH ohlásí taky.
+
+Doklad se pak znovu zkontroluje a napojí na nového partnera. Bez IČO i DIČ se partner dohledá podle přesného názvu,
+jen když je v adresáři jediný.
+
 ## Účty řádků: materiál a služby
 
 Vytěžení u každého řádku pozná **druh řádku** – *Materiál* (materiál, zboží, díly, elektronika, nábytek a doprava k nim) nebo

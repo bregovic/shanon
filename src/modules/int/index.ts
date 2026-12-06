@@ -517,6 +517,8 @@ export const document = defineObject({
   actions: [
     { id: "extract", label: "@INT:Extract", outside: true, bulk: true },
     { id: "check", label: "@INT:Check" },
+    // chybějícího dodavatele / odběratele založit a ověřit v registru ještě před zalistováním
+    { id: "createPartner", label: "@INT:CreatePartner", bulk: true, when: { field: "status", in: ["attention", "ready", "error"] } },
     // po zalistování / zamítnutí v detailu rovnou další doklad ke zpracování
     { id: "list", label: "@INT:ListDoc", bulk: true, next: { field: "status", in: ["new", "attention", "ready", "error"] } },
     { id: "reject", label: "@INT:Reject", next: { field: "status", in: ["new", "attention", "ready", "error"] } },
@@ -1539,6 +1541,10 @@ export default defineModule({
       TypeCreditNote: "Dobropis",
       TypeOther: "Jiný",
       LineKind: "Druh řádku",
+      DocPartnerExists: "Partner {name} už je založený.",
+      DocPartnerNoData: "Bez názvu, IČO i DIČ nejde partnera založit – doplňte je.",
+      DocPartnerUnverified: "{name}: v registru nenalezen, založen z údajů dokladu – zkontrolujte ho v adresáři.",
+      DocPartnerUnreliable: "{name} je nespolehlivý plátce DPH.",
       LineGoods: "Materiál",
       LineService: "Služba",
       GoodsItem: "Položka pro materiál",
@@ -2410,6 +2416,10 @@ export default defineModule({
       TypeCreditNote: "Credit note",
       TypeOther: "Other",
       LineKind: "Line kind",
+      DocPartnerExists: "Partner {name} already exists.",
+      DocPartnerNoData: "A partner cannot be created without a name, company ID or VAT ID – fill them in.",
+      DocPartnerUnverified: "{name}: not found in the registry, created from the document – check it in the address book.",
+      DocPartnerUnreliable: "{name} is an unreliable VAT payer.",
       LineGoods: "Material",
       LineService: "Service",
       GoodsItem: "Item for material",

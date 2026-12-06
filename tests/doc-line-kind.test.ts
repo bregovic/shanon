@@ -73,4 +73,23 @@ describe("vytěžené řádky: meze polí a druh řádku", () => {
       ["International Shipping Rate", svc.id, svcGroup.costAccountId],
     ]);
   });
+
+  it("Založit partnera: bez IČO / DIČ z údajů dokladu i s adresou, s upozorněním; podruhé už existuje", async () => {
+    const T = (await provisionTenant(client, { code: `t-dlp-${run}`, name: "DLP", adminEmail: `dlp-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "int"], company: { code: "D", name: "Partneři" } })).ctx;
+    const d = await extracted(T, {
+      docType: "invoice", confidence: "high", uncertainFields: [],
+      issuer: { ...party("Pekárna U Mlýna", null, null), street: "Mlýnská 5", city: "Tábor", zip: "39001" }, recipient: party("Partneři", null, null),
+      docNumber: "2026-77", orderNumber: null, issueDate: "2026-11-20", taxDate: "2026-11-20", dueDate: "2026-12-04", vs: null, currency: "CZK",
+      amountNet: 100, taxAmount: 0, amountGross: 100, reverseCharge: false, lines: [{ description: "Chléb", qty: 1, unit: null, unitPrice: 100, taxRate: 0, amountNet: 100 }], note: null,
+    });
+    expect(d.status).toBe("attention");
+    const W = { ...T, warnings: [] as string[] };
+    await runAction(W, "int.document", String(d.id), "createPartner", client);
+    expect(W.warnings.join()).toContain("Pekárna U Mlýna: v registru nenalezen");
+    const after = (await getRecord(T, "int.document", String(d.id), client))!;
+    expect(after.vendorId).toBeTruthy();
+    const subj = (await listRecords(T, "gab.subject", { filter: { name: "Pekárna U Mlýna" } }, client)).rows[0];
+    expect((await listRecords(T, "gab.address", { filter: { subjectId: String(subj.id) } }, client)).rows.map((a) => a.city)).toEqual(["Tábor"]);
+    await expect(runAction(T, "int.document", String(d.id), "createPartner", client)).rejects.toThrow();
+  });
 });

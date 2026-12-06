@@ -7,7 +7,7 @@
  */
 import { isdsOwnBox } from "./isds";
 import { DRIVERS } from "./driver-kinds";
-import { checkDocument, docOriginator, listDocumentFull, TARGETS } from "./documents";
+import { checkDocument, docOriginator, listDocumentFull, TARGETS, createDocPartner } from "./documents";
 import { testOpenAi } from "./ocr";
 import { randomUUID } from "node:crypto";
 import {
@@ -541,6 +541,13 @@ export const intHandlers: Record<string, ObjectHandlers> = {
       async check(ctx, doc) {
         if (doc.status === "listed") throw new UserError("@SYS:Locked");
         await checkDocument(ctx.data, doc, ctx.t);
+      },
+      // založit chybějícího dodavatele / odběratele (registr, jinak z vytěžených údajů) bez zalistování
+      async createPartner(ctx, doc) {
+        if (doc.status === "listed" || doc.status === "rejected") throw new UserError("@SYS:Locked");
+        if (doc.vendorId || doc.customerId) throw new UserError("@INT:DocPartnerExists", { name: String(doc.partnerName ?? "") });
+        if (!doc.partnerName && !doc.regNo && !doc.vatId) throw new UserError("@INT:DocPartnerNoData");
+        await createDocPartner(ctx.data, doc, ctx.t);
       },
       // zalistovat = i založit chybějícího partnera; úkoly k dokladu se uzavřou (workflow pokračuje samo)
       async list(ctx, doc) {
