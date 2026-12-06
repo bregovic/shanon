@@ -106,7 +106,8 @@ async function partnerTaxGroup(data: DataApi, subjectId: string, objectId: "ap.v
   const vat = String(s?.vatId ?? "").toUpperCase();
   const cc = (/^[A-Z]{2}/.test(vat) ? vat.slice(0, 2) : String(s?.country ?? "CZ").toUpperCase()) || "CZ";
   if (cc === "CZ") return null;
-  const code = !EU.has(cc) ? "ZAH" : vat ? "EU" : objectId === "ar.customer" ? "EUNP" : null;
+  // dodavatel – firma z EU: pořízení z EU i bez DIČ v adresáři (DIČ má, jen chybí); odběratel bez DIČ = osoba bez registrace
+  const code = !EU.has(cc) ? "ZAH" : vat || (objectId === "ap.vendor" && s?.type !== "person") ? "EU" : objectId === "ar.customer" ? "EUNP" : null;
   if (!code) return null;
   try {
     const [g] = await data.find("tax.taxGroup", { code }, { take: 1 });
