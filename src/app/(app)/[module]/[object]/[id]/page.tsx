@@ -5,7 +5,8 @@ import { ObjectDetailView, type LineSpec } from "@/components/object-detail-view
 import type { RecordData } from "@/core/module";
 import { coerce } from "@/core/validate";
 import { registry } from "@/registry";
-import { requireSession } from "@/server/auth";
+import { requireSession, setCompany } from "@/server/auth";
+import { otherCompanyOf } from "@/server/record-company";
 import { inTenant, getRecord, listRecords, objectActions } from "@/server/data";
 import { duplicateRecord } from "@/server/duplicate";
 import { directPrintObjectIds, printableObjectIds } from "@/server/print";
@@ -25,10 +26,25 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   const s = await requireSession();
   const def = registry.objects.get(`${module}.${object}`);
   if (!def) notFound();
+  // záznam jiné firmy uživatele (odkaz z upozornění, úkolu, e-mailu) → přepnout do ní a otevřít
+  const switchToOwner = async () => {
+    if (id === "new") return;
+    const owner = await otherCompanyOf(s, def.id, id);
+    if (!owner) return;
+    await setCompany(owner);
+    const q = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string")).toString();
+    redirect(`/${module}/${object}/${id}${q ? `?${q}` : ""}`);
+  };
   // modul vypnutý v aktuální firmě: nabídnout firmu, kde zapnutý je
-  if (!s.ctx.modules.has(module)) return <ModuleUnavailable s={s} moduleId={module} />;
+  if (!s.ctx.modules.has(module)) {
+    await switchToOwner();
+    return <ModuleUnavailable s={s} moduleId={module} />;
+  }
   if (def.scope === "company" && !s.ctx.companyId) notFound();
-  if (!can(s.ctx.perms, def.id, "read")) notFound();
+  if (!can(s.ctx.perms, def.id, "read")) {
+    await switchToOwner();
+    notFound();
+  }
   const mayWrite = can(s.ctx.perms, def.id, "write");
   const t = await getT(s.lang, s.ctx.tenantId);
   const meta0 = fieldsMeta(s.ctx, def, t);
@@ -72,7 +88,10 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   else {
     const r = await getRecord(s.ctx, def.id, id).catch(() => null);
     // záznam v aktuální firmě není (např. po přepnutí firmy) → přehled
-    if (!r) redirect(objectHref(def.id));
+    if (!r) {
+      await switchToOwner();
+      redirect(objectHref(def.id));
+    }
     record = r;
   }
 
