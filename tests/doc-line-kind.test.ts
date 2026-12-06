@@ -50,21 +50,25 @@ describe("vytěžené řádky: meze polí a druh řádku", () => {
       docType: "invoice", confidence: "high", uncertainFields: [],
       issuer: party("Musikhaus Test GmbH", "HRB 2367", "DE 812 364 591"), recipient: party("Druhy řádků", null, null),
       docNumber: "87386610", orderNumber: null, issueDate: "2026-11-20", taxDate: "2026-11-20", dueDate: "2026-12-04", vs: null, currency: "CZK",
-      amountNet: 287.84, taxAmount: 60.45, amountGross: 348.29, reverseCharge: false,
+      amountNet: 337.84, taxAmount: 60.45, amountGross: 398.29, reverseCharge: false,
       lines: [
         { description: "Kabelové pásky, balení 10 ks", qty: 10, unit: "pack of 10", unitPrice: 13.884, taxRate: 21, amountNet: 138.84, kind: "goods" },
         { description: "International Shipping Rate", qty: 1, unit: null, unitPrice: 149, taxRate: 21, amountNet: 149, kind: "service" },
+        { description: "Recyklační poplatek", qty: 1, unit: null, unitPrice: 50, taxRate: 0, amountNet: 50, kind: "goods" },
       ],
       note: null,
     });
     expect([d.status, d.regNo, d.vatId]).toEqual(["ready", null, "DE812364591"]);
     const lines = (await listRecords(T, "int.documentLine", { filter: { documentId: String(d.id) }, sort: "lineNum", dir: "asc" }, client)).rows;
-    expect(lines.map((l) => [l.qty, l.unitPrice, l.lineKind])).toEqual([["1.0000", "138.84", "goods"], ["1.0000", "149.00", "service"]]);
+    expect(lines.map((l) => [l.qty, l.unitPrice, l.lineKind])).toEqual([["1.0000", "138.84", "goods"], ["1.0000", "149.00", "service"], ["1.0000", "50.00", "goods"]]);
 
     await runAction(T, "int.document", String(d.id), "list", client);
     const listed = (await getRecord(T, "int.document", String(d.id), client))!;
     const il = (await listRecords(T, "ap.invoiceLine", { filter: { invoiceId: String(listed.resultId) }, sort: "amountNet", dir: "asc" }, client)).rows;
+    // položka nemění DPH z dokladu (řádek s 0 % zůstane bez daně)
+    expect((await getRecord(T, "ap.invoice", String(listed.resultId), client))!.amountGross).toBe("398.29");
     expect(il.map((l) => [l.description, l.itemId, l.expenseAccountId])).toEqual([
+      ["Recyklační poplatek", goods.id, await acc("501000")],
       ["Kabelové pásky, balení 10 ks (10 × 13.884)", goods.id, await acc("501000")],
       ["International Shipping Rate", svc.id, svcGroup.costAccountId],
     ]);
