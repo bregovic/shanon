@@ -364,6 +364,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       ...(sp.side === -1
         ? [
             { id: "pay", label: "@BANK:PayInvoice", icon: "money" as const, module: "bank", when: { field: "status", equals: "posted" }, input: { name: "paidDate", label: "@BANK:PaidDate", kind: "date" as const, default: "$today" as const } },
+            { id: "payPrivate", label: "@BANK:PayPrivate", module: "bank", bulk: true, when: { field: "status", equals: "posted" } },
             { id: "payQr", label: "@BANK:PayQr", module: "bank", when: { field: "status", equals: "posted" } },
           ]
         : []),

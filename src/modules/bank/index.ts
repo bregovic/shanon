@@ -618,6 +618,8 @@ export default defineModule({
   labels: {
     cs: {
       PayInvoice: "Uhradit",
+      PayPrivate: "Uhrazeno soukromě",
+      PayNoPrivateAccount: "Chybí účet 491 (účet individuálního podnikatele). Založte ho v účtovém rozvrhu.",
       PaidDate: "Datum úhrady",
       PayText: "Úhrada {num}",
       PaidDone: "Uhrazeno: {num} (deník {journal}, účet {account}).",
@@ -824,6 +826,8 @@ export default defineModule({
     },
     en: {
       PayInvoice: "Pay",
+      PayPrivate: "Paid privately",
+      PayNoPrivateAccount: "Account 491 (sole trader account) is missing. Create it in the chart of accounts.",
       PaidDate: "Payment date",
       PayText: "Payment {num}",
       PaidDone: "Paid: {num} (journal {journal}, account {account}).",

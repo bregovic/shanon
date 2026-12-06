@@ -4,9 +4,10 @@
  * QR platba = kód SPAYD na účet dodavatele (otevřená částka, VS) k zaplacení v bankovní aplikaci.
  */
 import { fromCents, toCents } from "@/core/money";
-import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
+import { UserError, type DataApi, type EventContext, type ObjectHandlers, type RecordData } from "@/core/module";
 import { czIban, spayd } from "@/core/print";
 import { runJournal } from "@/modules/gl/journal";
+import { postingAccount } from "@/modules/gl/setup";
 
 const zero = BigInt(0);
 const day = (v: unknown) => (v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : "");
@@ -34,35 +35,40 @@ async function payingAccount(data: DataApi, inv: RecordData): Promise<RecordData
   return acc;
 }
 
+/** Deník úhrady (dodavatel MD proti `offset`) s vyrovnáním otevřené položky faktury, hned zaúčtovaný. */
+async function payWith(ctx: EventContext, inv: RecordData, date: string, journalType: string, offset: RecordData, accountText: string) {
+  const data = ctx.data;
+  const { tr, amount } = await openItem(data, inv);
+  const num = String(inv.externalNum || inv.invoiceNum || "");
+  const text = ctx.t("@BANK:PayText", { num }).slice(0, 255);
+  const [jn] = await data.find("gl.journalName", { journalType }, { take: 1 });
+  const j = await data.create("gl.journal", { journalNameId: jn?.id ?? null, date, description: text, ...offset });
+  const line = await data.create("gl.journalLine", { journalId: j.id, date, accountType: "vendor", vendorId: inv.vendorId, ...offset, text, vs: tr.vs ?? inv.vs ?? null, debit: fromCents(amount), credit: null });
+  await data.create("gl.journalSettlement", { journalId: j.id, journalLineId: line.id, partnerType: "vendor", settleKind: "invoice", vendorTransId: tr.id, amount: fromCents(amount) });
+  await data.update("gl.journalLine", String(line.id), { settleStatus: "full" });
+  await runJournal(ctx, (await data.get("gl.journal", String(j.id)))!, false);
+  await data.update("ap.invoice", String(inv.id), { paymentState: "paid" });
+  const posted = await data.get("gl.journal", String(j.id));
+  return { message: ctx.t("@BANK:PaidDone", { num, journal: String(posted?.journalNum ?? ""), account: accountText }) };
+}
+
 export const payInvoiceHandlers: Record<string, ObjectHandlers> = {
   "ap.invoice": {
     actions: {
       async pay(ctx, inv, _file, input) {
-        const data = ctx.data;
-        const { tr, amount } = await openItem(data, inv);
-        const acc = await payingAccount(data, inv);
+        const acc = await payingAccount(ctx.data, inv);
         const date = day(input?.paidDate) || new Date().toISOString().slice(0, 10);
-        const num = String(inv.externalNum || inv.invoiceNum || "");
-        const [jn] = await data.find("gl.journalName", { journalType: "bank" }, { take: 1 });
-        const j = await data.create("gl.journal", { journalNameId: jn?.id ?? null, date, description: ctx.t("@BANK:PayText", { num }).slice(0, 255), offsetType: "bank", offsetBankAccountId: acc.id });
-        const line = await data.create("gl.journalLine", {
-          journalId: j.id,
-          date,
-          accountType: "vendor",
-          vendorId: inv.vendorId,
-          offsetType: "bank",
-          offsetBankAccountId: acc.id,
-          text: ctx.t("@BANK:PayText", { num }).slice(0, 255),
-          vs: tr.vs ?? inv.vs ?? null,
-          debit: fromCents(amount),
-          credit: null,
-        });
-        await data.create("gl.journalSettlement", { journalId: j.id, journalLineId: line.id, partnerType: "vendor", settleKind: "invoice", vendorTransId: tr.id, amount: fromCents(amount) });
-        await data.update("gl.journalLine", String(line.id), { settleStatus: "full" });
-        await runJournal(ctx, (await data.get("gl.journal", String(j.id)))!, false);
-        await data.update("ap.invoice", String(inv.id), { paymentState: "paid" });
-        const posted = await data.get("gl.journal", String(j.id));
-        return { message: ctx.t("@BANK:PaidDone", { num, journal: String(posted?.journalNum ?? ""), account: String(acc.code ?? acc.name ?? "") }) };
+        return payWith(ctx, inv, date, "bank", { offsetType: "bank", offsetBankAccountId: acc.id }, String(acc.code ?? acc.name ?? ""));
+      },
+      /**
+       * Uhrazeno soukromě (podnikatel – fyzická osoba, osobní majetek): úhrada z vlastních peněz proti účtu 491,
+       * datum úhrady = datum vystavení dokladu; jde i hromadně (převod z jiné evidence).
+       */
+      async payPrivate(ctx, inv) {
+        const acc = await postingAccount(ctx.data, "491");
+        if (!acc) throw new UserError("@BANK:PayNoPrivateAccount");
+        const a = await ctx.data.get("gl.account", acc);
+        return payWith(ctx, inv, day(inv.invoiceDate) || new Date().toISOString().slice(0, 10), "daily", { offsetType: "ledger", offsetAccountId: acc }, String(a?.accountNum ?? ""));
       },
       async payQr(ctx, inv) {
         const data = ctx.data;
