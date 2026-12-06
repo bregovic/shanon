@@ -18,7 +18,7 @@ v zadání úlohy – do repa nikdy (repo je veřejné).
 
 1. `npm install`
 2. `.env` (nikdy necommitovat): `DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54329/postgres?sslmode=disable`,
-   `DB_POOL_MAX=1`, `SESSION_SECRET` a `SHANON_SECRET_KEY` = výstup `openssl rand -hex 32`.
+   `DB_POOL_MAX=1`, `SESSION_SECRET` = výstup `openssl rand -hex 32`, `SHANON_SECRET_KEY` = výstup `openssl rand -base64 32` (musí být 32 bajtů v base64).
 3. `npm run db:local` na pozadí, pak `npx prisma generate`, `npx prisma migrate deploy`, `npx tsx scripts/rls.ts`,
    `npm run db:seed`.
 4. Kontroly před každým pushem: `npm run lint`, `npx tsc --noEmit`, `npm run schema:check`,
