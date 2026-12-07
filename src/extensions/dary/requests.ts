@@ -195,6 +195,8 @@ export const requestPayment = defineObject({
 });
 
 export const importBatch = defineObject({
+  // Import v seznamu dávek = načíst soubor do nové dávky (ne import dávek jako záznamů)
+  importVia: { object: "xdar.importBatch", action: "load" },
   id: "xdar.importBatch",
   table: "xdar_import_batch",
   label: "@XDAR:ImportBatch",
