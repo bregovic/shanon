@@ -10,6 +10,7 @@
  *  - spustí události core a zapnutých rozšíření
  *  - hlídá souběžné úpravy (version) a zapisuje audit
  */
+import { isTestServer } from "@/lib/server-mode";
 import { copyDatTemplates, datCompanyId, fillDatFrom, markDatLocal, propagateDat } from "./dat";
 import { Prisma } from "@/generated/prisma/client";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -144,7 +145,9 @@ export function extFields(ctx: Pick<Ctx, "extensions">, objectId: string): Recor
 export function objectActions(ctx: Pick<Ctx, "extensions">, objectId: string): NonNullable<ObjectDef["actions"]> {
   const own = registry.objects.get(objectId)?.actions ?? [];
   const ext = [...ctx.extensions].flatMap((id) => registry.extensions.get(id)?.actions?.[objectId] ?? []);
-  return ext.length ? [...own, ...ext] : own;
+  const all = ext.length ? [...own, ...ext] : own;
+  // akce jen pro testovací server (vyčištění dat firmy) se na produkci nenabízí ani nespustí
+  return all.some((a) => a.testOnly) && !isTestServer() ? all.filter((a) => !a.testOnly) : all;
 }
 
 export function handlersFor(ctx: Ctx, objectId: string): ObjectHandlers[] {
@@ -1205,7 +1208,7 @@ export async function runAction(ctx: Ctx, objectId: string, id: string, actionId
     // síť mimo transakci: oprávnění a podmínky ověří transakce, práci obsluha po krocích
     await inTenant(ctx, (s) => s.action(objectId, id, actionId, file, true), client);
     const { runOutsideAction } = await import("./outside");
-    return runOutsideAction(ctx, objectId, id, actionId, client);
+    return runOutsideAction(ctx, objectId, id, actionId, client, input);
   }
   return inTenant(ctx, (s) => s.action(objectId, id, actionId, file, false, { input }), client);
 }

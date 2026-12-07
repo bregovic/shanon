@@ -1,3 +1,4 @@
+import { DATA_KINDS } from "@/core/data-kind";
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt, type EnumDef } from "@/core/edt";
 import { DocLanguage } from "./doc-language";
 import { country, setupCountries } from "./country";
@@ -161,6 +162,9 @@ export const company = defineObject({
   actions: [
     // výchozí konfigurace organizace z této firmy (jen to, co Společná data ještě nemají)
     { id: "fillDat", label: "@SYS:FillDat", adminOnly: true, group: "more" },
+    // testovací server: vyčistit data firmy podle Druhů dat (nastavení zůstane), nejdřív náhled
+    { id: "wipePreview", label: "@SYS:WipePreview", outside: true, testOnly: true, group: "more", input: { name: "since", label: "@SYS:WipeSince", kind: "date" } },
+    { id: "wipeData", label: "@SYS:WipeData", outside: true, testOnly: true, group: "more", input: { name: "since", label: "@SYS:WipeSince", kind: "date" }, confirm: { field: "code", text: "@SYS:WipeConfirm" } },
     { id: "deleteWithData", label: "@SYS:DeleteCompanyData", outside: true, group: "more", confirm: { field: "code", text: "@SYS:DeleteCompanyConfirm" } },
   ],
 });
@@ -198,6 +202,7 @@ export const numberSeqFree = defineObject({
   label: "@SYS:FreeNumber",
   labelPlural: "@SYS:FreeNumbers",
   scope: "company",
+  dataKind: "setup",
   systemOnly: true,
   fields: {
     seqId: { edt: refEdt("sys.numberSeq", "@SYS:NumberSeq"), mandatory: true },
@@ -416,6 +421,7 @@ export const batchRun = defineObject({
   label: "@SYS:BatchRun",
   labelPlural: "@SYS:BatchRuns",
   scope: "company",
+  dataKind: "trans",
   fields: {
     jobId: { edt: refEdt("sys.batchJob", "@SYS:BatchJob"), mandatory: true },
     startedAt: { edt: Edts.DateTime, label: "@SYS:StartedAt", readOnly: true },
@@ -480,6 +486,7 @@ export const lastValue = defineObject({
   label: "@SYS:LastValue",
   labelPlural: "@SYS:LastValue",
   scope: "company",
+  dataKind: "setup",
   systemOnly: true,
   fields: {
     userId: { edt: LastKey, mandatory: true },
@@ -522,6 +529,77 @@ const DEFAULT_ROLES: { code: string; name: string; homeHref?: string; perms: [st
   { code: "AUDITOR", name: "Auditor (jen čtení účetnictví)", perms: [["gl", "read"], ["cash", "read"], ["bank", "read"], ["ar", "read"], ["ap", "read"], ["tax", "read"], ["gab", "read"]] },
 ];
 
+/** Druh dat (`src/core/data-kind.ts`). */
+export const DataKindEnum = defineEnum({
+  id: "DataKind",
+  label: "@SYS:DataKind",
+  values: [
+    { value: "setup", label: "@SYS:DataKindSetup", color: "informative" },
+    { value: "master", label: "@SYS:DataKindMaster", color: "warning" },
+    { value: "trans", label: "@SYS:DataKindTrans", color: "danger" },
+  ],
+});
+
+/** Co s daty objektu při vyčištění firmy. */
+export const DataCleanupEnum = defineEnum({
+  id: "DataCleanup",
+  label: "@SYS:DataCleanup",
+  values: [
+    { value: "keep", label: "@SYS:CleanupKeep" },
+    { value: "delete", label: "@SYS:CleanupDelete" },
+    { value: "since", label: "@SYS:CleanupSince" },
+    { value: "follow", label: "@SYS:CleanupFollow" },
+  ],
+});
+
+/** Objekty dat firmy — hodnoty doplní registr. */
+export const DataObject: EnumDef = { id: "DataObject", label: "@SYS:DataObject", values: [] };
+
+/**
+ * Druhy dat (Správa systému → Druhy dat): jeden řádek na objekt dat firmy, druh a čištění z kódu
+ * (`codeKind`, `codeCleanup`), organizace je může přepsat (`kind`, `cleanup`). Počty a poslední použití
+ * zapíše Náhled vyčištění firmy. Slouží čištění testovací firmy a výběru dat k přenosu (go-live).
+ */
+export const dataPolicy = defineObject({
+  id: "sys.dataPolicy",
+  table: "sys_data_policy",
+  label: "@SYS:DataPolicy",
+  labelPlural: "@SYS:DataPolicies",
+  scope: "tenant",
+  adminOnly: true,
+  dataKind: "setup",
+  fields: {
+    objectId: { edt: enumEdt(DataObject), mandatory: true, readOnly: true },
+    codeKind: { edt: enumEdt(DataKindEnum), label: "@SYS:CodeKind", readOnly: true },
+    codeCleanup: { edt: enumEdt(DataCleanupEnum), label: "@SYS:CodeCleanup", readOnly: true },
+    kind: { edt: enumEdt(DataKindEnum), help: "@SYS:DataKindHelp" },
+    cleanup: { edt: enumEdt(DataCleanupEnum), help: "@SYS:DataCleanupHelp" },
+    rowCount: { edt: Edts.Int, label: "@SYS:RowCount", readOnly: true },
+    toDelete: { edt: Edts.Int, label: "@SYS:ToDelete", readOnly: true },
+    lastUsed: { edt: Edts.DateTime, label: "@SYS:LastUsed", readOnly: true },
+    countedIn: { edt: Edts.Code, label: "@SYS:CountedIn", readOnly: true },
+    note: { edt: Edts.Description },
+  },
+  titleField: "objectId",
+  list: ["objectId", "codeKind", "kind", "codeCleanup", "cleanup", "rowCount", "toDelete", "lastUsed", "countedIn", "note"],
+  form: [
+    { label: "@SYS:General", fields: ["objectId", "codeKind", "kind", "codeCleanup", "cleanup", "note"] },
+    { label: "@SYS:DataUsage", fields: ["countedIn", "rowCount", "toDelete", "lastUsed"] },
+  ],
+  unique: [["objectId"]],
+  defaultSort: { field: "objectId", dir: "asc" },
+});
+
+/** Druhy dat: řádek pro každý objekt dat firmy (chybějící), druh a čištění z kódu vždy aktuální. */
+async function setupDataPolicies(data: DataApi) {
+  const have = new Map((await data.find("sys.dataPolicy", {}, { take: 1000 })).map((r) => [String(r.objectId), r]));
+  for (const [objectId, info] of DATA_KINDS) {
+    const r = have.get(objectId);
+    if (!r) await data.create("sys.dataPolicy", { objectId, codeKind: info.kind, codeCleanup: info.cleanup });
+    else if (r.codeKind !== info.kind || r.codeCleanup !== info.cleanup) await data.update("sys.dataPolicy", String(r.id), { codeKind: info.kind, codeCleanup: info.cleanup });
+  }
+}
+
 async function sysSetup(data: DataApi) {
   for (const r of DEFAULT_ROLES) {
     if ((await data.find("sys.role", { code: r.code }, { take: 1 })).length) continue;
@@ -534,6 +612,7 @@ async function sysSetup(data: DataApi) {
     await data.create("sys.transformation", { code: tr.code, name: tr.name, direction: tr.direction, purpose: tr.purpose, description: tr.description, active: true });
   }
   await setupCountries(data);
+  await setupDataPolicies(data);
   if ((await data.find("sys.currency", {}, { take: 1 })).length) return;
   for (const [code, name, symbol] of [
     ["CZK", "Česká koruna", "Kč"],
@@ -552,13 +631,13 @@ export default defineModule({
   icon: "Settings",
   core: true,
   dependsOn: [],
-  enums: [RateSource, RoundingMethod, PermLevel, SecurityTarget, NumberedObject, ShareableObject, TransformDirectionEnum, TransformPurposeEnum, BatchClass, BatchRecurrence, BatchStatus, NoticeKind, DocLanguage],
+  enums: [RateSource, RoundingMethod, PermLevel, SecurityTarget, NumberedObject, ShareableObject, DataObject, DataKindEnum, DataCleanupEnum, TransformDirectionEnum, TransformPurposeEnum, BatchClass, BatchRecurrence, BatchStatus, NoticeKind, DocLanguage],
   setup: sysSetup,
-  objects: [company, numberSeq, currency, exchangeRate, country, role, rolePermission, batchJob, batchRun, virtualCompany, virtualMember, virtualShare, numberSeqFree, transformation, notification, notificationRead, lastValue],
+  objects: [company, numberSeq, currency, exchangeRate, country, role, rolePermission, batchJob, batchRun, virtualCompany, virtualMember, virtualShare, numberSeqFree, transformation, notification, notificationRead, lastValue, dataPolicy],
   menu: [
     {
       label: "@SYS:Setup",
-      items: [{ object: "sys.company" }, { object: "sys.virtualCompany" }, { object: "sys.numberSeq" }, { object: "sys.country" }, { object: "sys.transformation" }],
+      items: [{ object: "sys.company" }, { object: "sys.virtualCompany" }, { object: "sys.numberSeq" }, { object: "sys.country" }, { object: "sys.transformation" }, { object: "sys.dataPolicy" }],
     },
     { label: "@SYS:ModulesAndSetup", kind: "setup", items: [{ href: "/system/modules", label: "@SYS:Modules" }, { href: "/system/extensions", label: "@SYS:Extensions" }, { href: "/system/dat", label: "@SYS:Dat" }] },
     { label: "@SYS:Maintenance", kind: "functions", items: [{ href: "/system/setup", label: "@SYS:DefaultSetup" }, { object: "sys.batchJob" }, { object: "sys.batchRun" }] },
@@ -637,6 +716,35 @@ export default defineModule({
       Help: "Nápověda",
       HelpGeneral: "Obecně",
       DeleteCompanyData: "Smazat firmu s daty",
+      DataPolicy: "Druh dat",
+      DataObject: "Objekt",
+      DataPolicies: "Druhy dat",
+      DataKind: "Druh dat",
+      DataKindSetup: "Nastavení",
+      DataKindMaster: "Kmenová data",
+      DataKindTrans: "Transakce",
+      DataKindHelp: "Prázdné = podle programu.",
+      DataCleanup: "Při vyčištění",
+      DataCleanupHelp: "Prázdné = podle programu. Kmenová data se mažou jen založená od zadaného data.",
+      CleanupKeep: "Ponechat",
+      CleanupDelete: "Smazat",
+      CleanupSince: "Smazat založené od data",
+      CleanupFollow: "Smazat s nadřazeným",
+      CodeKind: "Druh (program)",
+      CodeCleanup: "Vyčištění (program)",
+      RowCount: "Záznamů",
+      ToDelete: "Ke smazání",
+      LastUsed: "Poslední změna",
+      CountedIn: "Spočteno ve firmě",
+      DataUsage: "Použití",
+      WipePreview: "Náhled vyčištění dat",
+      WipeData: "Vyčistit data firmy",
+      WipeSince: "Smazat kmenová data založená od",
+      WipeConfirm: "Smaže transakce firmy a kmenová data založená od zadaného data; nastavení zůstane. Nejde to vrátit. Pro potvrzení opište kód firmy: {value}",
+      WipePreviewResult: "Smaže se {rows} záznamů: {list}. Ponechá se kvůli vazbám: {kept}. Počty jsou v Druzích dat.",
+      WipeNothing: "Není co smazat. Ponechá se kvůli vazbám: {kept}.",
+      WipeDone: "Smazáno {rows} záznamů: {list}. Ponecháno kvůli vazbám: {kept}. Číselných řad od začátku: {seqs}.",
+      TestServerOnly: "Jen na testovacím serveru.",
       DeleteCompanyConfirm: "Smaže firmu a všechna její data — doklady, zápisy hlavní knihy, DPH, číselníky, přílohy i soubory. Nejde to vrátit. Pro potvrzení opište kód firmy: {value}",
       DeleteCompanyCurrent: "Firmu, ve které jste přihlášeni, smazat nejde — přepněte se do jiné.",
       DeleteCompanyVirtual: "Nosnou firmu virtuální společnosti smazat nejde — nejdřív zrušte sdílení.",
@@ -1325,6 +1433,35 @@ export default defineModule({
       Help: "Help",
       HelpGeneral: "General",
       DeleteCompanyData: "Delete company with data",
+      DataPolicy: "Data kind",
+      DataObject: "Object",
+      DataPolicies: "Data kinds",
+      DataKind: "Data kind",
+      DataKindSetup: "Setup",
+      DataKindMaster: "Master data",
+      DataKindTrans: "Transactions",
+      DataKindHelp: "Empty = as defined by the program.",
+      DataCleanup: "On cleanup",
+      DataCleanupHelp: "Empty = as defined by the program. Master data are deleted only if created on or after the given date.",
+      CleanupKeep: "Keep",
+      CleanupDelete: "Delete",
+      CleanupSince: "Delete created since date",
+      CleanupFollow: "Delete with parent",
+      CodeKind: "Kind (program)",
+      CodeCleanup: "Cleanup (program)",
+      RowCount: "Records",
+      ToDelete: "To delete",
+      LastUsed: "Last change",
+      CountedIn: "Counted in company",
+      DataUsage: "Usage",
+      WipePreview: "Data cleanup preview",
+      WipeData: "Clean up company data",
+      WipeSince: "Delete master data created since",
+      WipeConfirm: "Deletes the company's transactions and master data created since the given date; setup stays. This cannot be undone. To confirm, type the company code: {value}",
+      WipePreviewResult: "{rows} records will be deleted: {list}. Kept because of references: {kept}. Counts are in Data kinds.",
+      WipeNothing: "Nothing to delete. Kept because of references: {kept}.",
+      WipeDone: "Deleted {rows} records: {list}. Kept because of references: {kept}. Number sequences restarted: {seqs}.",
+      TestServerOnly: "Test server only.",
       DeleteCompanyConfirm: "Deletes the company and all its data — documents, ledger entries, VAT, master data, attachments and files. This cannot be undone. To confirm, type the company code: {value}",
       DeleteCompanyCurrent: "You cannot delete the company you are signed in to — switch to another one.",
       DeleteCompanyVirtual: "A virtual company carrier cannot be deleted — remove the sharing first.",

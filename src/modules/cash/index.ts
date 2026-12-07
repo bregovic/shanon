@@ -48,6 +48,7 @@ export const voucher = defineObject({
   label: "@CASH:Voucher",
   labelPlural: "@CASH:Vouchers",
   scope: "company",
+  dataKind: "trans",
   fields: {
     // číslo z řady PPD / VPD podle směru (při uložení)
     docNum: { edt: Edts.Code, label: "@CASH:DocNum", readOnly: true },

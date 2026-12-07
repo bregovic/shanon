@@ -294,6 +294,13 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
   potvrzení opsáním kódu = `actions[].confirm`): všechny tabulky objektů firmy (nepovinné odkazy vynulovat, mazat v kolech
   se savepointy), přílohy a soubory, sys vazby (po `RESET ROLE`), záznam do `sys_audit`. Nová tabulka firmy s odkazem
   na sys tabulku mimo objekty = doplnit sem.
+- Druhy dat (`src/core/data-kind.ts`): každý objekt firmy je nastavení / kmenová data / transakce — odvozené (parametry = nastavení,
+  číselná řada nebo `systemOnly` = transakce, vlastněné řádky = jako hlavička), výjimky `ObjectDef.dataKind`, `dataFollow` (smazat
+  se záznamem, na který odkazuje — hodnota dimenze partnera). Organizace přepisuje v `sys.dataPolicy` (Správa systému → Druhy dat,
+  řádky zakládá výchozí nastavení). Vyčištění firmy (`src/server/company-wipe.ts`, akce `sys.company:wipePreview` / `wipeData`
+  s `actions[].testOnly` = jen testovací server `isTestServer()` v `src/lib/server-mode.ts`): transakce smaže, kmenová data založená
+  od data, nastavení nechá; povinný odkaz ponechaného záznamu zachová odkazovaný, nepovinný vynuluje; řady prázdných objektů od 1.
+  Nový objekt firmy = zkontrolovat jeho druh v testu `tests/company-wipe.test.ts`.
 - Zrušit zaúčtování faktury (`unpostInvoice` v `tax/document.ts`, akce `unpost` s `actions[].adminOnly` = jen superuživatel):
   smaže gl.trans + gl.voucher, tax.trans a položku salda, vrátí zálohu; odmítne úhradu, podané přiznání za DUZP, uzavřené
   období a pohyb skladu. Hlavička faktury: DUZP a splatnost následují datum vystavení, změna skupiny DPH / měny přepočte

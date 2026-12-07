@@ -202,6 +202,7 @@ export const importBatch = defineObject({
   label: "@XDAR:ImportBatch",
   labelPlural: "@XDAR:ImportBatches",
   scope: "company",
+  dataKind: "trans",
   fields: {
     fileName: { edt: S("XDarImFile", "@XDAR:SourceFile", 200), readOnly: true },
     loadedAt: { edt: Edts.DateTime, label: "@XDAR:LoadedAt", readOnly: true },

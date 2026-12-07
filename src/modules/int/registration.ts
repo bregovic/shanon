@@ -36,6 +36,7 @@ export const portalRegistration = defineObject({
   label: "@INT:Registration",
   labelPlural: "@INT:Registrations",
   scope: "company",
+  dataKind: "trans",
   fields: {
     portalId: { edt: refEdt("int.portal", "@INT:Portal"), readOnly: true },
     kind: { edt: enumEdt(RegKind), mandatory: true, default: "employee" },

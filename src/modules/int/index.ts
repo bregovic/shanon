@@ -389,6 +389,7 @@ export const mail = defineObject({
   label: "@INT:Mail",
   labelPlural: "@INT:Mails",
   scope: "company",
+  dataKind: "trans",
   fields: {
     // povinné až při odeslání (koncept bez e-mailu partnera se doplní ručně)
     mailTo: { edt: Str("MailTo", "@INT:MailTo", 500) },
@@ -779,6 +780,7 @@ export const portalContact = defineObject({
   label: "@INT:PortalContact",
   labelPlural: "@INT:PortalContacts",
   scope: "company",
+  dataKind: "master",
   fields: {
     email: { edt: Edts.Email, mandatory: true },
     name: { edt: Edts.Name, label: "@INT:ContactName" },

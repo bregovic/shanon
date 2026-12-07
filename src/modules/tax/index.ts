@@ -405,6 +405,7 @@ export const vatReturn = defineObject({
   label: "@TAX:Return",
   labelPlural: "@TAX:Returns",
   scope: "company",
+  dataKind: "trans",
   fields: {
     period: { edt: Str("TaxPeriodCode", "@TAX:Period", 7), readOnly: true },
     kind: { edt: enumEdt(ReturnKind), mandatory: true, default: "dp3" },

@@ -91,6 +91,7 @@ export const subject = defineObject({
   label: "@GAB:Subject",
   labelPlural: "@GAB:Subjects",
   scope: "company",
+  dataKind: "master",
   shareable: true,
   fields: {
     name: { edt: Edts.Name, mandatory: true },

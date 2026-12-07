@@ -274,6 +274,7 @@ export const basket = defineObject({
   label: "@POS:Basket",
   labelPlural: "@POS:Baskets",
   scope: "company",
+  dataKind: "trans",
   fields: {
     label: { edt: Edts.Name, label: "@POS:BasketLabel", mandatory: true },
     boxId: { edt: refEdt("pos.box", "@POS:Box") },

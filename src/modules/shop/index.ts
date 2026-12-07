@@ -213,6 +213,7 @@ export const order = defineObject({
   label: "@SHOP:Order",
   labelPlural: "@SHOP:Orders",
   scope: "company",
+  dataKind: "trans",
   fields: {
     orderNum: { edt: Edts.Code, label: "@SHOP:OrderNum", mandatory: true, readOnly: true },
     status: { edt: enumEdt(ShopOrderStatus), mandatory: true, default: "new", readOnly: true },

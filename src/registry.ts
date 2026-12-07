@@ -12,7 +12,8 @@ import { journalHandlers } from "@/modules/gl/journal";
 import { dimensionHandlers, dimensionJobs } from "@/modules/gl/dimensions";
 import { rateJobs, sysHandlers } from "@/modules/sys/currency";
 import { batchHandlers } from "@/modules/sys/batch";
-import sys, { BatchClass, NumberedObject, SecurityTarget, ShareableObject } from "@/modules/sys";
+import sys, { BatchClass, DataObject, NumberedObject, SecurityTarget, ShareableObject } from "@/modules/sys";
+import { DATA_KINDS, dataKinds } from "@/core/data-kind";
 import tax from "@/modules/tax";
 import ar, { ar as arLedger } from "@/modules/ar";
 import ap, { ap as apLedger } from "@/modules/ap";
@@ -99,6 +100,9 @@ NumberedObject.values = modules.flatMap((m) =>
 );
 
 export const registry = buildRegistry(modules, extensions, [sysHandlers, glHandlers, journalHandlers, journalTaxHandlers, compositeTaxHandlers, arLedger.handlers, apLedger.handlers, bankHandlers, vatReturnHandlers, vatPaymentHandlers, invHandlers, posHandlers, receiptFixHandlers, intHandlers, documentResultHandlers, deviceHandlers, registrationHandlers, orgHandlers, aresHandlers, contactHandlers, calendarHandlers, mailingListHandlers, holidayHandlers, subjectMergeHandlers, attendeeHandlers, qaHandlers, dimensionHandlers, batchHandlers, basketHandlers, cashHandlers, prtHandlers, whsHandlers, paymentHandlers, payInvoiceHandlers, isdocHandlers, portalHandlers, shopHandlers, nonPayerHandlers, wfHandlers, hrHandlers, timesheetHandlers, attendanceHandlers, faHandlers]);
+// druhy dat objektů firmy (čištění testovací firmy, přenos při go-live) — Správa systému → Druhy dat; i objekty rozšíření
+for (const [id, info] of dataKinds([...registry.objects.values()])) if (registry.objects.get(id)?.scope === "company") DATA_KINDS.set(id, info);
+DataObject.values.push(...[...DATA_KINDS.keys()].map((id) => ({ value: id, label: registry.objects.get(id)!.labelPlural })));
 
 // odkazy na daňové kódy, skupiny DPH a položky DPH (zjednodušení DPH pro neplátce maže jen nepoužité)
 for (const o of registry.objects.values())

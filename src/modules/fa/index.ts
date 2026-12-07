@@ -244,6 +244,7 @@ export const asset = defineObject({
   label: "@FA:Asset",
   labelPlural: "@FA:Assets",
   scope: "company",
+  dataKind: "master",
   numberSeq: { field: "assetNum", seq: "FAASSET" },
   fields: {
     assetNum: { edt: Edts.Code, label: "@FA:AssetNum", mandatory: true },

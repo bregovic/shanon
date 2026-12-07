@@ -21,6 +21,7 @@ export const employee = defineObject({
   label: "@HR:Employee",
   labelPlural: "@HR:Employees",
   scope: "company",
+  dataKind: "master",
   fields: {
     personalNum: { edt: PersonalNum, mandatory: true, help: "@HR:PersonalNumHelp" },
     firstName: { edt: Edts.Name, label: "@HR:FirstName", mandatory: true },

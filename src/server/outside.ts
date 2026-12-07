@@ -7,7 +7,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome } from "@/core/module";
 import type { Ctx } from "./data";
 
-type OutsideAction = (ctx: Ctx, id: string, client?: PrismaClient) => Promise<unknown>;
+type OutsideAction = (ctx: Ctx, id: string, client?: PrismaClient, input?: Record<string, unknown>) => Promise<unknown>;
 const outcome = (r: unknown): ActionOutcome | undefined => (r && typeof r === "object" && ("open" in r || "message" in r) ? (r as ActionOutcome) : undefined);
 
 const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
@@ -31,6 +31,9 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   // podání přiznání / kontrolního hlášení datovou schránkou (potvrzení opsáním období ověřilo UI a runAction)
   "tax.return:sendIsds": async () => (await import("./tax-isds")).sendReturnIsds,
   "tax.return:checkIsds": async () => (await import("./tax-isds")).checkReturnIsds,
+  // vyčištění dat firmy podle druhů dat (jen testovací server — `testOnly`): náhled a smazání
+  "sys.company:wipePreview": async () => async (ctx: Ctx, id: string, client?: PrismaClient, input?: Record<string, unknown>) => (await import("./company-wipe")).wipeCompanyAction(ctx, id, input, true, client),
+  "sys.company:wipeData": async () => async (ctx: Ctx, id: string, client?: PrismaClient, input?: Record<string, unknown>) => (await import("./company-wipe")).wipeCompanyAction(ctx, id, input, false, client),
   "sys.company:deleteWithData": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./company-delete")).deleteCompanyWithData(ctx, id, client),
 };
 
@@ -40,7 +43,7 @@ const JOBS: Record<string, () => Promise<(ctx: Ctx, client?: PrismaClient) => Pr
   "qa.mirror": async () => (await import("./qa-mirror")).mirrorQa,
 };
 
-export async function runOutsideAction(ctx: Ctx, objectId: string, id: string, actionId: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
+export async function runOutsideAction(ctx: Ctx, objectId: string, id: string, actionId: string, client?: PrismaClient, input?: Record<string, unknown>): Promise<ActionOutcome | undefined> {
   const load = ACTIONS[`${objectId}:${actionId}`];
   // Odeslat e-mailem podle definice objektu (ObjectDef.mail) — i objekty rozšíření
   if (!load && actionId === "email") {
@@ -48,7 +51,7 @@ export async function runOutsideAction(ctx: Ctx, objectId: string, id: string, a
     if (registry.objects.get(objectId)?.mail) return outcome(await (await import("./mail")).documentMailSend(ctx, objectId, id, client));
   }
   if (!load) throw new UserError("@SYS:InvalidValue");
-  return outcome(await (await load())(ctx, id, client));
+  return outcome(await (await load())(ctx, id, client, input));
 }
 
 export async function runOutsideJob(ctx: Ctx, jobClass: string, client?: PrismaClient): Promise<string> {

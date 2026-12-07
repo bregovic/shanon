@@ -89,6 +89,7 @@ export const event = defineObject({
   label: "@GAB:Event",
   labelPlural: "@GAB:Events",
   scope: "company",
+  dataKind: "trans",
   fields: {
     title: { edt: EventTitle, mandatory: true },
     calendarId: { edt: refEdt("gab.calendar", "@GAB:Calendar"), help: "@GAB:EventCalendarHelp" },

@@ -138,6 +138,7 @@ export const item = defineObject({
   label: "@INV:Item",
   labelPlural: "@INV:Items",
   scope: "company",
+  dataKind: "master",
   shareable: true,
   fields: {
     itemNum: { edt: Edts.Code, label: "@INV:ItemNum", mandatory: true, aliases: ["kod", "kód", "cislo", "číslo", "sku", "code", "id", "plu"] },

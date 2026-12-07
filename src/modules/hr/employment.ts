@@ -118,6 +118,7 @@ export const employment = defineObject({
   label: "@HR:Employment",
   labelPlural: "@HR:Employments",
   scope: "company",
+  dataKind: "master",
   numberSeq: { field: "employmentNum", seq: "HREMP" },
   fields: {
     employmentNum: { edt: Edts.Code, label: "@HR:EmploymentNum", mandatory: true },
@@ -214,6 +215,7 @@ export const attendance = defineObject({
   label: "@HR:AttendanceDay",
   labelPlural: "@HR:Attendance",
   scope: "company",
+  dataKind: "trans",
   fields: {
     employmentId: { edt: refEdt("hr.employment", "@HR:Employment"), mandatory: true },
     employeeId: { edt: refEdt("hr.employee", "@HR:Employee"), readOnly: true },
@@ -281,6 +283,7 @@ export const attendancePeriod = defineObject({
   label: "@HR:AttendancePeriod",
   labelPlural: "@HR:AttendancePeriods",
   scope: "company",
+  dataKind: "trans",
   fields: {
     period: { edt: Period, mandatory: true },
     status: { edt: enumEdt(PeriodStatus), mandatory: true, default: "open", readOnly: true },

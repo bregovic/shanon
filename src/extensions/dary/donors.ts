@@ -17,6 +17,7 @@ export const donorKey = defineObject({
   label: "@XDAR:DonorKey",
   labelPlural: "@XDAR:DonorKeys",
   scope: "company",
+  dataKind: "master",
   fields: {
     /** celý variabilní symbol dárce (text, vč. vodicích nul) */
     vs: { edt: defineEdt({ id: "XDarKeyVs", kind: "string", label: "@XDAR:Vs", maxLength: 10 }), mandatory: true },

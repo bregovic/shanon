@@ -204,6 +204,7 @@ export const workItem = defineObject({
   label: "@WF:WorkItem",
   labelPlural: "@WF:WorkItems",
   scope: "company",
+  dataKind: "trans",
   fields: {
     title: { edt: Edts.Name, label: "@WF:Title", mandatory: true },
     kind: { edt: enumEdt(WorkItemKind), mandatory: true, default: "task" },

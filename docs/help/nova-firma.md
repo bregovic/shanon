@@ -1,7 +1,7 @@
 ---
 title: Nová firma a virtuální společnosti
 module: general
-objects: sys.company, sys.virtualCompany, org.entity
+objects: sys.company, sys.virtualCompany, org.entity, sys.dataPolicy
 order: 10
 summary: Založení účtované firmy z IČO, výchozí nastavení, uživatelé a sdílení číselníků mezi firmami.
 ---
@@ -48,6 +48,20 @@ Po zkoušce nebo předvedení jde firmu smazat i se všemi daty: **Správa syst�
 - Smí jen superuživatel a musí opsat **kód firmy**.
 - Firmu, ve které je právě přihlášený, smazat nejde – nejdřív se přepněte do jiné.
 - Záznam o smazání (kdo, kdy, kolik záznamů) zůstane v historii.
+
+## Vyčištění dat firmy na testovacím serveru
+
+Na testovacím serveru jde z firmy smazat testovací provoz a ponechat nastavení: **Správa systému → Firmy** → firma → **Další ▾**.
+
+1. **Náhled vyčištění dat**: zadáte datum, od kterého založená kmenová data (adresář, odběratelé, položky…) se mají smazat. Nic se nesmaže, jen se ukáže, kolik čeho by zmizelo. Počty se zapíšou do **Druhů dat**.
+2. **Vyčistit data firmy**: stejné datum a opsání kódu firmy. Smažou se transakce (doklady, výpisy, deníky, zápisy hlavní knihy, DPH, importy), kmenová data založená od data a jejich přílohy. Číselné řady dokladů, které zůstaly prázdné, začnou znovu od 1.
+
+- Nastavení (účty, dimenze, pravidla, workflow, šablony, parametry) zůstane v aktuálním stavu.
+- Kmenový záznam, na který odkazuje něco ponechaného (zaměstnanec → subjekt), zůstane.
+- Hodnota dimenze partnera se smaže se svým subjektem, ostatní hodnoty dimenzí zůstanou.
+- Na produkci tyto akce nejsou.
+
+**Druhy dat** (Správa systému → Druhy dat) ukazují u každé agendy, jestli je nastavení, kmenová data, nebo transakce, a co se s ní při vyčištění stane. Obojí jde pro organizaci přepsat. Stejné rozdělení poslouží i při přechodu do ostrého provozu: přenáší se nastavení a kmenová data.
 
 ## Virtuální společnost
 

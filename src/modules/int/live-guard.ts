@@ -6,13 +6,9 @@
  */
 import type { RecordData } from "@/core/module";
 
-/** Testovací server: `SHANON_SERVER_MODE=test|production`, jinak prostředí Railway jiné než production. */
-export function isTestServer(): boolean {
-  const mode = process.env.SHANON_SERVER_MODE;
-  if (mode) return mode === "test";
-  const env = process.env.RAILWAY_ENVIRONMENT_NAME;
-  return !!env && env !== "production";
-}
+import { isTestServer } from "@/lib/server-mode";
+
+export { isTestServer };
 
 /** Napojení s účinkem mimo Shanon (testovací protějšky TEST-…, simulátory a Playground ne). */
 export function isLiveConnection(c: RecordData): boolean {

@@ -230,6 +230,7 @@ export const statement = defineObject({
   label: "@BANK:Statement",
   labelPlural: "@BANK:Statements",
   scope: "company",
+  dataKind: "trans",
   fields: {
     bankAccountId: { edt: refEdt("bank.account", "@BANK:Account"), mandatory: true },
     statementNum: { edt: Edts.Code, label: "@BANK:StatementNum", mandatory: true },

@@ -231,6 +231,8 @@ export const dimensionValue = defineObject({
   label: "@GL:DimValue",
   labelPlural: "@GL:DimValues",
   scope: "company",
+  // hodnota dimenze partnera se maže se subjektem (čištění firmy), ostatní hodnoty jsou nastavení
+  dataFollow: ["subjectId"],
   shareable: true,
   fields: {
     dimensionId: { edt: refEdt("gl.dimension", "@GL:Dimension"), mandatory: true },

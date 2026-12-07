@@ -505,7 +505,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
     });
 
   // nevratná akce s potvrzením opsáním hodnoty (Smazat firmu s daty)
-  const [typed, setTyped] = useState<{ id: string; label: string; value: string; text: string; input: string } | null>(null);
+  const [typed, setTyped] = useState<{ id: string; label: string; value: string; text: string; input: string; /** zadání z předchozího dialogu (datum) */ carry?: Record<string, string> } | null>(null);
   const [dialog, setDialog] = useState<"markSettle" | "stationDiag" | null>(null);
   // akce vrátila QR kód (QR platba přijaté faktury): obrázek + popisek
   const [qr, setQr] = useState<{ img: string; caption: string; title: string } | null>(null);
@@ -520,7 +520,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
       if (a.input.kind === "text") return setAsk({ id: a.id, label: a.label, name: a.input.name, fieldLabel: a.input.label, value: "", text: true });
       return setAsk({ id: a.id, label: a.label, name: a.input.name, fieldLabel: a.input.label, value: today });
     }
-    if (a?.confirm && typed?.id !== actionId) return setTyped({ id: a.id, label: a.label, value: a.confirm.value, text: a.confirm.text, input: "" });
+    if (a?.confirm && typed?.id !== actionId) return setTyped({ id: a.id, label: a.label, value: a.confirm.value, text: a.confirm.text, input: "", carry: input });
     setTyped(null);
     return start(async () => {
       // rozepsané změny (např. příjemce v konceptu e-mailu) uložit, ať akce pracuje s nimi
@@ -857,7 +857,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             </DialogContent>
             <DialogActions>
               <Button onClick={() => setTyped(null)}>{p.labels.actions.cancel ?? "Zpět"}</Button>
-              <Button appearance="primary" disabled={!typed || typed.input.trim() !== typed.value || busy} onClick={() => typed && act(typed.id)}>
+              <Button appearance="primary" disabled={!typed || typed.input.trim() !== typed.value || busy} onClick={() => typed && act(typed.id, typed.carry)}>
                 {typed?.label}
               </Button>
             </DialogActions>

@@ -229,6 +229,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     labelPlural: L("Partners"),
     scope: "company",
     shareable: true,
+    dataKind: "master",
     fields: {
       accountNum: { edt: Edts.Code, label: L("AccountNum"), mandatory: true, readOnly: true },
       // subjekt povinný (hlídá událost): bez něj se založí z registru podle IČO (import dodavatelů)

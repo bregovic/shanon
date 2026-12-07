@@ -954,6 +954,32 @@ model SysLastValue {
   @@map("sys_last_value")
 }
 
+/// sys.dataPolicy — generováno z definice objektu
+model SysDataPolicy {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  objectId    String    @map("object_id") @db.VarChar(40)
+  codeKind    String?   @map("code_kind") @db.VarChar(40)
+  codeCleanup String?   @map("code_cleanup") @db.VarChar(40)
+  kind        String?   @db.VarChar(40)
+  cleanup     String?   @db.VarChar(40)
+  rowCount    Int?      @map("row_count")
+  toDelete    Int?      @map("to_delete")
+  lastUsed    DateTime? @map("last_used")
+  countedIn   String?   @map("counted_in") @db.VarChar(20)
+  note        String?   @db.VarChar(255)
+  ext         Json      @default("{}")
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  @@unique([tenantId, objectId])
+  @@index([tenantId])
+  @@map("sys_data_policy")
+}
+
 /// prt.template — generováno z definice objektu
 model PrtTemplate {
   id          String   @id @default(uuid(7)) @db.Uuid

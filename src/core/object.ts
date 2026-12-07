@@ -171,6 +171,13 @@ export interface ObjectDef {
   adminOnly?: boolean;
   /** záznamy vytváří jen systém (např. účetní zápisy), v UI jen čtení */
   systemOnly?: boolean;
+  /**
+   * druh dat (`src/core/data-kind.ts`): nastavení / kmenová data / transakce — jen výjimka z odvození
+   * (parametry = nastavení, číselná řada nebo systémové záznamy = transakce, řádky = jako hlavička, jinak nastavení)
+   */
+  dataKind?: "setup" | "master" | "trans";
+  /** čištění firmy: záznam se smaže jen se záznamem, na který odkazují tato pole (hodnota dimenze partnera → subjekt) */
+  dataFollow?: string[];
   /** systémový záznam smí uživatel opravit (pole, která nejsou readOnly) — nezaloží ani nesmaže (daňové transakce) */
   userCorrect?: boolean;
   /** systémový záznam, který uživatel s právem mazat smí smazat (tiskové úlohy) */
@@ -267,7 +274,7 @@ export interface ObjectDef {
    * process = tlačítko v liště (Zaúčtovat, Potvrdit…), print = nabídka Tisk (soubory, e-mail),
    * inquiry = nabídka Zobrazit, more = nabídka Další. Výchozí: soubor ke stažení → print, jinak process.
    */
-  actions?: { id: string; label: LabelRef; /** ikona tlačítka (`ActionIcon`); bez ní podle druhu akce */ icon?: ActionIcon; /** před spuštěním dialog se zadáním hodnoty (obsluha ji dostane jako `input[name]`) */ input?: { name: string; label: LabelRef; /** date = povinné datum; text = nepovinný komentář (důvod zamítnutí) */ kind: "date" | "text"; /** bez zadání = dnes (akce jde spustit i bez dialogu, např. tlačítkem v kase) */ default?: "$today" }; when?: ActionWhen | ActionWhen[]; upload?: string; download?: boolean; downloadNeedsWrite?: boolean; module?: string; outside?: boolean; bulk?: boolean; group?: ActionGroup; /** jen superuživatel (oprava zaúčtovaného dokladu) */ adminOnly?: boolean; /** po akci v detailu otevřít další záznam ve frontě (pole ∈ hodnoty, podle čísla) */ next?: { field: string; in: string[] }; /** nevratná akce: uživatel musí opsat hodnotu pole (kód firmy) */ confirm?: { field: string; text: LabelRef }; /** akce otevře dialog v detailu (markSettle = Označit k vyrovnání, stationDiag = diagnostika zařízení) */ dialog?: "markSettle" | "stationDiag" }[];
+  actions?: { id: string; label: LabelRef; /** ikona tlačítka (`ActionIcon`); bez ní podle druhu akce */ icon?: ActionIcon; /** před spuštěním dialog se zadáním hodnoty (obsluha ji dostane jako `input[name]`) */ input?: { name: string; label: LabelRef; /** date = povinné datum; text = nepovinný komentář (důvod zamítnutí) */ kind: "date" | "text"; /** bez zadání = dnes (akce jde spustit i bez dialogu, např. tlačítkem v kase) */ default?: "$today" }; when?: ActionWhen | ActionWhen[]; upload?: string; download?: boolean; downloadNeedsWrite?: boolean; module?: string; outside?: boolean; bulk?: boolean; group?: ActionGroup; /** jen superuživatel (oprava zaúčtovaného dokladu) */ adminOnly?: boolean; /** po akci v detailu otevřít další záznam ve frontě (pole ∈ hodnoty, podle čísla) */ next?: { field: string; in: string[] }; /** nevratná akce: uživatel musí opsat hodnotu pole (kód firmy) */ confirm?: { field: string; text: LabelRef }; /** jen na testovacím serveru (`isTestServer`), na produkci se akce nenabízí ani nespustí */ testOnly?: boolean; /** akce otevře dialog v detailu (markSettle = Označit k vyrovnání, stationDiag = diagnostika zařízení) */ dialog?: "markSettle" | "stationDiag" }[];
   /** akce, kterou jde spustit nanečisto a ukázat vzniklé účetní zápisy a DPH (Náhled dokladu) */
   postingPreview?: string;
   /**
