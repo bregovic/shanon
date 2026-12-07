@@ -48,11 +48,13 @@ export const taxCode = defineObject({
     khItemCode: { edt: defineEdt({ id: "KhItemCode", kind: "string", label: "@TAX:KhItemCode", maxLength: 4 }) },
     /** nárok na odpočet lze uplatnit v pozdějším období (Změnit datum vykázání na daňové transakci) */
     deferrable: { edt: Edts.NoYes, label: "@TAX:Deferrable", help: "@TAX:DeferrableHelp", visibleWhen: { field: "direction", in: ["input"] } },
+    /** poznámka na dokladu s tímto kódem (pod položkami), např. proč je část ceny mimo předmět DPH */
+    docNote: { edt: Edts.Description, label: "@TAX:DocNote", help: "@TAX:DocNoteHelp" },
   },
   titleField: "code",
   list: ["code", "name", "rate", "direction", "reverseCharge", "accountId", "reportLine", "deductLine", "khSection"],
   form: [
-    { label: "@SYS:General", fields: ["code", "name", "rate", "direction", "reverseCharge"] },
+    { label: "@SYS:General", fields: ["code", "name", "rate", "direction", "reverseCharge", "docNote"] },
     { label: "@TAX:Posting", fields: ["accountId", "reportLine", "khSection", "khItemCode", "deductLine", "outputAccountId", "deferrable"] },
   ],
   unique: [["code"]],
@@ -626,6 +628,8 @@ export default defineModule({
       PartAccount: "Účet části",
       PartAccountHelp: "Účet výnosu / nákladu pro tuto část ceny. Prázdné = účet řádku dokladu.",
       PartText: "Text na dokladu",
+      DocNote: "Poznámka na dokladu",
+      DocNoteHelp: "Vytiskne se pod položkami faktury a objednávky, která kód používá (např. proč je část ceny mimo předmět DPH).",
       PartTextHelp: "Popis části na tisku rozepsaném po částech. Prázdné = popis řádku; {line} vloží popis řádku.",
       SalesCode: "Kód při prodeji",
       PurchaseCode: "Kód při nákupu",
@@ -959,6 +963,8 @@ export default defineModule({
       PartAccount: "Part account",
       PartAccountHelp: "Revenue / expense account for this part of the price. Empty = account of the document line.",
       PartText: "Text on document",
+      DocNote: "Note on document",
+      DocNoteHelp: "Printed below the items of an invoice or order using this code (e.g. why part of the price is outside the scope of VAT).",
       PartTextHelp: "Description of the part on prints itemised by parts. Empty = line description; {line} inserts the line description.",
       SalesCode: "Sales code",
       PurchaseCode: "Purchase code",

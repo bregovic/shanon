@@ -159,6 +159,10 @@ async function docLines(data: DataApi, lines: RecordData[], pricesInclTax: boole
   const vat = new Map<string, { base: bigint; tax: bigint }>();
   const out: RecordData[] = [];
   const partLines: RecordData[] = [];
+  const notes: string[] = [];
+  // mimo předmět DPH (sazba 0, bez řádku přiznání): do rekapitulace DPH nepatří, sazba se netiskne
+  const outOfScope = (c: RecordData | null | undefined) => !!c && !Number(c.rate ?? 0) && (!c.reportLine || c.reportLine === "-");
+  const rateOf = (c: RecordData | null | undefined) => (outOfScope(c) ? "" : String(Number(c?.rate ?? 0)));
   const split = new Map((await expandTaxLines(data, lines, pricesInclTax)).map((x) => [x.line, x.parts]));
   const addVat = (rate: string, base: bigint, tax: bigint) => {
     const v = vat.get(rate) ?? { base: zero, tax: zero };
@@ -170,11 +174,13 @@ async function docLines(data: DataApi, lines: RecordData[], pricesInclTax: boole
     const code = l.taxCodeId ? await data.get("tax.taxCode", String(l.taxCodeId)) : null;
     const unit = l.unitId ? await data.get("inv.unit", String(l.unitId)) : null;
     const parts = split.get(l);
-    const rate = parts ? parts.map((p) => String(Number(p.code.rate ?? 0))).join(" + ") : String(Number(code?.rate ?? 0));
+    if (code?.docNote && !notes.includes(String(code.docNote))) notes.push(String(code.docNote));
+    const rate = parts ? parts.map((p) => rateOf(p.code)).filter(Boolean).join(" + ") : rateOf(code);
     const net = toCents(l.amountNet ?? 0);
     const tax = toCents(l.taxAmount ?? 0);
-    if (parts) for (const p of parts) addVat(String(Number(p.code.rate ?? 0)), p.net, p.tax);
-    else addVat(rate, net, tax);
+    if (parts) {
+      for (const p of parts) if (!outOfScope(p.code)) addVat(String(Number(p.code.rate ?? 0)), p.net, p.tax);
+    } else if (!outOfScope(code)) addVat(rate, net, tax);
     // ceny včetně DPH: na daňovém dokladu jednotková cena bez daně (§ 29) = základ řádku / množství
     const q = toScaled(l.qty ?? 1, 4);
     const unitPrice = pricesInclTax && q > zero ? fromCents((net * BigInt(10000) + q / BigInt(2)) / q) : l.unitPrice;
@@ -185,10 +191,10 @@ async function docLines(data: DataApi, lines: RecordData[], pricesInclTax: boole
       for (const pt of parts) {
         const text = pt.text ? (pt.text.includes("{line}") ? pt.text.replace("{line}", String(l.description ?? "")) : pt.text) : String(l.description ?? "");
         const pu = q > zero ? fromCents((pt.net * BigInt(10000) + q / BigInt(2)) / q) : fromCents(pt.net);
-        partLines.push({ description: text, qty: l.qty, unit: unit?.code ?? "", unitPrice: pu, rate: String(Number(pt.code.rate ?? 0)), net: fromCents(pt.net), tax: fromCents(pt.tax), gross: fromCents(pt.net + pt.tax) });
+        partLines.push({ description: text, qty: l.qty, unit: unit?.code ?? "", unitPrice: pu, rate: rateOf(pt.code), net: fromCents(pt.net), tax: fromCents(pt.tax), gross: fromCents(pt.net + pt.tax) });
       }
   }
-  return { out, vat, partLines };
+  return { out, vat, partLines, taxNotes: notes.join(" ") };
 }
 
 async function invoiceDataset(data: DataApi, companyId: string | null, id: string) {
@@ -205,7 +211,7 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
   const currency = String(cur?.code ?? "CZK");
   // pořadí jako při zadání
   const lines = await data.find("ar.invoiceLine", { invoiceId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
-  const { out, vat, partLines } = await docLines(data, lines, !!inv.pricesInclTax);
+  const { out, vat, partLines, taxNotes } = await docLines(data, lines, !!inv.pricesInclTax);
   const due = toCents(inv.amountGross ?? 0) - toCents(inv.paidAmount ?? 0);
   // faktura v cizí měně: DPH a celkem v Kč kurzem ČNB k DUZP (§ 29 ZDPH), jako při zaúčtování
   const baseCur = await accountingCurrencyId(data, companyId);
@@ -241,6 +247,7 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
   return {
     company,
     doc: {
+      taxNotes,
       // neplátce DPH nevystavuje daňový doklad
       title: (await vatPayer(data)) ? "FAKTURA – DAŇOVÝ DOKLAD" : "FAKTURA",
       number: inv.invoiceNum,
@@ -341,7 +348,14 @@ export function invoiceLayoutV8(): PrintLayout {
  * Faktura v9 (od 3. 12. 2026): patička na dva řádky – e-mail a telefon, pod nimi web (dlouhá adresa se nezalomí);
  * patička končí nad spodním okrajem, aby se faktura vešla na jednu stranu i při tisku z prohlížeče.
  */
+/** Poznámka k DPH pod položkami (dokladu s kódem, který ji má) — od 12/2026. */
 function invoiceLayout(): PrintLayout {
+  const v9 = invoiceLayoutV9();
+  return { ...v9, elements: [...v9.elements, { ...T("taxNote", 15, 163, 180, 4, "{doc.taxNotes}", { size: 8, italic: true, color: MUTED }), showIf: "doc.taxNotes" }] };
+}
+
+/** Faktura v9 (do 7. 12. 2026, bez poznámky k DPH) — neupravené šablony se převedou. */
+export function invoiceLayoutV9(): PrintLayout {
   const v8 = invoiceLayoutV8();
   return {
     ...v8,
@@ -1046,6 +1060,7 @@ export const invoicePrintable: PrintableDef = {
     { path: "doc.taxDate", label: "@PRT:TaxDate", format: "date" },
     { path: "doc.dueDate", label: "@PRT:DueDate", format: "date" },
     { path: "doc.vs", label: "@PRT:Vs" },
+    { path: "doc.taxNotes", label: "@PRT:TaxNotes" },
     { path: "doc.description", label: "@PRT:Description" },
     { path: "doc.currency", label: "@PRT:Currency" },
     { path: "doc.currencySymbol", label: "@PRT:CurrencySymbol" },
@@ -1085,7 +1100,7 @@ export const invoicePrintable: PrintableDef = {
     return [{ name: x.name, mime: "application/xml", data: x.xml }];
   },
   defaultLayout: invoiceLayout,
-  legacyLayouts: [legacyInvoiceLayout(), invoiceLayoutV1(), invoiceLayoutV2(), invoiceLayoutV3(), invoiceLayoutV4(), invoiceLayoutV5(), invoiceLayoutV6(), invoiceLayoutV7(), invoiceLayoutV8()],
+  legacyLayouts: [legacyInvoiceLayout(), invoiceLayoutV1(), invoiceLayoutV2(), invoiceLayoutV3(), invoiceLayoutV4(), invoiceLayoutV5(), invoiceLayoutV6(), invoiceLayoutV7(), invoiceLayoutV8(), invoiceLayoutV9()],
 };
 
 // ---------------------------------------------------------------------------
@@ -1198,7 +1213,7 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
   const cur = ord.currencyId ? await data.get("sys.currency", String(ord.currencyId)) : null;
   const currency = String(cur?.code ?? "CZK");
   const lines = await data.find("ar.orderLine", { orderId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
-  const { out, vat, partLines } = await docLines(data, lines, !!ord.pricesInclTax);
+  const { out, vat, partLines, taxNotes } = await docLines(data, lines, !!ord.pricesInclTax);
   // splatnost podle platebních podmínek odběratele (skupiny) od data tisku
   const today = new Date().toISOString().slice(0, 10);
   const days = await paymentDaysOf(data, cust, group);
@@ -1217,6 +1232,7 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
   return {
     company,
     doc: {
+      taxNotes,
       // dokud není vyfakturovaná, tiskne se jako proforma faktura (výzva k platbě); vyfakturovaná = objednávka
       title: invoiced ? "OBJEDNÁVKA" : "PROFORMA FAKTURA",
       subtitle: invoiced ? (invoice ? `vyfakturováno fakturou č. ${invoice.invoiceNum}` : "vyfakturováno") : `k objednávce č. ${ord.orderNum} – nejde o daňový doklad`,

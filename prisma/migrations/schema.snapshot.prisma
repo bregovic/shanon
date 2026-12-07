@@ -2056,6 +2056,7 @@ model TaxCode {
   outputAccountId String?  @map("output_account_id") @db.Uuid
   khItemCode      String?  @map("kh_item_code") @db.VarChar(4)
   deferrable      Boolean  @default(false)
+  docNote         String?  @map("doc_note") @db.VarChar(255)
   ext             Json     @default("{}")
   version         Int      @default(1)
   createdAt       DateTime @default(now()) @map("created_at")

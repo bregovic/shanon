@@ -116,7 +116,7 @@ describe("evidence testování (docs/qa)", () => {
 describe("PDF sestavy", () => {
   it("faktura do PDF: písmo s diakritikou, QR, stránkování dlouhé tabulky; neupravená stará šablona se převede", async () => {
     const { renderPdf } = await import("@/server/print-pdf");
-    const { invoicePrintable, legacyInvoiceLayout, invoiceLayoutV1, invoiceLayoutV2, invoiceLayoutV3, invoiceLayoutV4, invoiceLayoutV5, invoiceLayoutV6, invoiceLayoutV7, invoiceLayoutV8 } = await import("@/modules/prt/printables");
+    const { invoicePrintable, legacyInvoiceLayout, invoiceLayoutV1, invoiceLayoutV2, invoiceLayoutV3, invoiceLayoutV4, invoiceLayoutV5, invoiceLayoutV6, invoiceLayoutV7, invoiceLayoutV8, invoiceLayoutV9 } = await import("@/modules/prt/printables");
     const lines = Array.from({ length: 60 }, (_, i) => ({ description: `Uzená krkovice ${i}`, qty: "1", unit: "kg", unitPrice: "100", rate: "12", net: "100", tax: "12", gross: "112" }));
     const pdf = await renderPdf(invoicePrintable.defaultLayout(), { company: { name: "Žluťoučký kůň" }, doc: { number: "FV1", due: "6720" }, partner: {}, lines, vat: [], qr: "SPD*1.0*ACC:CZ6501000000000123456789*AM:10.00*CC:CZK" });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
@@ -125,6 +125,6 @@ describe("PDF sestavy", () => {
     // krátká faktura s patičkou (kontakty dole) = jedna strana — patička nesmí odsunout souhrn na druhou
     const short = await renderPdf(invoicePrintable.defaultLayout(), { company: { name: "Firma", email: "a@b.cz" }, doc: { number: "FV2", due: "242", fx: "1", fxRate: "24,41", fxVat: "DPH", fxGross: "5 907" }, partner: {}, lines: lines.slice(0, 2), vat: [], qr: "SPD*1.0*ACC:CZ6501000000000123456789*AM:10.00*CC:CZK" });
     expect(short.toString("latin1").match(/\/Count (\d+)/)?.[1]).toBe("1");
-    expect(invoicePrintable.legacyLayouts?.map((l) => JSON.stringify(l))).toEqual([JSON.stringify(legacyInvoiceLayout()), JSON.stringify(invoiceLayoutV1()), JSON.stringify(invoiceLayoutV2()), JSON.stringify(invoiceLayoutV3()), JSON.stringify(invoiceLayoutV4()), JSON.stringify(invoiceLayoutV5()), JSON.stringify(invoiceLayoutV6()), JSON.stringify(invoiceLayoutV7()), JSON.stringify(invoiceLayoutV8())]);
+    expect(invoicePrintable.legacyLayouts?.map((l) => JSON.stringify(l))).toEqual([JSON.stringify(legacyInvoiceLayout()), JSON.stringify(invoiceLayoutV1()), JSON.stringify(invoiceLayoutV2()), JSON.stringify(invoiceLayoutV3()), JSON.stringify(invoiceLayoutV4()), JSON.stringify(invoiceLayoutV5()), JSON.stringify(invoiceLayoutV6()), JSON.stringify(invoiceLayoutV7()), JSON.stringify(invoiceLayoutV8()), JSON.stringify(invoiceLayoutV9())]);
   });
 });
