@@ -22,6 +22,8 @@ export const employee = defineObject({
   labelPlural: "@HR:Employees",
   scope: "company",
   dataKind: "master",
+  // lidé s přístupem (podpisy, portál) se při čištění firmy nemažou
+  dataCleanup: "keep",
   fields: {
     personalNum: { edt: PersonalNum, mandatory: true, help: "@HR:PersonalNumHelp" },
     firstName: { edt: Edts.Name, label: "@HR:FirstName", mandatory: true },

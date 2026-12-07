@@ -49,7 +49,7 @@ export function dataKinds(objects: ObjectDef[]): Map<string, DataKindInfo> {
     const p = parents.get(o.id);
     const follow = o.dataFollow ?? (p && byId.has(p.parent.id) ? [p.field] : []);
     // řádky a záznamy s `dataFollow` se mažou se svým nadřazeným; transakce vždy
-    const cleanup: DataCleanup = kind === "trans" ? "delete" : follow.length ? "follow" : cleanupOfKind(kind);
+    const cleanup: DataCleanup = o.dataCleanup ?? (kind === "trans" ? "delete" : follow.length ? "follow" : cleanupOfKind(kind));
     out.set(o.id, { kind, cleanup, follow });
   }
   return out;

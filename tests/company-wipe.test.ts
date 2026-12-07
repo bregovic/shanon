@@ -31,6 +31,7 @@ describe("druhy dat", () => {
     expect(k("gab.address")).toMatchObject({ kind: "master", cleanup: "follow", follow: ["subjectId"] });
     expect(k("gl.dimensionValue")).toMatchObject({ kind: "setup", cleanup: "follow", follow: ["subjectId"] });
     expect(k("sys.batchRun")?.kind).toBe("trans");
+    expect(k("hr.employee")).toMatchObject({ kind: "master", cleanup: "keep" });
     // každý objekt dat firmy má druh
     expect([...DATA_KINDS.values()].every((i) => ["setup", "master", "trans"].includes(i.kind))).toBe(true);
   });

@@ -178,6 +178,8 @@ export interface ObjectDef {
   dataKind?: "setup" | "master" | "trans";
   /** čištění firmy: záznam se smaže jen se záznamem, na který odkazují tato pole (hodnota dimenze partnera → subjekt) */
   dataFollow?: string[];
+  /** čištění firmy jinak než podle druhu (zaměstnanci a přístupy do portálu = kmenová data, ale zůstávají) */
+  dataCleanup?: "keep" | "delete" | "since" | "follow";
   /** systémový záznam smí uživatel opravit (pole, která nejsou readOnly) — nezaloží ani nesmaže (daňové transakce) */
   userCorrect?: boolean;
   /** systémový záznam, který uživatel s právem mazat smí smazat (tiskové úlohy) */

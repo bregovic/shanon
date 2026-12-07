@@ -781,6 +781,8 @@ export const portalContact = defineObject({
   labelPlural: "@INT:PortalContacts",
   scope: "company",
   dataKind: "master",
+  // lidé s přístupem (podpisy, portál) se při čištění firmy nemažou
+  dataCleanup: "keep",
   fields: {
     email: { edt: Edts.Email, mandatory: true },
     name: { edt: Edts.Name, label: "@INT:ContactName" },

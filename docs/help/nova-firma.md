@@ -57,6 +57,7 @@ Na testovacím serveru jde z firmy smazat testovací provoz a ponechat nastaven�
 2. **Vyčistit data firmy**: stejné datum a opsání kódu firmy. Smažou se transakce (doklady, výpisy, deníky, zápisy hlavní knihy, DPH, importy), kmenová data založená od data a jejich přílohy. Číselné řady dokladů, které zůstaly prázdné, začnou znovu od 1.
 
 - Nastavení (účty, dimenze, pravidla, workflow, šablony, parametry) zůstane v aktuálním stavu.
+- Zaměstnanci a přístupy do portálu zůstanou (podpisy, přihlášení); uživatelé aplikace se čištěním firmy nemění.
 - Kmenový záznam, na který odkazuje něco ponechaného (zaměstnanec → subjekt), zůstane.
 - Hodnota dimenze partnera se smaže se svým subjektem, ostatní hodnoty dimenzí zůstanou.
 - Na produkci tyto akce nejsou.
