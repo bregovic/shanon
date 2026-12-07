@@ -160,7 +160,8 @@ const useStyles = makeStyles({
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Pressed },
   },
   active: { color: tokens.colorBrandForeground1 },
-  row: { cursor: "default", userSelect: "none" },
+  // text v buňce jde označit a zkopírovat (VS, číslo účtu); dvojklik a Shift+klik text nevybarví (onMouseDown)
+  row: { cursor: "default" },
   cell: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   neg: { color: tokens.colorPaletteRedForeground1 },
   link: {
@@ -519,7 +520,11 @@ export function SmartGrid({
                   className={s.row}
                   aria-selected={isSel}
                   appearance={isSel ? "brand" : "none"}
-                  onClick={(e) => selectable && toggle(id, !(e.ctrlKey || e.metaKey))}
+                  onMouseDown={(e) => {
+                    if (e.detail > 1 || e.shiftKey) e.preventDefault();
+                  }}
+                  // tažení myší = označení textu, ne výběr řádku
+                  onClick={(e) => selectable && !window.getSelection()?.toString() && toggle(id, !(e.ctrlKey || e.metaKey))}
                   onDoubleClick={() => onOpen?.(r)}
                   onKeyDown={(e) => e.key === "Enter" && onOpen?.(r)}
                   tabIndex={0}
