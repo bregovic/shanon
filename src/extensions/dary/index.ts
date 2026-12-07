@@ -161,7 +161,7 @@ export default defineExtension({
     printables: [confirmationPrintable],
     numberSeqs: [{ code: "XDARREQ", name: "@XDAR:Requests", format: "ZD{YY}{#####}", usedFor: "xdar.request" }],
     menu: [
-      { label: "@XDAR:Name", items: [{ object: "xdar.request" }, { object: "xdar.webRequest" }, { object: "xdar.payment" }, { object: "xdar.importBatch" }] },
+      { label: "@XDAR:Name", items: [{ object: "xdar.request" }, { object: "xdar.payment" }, { object: "xdar.importBatch" }] },
       { label: "@SYS:Setup", items: [{ object: "xdar.parameters" }, { object: "xdar.rule" }, { object: "xdar.donorKey" }] },
     ],
   },

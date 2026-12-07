@@ -387,7 +387,13 @@ async function loadBatch(ctx: EventContext, batch: RecordData, file?: ActionFile
   const t = ctx.t;
   // čtení souborů je serverová knihovna (CSV, Excel) — načte se až při importu, registr ji nepotřebuje
   const { readTable } = await import("@/server/import");
-  const table = await readTable(file.name, file.data);
+  let table = await readTable(file.name, file.data);
+  // chybný export webu: Excel s jedinou buňkou, v ní celé CSV v base64 → přečíst to CSV
+  const only = table.headers.length === 1 && !table.rows.length ? table.headers[0].trim() : "";
+  if (only.length > 40 && /^[A-Za-z0-9+/=\s]+$/.test(only)) {
+    const csv = Buffer.from(only, "base64");
+    if (/[;,]/.test(csv.subarray(0, 200).toString("utf8"))) table = await readTable("export.csv", csv);
+  }
   const idx = new Map<string, number>();
   table.headers.forEach((h, i) => {
     for (const [f, names] of Object.entries(COLUMNS)) if (!idx.has(f) && names.some((n) => norm(n) === norm(h))) idx.set(f, i);
