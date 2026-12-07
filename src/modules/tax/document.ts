@@ -421,7 +421,7 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
   const posting: PostingLine[] = [];
   // pct < 100 = poměrný nárok (§ 75): neuplatněná daň jde na účet řádku (acc, dims)
   // byDims = základ podle dimenzí řádků → DPH v hlavní knize se rozpočítá na stejné dimenze (projekt, středisko)
-  const taxByCode = new Map<string, { base: bigint; tax: bigint; baseCur: bigint; taxCur: bigint; pct: number; acc?: string; dims?: PostingLine["dims"]; taxFull?: bigint; byDims?: Map<string, { dims: PostingLine["dims"]; base: bigint }> }>();
+  const taxByCode = new Map<string, { base: bigint; tax: bigint; baseCur: bigint; taxCur: bigint; pct: number; acc?: string; dims?: PostingLine["dims"]; taxFull?: bigint; byDims?: Map<string, { dims: PostingLine["dims"]; base: bigint; tax: bigint }> }>();
   let grossAcc = BigInt(0);
   let grossCur = BigInt(0);
   for (const l of lines) {
@@ -459,17 +459,23 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
       const ld = dimsOf(l);
       const dk = JSON.stringify(ld ?? {});
       t.byDims ??= new Map();
-      const g = t.byDims.get(dk) ?? { dims: ld, base: BigInt(0) };
+      const g = t.byDims.get(dk) ?? { dims: ld, base: BigInt(0), tax: BigInt(0) };
       g.base += pc.net;
+      g.tax += pc.tax;
       t.byDims.set(dk, g);
       taxByCode.set(key, t);
     }
   }
   const codeRecs = new Map<string, RecordData>();
-  /** zápis DPH rozpočtený na dimenze řádků podle základu (poslední skupina dostane zbytek) */
-  const vatLines = (t: { byDims?: Map<string, { dims: PostingLine["dims"]; base: bigint }> }, accountId: string, tax: bigint, taxCur: bigint, sign: bigint, text: string | null) => {
+  /**
+   * zápis DPH rozpočtený na dimenze řádků: daň řádků skupiny, jinak (samovyměření, přepočet daně) podle základu;
+   * poslední skupina dostane zbytek
+   */
+  const vatLines = (t: { byDims?: Map<string, { dims: PostingLine["dims"]; base: bigint; tax: bigint }> }, accountId: string, tax: bigint, taxCur: bigint, sign: bigint, text: string | null) => {
     const groups = [...(t.byDims?.values() ?? [])];
-    const sum = groups.reduce((a, g) => a + g.base, BigInt(0));
+    const byTax = taxCur === groups.reduce((a, g) => a + g.tax, BigInt(0)) && tax === taxCur;
+    const w = (g: { base: bigint; tax: bigint }) => (byTax ? g.tax : g.base);
+    const sum = groups.reduce((a, g) => a + w(g), BigInt(0));
     if (groups.length <= 1 || sum === BigInt(0)) {
       posting.push({ accountId, amount: fromCents(sign * tax), amountCur: fromCents(sign * taxCur), currencyId: curId, dims: groups[0]?.dims, ...(text ? { text } : {}) });
       return;
@@ -477,8 +483,8 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
     let restT = tax, restC = taxCur;
     groups.forEach((g, i) => {
       const last = i === groups.length - 1;
-      const pt = last ? restT : (tax * g.base) / sum;
-      const pc = last ? restC : (taxCur * g.base) / sum;
+      const pt = last ? restT : (tax * w(g) * BigInt(2) + sum) / (sum * BigInt(2));
+      const pc = last ? restC : (taxCur * w(g) * BigInt(2) + sum) / (sum * BigInt(2));
       restT -= pt;
       restC -= pc;
       if (pt !== BigInt(0) || pc !== BigInt(0)) posting.push({ accountId, amount: fromCents(sign * pt), amountCur: fromCents(sign * pc), currencyId: curId, dims: g.dims, ...(text ? { text } : {}) });
