@@ -144,7 +144,7 @@ export function ElementView({
     }
     case "table":
     case "vat": {
-      const rows = (valueAt(data, el.type === "vat" ? "vat" : "lines") as Record<string, unknown>[]) ?? [];
+      const rows = (valueAt(data, el.type === "vat" ? "vat" : el.field || "lines") as Record<string, unknown>[]) ?? [];
       return (
         <div style={{ ...box, height: designMode ? `${el.h}mm` : undefined, overflow: designMode ? "hidden" : "visible" }}>
           <Table el={el} rows={designMode ? rows.slice(0, 50) : rows} locale={locale} fontSize={fontSize} design={designMode} />
@@ -205,7 +205,7 @@ export function PrintDocument({ layout, data, locale = "cs-CZ" }: { layout: Prin
   const head = layout.elements.filter((e) => e !== table && e.y < top);
   const rest = layout.elements.filter((e) => e !== table && e.y >= top);
   const restH = Math.max(0, ...rest.map((e) => e.y - bottom + e.h));
-  const rows = (valueAt(data, "lines") as Record<string, unknown>[]) ?? [];
+  const rows = (valueAt(data, table.field || "lines") as Record<string, unknown>[]) ?? [];
   return (
     <div className="print-page" style={page}>
       <div style={{ position: "relative", height: `${top}mm` }}>

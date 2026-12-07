@@ -966,6 +966,7 @@ model PrtTemplate {
   isDefault   Boolean  @default(false) @map("is_default")
   language    String?  @db.VarChar(40)
   colorMode   String?  @map("color_mode") @db.VarChar(40)
+  partnerType String?  @map("partner_type") @db.VarChar(40)
   layout      String?
   datSourceId String?  @map("dat_source_id") @db.VarChar(36)
   datLocal    Boolean  @default(false) @map("dat_local")
@@ -2105,6 +2106,7 @@ model TaxCodePart {
   partCodeId String   @map("part_code_id") @db.Uuid
   share      Decimal  @db.Decimal(9, 6)
   accountId  String?  @map("account_id") @db.Uuid
+  text       String?  @db.VarChar(120)
   ext        Json     @default("{}")
   version    Int      @default(1)
   createdAt  DateTime @default(now()) @map("created_at")

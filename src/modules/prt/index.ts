@@ -36,6 +36,15 @@ export const Paper = defineEnum({
   ],
 });
 
+export const PrintPartnerType = defineEnum({
+  id: "PrintPartnerType",
+  label: "@PRT:PartnerType",
+  values: [
+    { value: "organization", label: "@PRT:PartnerOrganization" },
+    { value: "person", label: "@PRT:PartnerPerson" },
+  ],
+});
+
 export const template = defineObject({
   id: "prt.template",
   datLayer: true,
@@ -53,13 +62,15 @@ export const template = defineObject({
     language: { edt: enumEdt(DocLanguage), help: "@SYS:TemplateLanguageHelp" },
     // prázdné = podle Parametrů tisku firmy
     colorMode: { edt: enumEdt(PrintColorModeEnum), help: "@PRT:ColorModeTplHelp" },
+    // prázdné = pro všechny; jinak jen pro doklady odběratele / dodavatele daného druhu (organizace / osoba)
+    partnerType: { edt: enumEdt(PrintPartnerType), help: "@PRT:PartnerTypeHelp" },
     // rozvržení (JSON) upravuje návrhář, ve formuláři se neukazuje
     layout: { edt: Edts.Notes, label: "@PRT:Layout" },
     ...DAT_FIELDS,
   },
   titleField: "code",
-  list: ["code", "name", "docType", "paper", "language", "isDefault"],
-  form: [{ label: "@SYS:General", fields: ["code", "name", "docType", "paper", "language", "colorMode", "isDefault"] }],
+  list: ["code", "name", "docType", "paper", "language", "partnerType", "isDefault"],
+  form: [{ label: "@SYS:General", fields: ["code", "name", "docType", "paper", "language", "partnerType", "colorMode", "isDefault"] }],
   unique: [["code"]],
   defaultSort: { field: "docType", dir: "asc" },
 });
@@ -134,7 +145,7 @@ export default defineModule({
   description: "@PRT:ModuleDesc",
   icon: "Print",
   dependsOn: ["sys"],
-  enums: [PrintDocType, Paper, PrintColorModeEnum],
+  enums: [PrintDocType, Paper, PrintColorModeEnum, PrintPartnerType],
   objects: [template, parameters],
   menu: [
     { label: "@PRT:Module", items: [{ href: "/print/designer", label: "@PRT:Designer" }, { object: "prt.template" }, { object: "prt.parameters" }] },
@@ -145,6 +156,10 @@ export default defineModule({
       DocAgreement: "Smlouva (členství, předplatné)",
       ColorMode: "Barvy",
       Parameters: "Parametry tisku",
+      PartnerType: "Pro odběratele",
+      PartnerOrganization: "Organizace",
+      PartnerPerson: "Fyzická osoba",
+      PartnerTypeHelp: "Šablona se použije jen pro doklady partnera tohoto druhu (podle subjektu v adresáři). Prázdné = pro všechny.",
       ColorModeTplHelp: "Prázdné = podle Parametrů tisku (platí pro všechny sestavy firmy).",
       ColorColor: "Barevně",
       ColorGray: "Odstíny šedi",
@@ -279,6 +294,10 @@ export default defineModule({
       AddRect: "Rámeček",
       InsertField: "Vložit pole",
       Columns: "Sloupce",
+      TableRows: "Řádky tabulky",
+      TableRowsHelp: "Po částech = řádek s děleným kódem DPH se rozepíše na části (vlastní sazba a text části).",
+      RowsDoc: "Řádky dokladu",
+      RowsParts: "Po částech děleného kódu DPH",
       AddColumn: "Přidat sloupec",
       FontSize: "Velikost písma",
       Bold: "Tučně",
@@ -318,6 +337,10 @@ export default defineModule({
       ColorGray: "Greyscale",
       ColorBlack: "Black and white",
       Parameters: "Print parameters",
+      PartnerType: "For partner",
+      PartnerOrganization: "Organisation",
+      PartnerPerson: "Individual",
+      PartnerTypeHelp: "The template is used only for documents of a partner of this type (by the address book subject). Empty = for all.",
       ColorModeTplHelp: "Empty = as in Print parameters (applies to all company documents).",
       ColorModeHelp: "Greyscale and black and white convert text, line and fill colours and the logo — for black-and-white printers.",
       DocSchedule: "Payment schedule",
@@ -449,6 +472,10 @@ export default defineModule({
       AddRect: "Box",
       InsertField: "Insert field",
       Columns: "Columns",
+      TableRows: "Table rows",
+      TableRowsHelp: "By parts = a line with a split tax code is itemised into its parts (own rate and part text).",
+      RowsDoc: "Document lines",
+      RowsParts: "By parts of split tax code",
       AddColumn: "Add column",
       FontSize: "Font size",
       Bold: "Bold",

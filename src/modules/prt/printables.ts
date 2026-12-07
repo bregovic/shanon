@@ -151,11 +151,13 @@ export async function paymentQr(data: DataApi, p: Parameters<typeof spayd>[0]): 
 
 /**
  * Řádky dokladu k tisku (faktura, proforma objednávky): jednotka, sazba, základ / DPH / celkem a rekapitulace DPH.
- * Dělený kód DPH: řádek zůstane jeden, do rekapitulace jdou jeho části podle sazeb.
+ * Dělený kód DPH: v `lines` řádek zůstane jeden, do rekapitulace jdou jeho části podle sazeb; `partLines` = řádky
+ * rozepsané po částech (vlastní sazba, základ, text části) pro šablony, které je chtějí (faktura organizaci).
  */
 async function docLines(data: DataApi, lines: RecordData[], pricesInclTax: boolean) {
   const vat = new Map<string, { base: bigint; tax: bigint }>();
   const out: RecordData[] = [];
+  const partLines: RecordData[] = [];
   const split = new Map((await expandTaxLines(data, lines, pricesInclTax)).map((x) => [x.line, x.parts]));
   const addVat = (rate: string, base: bigint, tax: bigint) => {
     const v = vat.get(rate) ?? { base: zero, tax: zero };
@@ -175,9 +177,17 @@ async function docLines(data: DataApi, lines: RecordData[], pricesInclTax: boole
     // ceny včetně DPH: na daňovém dokladu jednotková cena bez daně (§ 29) = základ řádku / množství
     const q = toScaled(l.qty ?? 1, 4);
     const unitPrice = pricesInclTax && q > zero ? fromCents((net * BigInt(10000) + q / BigInt(2)) / q) : l.unitPrice;
-    out.push({ description: l.description ?? "", qty: l.qty, unit: unit?.code ?? "", unitPrice, rate, net: fromCents(net), tax: fromCents(tax), gross: fromCents(net + tax) });
+    const row = { description: l.description ?? "", qty: l.qty, unit: unit?.code ?? "", unitPrice, rate, net: fromCents(net), tax: fromCents(tax), gross: fromCents(net + tax) };
+    out.push(row);
+    if (!parts) partLines.push(row);
+    else
+      for (const pt of parts) {
+        const text = pt.text ? (pt.text.includes("{line}") ? pt.text.replace("{line}", String(l.description ?? "")) : pt.text) : String(l.description ?? "");
+        const pu = q > zero ? fromCents((pt.net * BigInt(10000) + q / BigInt(2)) / q) : fromCents(pt.net);
+        partLines.push({ description: text, qty: l.qty, unit: unit?.code ?? "", unitPrice: pu, rate: String(Number(pt.code.rate ?? 0)), net: fromCents(pt.net), tax: fromCents(pt.tax), gross: fromCents(pt.net + pt.tax) });
+      }
   }
-  return { out, vat };
+  return { out, vat, partLines };
 }
 
 async function invoiceDataset(data: DataApi, companyId: string | null, id: string) {
@@ -194,7 +204,7 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
   const currency = String(cur?.code ?? "CZK");
   // pořadí jako při zadání
   const lines = await data.find("ar.invoiceLine", { invoiceId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
-  const { out, vat } = await docLines(data, lines, !!inv.pricesInclTax);
+  const { out, vat, partLines } = await docLines(data, lines, !!inv.pricesInclTax);
   const due = toCents(inv.amountGross ?? 0) - toCents(inv.paidAmount ?? 0);
   // faktura v cizí měně: DPH a celkem v Kč kurzem ČNB k DUZP (§ 29 ZDPH), jako při zaúčtování
   const baseCur = await accountingCurrencyId(data, companyId);
@@ -265,8 +275,11 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
       regNo: subj?.regNo ?? "",
       vatId: subj?.vatId ?? "",
       address: addr ? [addr.street, [addr.zipCode, addr.city].filter(Boolean).join(" "), addr.country !== "CZ" ? addr.country : null].filter(Boolean).join(", ") : "",
+      // organizace / osoba — výběr šablony podle druhu odběratele (prt.template.partnerType)
+      type: subj?.type ?? "",
     },
     lines: out,
+    partLines,
     vat: [...vat].map(([rate, v]) => ({ rate, base: fromCents(v.base), tax: fromCents(v.tax), gross: fromCents(v.base + v.tax) })),
     // QR platba jen s IBAN a nezaplacenou částkou
     qr: company.iban && due > zero ? await paymentQr(data, { iban: company.iban, amount: fromCents(due), currency, vs, date: (inv.dueDate as string) ?? null, message: `Faktura ${inv.invoiceNum}` }) : "",
@@ -1184,7 +1197,7 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
   const cur = ord.currencyId ? await data.get("sys.currency", String(ord.currencyId)) : null;
   const currency = String(cur?.code ?? "CZK");
   const lines = await data.find("ar.orderLine", { orderId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
-  const { out, vat } = await docLines(data, lines, !!ord.pricesInclTax);
+  const { out, vat, partLines } = await docLines(data, lines, !!ord.pricesInclTax);
   // splatnost podle platebních podmínek odběratele (skupiny) od data tisku
   const today = new Date().toISOString().slice(0, 10);
   const days = await paymentDaysOf(data, cust, group);
@@ -1235,8 +1248,11 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
       regNo: subj?.regNo ?? "",
       vatId: subj?.vatId ?? "",
       address: addr ? [addr.street, [addr.zipCode, addr.city].filter(Boolean).join(" "), addr.country !== "CZ" ? addr.country : null].filter(Boolean).join(", ") : "",
+      // organizace / osoba — výběr šablony podle druhu odběratele (prt.template.partnerType)
+      type: subj?.type ?? "",
     },
     lines: out,
+    partLines,
     vat: [...vat].map(([rate, v]) => ({ rate, base: fromCents(v.base), tax: fromCents(v.tax), gross: fromCents(v.base + v.tax) })),
     qr: company.iban && due > zero ? await paymentQr(data, { iban: company.iban, amount: fromCents(due), currency, vs, date: dueDate, message: `Objednávka ${ord.orderNum}` }) : "",
   };

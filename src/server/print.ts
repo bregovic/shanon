@@ -104,15 +104,21 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
       // papír tiskárny (účtenka: role pokladny / A6) — šablona navržená přímo na něj má přednost
       const roll = !p.rollPaper ? null : paper !== undefined ? paper : await p.rollPaper(api, ctx.companyId, recordId).catch(() => null);
       const forPaper = roll ? templates.filter((t) => parseLayout(t.layout, p).paper === roll) : [];
+      const data = await p.dataset(api, ctx.companyId, recordId);
+      // druh partnera dokladu (organizace / osoba): šablona určená pro něj má přednost, šablona pro jiný druh se nepoužije
+      const ptype = String((data.partner as Record<string, unknown> | undefined)?.type ?? "");
+      const pick = (list: RecordData[]) => {
+        const ok = list.filter((t) => !t.partnerType || t.partnerType === ptype);
+        const own = ok.filter((t) => !!t.partnerType);
+        return own.find((t) => t.isDefault) ?? own[0] ?? ok.find((t) => t.isDefault) ?? ok[0];
+      };
       const tpl =
         // šablona podle id, nebo podle kódu (další sestava dokladu z nabídky Tisk, např. SPLATKY)
         all.find((t) => t.id === templateId || (!!templateId && t.code === templateId)) ??
-        forPaper.find((t) => t.isDefault) ??
-        forPaper[0] ??
-        templates.find((t) => t.isDefault) ??
+        pick(forPaper) ??
+        pick(templates) ??
         templates[0] ??
         null;
-      const data = await p.dataset(api, ctx.companyId, recordId);
       // barevnost: šablona, jinak Parametry tisku firmy
       const [prtParams] = await api.find("prt.parameters", {}, { take: 1 }).catch(() => [] as RecordData[]);
       const colorMode = String(tpl?.colorMode || prtParams?.colorMode || "color");

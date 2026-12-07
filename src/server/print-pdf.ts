@@ -81,7 +81,7 @@ function drawElement(doc: Doc, el: PrintElement, data: PrintData, locale: string
     case "vat":
       return drawTable(doc, el, (valueAt(data, "vat") as Record<string, unknown>[]) ?? [], locale, fontSize, y, Infinity) - y;
     case "table":
-      return drawTable(doc, el, (valueAt(data, "lines") as Record<string, unknown>[]) ?? [], locale, fontSize, y, Infinity) - y;
+      return drawTable(doc, el, (valueAt(data, el.field || "lines") as Record<string, unknown>[]) ?? [], locale, fontSize, y, Infinity) - y;
   }
   return h;
 }
@@ -237,7 +237,7 @@ function drawJob(doc: Doc, layout: PrintLayout, data: PrintData, locale: string)
       doc.addPage({ size: [pageW * MM, pageH * MM], margin: 0 });
       return MARGIN * MM;
     };
-    const rows = (valueAt(data, "lines") as Record<string, unknown>[]) ?? [];
+    const rows = (valueAt(data, table.field || "lines") as Record<string, unknown>[]) ?? [];
     const endY = drawTable(doc, table, rows, locale, fs, table.y * MM, flow ? Infinity : bottomLimit, newPage) / MM;
     // zbytek pod tabulkou; když se nevejde, na novou stránku
     const bottom = table.y + table.h;

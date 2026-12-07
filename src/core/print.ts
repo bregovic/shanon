@@ -74,7 +74,7 @@ export interface PrintElement {
   w: number;
   h: number;
   text?: string;
-  /** zdroj QR (výchozí "qr" = QR platba) */
+  /** zdroj QR (výchozí "qr" = QR platba); u tabulky zdroj řádků (výchozí "lines", např. "partLines") */
   field?: string;
   /** obrázek jako data: URL (logo) */
   src?: string;

@@ -76,10 +76,12 @@ export const taxCodePart = defineObject({
     share: { edt: defineEdt({ id: "TaxShare", kind: "decimal", label: "@TAX:Share", precision: 9, scale: 6, align: "right", noTotal: true }), mandatory: true, help: "@TAX:ShareHelp" },
     /** jiný účet výnosu / nákladu pro tuto část (např. průtoková položka mimo předmět daně); prázdné = účet řádku */
     accountId: { edt: refEdt("gl.account", "@TAX:PartAccount"), help: "@TAX:PartAccountHelp" },
+    /** text řádku části na dokladu rozepsaném po částech (faktura organizaci); {line} = popis řádku */
+    text: { edt: Edts.Name, label: "@TAX:PartText", help: "@TAX:PartTextHelp" },
   },
   titleField: "partCodeId",
-  list: ["lineNum", "partCodeId", "share", "accountId"],
-  form: [{ label: "@SYS:General", fields: ["taxCodeId", "lineNum", "partCodeId", "share", "accountId"] }],
+  list: ["lineNum", "partCodeId", "share", "accountId", "text"],
+  form: [{ label: "@SYS:General", fields: ["taxCodeId", "lineNum", "partCodeId", "share", "accountId", "text"] }],
   unique: [["taxCodeId", "partCodeId"]],
   defaultSort: { field: "lineNum", dir: "asc" },
 });
@@ -623,6 +625,8 @@ export default defineModule({
       PartNested: "Část nemůže být dělený kód ani kód sám.",
       PartAccount: "Účet části",
       PartAccountHelp: "Účet výnosu / nákladu pro tuto část ceny. Prázdné = účet řádku dokladu.",
+      PartText: "Text na dokladu",
+      PartTextHelp: "Popis části na tisku rozepsaném po částech. Prázdné = popis řádku; {line} vloží popis řádku.",
       SalesCode: "Kód při prodeji",
       PurchaseCode: "Kód při nákupu",
       TaxDocNum: "Číslo daňového dokladu",
@@ -954,6 +958,8 @@ export default defineModule({
       PartNested: "A part cannot be a split code or the code itself.",
       PartAccount: "Part account",
       PartAccountHelp: "Revenue / expense account for this part of the price. Empty = account of the document line.",
+      PartText: "Text on document",
+      PartTextHelp: "Description of the part on prints itemised by parts. Empty = line description; {line} inserts the line description.",
       SalesCode: "Sales code",
       PurchaseCode: "Purchase code",
       TaxDocNum: "Tax document number",

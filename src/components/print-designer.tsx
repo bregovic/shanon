@@ -383,6 +383,14 @@ export function PrintDesigner({
                   )}
                   {(sel.type === "table" || sel.type === "vat") && (
                     <>
+                      {sel.type === "table" && (
+                        <Field label={L.TableRows} hint={L.TableRowsHelp}>
+                          <Select value={sel.field || "lines"} onChange={(_, d) => setEl(sel.id, { field: d.value === "lines" ? undefined : d.value })}>
+                            <option value="lines">{L.RowsDoc}</option>
+                            <option value="partLines">{L.RowsParts}</option>
+                          </Select>
+                        </Field>
+                      )}
                       <Text weight="semibold">{L.Columns}</Text>
                       {(sel.columns ?? []).map((c, i) => {
                         const setCol = (patch: Partial<PrintColumn>) => setEl(sel.id, { columns: (sel.columns ?? []).map((x, j) => (j === i ? { ...x, ...patch } : x)) });
