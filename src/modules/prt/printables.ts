@@ -1189,11 +1189,13 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
   const today = new Date().toISOString().slice(0, 10);
   const days = await paymentDaysOf(data, cust, group);
   const dueDate = new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
+  const invoiced = ord.status === "invoiced";
+  const invoice = invoiced && ord.invoiceId ? await data.get("ar.invoice", String(ord.invoiceId)).catch(() => null) : null;
   // otevřená záloha objednávky: VS a zbývající částka zálohy (banka páruje úhradu podle VS zálohy)
   const [adv] = await data.find("ar.advance", { orderId: id, status: { not: "cancelled" } }, { take: 1, orderBy: { createdAt: "desc" } });
   const vs = String(adv?.vs ?? String(ord.orderNum).replace(/\D/g, ""));
   const gross = toCents(ord.amountGross ?? 0);
-  const due = adv ? toCents(adv.amount) - toCents(adv.paidAmount) : gross;
+  const due = invoiced ? zero : adv ? toCents(adv.amount) - toCents(adv.paidAmount) : gross;
   const baseCur = await accountingCurrencyId(data, companyId);
   const foreign = !!ord.currencyId && ord.currencyId !== baseCur;
   const by = (await data.createdBy?.("ar.order", id).catch(() => null)) ?? null;
@@ -1201,8 +1203,9 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
   return {
     company,
     doc: {
-      title: "PROFORMA FAKTURA",
-      subtitle: `k objednávce č. ${ord.orderNum} – nejde o daňový doklad`,
+      // dokud není vyfakturovaná, tiskne se jako proforma faktura (výzva k platbě); vyfakturovaná = objednávka
+      title: invoiced ? "OBJEDNÁVKA" : "PROFORMA FAKTURA",
+      subtitle: invoiced ? (invoice ? `vyfakturováno fakturou č. ${invoice.invoiceNum}` : "vyfakturováno") : `k objednávce č. ${ord.orderNum} – nejde o daňový doklad`,
       number: ord.orderNum,
       date: today,
       orderDate: ord.orderDate,
@@ -1239,39 +1242,20 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
   };
 }
 
-/** Proforma = faktura s nadpisem „PROFORMA FAKTURA“, místo DUZP datum objednávky. */
-function proformaLayout(): PrintLayout {
-  const l = invoiceLayout();
-  const set = (id: string, text: string) => {
-    const e = l.elements.find((x) => x.id === id);
-    if (e) e.text = text;
-  };
-  set("title", "PROFORMA FAKTURA");
-  set("k2h", "DATUM OBJEDNÁVKY");
-  set("k2", "{doc.orderDate:date}");
-  l.elements.push(T("sub", 105, 27, 90, 5, "k objednávce č. {doc.number} – nejde o daňový doklad", { size: 8, align: "right", color: MUTED }));
-  return l;
-}
-
-/** Objednávka (potvrzení): bez platebních údajů a QR, místo splatnosti datum dodání. */
+/**
+ * Objednávka: nevyfakturovaná = PROFORMA FAKTURA (platební údaje, VS a QR zálohy), vyfakturovaná = OBJEDNÁVKA
+ * (nadpis a podtitul z dat, K úhradě 0, bez QR). Místo DUZP datum objednávky.
+ */
 function orderLayout(): PrintLayout {
   const l = invoiceLayout();
-  const drop = new Set(["payBox", "payH", "pay", "iban", "bankN", "ibanF", "swiftF", "vsH", "vs", "qr", "qrT", "k4h", "k4", "rnd", "fxH", "fx"]);
-  l.elements = l.elements.filter((e) => !drop.has(e.id));
   const set = (id: string, text: string) => {
     const e = l.elements.find((x) => x.id === id);
     if (e) e.text = text;
   };
-  set("title", "OBJEDNÁVKA");
-  set("k1h", "DATUM OBJEDNÁVKY");
-  set("k1", "{doc.orderDate:date}");
-  set("k2h", "DATUM DODÁNÍ");
-  set("k2", "{doc.deliveryDate:date}");
-  set("k3h", "VYSTAVENO");
-  set("k3", "{doc.date:date}");
-  set("totH", "CELKEM");
-  set("tot", "{doc.gross:money} {doc.currencySymbol}");
-  set("desc", "{doc.orderDescription}");
+  set("title", "{doc.title}");
+  set("k2h", "DATUM OBJEDNÁVKY");
+  set("k2", "{doc.orderDate:date}");
+  l.elements.push(T("sub", 105, 27, 90, 5, "{doc.subtitle}", { size: 8, align: "right", color: MUTED }));
   return l;
 }
 
@@ -1290,7 +1274,6 @@ export const orderPrintable: PrintableDef = {
   lineFields: invoicePrintable.lineFields,
   dataset: orderDataset,
   defaultLayout: orderLayout,
-  extraTemplates: [{ code: "PROFORMA", name: "@PRT:DocProforma", layout: proformaLayout }],
 };
 
 // ---------------------------------------------------------------------------

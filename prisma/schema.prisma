@@ -371,6 +371,7 @@ model SysCompany {
   sysNotificationRead_company      SysNotificationRead[]      @relation("SysNotificationRead_company")
   sysLastValue_company             SysLastValue[]             @relation("SysLastValue_company")
   prtTemplate_company              PrtTemplate[]              @relation("PrtTemplate_company")
+  prtParameters_company            PrtParameters[]            @relation("PrtParameters_company")
   orgEntity_company                OrgEntity[]                @relation("OrgEntity_company")
   orgSite_company                  OrgSite[]                  @relation("OrgSite_company")
   gabSubject_company               GabSubject[]               @relation("GabSubject_company")
@@ -964,7 +965,7 @@ model PrtTemplate {
   paper       String   @default("a4") @db.VarChar(40)
   isDefault   Boolean  @default(false) @map("is_default")
   language    String?  @db.VarChar(40)
-  colorMode   String?  @default("color") @map("color_mode") @db.VarChar(40)
+  colorMode   String?  @map("color_mode") @db.VarChar(40)
   layout      String?
   datSourceId String?  @map("dat_source_id") @db.VarChar(36)
   datLocal    Boolean  @default(false) @map("dat_local")
@@ -980,6 +981,25 @@ model PrtTemplate {
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
   @@map("prt_template")
+}
+
+/// prt.parameters — generováno z definice objektu
+model PrtParameters {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  colorMode String   @default("color") @map("color_mode") @db.VarChar(40)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("PrtParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@map("prt_parameters")
 }
 
 /// org.entity — generováno z definice objektu

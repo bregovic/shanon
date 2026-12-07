@@ -113,6 +113,9 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
         templates[0] ??
         null;
       const data = await p.dataset(api, ctx.companyId, recordId);
+      // barevnost: šablona, jinak Parametry tisku firmy
+      const [prtParams] = await api.find("prt.parameters", {}, { take: 1 }).catch(() => [] as RecordData[]);
+      const colorMode = String(tpl?.colorMode || prtParams?.colorMode || "color");
       // způsob platby účtenky v jazyce uživatele
       const doc = data.doc as Record<string, unknown> | undefined;
       const payLabels: Record<string, string> = { cash: "@POS:Cash", card: "@POS:Card", qr: "@POS:QrPayment" };
@@ -126,7 +129,7 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
         const ref = await s.tx.sysDocuRef.findFirst({ where: { id: String(co.logoId), tenantId: ctx.tenantId } });
         const bytes = ref?.storageKey ? await storageFor(ref.storage).get(s.tx, ctx.tenantId, ref.storageKey) : null;
         // šablona v odstínech šedi / černobíle: logo taky šedě
-        const mono = tpl?.colorMode === "gray" || tpl?.colorMode === "black";
+        const mono = colorMode === "gray" || colorMode === "black";
         const img = bytes && mono ? await sharp(Buffer.from(bytes)).grayscale().png().toBuffer().catch(() => null) : null;
         if (bytes && ref) co.logo = img ? `data:image/png;base64,${img.toString("base64")}` : `data:${ref.mime ?? "image/png"};base64,${Buffer.from(bytes).toString("base64")}`;
       }
@@ -151,7 +154,7 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
       return {
         attachments,
         title: String(record[p.numberField] ?? ""),
-        layout: applyColorMode(layoutForPaper(p, base, roll), tpl?.colorMode as string | undefined),
+        layout: applyColorMode(layoutForPaper(p, base, roll), colorMode),
         templateId: tpl ? String(tpl.id) : null,
         // výběr v náhledu: všechny šablony druhu (i v jiném jazyce)
         templates: all.map((t) => ({ id: String(t.id), name: String(t.name) })),

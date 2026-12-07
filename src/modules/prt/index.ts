@@ -51,7 +51,8 @@ export const template = defineObject({
     paper: { edt: enumEdt(Paper), mandatory: true, default: "a4" },
     isDefault: { edt: Edts.NoYes, label: "@PRT:IsDefault" },
     language: { edt: enumEdt(DocLanguage), help: "@SYS:TemplateLanguageHelp" },
-    colorMode: { edt: enumEdt(PrintColorModeEnum), default: "color", help: "@PRT:ColorModeHelp" },
+    // prázdné = podle Parametrů tisku firmy
+    colorMode: { edt: enumEdt(PrintColorModeEnum), help: "@PRT:ColorModeTplHelp" },
     // rozvržení (JSON) upravuje návrhář, ve formuláři se neukazuje
     layout: { edt: Edts.Notes, label: "@PRT:Layout" },
     ...DAT_FIELDS,
@@ -61,6 +62,21 @@ export const template = defineObject({
   form: [{ label: "@SYS:General", fields: ["code", "name", "docType", "paper", "language", "colorMode", "isDefault"] }],
   unique: [["code"]],
   defaultSort: { field: "docType", dir: "asc" },
+});
+
+/** Parametry tisku firmy: barevnost všech sestav (šablona ji může přepsat). */
+export const parameters = defineObject({
+  id: "prt.parameters",
+  table: "prt_parameters",
+  label: "@PRT:Parameters",
+  labelPlural: "@PRT:Parameters",
+  scope: "company",
+  fields: {
+    colorMode: { edt: enumEdt(PrintColorModeEnum), mandatory: true, default: "color", help: "@PRT:ColorModeHelp" },
+  },
+  titleField: "colorMode",
+  list: ["colorMode"],
+  form: [{ label: "@SYS:General", fields: ["colorMode"] }],
 });
 
 /** Výchozí šablony tisknutelných dokladů modulu (jen chybějící druh); `name` = přeložený název. */
@@ -119,15 +135,17 @@ export default defineModule({
   icon: "Print",
   dependsOn: ["sys"],
   enums: [PrintDocType, Paper, PrintColorModeEnum],
-  objects: [template],
+  objects: [template, parameters],
   menu: [
-    { label: "@PRT:Module", items: [{ href: "/print/designer", label: "@PRT:Designer" }, { object: "prt.template" }] },
+    { label: "@PRT:Module", items: [{ href: "/print/designer", label: "@PRT:Designer" }, { object: "prt.template" }, { object: "prt.parameters" }] },
   ],
   labels: {
     cs: {
       DocAdvance: "Zálohová faktura / daňový doklad k platbě",
       DocAgreement: "Smlouva (členství, předplatné)",
       ColorMode: "Barvy",
+      Parameters: "Parametry tisku",
+      ColorModeTplHelp: "Prázdné = podle Parametrů tisku (platí pro všechny sestavy firmy).",
       ColorColor: "Barevně",
       ColorGray: "Odstíny šedi",
       ColorBlack: "Černobíle",
@@ -299,6 +317,8 @@ export default defineModule({
       ColorColor: "Colour",
       ColorGray: "Greyscale",
       ColorBlack: "Black and white",
+      Parameters: "Print parameters",
+      ColorModeTplHelp: "Empty = as in Print parameters (applies to all company documents).",
       ColorModeHelp: "Greyscale and black and white convert text, line and fill colours and the logo — for black-and-white printers.",
       DocSchedule: "Payment schedule",
       DocProforma: "Proforma invoice",

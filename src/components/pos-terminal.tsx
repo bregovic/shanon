@@ -2289,15 +2289,11 @@ export function PosTerminal(p: {
             </DialogContent>
             <DialogActions>
               <Button icon={<Print24Regular />} onClick={() => orderDone && window.open(`/api/pdf/ar.order/${orderDone.orderId}`, "_blank")}>
-                {L.PrintOrder}
+                {L.PrintProforma}
               </Button>
-              {orderDone?.paid ? (
+              {orderDone?.paid && (
                 <Button icon={<Print24Regular />} onClick={() => orderDone && window.open(`/api/pdf/ar.advance/${orderDone.advanceId}`, "_blank")}>
                   {L.PrintAdvancePaid}
-                </Button>
-              ) : (
-                <Button icon={<Print24Regular />} onClick={() => orderDone && window.open(`/api/pdf/ar.order/${orderDone.orderId}?template=PROFORMA`, "_blank")}>
-                  {L.PrintProforma}
                 </Button>
               )}
               <Button appearance="primary" size="large" onClick={() => setOrderDone(null)}>
