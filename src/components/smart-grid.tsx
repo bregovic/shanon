@@ -41,7 +41,7 @@ import {
 import NextLink from "next/link";
 import { listAction } from "@/app/actions";
 import { useDragGuard } from "@/lib/use-drag-guard";
-import { displayValue, type FieldMeta } from "@/lib/meta";
+import { displayValue, type FieldMeta, refLink } from "@/lib/meta";
 
 type BadgeColor = "danger" | "warning" | "success" | "informative" | "brand" | "important" | "subtle";
 
@@ -561,6 +561,16 @@ export function SmartGrid({
                           >
                             {text}
                           </button>
+                        ) : c.linkHref && c.linkIdField && r[c.linkIdField] && text ? (
+                          // text jako odkaz (linkTo): číslo deníku → deník
+                          <NextLink
+                            href={refLink({ refHref: c.linkHref, refList: c.linkList }, String(r[c.linkIdField]))}
+                            className={s.link}
+                            onClick={(e) => e.stopPropagation()}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                          >
+                            {text}
+                          </NextLink>
                         ) : c.kind === "ref" && r[c.name] && text ? (
                           // proskok na odkazovaný záznam; klik neoznačí řádek
                           <NextLink

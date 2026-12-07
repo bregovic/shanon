@@ -22,6 +22,10 @@ export interface FieldMeta {
   refList?: boolean;
   /** odkaz na partnera (cíl s titleRef): v seznamu jen název, bez čísla */
   refNameOnly?: boolean;
+  /** text jako odkaz (`FieldDef.linkTo`): cesta seznamu cíle, otevírá se v seznamu, pole s id */
+  linkHref?: string;
+  linkList?: boolean;
+  linkIdField?: string;
   /** číslo se nesčítá v řádku Celkem */
   noTotal?: boolean;
   /** pole rozšíření (hodnota v record.ext) */

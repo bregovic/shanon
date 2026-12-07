@@ -119,6 +119,7 @@ export function RecordForm({
                   disabled={readOnly || f.readOnly}
                   onChange={onChange}
                   openLabel={openLabel}
+                  linkId={f.linkIdField ? String(values[f.linkIdField] ?? "") : undefined}
                 />
                 )}
               </div>
@@ -288,6 +289,7 @@ function FieldInput({
   disabled,
   onChange,
   openLabel,
+  linkId,
 }: {
   f: FieldMeta;
   where?: Record<string, string>;
@@ -297,9 +299,22 @@ function FieldInput({
   disabled: boolean;
   onChange: (name: string, value: unknown, title?: string) => void;
   openLabel: string;
+  /** id záznamu pro text jako odkaz (`linkTo`) */
+  linkId?: string;
 }) {
   const v = value === null || value === undefined ? "" : String(value);
   let control: React.ReactElement;
+  // text jako odkaz (linkTo): zamčené pole = odkaz na záznam podle id z jiného pole
+  if (disabled && f.linkHref && linkId && v)
+    return (
+      <Field label={f.label} hint={f.help}>
+        <div style={{ minHeight: 32, display: "flex", alignItems: "center" }}>
+          <NextLink href={refLink({ refHref: f.linkHref, refList: f.linkList }, linkId)} style={{ color: tokens.colorBrandForegroundLink, textDecoration: "none", fontWeight: 600 }}>
+            {v}
+          </NextLink>
+        </div>
+      </Field>
+    );
   switch (f.kind) {
     case "bool":
       return (

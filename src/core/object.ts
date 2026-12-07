@@ -31,6 +31,11 @@ export interface FieldDef {
   edt: Edt;
   /** pole typu uživatel: nabídnout všechny uživatele organizace; vybraný bez přístupu k firmě ho při uložení dostane (bez rolí) */
   allUsers?: boolean;
+  /**
+   * Text jako odkaz na záznam jiného objektu podle id v jiném poli (bez cizího klíče — odkazovaný záznam jde smazat),
+   * např. číslo deníku → deník: `{ object: "gl.journal", idField: "journalId" }`. Seznam i formulář ho ukážou jako odkaz.
+   */
+  linkTo?: { object: string; idField: string };
   /** odkaz ke sdílení: ve formuláři tlačítka Kopírovat a E-mail (předmět a text s {url}, {company}) */
   share?: ShareTexts & {
     /** texty podle hodnoty jiného pole (portál podle účelu); hodnota bez textů = výchozí */

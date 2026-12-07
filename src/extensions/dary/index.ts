@@ -99,7 +99,7 @@ const payment = defineObject({
     // vazby na deník a výpis bez cizího klíče: rozšíření nesmí bránit mazání v jádru (zmizelý řádek se uklidí)
     journalLineId: { edt: RecId("XDarJournalLine", "@XDAR:JournalLine"), mandatory: true, readOnly: true },
     journalId: { edt: RecId("XDarJournal", "@XDAR:Journal"), readOnly: true },
-    journalNum: { edt: defineEdt({ id: "XDarJournalNum", kind: "string", label: "@XDAR:Journal", maxLength: 20 }), readOnly: true },
+    journalNum: { edt: defineEdt({ id: "XDarJournalNum", kind: "string", label: "@XDAR:Journal", maxLength: 20 }), readOnly: true, linkTo: { object: "gl.journal", idField: "journalId" } },
     /** řádek výpisu = identita bankovní transakce (trvá i po zaúčtování deníku) */
     statementLineId: { edt: RecId("XDarStatementLine", "@XDAR:StatementLine"), readOnly: true },
     date: { edt: Edts.TransDate, readOnly: true },
