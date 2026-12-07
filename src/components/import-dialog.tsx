@@ -5,6 +5,7 @@
  * Importovat. Ukáže, jak se sloupce spárovaly, a chyby po řádcích.
  */
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Badge,
   Button,
@@ -64,6 +65,7 @@ export function ImportButton({
   dataQuery?: () => string;
 }) {
   const st = useStyles();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const file = files[0] ?? null;
@@ -88,6 +90,7 @@ export function ImportButton({
     // ISDOC: chyba souboru = přeskočen s upozorněním; jinak chyba blokuje Importovat jako u jednoho souboru
     if (files.length > 1) {
       const sum: ImportReport = { total: 0, created: 0, updated: 0, skipped: 0, columns: [], missing: [], errors: [], warnings: [], applied: false, files: [] };
+      let viaList: string | null = null;
       for (const [i, f] of files.entries()) {
         const fd = new FormData();
         fd.set("objectId", objectId);
@@ -106,6 +109,12 @@ export function ImportButton({
           continue;
         }
         const r = res.data;
+        // soubor zpracovala dávka jiného objektu (importVia): po všech souborech otevřít seznam dávek
+        if (r.open) {
+          sum.files!.push({ name: f.name, created: 0, updated: 0, errors: 0 });
+          viaList = r.open.replace(/\/[^/]+$/, "");
+          continue;
+        }
         sum.total += r.total;
         sum.created += r.created;
         sum.updated += r.updated;
@@ -116,6 +125,12 @@ export function ImportButton({
         for (const m of r.missing) if (!sum.missing.includes(m)) sum.missing.push(m);
         sum.files!.push({ name: f.name, created: r.created, updated: r.updated, errors: r.errors.length, map: r.mapName });
         if (r.applied) sum.applied = true;
+      }
+      if (viaList && !sum.errors.length) {
+        setBusy(false);
+        setOpen(false);
+        router.push(viaList);
+        return;
       }
       if (!dryRun && (isdoc || !sum.errors.length)) sum.applied = true;
       setBusy(false);
@@ -136,6 +151,12 @@ export function ImportButton({
     if (!res.ok) {
       setReport(null);
       setError(res.message);
+      return;
+    }
+    // dávka jiného objektu (importVia): otevřít ji — náhled řádků a Použít jsou tam
+    if (res.data.open) {
+      setOpen(false);
+      router.push(res.data.open);
       return;
     }
     setReport(res.data);

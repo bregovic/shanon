@@ -22,7 +22,7 @@ import { redirect } from "next/navigation";
 import { dependents, UserError, type RecordData } from "@/core/module";
 import { registry } from "@/registry";
 import { clearLoginLock, isAnyAdmin, login, logout, requireSession, setCompany } from "@/server/auth";
-import { countAllRecords, getObject, getRecord, inTenant, listRecords, objectActions, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
+import { countAllRecords, deleteRecord, getObject, getRecord, inTenant, listRecords, objectActions, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
 import { prisma, withTenant } from "@/server/db";
 import { addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
@@ -463,6 +463,21 @@ export async function importAction(form: FormData): Promise<ActionResult<ImportR
         const report = await importIssuedIsdoc(s.ctx, { name: file.name, data: buf }, form.get("dryRun") === "1", s.lang);
         if (report.applied) revalidatePath(objectHref(objectId));
         return { ok: true, data: report };
+      }
+    }
+    // import přes dávku jiného objektu (náhled + Použít v dávce): založit, načíst soubor, otevřít
+    const via = registry.objects.get(objectId)?.importVia;
+    if (via) {
+      const batch = await saveRecord(s.ctx, via.object, null, {});
+      try {
+        const out = await runAction(s.ctx, via.object, String(batch.id), via.action, undefined, { name: file.name, data: buf });
+        revalidatePath(objectHref(via.object));
+        const report: ImportReport = { total: 0, created: 0, updated: 0, skipped: 0, columns: [], missing: [], errors: [], warnings: [], applied: false, open: objectHref(via.object, String(batch.id)), message: (out && out.message) || undefined };
+        return { ok: true, data: report };
+      } catch (e) {
+        // nenačtený soubor: prázdná dávka nemá smysl
+        await deleteRecord(s.ctx, via.object, String(batch.id)).catch(() => undefined);
+        throw e;
       }
     }
     const table = await readTable(file.name, buf);

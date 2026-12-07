@@ -63,6 +63,8 @@ const OPEN = ["waiting", "review", "matched"];
 const DATA_FIELDS = ["externalId", "requestedAt", "docType", "kind", "personType", "firstName", "lastName", "donorName", "birthDate", "regNo", "street", "city", "zip", "country", "email", "bankAccount", "vs", "periodFrom", "periodTo", "giftDate", "expectedAmount", "currency", "frequency", "months", "showOnWeb", "showInReport", "showAmount"] as const;
 
 export const webRequest = defineObject({
+  // Import = export z webového formuláře přes dávku Import žádostí (náhled, Použít)
+  importVia: { object: "xdar.importBatch", action: "load" },
   id: "xdar.webRequest",
   table: "xdar_web_request",
   label: "@XDAR:WebRequest",
@@ -118,6 +120,8 @@ export const webRequest = defineObject({
 });
 
 export const request = defineObject({
+  // Import (export žádostí z webového formuláře): dávka Import žádostí s náhledem, pak Použít
+  importVia: { object: "xdar.importBatch", action: "load" },
   id: "xdar.request",
   table: "xdar_request",
   label: "@XDAR:Request",

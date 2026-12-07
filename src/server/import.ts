@@ -116,6 +116,10 @@ export interface ImportReport {
   /** neblokující: záznam se uloží (např. bez obrázku, který nebyl mezi soubory) */
   warnings: { row: number; column: string | null; message: string }[];
   applied: boolean;
+  /** import zpracovala dávka jiného objektu (`ObjectDef.importVia`): otevřít ji ke kontrole */
+  open?: string;
+  /** zpráva dávky (souhrn načtení) */
+  message?: string;
   /** mapování vybrané podle hlavičky souboru */
   mapName?: string;
   /** víc souborů najednou: výsledek po souborech */

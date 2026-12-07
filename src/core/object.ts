@@ -151,6 +151,11 @@ export interface ObjectDef {
    */
   importKey?: string[][];
   /**
+   * Soubor tlačítka Import nezpracuje obecný import, ale dávka jiného objektu: Import založí záznam `object`,
+   * spustí jeho akci `action` se souborem (načtení s náhledem) a otevře ho — např. žádosti o dar z exportu webu.
+   */
+  importVia?: { object: string; action: string };
+  /**
    * Přílohy ukazují i přílohy dokladu, ze kterého záznam vznikl (`sourceObject` + `sourceId`, odkaz na účetní doklad)
    * — jen ke čtení, uložené jednou u dokladu (daňová transakce, účetní doklad, řádek HK, saldo).
    */
