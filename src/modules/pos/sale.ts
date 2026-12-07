@@ -26,7 +26,7 @@ import { addressLine, orgOf } from "@/modules/org";
 import { closeBasket } from "./basket";
 import { ar } from "@/modules/ar";
 import { postInvoice } from "@/modules/tax/document";
-import { vatPayer } from "@/modules/tax/orders";
+import { advanceAccount, recordAdvancePayment, vatPayer } from "@/modules/tax/orders";
 import { czIban, spayd } from "@/core/print";
 
 const zero = BigInt(0);
@@ -219,6 +219,49 @@ export async function sellOnInvoice(data: DataApi, input: SaleInput): Promise<Re
   await postInvoice(data, data.companyId ?? null, ar.cfg, (await data.get("ar.invoice", String(inv.id)))!);
   if (input.basketId) await closeBasket(data, input.basketId, "paid", null);
   return (await data.get("ar.invoice", String(inv.id)))!;
+}
+
+/**
+ * Prodej na prodejní objednávku (pokladna v režimu objednávek): potvrzená objednávka odběratele s cenami s DPH
+ * (ceny a slevy jako na pokladně) a záloha na celou částku (VS, QR, párování banky). Hotově: záloha se uhradí
+ * do hotovosti pokladny (MD pokladna / D účet záloh, položka salda, daňový doklad k platbě); jinak čeká na úhradu.
+ * Faktura vznikne z objednávky běžně (uhrazená záloha se odečte). Účtenka nevzniká.
+ */
+export async function sellOnOrder(data: DataApi, input: SaleInput, opts: { cash: boolean; paymentMethodId?: string | null }): Promise<{ order: RecordData; advance: RecordData }> {
+  const customer = await customerOf(data, input.customerId);
+  if (!customer) throw new UserError("@POS:OrderCustomerHint");
+  const { reg, lines } = await quote(data, { ...input, payment: "invoice" });
+  if (lines.some((l) => "scale" in l && l.scale)) throw new UserError("@POS:WeighedNotOnInvoice");
+  const method = !opts.cash && opts.paymentMethodId ? await data.get("bank.paymentMethod", String(opts.paymentMethodId)).catch(() => null) : null;
+  const description = [String(reg.name), opts.cash ? null : method?.name ? String(method.name) : null].filter(Boolean).join(" · ").slice(0, 255);
+  const created = await data.create("ar.order", { customerId: customer.id, pricesInclTax: true, description });
+  const orderId = String(created.id);
+  for (const l of lines)
+    await data.create("ar.orderLine", { orderId, itemId: l.itemId, description: l.description, qty: l.qty, unitId: l.unitId, unitPrice: l.unitPrice, taxCodeId: l.taxCodeId, ...(l.revenueAccountId ? { revenueAccountId: l.revenueAccountId } : {}) });
+  await data.update("ar.order", orderId, { status: "confirmed" });
+  const order = (await data.get("ar.order", orderId))!;
+  const gross = toCents(order.amountGross ?? 0);
+  if (gross <= BigInt(0)) throw new UserError("@POS:EmptySale");
+  const created2 = await data.create("ar.advance", { customerId: customer.id, orderId, currencyId: order.currencyId ?? null, description, amount: order.amountGross });
+  const advanceId = String(created2.id);
+  if (opts.cash) {
+    const date = today();
+    const advAcc = await advanceAccount(data, "customer", advanceId);
+    const adv = (await data.get("ar.advance", advanceId))!;
+    const voucher = await postVoucher(data, {
+      date,
+      description: `${reg.code} · ${order.orderNum}`,
+      sourceObject: "ar.advance",
+      sourceId: advanceId,
+      lines: [
+        { accountId: String(reg.cashAccountId), amount: fromCents(gross), text: String(order.orderNum), viaSubledger: true },
+        { accountId: advAcc, amount: fromCents(-gross), text: String(order.orderNum), viaSubledger: true },
+      ],
+    });
+    await recordAdvancePayment(data, "customer", advanceId, { paidCur: gross, paidAcc: gross, voucherId: String(voucher.id), documentNum: String(order.orderNum), date, vs: adv.vs ?? null, currencyId: (order.currencyId as string) ?? null });
+  }
+  if (input.basketId) await closeBasket(data, input.basketId, "paid", null);
+  return { order, advance: (await data.get("ar.advance", advanceId))! };
 }
 
 /** Odběratel bez evidence → pole účtenky (oříznuté; prázdný = nic). */

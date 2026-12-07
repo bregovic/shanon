@@ -17,10 +17,12 @@ import {
   DialogContent,
   DialogSurface,
   DialogTitle,
+  Field,
   Input,
   type InputProps,
   MessageBar,
   MessageBarBody,
+  Select,
   Spinner,
   Tab,
   TabList,
@@ -63,6 +65,7 @@ import {
   posSellAction,
   posCustomersAction,
   posInvoiceAction,
+  posOrderAction,
   posMailAction,
   posShiftSummaryAction,
   posLockAction,
@@ -418,7 +421,9 @@ const PRINT_CSS = `@page { margin: 0; }
 }`;
 
 export function PosTerminal(p: {
-  register: { id: string; code: string; name: string; cashRounding: { unit: number; method: "nearest" | "up" | "down" } };
+  register: { id: string; code: string; name: string; cashRounding: { unit: number; method: "nearest" | "up" | "down" }; noCashCount?: boolean };
+  /** pokladna v režimu prodejních objednávek: Hotově / Prodejní objednávka (způsob platby) — obojí vytvoří objednávku */
+  orderMode?: { methods: { id: string; name: string }[] } | null;
   shift: { id: string; num: string } | null;
   items: PosItem[];
   groups: { id: string; name: string }[];
@@ -548,6 +553,8 @@ export function PosTerminal(p: {
   const [buyerDraft, setBuyerDraft] = useState<Buyer>(NO_BUYER);
   const [custRows, setCustRows] = useState<CustomerPick[]>([]);
   const [invoiceDone, setInvoiceDone] = useState<{ id: string; invoiceNum: string; amount: string; dueDate: string; email: string } | null>(null);
+  const [orderDone, setOrderDone] = useState<{ orderId: string; orderNum: string; advanceId: string; amount: string; paid: boolean; email: string } | null>(null);
+  const [orderMethod, setOrderMethod] = useState<string>(p.orderMode?.methods[0]?.id ?? "");
   // odeslání dokladu e-mailem (účtenka / faktura)
   const [mailTo, setMailTo] = useState("");
   const [mailState, setMailState] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1386,6 +1393,33 @@ export function PosTerminal(p: {
       freeStash.current = [];
     } else setLines([]);
   };
+  /** Pokladna v režimu objednávek: objednávka + záloha (hotově zaplacená, jinak k úhradě zvoleným způsobem). */
+  const payOnOrder = async (cash: boolean) => {
+    if (!customer) return setError(L.OrderCustomerHint);
+    if (scalePending(vState)) return setError(L.ScalePending);
+    setBusy(true);
+    setError(undefined);
+    const res = await safe(
+      posOrderAction(
+        { registerId: p.register.id, payment: "invoice", customerId: customer.id, basketId: active?.id ?? null, lines: saleLines() },
+        { cash, paymentMethodId: cash ? null : orderMethod || null },
+      ),
+    );
+    setBusy(false);
+    if (!res.ok) return setError(res.message);
+    setMailTo(res.data.email || customer.email || "");
+    setMailState(null);
+    setOrderDone(res.data);
+    setCustomer(null);
+    if (active) {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      dirty.current = false;
+      setBaskets((bs) => bs.filter((b) => b.id !== active.id));
+      setActive(null);
+      loadLines(freeStash.current);
+      freeStash.current = [];
+    } else setLines([]);
+  };
   const findCustomers = async (q: string) => {
     setCustQ(q);
     const r = await safe(posCustomersAction(q));
@@ -1634,8 +1668,12 @@ export function PosTerminal(p: {
       {!shift && p.template !== "boxes" ? (
         <div className={st.openBox}>
           <p>{L.ShiftClosedInfo}</p>
-          <TapInput value={opening} onChange={(_, d) => setOpening(d.value)} inputMode="decimal" contentAfter="Kč" aria-label={L.OpeningCash} placeholder={L.OpeningCash} size="large" />
-          <Numpad st={st} set={setOpening} />
+          {!p.register.noCashCount && (
+            <>
+              <TapInput value={opening} onChange={(_, d) => setOpening(d.value)} inputMode="decimal" contentAfter="Kč" aria-label={L.OpeningCash} placeholder={L.OpeningCash} size="large" />
+              <Numpad st={st} set={setOpening} />
+            </>
+          )}
           <Button appearance="primary" size="large" disabled={busy} onClick={openShift}>
             {L.OpenShift}
           </Button>
@@ -1843,6 +1881,32 @@ export function PosTerminal(p: {
                   </Button>
                 </>
               ) : (
+                p.orderMode ? (
+                <>
+                  {/* režim objednávek: obě tlačítka vytvoří prodejní objednávku se zálohou */}
+                  <div className={st.pay}>
+                    <Button appearance="primary" className={st.payBtn} icon={<Money24Regular />} disabled={!lines.length || busy || !customer} onClick={() => void payOnOrder(true)}>
+                      {L.OrderCash}
+                    </Button>
+                    <Button className={st.payBtn} icon={<DocumentText24Regular />} disabled={!lines.length || busy || !customer} onClick={() => void payOnOrder(false)}>
+                      {L.OrderOnly}
+                    </Button>
+                  </div>
+                  {p.orderMode.methods.length > 0 && (
+                    <Field label={L.OrderMethod} style={{ marginTop: 8 }}>
+                      <Select value={orderMethod} onChange={(_, d) => setOrderMethod(d.value)}>
+                        {p.orderMode.methods.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  )}
+                  {!customer && lines.length > 0 && <div style={{ marginTop: 6, color: tokens.colorNeutralForeground3 }}>{L.OrderCustomerHint}</div>}
+                  {error && !payDlg && <div style={{ color: "var(--colorPaletteRedForeground1)", marginTop: 6 }}>{error}</div>}
+                </>
+                ) : (
                 <>
               <div className={st.pay}>
                 <Button appearance="primary" className={st.payBtn} icon={<Money24Regular />} disabled={!lines.length} onClick={() => startPay("cash")}>
@@ -1863,6 +1927,7 @@ export function PosTerminal(p: {
               )}
               {error && customer && !payDlg && <div style={{ color: "var(--colorPaletteRedForeground1)", marginTop: 6 }}>{error}</div>}
                 </>
+                )
               )}
             </div>
           </aside>
@@ -2205,6 +2270,44 @@ export function PosTerminal(p: {
         </DialogSurface>
       </Dialog>
 
+      {/* objednávka z pokladny v režimu objednávek */}
+      <Dialog open={!!orderDone} onOpenChange={(_, d) => !d.open && setOrderDone(null)}>
+        <DialogSurface>
+          <DialogBody>
+            <DialogTitle>
+              {L.OrderCreated} {orderDone?.orderNum}
+            </DialogTitle>
+            <DialogContent>
+              {orderDone && (
+                <div className={st.sumGrid}>
+                  <span>{L.Total}</span>
+                  <strong>{fmt(orderDone.amount)}</strong>
+                  <span>{orderDone.paid ? L.OrderPaidCash : L.OrderToPay}</span>
+                  <strong>{orderDone.paid ? fmt(0) : fmt(orderDone.amount)}</strong>
+                </div>
+              )}
+            </DialogContent>
+            <DialogActions>
+              <Button icon={<Print24Regular />} onClick={() => orderDone && window.open(`/api/pdf/ar.order/${orderDone.orderId}`, "_blank")}>
+                {L.PrintOrder}
+              </Button>
+              {orderDone?.paid ? (
+                <Button icon={<Print24Regular />} onClick={() => orderDone && window.open(`/api/pdf/ar.advance/${orderDone.advanceId}`, "_blank")}>
+                  {L.PrintAdvancePaid}
+                </Button>
+              ) : (
+                <Button icon={<Print24Regular />} onClick={() => orderDone && window.open(`/api/pdf/ar.order/${orderDone.orderId}?template=PROFORMA`, "_blank")}>
+                  {L.PrintProforma}
+                </Button>
+              )}
+              <Button appearance="primary" size="large" onClick={() => setOrderDone(null)}>
+                {L.NewSale}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
+
       {/* uzávěrka */}
       <Dialog open={!!summary} onOpenChange={(_, d) => !d.open && !busy && setSummary(null)}>
         <DialogSurface>
@@ -2233,10 +2336,14 @@ export function PosTerminal(p: {
                   ) : null}
                   <span>{L.Rounding}</span>
                   <span>{fmt(summary.rounding)}</span>
-                  <span>{L.OpeningCash}</span>
-                  <span>{fmt(summary.openingCash)}</span>
-                  <span>{L.ExpectedCash}</span>
-                  <strong>{fmt(summary.expectedCash)}</strong>
+                  {!p.register.noCashCount && (
+                    <>
+                      <span>{L.OpeningCash}</span>
+                      <span>{fmt(summary.openingCash)}</span>
+                      <span>{L.ExpectedCash}</span>
+                      <strong>{fmt(summary.expectedCash)}</strong>
+                    </>
+                  )}
                   {Number(summary.drawerOpens) ? (
                     <>
                       <span>{L.DrawerOpenCount}</span>

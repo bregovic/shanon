@@ -4425,6 +4425,8 @@ model PosRegister {
   printerConnId    String?  @map("printer_conn_id") @db.Uuid
   stationPrinterId String?  @map("station_printer_id") @db.Uuid
   itemSetId        String?  @map("item_set_id") @db.Uuid
+  saleMode         String   @default("receipt") @map("sale_mode") @db.VarChar(40)
+  noCashCount      Boolean  @default(false) @map("no_cash_count")
   ext              Json     @default("{}")
   version          Int      @default(1)
   createdAt        DateTime @default(now()) @map("created_at")

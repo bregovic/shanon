@@ -457,7 +457,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     },
     titleField: "orderNum",
     titleRef: partnerId,
-    list: ["orderNum", "externalRef", partnerId, "orderDate", "deliveryDate", "currencyId", "amountNet", "taxAmount", "amountGross", "status", "invoiceId"],
+    list: ["orderNum", "externalRef", partnerId, "description", "orderDate", "deliveryDate", "currencyId", "amountNet", "taxAmount", "amountGross", "status", "invoiceId"],
     form: [
       { label: "@TAX:Header", fields: ["orderNum", "externalRef", partnerId, "description", "agreementId"] },
       { label: "@TAX:Dates", fields: ["orderDate", "deliveryDate", "warehouseId", "currencyId", "taxGroupId", ...(sp.side === 1 ? ["pricesInclTax"] : []), "docLanguage"] },

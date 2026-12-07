@@ -34,7 +34,7 @@ import { runReport } from "@/server/report";
 import { sendShowcaseInvites, type InviteResult } from "@/server/showcase-invite";
 import { can } from "@/core/security";
 import { fromCents, toCents } from "@/core/money";
-import { openShiftOf, quote, receiptOfClient, receiptPrint, sell, sellOnInvoice, shiftTotals, type ReceiptPrint, type SaleInput, type ScaleLine } from "@/modules/pos/sale";
+import { openShiftOf, quote, receiptOfClient, receiptPrint, sell, sellOnInvoice, sellOnOrder, shiftTotals, type ReceiptPrint, type SaleInput, type ScaleLine } from "@/modules/pos/sale";
 import { canDeleteReceipt, rewriteReceipt, stornoReceipt } from "@/modules/pos/receipt-fix";
 import { sendDocumentNow } from "@/server/mail";
 import { disableCompanyModules, enableCompanyModules } from "@/server/modules";
@@ -662,6 +662,37 @@ export async function posInvoiceAction(input: SaleInput): Promise<ActionResult<{
       const c = await api.get("ar.customer", String(inv.customerId));
       const subj = c?.subjectId ? await api.get("gab.subject", String(c.subjectId)) : null;
       return { id: String(inv.id), invoiceNum: String(inv.invoiceNum), amount: String(inv.amountGross), dueDate: String(inv.dueDate ?? "").slice(0, 10), email: (await partnerEmails(api, c, subj, "forInvoices")).join(", ") };
+    });
+    return { ok: true, data };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Pokladna v režimu objednávek: objednávka + záloha (hotově zaplacená do pokladny, jinak k úhradě zvoleným způsobem). */
+export async function posOrderAction(
+  input: SaleInput,
+  opts: { cash: boolean; paymentMethodId?: string | null },
+): Promise<ActionResult<{ orderId: string; orderNum: string; advanceId: string; amount: string; paid: boolean; email: string }>> {
+  const s = await requireSession();
+  try {
+    assertCan(s.ctx.perms, "pos.receipt", "write");
+    assertCan(s.ctx.perms, "ar.order", "write");
+    const sale = { ...saleInput(input), payment: "invoice" as const };
+    const data = await inTenant(s.ctx, async (sess) => {
+      const api = sess.sys().api();
+      if (s.ctx.modules.has("int")) sale.verifiedScale = await verifiedScaleOf(api, sale.registerId);
+      const { order, advance } = await sellOnOrder(api, sale, { cash: !!opts?.cash, paymentMethodId: opts?.paymentMethodId ? String(opts.paymentMethodId) : null });
+      const c = await api.get("ar.customer", String(order.customerId));
+      const subj = c?.subjectId ? await api.get("gab.subject", String(c.subjectId)) : null;
+      return {
+        orderId: String(order.id),
+        orderNum: String(order.orderNum),
+        advanceId: String(advance.id),
+        amount: String(order.amountGross),
+        paid: advance.status === "paid",
+        email: (await partnerEmails(api, c, subj, "forInvoices")).join(", "),
+      };
     });
     return { ok: true, data };
   } catch (e) {

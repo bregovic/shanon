@@ -5,6 +5,7 @@
 import { devicePaperRoll, resolvePrintTarget } from "@/modules/int/print-rules";
 import { fromCents, percentOf, toCents, toScaled } from "@/core/money";
 import { vatPayer } from "@/modules/tax/orders";
+import { paymentDaysOf } from "@/modules/tax/payment-terms";
 import { expandTaxLines, splitTax, taxParts } from "@/modules/tax/composite";
 import { scheduleRows } from "@/modules/tax/agreements";
 import { partnerTaxGroup, taxCodeFor } from "@/modules/tax/tax-groups";
@@ -148,24 +149,14 @@ export async function paymentQr(data: DataApi, p: Parameters<typeof spayd>[0]): 
 // Faktura vydaná
 // ---------------------------------------------------------------------------
 
-async function invoiceDataset(data: DataApi, companyId: string | null, id: string) {
-  const inv = await data.get("ar.invoice", id);
-  if (!inv) throw new Error("not found");
-  const company = await companyData(data, companyId, (inv.currencyId as string) ?? null, (inv.bankAccountId as string) ?? null);
-  const cust = await data.get("ar.customer", String(inv.customerId));
-  // způsob úhrady: platební metoda faktury (převodem / hotově / kartou), jinak převodem
-  const method = inv.paymentMethodId ? await data.get("bank.paymentMethod", String(inv.paymentMethodId)).catch(() => null) : null;
-  const paymentMethod = method?.kind === "cash" ? "hotově" : method?.kind === "card" ? "kartou" : method?.code === "QR" ? "převodem (QR)" : "převodem";
-  const subj = cust ? await data.get("gab.subject", String(cust.subjectId)) : null;
-  const [addr] = subj ? await data.find("gab.address", { subjectId: subj.id }, { take: 1 }) : [];
-  const cur = inv.currencyId ? await data.get("sys.currency", String(inv.currencyId)) : null;
-  const currency = String(cur?.code ?? "CZK");
-  // pořadí jako při zadání
-  const lines = await data.find("ar.invoiceLine", { invoiceId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
+/**
+ * Řádky dokladu k tisku (faktura, proforma objednávky): jednotka, sazba, základ / DPH / celkem a rekapitulace DPH.
+ * Dělený kód DPH: řádek zůstane jeden, do rekapitulace jdou jeho části podle sazeb.
+ */
+async function docLines(data: DataApi, lines: RecordData[], pricesInclTax: boolean) {
   const vat = new Map<string, { base: bigint; tax: bigint }>();
   const out: RecordData[] = [];
-  // dělený kód DPH: řádek zůstane jeden, do rekapitulace jdou jeho části podle sazeb
-  const split = new Map((await expandTaxLines(data, lines, !!inv.pricesInclTax)).map((x) => [x.line, x.parts]));
+  const split = new Map((await expandTaxLines(data, lines, pricesInclTax)).map((x) => [x.line, x.parts]));
   const addVat = (rate: string, base: bigint, tax: bigint) => {
     const v = vat.get(rate) ?? { base: zero, tax: zero };
     v.base += base;
@@ -183,9 +174,27 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
     else addVat(rate, net, tax);
     // ceny včetně DPH: na daňovém dokladu jednotková cena bez daně (§ 29) = základ řádku / množství
     const q = toScaled(l.qty ?? 1, 4);
-    const unitPrice = inv.pricesInclTax && q > zero ? fromCents((net * BigInt(10000) + q / BigInt(2)) / q) : l.unitPrice;
+    const unitPrice = pricesInclTax && q > zero ? fromCents((net * BigInt(10000) + q / BigInt(2)) / q) : l.unitPrice;
     out.push({ description: l.description ?? "", qty: l.qty, unit: unit?.code ?? "", unitPrice, rate, net: fromCents(net), tax: fromCents(tax), gross: fromCents(net + tax) });
   }
+  return { out, vat };
+}
+
+async function invoiceDataset(data: DataApi, companyId: string | null, id: string) {
+  const inv = await data.get("ar.invoice", id);
+  if (!inv) throw new Error("not found");
+  const company = await companyData(data, companyId, (inv.currencyId as string) ?? null, (inv.bankAccountId as string) ?? null);
+  const cust = await data.get("ar.customer", String(inv.customerId));
+  // způsob úhrady: platební metoda faktury (převodem / hotově / kartou), jinak převodem
+  const method = inv.paymentMethodId ? await data.get("bank.paymentMethod", String(inv.paymentMethodId)).catch(() => null) : null;
+  const paymentMethod = method?.kind === "cash" ? "hotově" : method?.kind === "card" ? "kartou" : method?.code === "QR" ? "převodem (QR)" : "převodem";
+  const subj = cust ? await data.get("gab.subject", String(cust.subjectId)) : null;
+  const [addr] = subj ? await data.find("gab.address", { subjectId: subj.id }, { take: 1 }) : [];
+  const cur = inv.currencyId ? await data.get("sys.currency", String(inv.currencyId)) : null;
+  const currency = String(cur?.code ?? "CZK");
+  // pořadí jako při zadání
+  const lines = await data.find("ar.invoiceLine", { invoiceId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
+  const { out, vat } = await docLines(data, lines, !!inv.pricesInclTax);
   const due = toCents(inv.amountGross ?? 0) - toCents(inv.paidAmount ?? 0);
   // faktura v cizí měně: DPH a celkem v Kč kurzem ČNB k DUZP (§ 29 ZDPH), jako při zaúčtování
   const baseCur = await accountingCurrencyId(data, companyId);
@@ -1156,6 +1165,132 @@ export const advancePrintable: PrintableDef = {
   lineFields: invoicePrintable.lineFields,
   dataset: advanceDataset,
   defaultLayout: advanceLayout,
+};
+
+// ---------------------------------------------------------------------------
+// Proforma faktura k prodejní objednávce (výzva k platbě, nejde o daňový doklad)
+// ---------------------------------------------------------------------------
+
+async function orderDataset(data: DataApi, companyId: string | null, id: string) {
+  const ord = await data.get("ar.order", id);
+  if (!ord) throw new Error("not found");
+  const cust = await data.get("ar.customer", String(ord.customerId));
+  const group = cust?.groupId ? await data.get("ar.group", String(cust.groupId)).catch(() => null) : null;
+  const company = await companyData(data, companyId, (ord.currencyId as string) ?? null, (cust?.bankAccountId as string) ?? null);
+  const method = cust?.paymentMethodId ? await data.get("bank.paymentMethod", String(cust.paymentMethodId)).catch(() => null) : null;
+  const paymentMethod = method?.kind === "cash" ? "hotově" : method?.kind === "card" ? "kartou" : "převodem";
+  const subj = cust ? await data.get("gab.subject", String(cust.subjectId)) : null;
+  const [addr] = subj ? await data.find("gab.address", { subjectId: subj.id }, { take: 1 }) : [];
+  const cur = ord.currencyId ? await data.get("sys.currency", String(ord.currencyId)) : null;
+  const currency = String(cur?.code ?? "CZK");
+  const lines = await data.find("ar.orderLine", { orderId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
+  const { out, vat } = await docLines(data, lines, !!ord.pricesInclTax);
+  // splatnost podle platebních podmínek odběratele (skupiny) od data tisku
+  const today = new Date().toISOString().slice(0, 10);
+  const days = await paymentDaysOf(data, cust, group);
+  const dueDate = new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
+  // otevřená záloha objednávky: VS a zbývající částka zálohy (banka páruje úhradu podle VS zálohy)
+  const [adv] = await data.find("ar.advance", { orderId: id, status: { not: "cancelled" } }, { take: 1, orderBy: { createdAt: "desc" } });
+  const vs = String(adv?.vs ?? String(ord.orderNum).replace(/\D/g, ""));
+  const gross = toCents(ord.amountGross ?? 0);
+  const due = adv ? toCents(adv.amount) - toCents(adv.paidAmount) : gross;
+  const baseCur = await accountingCurrencyId(data, companyId);
+  const foreign = !!ord.currencyId && ord.currencyId !== baseCur;
+  const by = (await data.createdBy?.("ar.order", id).catch(() => null)) ?? null;
+  const issuedBy = by ? ((await data.userName?.(by).catch(() => null)) ?? "") : "";
+  return {
+    company,
+    doc: {
+      title: "PROFORMA FAKTURA",
+      subtitle: `k objednávce č. ${ord.orderNum} – nejde o daňový doklad`,
+      number: ord.orderNum,
+      date: today,
+      orderDate: ord.orderDate,
+      deliveryDate: ord.deliveryDate ?? "",
+      orderDescription: ord.description ? String(ord.description) : "",
+      taxDate: "",
+      dueDate,
+      vs,
+      description: ord.description ? String(ord.description) : "Nejde o daňový doklad. Daňový doklad vystavíme po přijetí platby.",
+      currency,
+      currencySymbol: currency === "CZK" ? "Kč" : currency,
+      paymentMethod,
+      rounding: "0.00",
+      fx: "",
+      foreign: foreign ? "1" : "",
+      domestic: foreign ? "" : "1",
+      issuedBy,
+      net: ord.amountNet,
+      tax: ord.taxAmount,
+      gross: ord.amountGross,
+      paid: fromCents(gross - due),
+      due: fromCents(due),
+    },
+    partner: {
+      number: cust?.accountNum ?? "",
+      name: subj?.name ?? "",
+      regNo: subj?.regNo ?? "",
+      vatId: subj?.vatId ?? "",
+      address: addr ? [addr.street, [addr.zipCode, addr.city].filter(Boolean).join(" "), addr.country !== "CZ" ? addr.country : null].filter(Boolean).join(", ") : "",
+    },
+    lines: out,
+    vat: [...vat].map(([rate, v]) => ({ rate, base: fromCents(v.base), tax: fromCents(v.tax), gross: fromCents(v.base + v.tax) })),
+    qr: company.iban && due > zero ? await paymentQr(data, { iban: company.iban, amount: fromCents(due), currency, vs, date: dueDate, message: `Objednávka ${ord.orderNum}` }) : "",
+  };
+}
+
+/** Proforma = faktura s nadpisem „PROFORMA FAKTURA“, místo DUZP datum objednávky. */
+function proformaLayout(): PrintLayout {
+  const l = invoiceLayout();
+  const set = (id: string, text: string) => {
+    const e = l.elements.find((x) => x.id === id);
+    if (e) e.text = text;
+  };
+  set("title", "PROFORMA FAKTURA");
+  set("k2h", "DATUM OBJEDNÁVKY");
+  set("k2", "{doc.orderDate:date}");
+  l.elements.push(T("sub", 105, 27, 90, 5, "k objednávce č. {doc.number} – nejde o daňový doklad", { size: 8, align: "right", color: MUTED }));
+  return l;
+}
+
+/** Objednávka (potvrzení): bez platebních údajů a QR, místo splatnosti datum dodání. */
+function orderLayout(): PrintLayout {
+  const l = invoiceLayout();
+  const drop = new Set(["payBox", "payH", "pay", "iban", "bankN", "ibanF", "swiftF", "vsH", "vs", "qr", "qrT", "k4h", "k4", "rnd", "fxH", "fx"]);
+  l.elements = l.elements.filter((e) => !drop.has(e.id));
+  const set = (id: string, text: string) => {
+    const e = l.elements.find((x) => x.id === id);
+    if (e) e.text = text;
+  };
+  set("title", "OBJEDNÁVKA");
+  set("k1h", "DATUM OBJEDNÁVKY");
+  set("k1", "{doc.orderDate:date}");
+  set("k2h", "DATUM DODÁNÍ");
+  set("k2", "{doc.deliveryDate:date}");
+  set("k3h", "VYSTAVENO");
+  set("k3", "{doc.date:date}");
+  set("totH", "CELKEM");
+  set("tot", "{doc.gross:money} {doc.currencySymbol}");
+  set("desc", "{doc.orderDescription}");
+  return l;
+}
+
+export const orderPrintable: PrintableDef = {
+  id: "ar.order",
+  label: "@PRT:DocOrder",
+  defaultPaper: "a4",
+  numberField: "orderNum",
+  fields: [
+    ...invoicePrintable.fields,
+    { path: "doc.subtitle", label: "@PRT:DocTitle" },
+    { path: "doc.orderDate", label: "@PRT:OrderDate", format: "date" },
+    { path: "doc.deliveryDate", label: "@PRT:DeliveryDate", format: "date" },
+    { path: "doc.orderDescription", label: "@PRT:Description" },
+  ],
+  lineFields: invoicePrintable.lineFields,
+  dataset: orderDataset,
+  defaultLayout: orderLayout,
+  extraTemplates: [{ code: "PROFORMA", name: "@PRT:DocProforma", layout: proformaLayout }],
 };
 
 // ---------------------------------------------------------------------------

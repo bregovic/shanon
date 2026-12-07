@@ -120,7 +120,14 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
     const liveOnTest = Object.values(conns).filter((c) => liveOnTestActive(c)).map((c) => String(c!.code));
     // zákaznická obrazovka (portál) této pokladny: kasa posílá, co se markuje
     const display = s.ctx.modules.has("int") ? (await api.find("int.portal", { purpose: "display", registerId: id, active: true }, { take: 1 }).catch(() => [])).length > 0 : false;
-    return { display, itemSet, items, groups, units, rates, offline, shift, conns, station, eetPending, promo, categories, top, rounding, baskets, receiptLayout, boxPick, boxes, liveOnTest };
+    // pokladna v režimu objednávek: způsoby platby objednávky (bez hotovosti — ta má vlastní tlačítko)
+    const orderMethods =
+      reg.saleMode === "order" && s.ctx.modules.has("bank")
+        ? (await api.find("bank.paymentMethod", {}, { take: 50, orderBy: { code: "asc" } }).catch(() => []))
+            .filter((m) => m.kind !== "cash")
+            .map((m) => ({ id: String(m.id), name: String(m.name ?? m.code) }))
+        : [];
+    return { orderMethods, display, itemSet, items, groups, units, rates, offline, shift, conns, station, eetPending, promo, categories, top, rounding, baskets, receiptLayout, boxPick, boxes, liveOnTest };
   });
   const used = new Set(data.items.map((i) => String(i.groupId)));
   // texty terminálu = všechny labely modulu POS
@@ -131,7 +138,8 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
       boxPick={data.boxPick as "both" | "qr" | "list"}
       template={(["till", "boxes"].includes(String(reg.template)) ? reg.template : "counter") as "counter"}
       boxes={data.boxes}
-      register={{ id, code: String(reg.code), name: String(reg.name), cashRounding: { unit: Number(data.rounding.cashUnit), method: data.rounding.cashMethod } }}
+      register={{ id, code: String(reg.code), name: String(reg.name), cashRounding: { unit: Number(data.rounding.cashUnit), method: data.rounding.cashMethod }, noCashCount: !!reg.noCashCount }}
+      orderMode={reg.saleMode === "order" ? { methods: data.orderMethods } : null}
       shift={data.shift ? { id: String(data.shift.id), num: String(data.shift.shiftNum) } : null}
       items={data.items
         .filter((i) => i.priceGross !== null)

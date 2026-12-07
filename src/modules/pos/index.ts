@@ -12,6 +12,16 @@ import { defineModule, type DataApi } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { postingAccount } from "@/modules/gl/setup";
 
+/** Typ práce s pokladnou: účtenky, nebo prodejní objednávky (hotově zaplacená záloha / objednávka k úhradě). */
+export const PosSaleMode = defineEnum({
+  id: "PosSaleMode",
+  label: "@POS:SaleMode",
+  values: [
+    { value: "receipt", label: "@POS:SaleReceipt" },
+    { value: "order", label: "@POS:SaleOrder" },
+  ],
+});
+
 export const PosTemplate = defineEnum({
   id: "PosTemplate",
   label: "@POS:Template",
@@ -109,11 +119,13 @@ export const register = defineObject({
     stationPrinterId: { edt: refEdt("int.devicePrinter", "@POS:StationPrinter"), optionalRef: true, help: "@POS:StationPrinterHelp" },
     /** zboží na první záložce kasy (hledání najde vždy všechno) */
     itemSetId: { edt: refEdt("pos.itemSet", "@POS:ItemSet"), help: "@POS:ItemSetHelp" },
+    saleMode: { edt: enumEdt(PosSaleMode), mandatory: true, default: "receipt", help: "@POS:SaleModeHelp" },
+    noCashCount: { edt: Edts.NoYes, label: "@POS:NoCashCount", help: "@POS:NoCashCountHelp" },
   },
   titleField: "code",
   list: ["code", "name", "template", "cashAccountId", "cardAccountId", "blocked"],
   form: [
-    { label: "@SYS:General", fields: ["code", "name", "template", "boxPick", "itemSetId", "warehouseId", "receiptFooter", "promoQrUrl", "promoQrText", "pin", "blocked"] },
+    { label: "@SYS:General", fields: ["code", "name", "template", "saleMode", "noCashCount", "boxPick", "itemSetId", "warehouseId", "receiptFooter", "promoQrUrl", "promoQrText", "pin", "blocked"] },
     { label: "@GL:Posting", fields: ["cashAccountId", "cardAccountId", "qrBankAccountId"] },
     { label: "@POS:Devices", fields: ["scaleConnId", "stationPrinterId", "printerConnId"] },
   ],
@@ -451,7 +463,7 @@ export default defineModule({
   description: "@POS:ModuleDesc",
   icon: "Cart",
   dependsOn: ["inv", "gl", "tax", "prt"],
-  enums: [PosTemplate, PosBoxPick, PaymentMethod, ReceiptPayStatus, ShiftStatus, EetStatus, BasketStatus],
+  enums: [PosTemplate, PosSaleMode, PosBoxPick, PaymentMethod, ReceiptPayStatus, ShiftStatus, EetStatus, BasketStatus],
   objects: [register, itemSet, itemSetLine, shift, drawerOpen, receipt, receiptLine, box, basket, basketLine],
   menu: [
     { label: "@POS:Module", items: [{ href: "/kasa", label: "@POS:Terminal" }, { object: "pos.receipt" }, { object: "pos.shift" }, { object: "pos.drawerOpen" }, { object: "pos.basket" }] },
@@ -702,6 +714,22 @@ export default defineModule({
       NoRegister: "Žádná pokladna. Založte ji v Pokladna → Nastavení → Pokladny.",
       NoItems: "Žádné položky k prodeji. Naimportujte je v Položky → Položky.",
       OpenShift: "Otevřít směnu",
+      SaleMode: "Typ práce s pokladnou",
+      SaleReceipt: "Účtenky",
+      SaleOrder: "Prodejní objednávky",
+      SaleModeHelp: "Prodejní objednávky: každý prodej vytvoří objednávku odběratele se zálohou. Hotově = záloha zaplacená do pokladny, Prodejní objednávka = záloha k úhradě zvoleným způsobem.",
+      NoCashCount: "Bez počáteční a konečné hotovosti",
+      NoCashCountHelp: "Směna se otevírá i uzavírá bez zadání a kontroly hotovosti v pokladně.",
+      OrderCash: "Hotově",
+      OrderOnly: "Prodejní objednávka",
+      OrderMethod: "Způsob platby",
+      OrderCustomerHint: "Pro prodejní objednávku vyberte odběratele.",
+      OrderCreated: "Vytvořena objednávka",
+      OrderPaidCash: "Zaplaceno hotově",
+      OrderToPay: "K úhradě",
+      PrintOrder: "Tisk objednávky",
+      PrintProforma: "Tisk proformy",
+      PrintAdvancePaid: "Doklad o přijetí platby",
       ShiftClosedInfo: "Směna je zavřená. Zadejte počáteční hotovost a otevřete ji.",
       Search: "Hledat zboží (název, kód, EAN) — stačí začít psát",
       Top: "Nejčastější",
@@ -1030,6 +1058,22 @@ export default defineModule({
       NoRegister: "No register. Create one in Point of sale → Setup → Registers.",
       NoItems: "No items for sale. Import them in Products → Items.",
       OpenShift: "Open shift",
+      SaleMode: "Register mode",
+      SaleReceipt: "Receipts",
+      SaleOrder: "Sales orders",
+      SaleModeHelp: "Sales orders: every sale creates a customer order with an advance. Cash = advance paid into the register, Sales order = advance to be paid by the selected method.",
+      NoCashCount: "No opening and closing cash",
+      NoCashCountHelp: "The shift opens and closes without entering and checking cash in the drawer.",
+      OrderCash: "Cash",
+      OrderOnly: "Sales order",
+      OrderMethod: "Payment method",
+      OrderCustomerHint: "Select a customer for a sales order.",
+      OrderCreated: "Order created",
+      OrderPaidCash: "Paid in cash",
+      OrderToPay: "To pay",
+      PrintOrder: "Print order",
+      PrintProforma: "Print proforma",
+      PrintAdvancePaid: "Payment receipt",
       ShiftClosedInfo: "The shift is closed. Enter the opening cash and open it.",
       Search: "Search items (name, code, EAN) — just start typing",
       Top: "Most sold",
