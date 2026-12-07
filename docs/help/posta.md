@@ -64,6 +64,10 @@ Se zapnutým [Testovacím prostředím](/int/test-env) jde pošta přes **TEST-M
 uživatel** (předmět začíná `[TEST]`, nahoře je, komu byla určena), zákazník nic. Na dokladu je pak *Odesláno na:
 vaše adresa (test místo …)*.
 
+Totéž platí na **testovacím serveru** pro ostrou poštu (Systémová pošta, vlastní SMTP): koncept e-mailu nahoře upozorní, že
+zpráva nepůjde příjemci, ale vám. Skutečným příjemcům jde pošta až po zapnutí **Povolit ostrý provoz na testovacím serveru**
+u napojení pošty (Integrace → Napojení) — pak má přednost i před TEST-MAIL a koncept upozorní, že zpráva odejde naostro.
+
 ## Na co si dát pozor
 
 - U zálohy po přijetí platby se posílá daňový doklad k platbě.

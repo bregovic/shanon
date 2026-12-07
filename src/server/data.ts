@@ -24,6 +24,7 @@ import {
   type EventContext,
   type ObjectHandlers,
   type RecordData,
+  type RecordNotice,
   type ValidationErrors,
 } from "@/core/module";
 import { coerce, missingMandatory, normalizeRecord } from "@/core/validate";
@@ -1129,6 +1130,21 @@ export const countAllRecords = (tenantId: string, objectId: string, client?: Pri
 
 export const listRecords = (ctx: Ctx, objectId: string, p: ListParams, client?: PrismaClient) =>
   inTenant(ctx, (s) => s.list(objectId, p), client);
+
+/** Upozornění nad detailem záznamu z obsluh objektu (`ObjectHandlers.notice`); chyba obsluhy = bez upozornění. */
+export const recordNotices = (ctx: Ctx, objectId: string, record: RecordData): Promise<RecordNotice[]> => {
+  const hs = handlersFor(ctx, objectId).filter((h) => h.notice);
+  if (!hs.length) return Promise.resolve([]);
+  return inTenant(ctx, async (s) => {
+    const ectx = s.sys().eventCtx(objectId);
+    const out: RecordNotice[] = [];
+    for (const h of hs) {
+      const n = await h.notice!(ectx, record).catch(() => null);
+      if (n) out.push(n);
+    }
+    return out;
+  }).catch(() => []);
+};
 
 export const getRecord = (ctx: Ctx, objectId: string, id: string, client?: PrismaClient) =>
   inTenant(

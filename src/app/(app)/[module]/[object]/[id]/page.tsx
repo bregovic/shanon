@@ -7,7 +7,7 @@ import { coerce } from "@/core/validate";
 import { registry } from "@/registry";
 import { requireSession, setCompany } from "@/server/auth";
 import { otherCompanyOf } from "@/server/record-company";
-import { inTenant, getRecord, listRecords, objectActions } from "@/server/data";
+import { inTenant, getRecord, listRecords, objectActions, recordNotices } from "@/server/data";
 import { duplicateRecord } from "@/server/duplicate";
 import { directPrintObjectIds, printableObjectIds } from "@/server/print";
 import { getT } from "@/server/i18n";
@@ -173,6 +173,8 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
 
   // proužek workflow (jako v AX): běh nad záznamem, krok, tlačítka řešitele, historie
   const wfData = isNew ? null : await workflowBar(s.ctx, def.id, id, (r) => t(r)).catch(() => null);
+  // upozornění obsluh nad detailem (koncept e-mailu na testovacím serveru)
+  const notices = isNew ? [] : await recordNotices(s.ctx, def.id, record);
   const workflow = wfData
     ? {
         data: wfData,
@@ -185,6 +187,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   return (
     <ObjectDetailView
       workflow={workflow}
+      notices={notices}
       related={related}
       helpHref={helpFor(def.id) ? `/help/${helpFor(def.id)!.id}` : undefined}
       helpLabel={t("@SYS:HelpOpen")}

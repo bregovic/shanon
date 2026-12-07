@@ -37,7 +37,7 @@ import { viesLookup } from "@/modules/gab/registry-lookup";
 import { vatRegistryStatus } from "@/modules/gab/vat-registry";
 import { fetchCnb, fetchEcb } from "@/modules/sys/currency";
 import { appRegistry } from "@/core/registry-ref";
-import { isLiveConnection, isTestServer, liveOnTestActive, usable } from "./live-guard";
+import { isLiveConnection, isTestServer, liveOnTestActive, pickMailConnection, usable } from "./live-guard";
 import { cancelWorkflows, closeWorkItems } from "@/modules/wf/work";
 import {
   buildEetMessage,
@@ -536,6 +536,17 @@ export async function paymentCancel(
 // ---------------------------------------------------------------------------
 
 export const intHandlers: Record<string, ObjectHandlers> = {
+  "int.mail": {
+    /** koncept na testovacím serveru: zpráva nepůjde příjemci, ale přihlášenému uživateli (dokud se ostrá pošta nepovolí) */
+    async notice(ctx, m) {
+      if (m.status !== "draft" || !isTestServer()) return null;
+      const all = await ctx.data.find("int.connection", { kind: "mail", active: true }, { take: 20 });
+      const pick = pickMailConnection(all, m.connectionId as string | null);
+      if (!pick) return null;
+      if (!pick.test) return liveOnTestActive(pick.conn) ? { intent: "warning", text: ctx.t("@INT:MailLiveOnTestNotice", { conn: String(pick.conn.code) }) } : null;
+      return { intent: "warning", text: ctx.t("@INT:MailTestNotice", { to: String(m.mailTo ?? "") }) };
+    },
+  },
   "int.document": {
     actions: {
       async check(ctx, doc) {

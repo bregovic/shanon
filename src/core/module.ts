@@ -181,6 +181,12 @@ export class UserError extends Error {
 }
 
 /** Výsledek akce: po doběhnutí otevřít záznam (např. vzniklý koncept e-mailu). */
+/** Upozornění nad detailem záznamu (`ObjectHandlers.notice`). */
+export interface RecordNotice {
+  intent: "info" | "warning";
+  text: string;
+}
+
 export interface ActionOutcome {
   open?: { object: string; id: string };
   /** zpráva uživateli (toast); `warn` = varování (např. e-mail se neodeslal, otevře se koncept) */
@@ -217,6 +223,8 @@ export interface ObjectHandlers {
   fromParent?: (ctx: EventContext, parent: RecordData, data: RecordData) => void | Promise<void>;
   /** soubory přiložené k e-mailu dokladu vedle PDF (výkaz práce k faktuře v Excelu…); prázdné = nic navíc */
   mailAttachments?: (ctx: EventContext, record: RecordData) => Promise<{ name: string; type: string; data: Buffer }[]>;
+  /** upozornění nad detailem záznamu (koncept e-mailu na testovacím serveru: komu zpráva skutečně půjde) */
+  notice?: (ctx: EventContext, record: RecordData) => Promise<RecordNotice | null>;
 }
 
 export interface ExtensionDef {

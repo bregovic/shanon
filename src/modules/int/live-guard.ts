@@ -39,3 +39,22 @@ export const liveOnTestActive = (c: RecordData | null | undefined): boolean => !
 
 /** Napojení, která smí logika použít (na testovacím serveru bez zablokovaných ostrých). */
 export const usable = <T extends RecordData>(list: T[]): T[] => list.filter((c) => !liveBlocked(c));
+
+/**
+ * Napojení pošty pro odeslání (aktivní napojení druhu mail): ostré povolené na testovacím serveru → testovací (TEST-…) →
+ * uložené v konceptu → vlastní server → Systémová pošta; ostré zablokované na testovacím serveru = jako testovací
+ * (`mailTest`: zprávu dostane přihlášený uživatel). `test` = zpráva nepůjde skutečnému příjemci.
+ */
+export function pickMailConnection(all: RecordData[], preferredId?: string | null): { conn: RecordData; test: boolean } | null {
+  const rank = (c: RecordData) => (liveOnTestActive(c) ? -1 : String(c.code).startsWith("TEST-") ? 0 : c.driver === "system" ? 2 : 1);
+  const sorted = (list: RecordData[]) => [...list].sort((a, b) => rank(a) - rank(b) || String(a.code).localeCompare(String(b.code)));
+  const ok = sorted(usable(all));
+  const blocked = sorted(all.filter((c) => liveBlocked(c)))[0];
+  const conn =
+    ok.find((c) => liveOnTestActive(c)) ??
+    ok.find((c) => String(c.code).startsWith("TEST-")) ??
+    ok.find((c) => c.id === preferredId) ??
+    ok[0] ??
+    (blocked ? { ...blocked, driver: "mailTest" } : undefined);
+  return conn ? { conn, test: conn.driver === "mailTest" } : null;
+}

@@ -140,6 +140,8 @@ export interface ObjectDetailProps {
   lines: LineSpec[];
   /** proužek workflow (běh nad záznamem: krok, tlačítka řešitele, historie) */
   workflow?: { data: WorkflowBarData; labels: WorkflowBarLabels } | null;
+  /** upozornění obsluh nad detailem (`ObjectHandlers.notice`) */
+  notices?: { intent: "info" | "warning"; text: string }[];
   /** návod k agendě (Nápověda) */
   helpHref?: string;
   helpLabel?: string;
@@ -687,6 +689,11 @@ export function ObjectDetailView(p: ObjectDetailProps) {
 
       <PageContent>
         {p.workflow && p.id && <WorkflowBar data={p.workflow.data} labels={p.workflow.labels} objectId={p.objectId} recordId={p.id} lang={p.lang} />}
+        {p.notices?.map((n, i) => (
+          <MessageBar key={i} intent={n.intent} style={{ marginBottom: 8 }}>
+            <MessageBarBody>{n.text}</MessageBarBody>
+          </MessageBar>
+        ))}
         {message && (
           <MessageBar intent={message.intent}>
             <MessageBarBody>{message.text}</MessageBarBody>

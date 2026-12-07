@@ -19,7 +19,7 @@ import { fillMail, MAIL_DEFAULTS, MAIL_FIELDS, type MailDocKind } from "@/module
 import { registry } from "@/registry";
 import { renderPdf, renderTextPdf } from "./print-pdf";
 import { getT } from "./i18n";
-import { liveBlocked, usable } from "@/modules/int/live-guard";
+import { pickMailConnection } from "@/modules/int/live-guard";
 import { partnerEmails } from "@/modules/gab/contacts";
 
 const sysCtx = (ctx: Ctx): Ctx => ({ ...ctx, perms: ADMIN });
@@ -195,11 +195,8 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
       if (!m) throw new UserError("@SYS:NotFound");
       if (m.status === "sent") throw new UserError("@SYS:Locked");
       const all = await api.find("int.connection", { kind: "mail", active: true }, { take: 20 });
-      const conns = mailConnections(usable(all));
-      // testovací prostředí má přednost i před napojením uloženým v konceptu (ostré je pozastavené)
-      // testovací server bez povoleného ostrého provozu: ostrá pošta jako testovací (zprávu dostane přihlášený uživatel)
-      const blocked = mailConnections(all.filter((c) => liveBlocked(c)))[0];
-      const conn = conns.find((c) => String(c.code).startsWith("TEST-")) ?? conns.find((c) => c.id === m.connectionId) ?? conns[0] ?? (blocked ? { ...blocked, driver: "mailTest" } : undefined);
+      // ostré povolené na testovacím serveru → testovací → uložené v konceptu → …; zablokované ostré = testovací
+      const conn = pickMailConnection(all, m.connectionId as string | null)?.conn;
       if (!conn) throw new UserError("@INT:MailNoConnection");
       const to = parseAddresses(m.mailTo);
       if (!to.length) throw new UserError("@INT:MailNoRecipient");
