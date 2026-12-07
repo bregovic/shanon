@@ -299,6 +299,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     taxDate: { edt: Edts.TransDate, label: "@TAX:TaxDate" },
     dueDate: { edt: Edts.TransDate, label: "@TAX:DueDate" },
     currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
+    /** jazyk tisku a e-mailu; prázdné = podle partnera */
+    docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageDocHelp" },
     /** z partnera; nové řádky ji převezmou */
     taxGroupId: { edt: refEdt("tax.taxGroup", "@TAX:TaxGroup") },
     /** prázdné = číslice z čísla faktury (u přijaté z čísla dodavatele) */
@@ -339,7 +341,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     list: ["invoiceNum", ...(sp.externalNum ? ["externalNum"] : []), ...(sp.side === -1 ? ["docType", "paymentState"] : []), partnerId, "invoiceDate", "dueDate", "vs", "currencyId", "amountNet", "taxAmount", "amountGross", "paidAmount", "status"],
     form: [
       { label: "@TAX:Header", fields: headerFields },
-      { label: "@TAX:Dates", fields: ["invoiceDate", "taxDate", "dueDate", "currencyId", "vs", ...(sp.side === 1 ? ["bankAccountId", "paymentMethodId"] : [])] },
+      { label: "@TAX:Dates", fields: ["invoiceDate", "taxDate", "dueDate", "currencyId", "vs", ...(sp.side === 1 ? ["bankAccountId", "paymentMethodId"] : []), "docLanguage"] },
       { label: "@TAX:Amounts", fields: ["amountNet", "taxAmount", "roundingAmount", "amountGross", "advanceAmount", "paidAmount", "status", "voucherId", ...(sp.side === 1 ? ["emailedAt", "emailedTo"] : [])] },
     ],
     numberSeq: { field: "invoiceNum", seq: sp.invoiceSeq },
@@ -442,6 +444,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       deliveryDate: { edt: Edts.TransDate, label: "@TAX:DeliveryDate" },
       warehouseId: { edt: refEdt("whs.warehouse", "@TAX:Warehouse"), optionalRef: true },
       currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
+      docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageDocHelp" },
       taxGroupId: { edt: refEdt("tax.taxGroup", "@TAX:TaxGroup") },
       ...(sp.side === 1 ? { pricesInclTax: { edt: Edts.NoYes, label: "@TAX:PricesInclTax" } } : {}),
       description: { edt: Edts.Description },
@@ -457,7 +460,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     list: ["orderNum", "externalRef", partnerId, "orderDate", "deliveryDate", "currencyId", "amountNet", "taxAmount", "amountGross", "status", "invoiceId"],
     form: [
       { label: "@TAX:Header", fields: ["orderNum", "externalRef", partnerId, "description", "agreementId"] },
-      { label: "@TAX:Dates", fields: ["orderDate", "deliveryDate", "warehouseId", "currencyId", "taxGroupId", ...(sp.side === 1 ? ["pricesInclTax"] : [])] },
+      { label: "@TAX:Dates", fields: ["orderDate", "deliveryDate", "warehouseId", "currencyId", "taxGroupId", ...(sp.side === 1 ? ["pricesInclTax"] : []), "docLanguage"] },
       { label: "@TAX:Amounts", fields: ["amountNet", "taxAmount", "amountGross", "status", "invoiceId"] },
     ],
     numberSeq: { field: "orderNum", seq: sp.orderSeq },
@@ -528,6 +531,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       issueDate: { edt: Edts.TransDate, label: "@TAX:InvoiceDate", mandatory: true, default: "$today" },
       dueDate: { edt: Edts.TransDate, label: "@TAX:DueDate" },
       currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
+      docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageDocHelp" },
       vs: { edt: Vs },
       /** náš účet pro platbu zálohy (QR); prázdné = výchozí účet firmy */
       bankAccountId: { edt: refEdt("bank.account", "@TAX:OurBankAccount"), optionalRef: true },
@@ -549,7 +553,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     list: ["advanceNum", ...(sp.externalNum ? ["externalNum"] : []), partnerId, "issueDate", "dueDate", "vs", "currencyId", "amount", "paidAmount", "settledAmount", "status"],
     form: [
       { label: "@TAX:Header", fields: ["advanceNum", ...(sp.externalNum ? ["externalNum"] : []), partnerId, "orderId", "agreementId", "description"] },
-      { label: "@TAX:Dates", fields: ["issueDate", "dueDate", "currencyId", "vs", ...(sp.side === 1 ? ["bankAccountId"] : [])] },
+      { label: "@TAX:Dates", fields: ["issueDate", "dueDate", "currencyId", "vs", ...(sp.side === 1 ? ["bankAccountId"] : []), "docLanguage"] },
       { label: "@TAX:Amounts", fields: ["amount", "paidAmount", "settledAmount", "status"] },
       { label: "@TAX:AdvanceVat", fields: ["taxCodeId", "taxDocNum", "taxDate", "taxBase", "taxAmount"] },
     ],

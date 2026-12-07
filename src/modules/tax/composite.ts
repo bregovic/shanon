@@ -12,12 +12,15 @@ import { netFromGross } from "@/modules/inv/handlers";
 export interface TaxPart {
   code: RecordData;
   share: number;
+  /** účet výnosu / nákladu části (prázdné = účet řádku) */
+  accountId?: string | null;
 }
 
 export interface TaxSplit {
   code: RecordData;
   net: bigint;
   tax: bigint;
+  accountId?: string | null;
 }
 
 /** Části děleného kódu (seřazené); `null` = kód se nedělí. */
@@ -25,7 +28,7 @@ export async function taxParts(data: DataApi, codeId: string): Promise<TaxPart[]
   const parts = await data.find("tax.taxCodePart", { taxCodeId: codeId }, { take: 20, orderBy: { lineNum: "asc" } });
   if (!parts.length) return null;
   const codes = new Map((await data.find("tax.taxCode", { id: { in: parts.map((p) => String(p.partCodeId)) } }, { take: 20 })).map((c) => [String(c.id), c]));
-  const out = parts.map((p) => ({ code: codes.get(String(p.partCodeId))!, share: Number(p.share) })).filter((p) => p.code);
+  const out = parts.map((p) => ({ code: codes.get(String(p.partCodeId))!, share: Number(p.share), accountId: p.accountId ? String(p.accountId) : null })).filter((p) => p.code);
   const sum = out.reduce((a, p) => a + p.share, 0);
   if (Math.abs(sum - 100) > 0.0000005) {
     const parent = await data.get("tax.taxCode", codeId);
@@ -60,7 +63,7 @@ export function splitTax(code: RecordData | null, parts: TaxPart[] | null, amoun
   return parts.map((p, i) => {
     const part = i === parts.length - 1 ? rest : portion(amount, p.share);
     rest -= part;
-    return { code: p.code, ...singleTax(p.code, part, inclTax) };
+    return { code: p.code, accountId: p.accountId ?? null, ...singleTax(p.code, part, inclTax) };
   });
 }
 

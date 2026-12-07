@@ -51,6 +51,7 @@ export async function invoiceFromOrder(data: DataApi, docs: OrderDocs, o: Record
   const inv = await data.create(cfg.header, {
     [pf]: o[pf],
     currencyId: o.currencyId ?? null,
+    docLanguage: o.docLanguage ?? null,
     taxGroupId: o.taxGroupId ?? null,
     ...("pricesInclTax" in o ? { pricesInclTax: !!o.pricesInclTax } : {}),
     description: o.description ?? null,
@@ -103,6 +104,7 @@ export function orderHandlers(docs: OrderDocs): Record<string, ObjectHandlers> {
             [pf]: o[pf],
             orderId: o.id,
             currencyId: o.currencyId ?? null,
+            docLanguage: o.docLanguage ?? null,
             description: o.description ?? null,
             amount: o.amountGross,
           });

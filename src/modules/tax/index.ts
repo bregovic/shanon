@@ -74,10 +74,12 @@ export const taxCodePart = defineObject({
     partCodeId: { edt: refEdt("tax.taxCode", "@TAX:PartCode"), mandatory: true },
     // 6 desetinných míst: podíl odvozený z dosavadních cen musí dát stejné haléře
     share: { edt: defineEdt({ id: "TaxShare", kind: "decimal", label: "@TAX:Share", precision: 9, scale: 6, align: "right", noTotal: true }), mandatory: true, help: "@TAX:ShareHelp" },
+    /** jiný účet výnosu / nákladu pro tuto část (např. průtoková položka mimo předmět daně); prázdné = účet řádku */
+    accountId: { edt: refEdt("gl.account", "@TAX:PartAccount"), help: "@TAX:PartAccountHelp" },
   },
   titleField: "partCodeId",
-  list: ["lineNum", "partCodeId", "share"],
-  form: [{ label: "@SYS:General", fields: ["taxCodeId", "lineNum", "partCodeId", "share"] }],
+  list: ["lineNum", "partCodeId", "share", "accountId"],
+  form: [{ label: "@SYS:General", fields: ["taxCodeId", "lineNum", "partCodeId", "share", "accountId"] }],
   unique: [["taxCodeId", "partCodeId"]],
   defaultSort: { field: "lineNum", dir: "asc" },
 });
@@ -619,6 +621,8 @@ export default defineModule({
       RateHelp: "U děleného kódu (s částmi) se sazba dopočítá jako vážený průměr částí a slouží jen pro přehled cen.",
       PartsNot100: "Podíly částí kódu DPH {code} musí dát dohromady 100 % (teď {sum} %).",
       PartNested: "Část nemůže být dělený kód ani kód sám.",
+      PartAccount: "Účet části",
+      PartAccountHelp: "Účet výnosu / nákladu pro tuto část ceny. Prázdné = účet řádku dokladu.",
       SalesCode: "Kód při prodeji",
       PurchaseCode: "Kód při nákupu",
       TaxDocNum: "Číslo daňového dokladu",
@@ -948,6 +952,8 @@ export default defineModule({
       RateHelp: "For a split code (with parts) the rate is computed as the weighted average of the parts and is used only for price overviews.",
       PartsNot100: "The parts of tax code {code} must add up to 100 % (now {sum} %).",
       PartNested: "A part cannot be a split code or the code itself.",
+      PartAccount: "Part account",
+      PartAccountHelp: "Revenue / expense account for this part of the price. Empty = account of the document line.",
       SalesCode: "Sales code",
       PurchaseCode: "Purchase code",
       TaxDocNum: "Tax document number",

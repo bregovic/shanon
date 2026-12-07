@@ -56,13 +56,17 @@ Podíly dávají dohromady 100 %, poslední část dostane zbytek po zaokrouhlen
 - Doklad má dál jeden řádek; základ a daň řádku jsou součtem částí.
 - Zaúčtování, daňové transakce (přiznání, KH), rekapitulace DPH na faktuře a ISDOC počítají každou část jejím kódem.
 - Sazba děleného kódu se dopočítá jako vážený průměr a slouží jen pro přehled cen.
+- **Účet části** (nepovinný) pošle tu část ceny na jiný účet výnosu / nákladu než účet řádku — např. část mimo předmět
+  daně, která se jen přeúčtuje dál (325). Prázdné = účet řádku.
 - Dělený kód se zakládá jen ve firmě, která ho potřebuje (není ve výchozí sadě); položka na něj vede přes vlastní položkovou
   skupinu DPH a řádek kombinace skupin.
 
 ## Jazyk dokladů
 
-Na subjektu adresáře je **Jazyk dokladů**, odběratel a dodavatel ho mohou přepsat. Šablona tisku má pole **Jazyk**: tisk a e-mail
-dokladu vyberou šablonu v jazyce partnera, jinak šablonu bez jazyka.
+Jazyk tisku a e-mailu dokladu se hledá v tomto pořadí: **Jazyk dokladů** na dokladu (faktura, objednávka, záloha, smlouva;
+ze smlouvy se předá objednávce a faktuře) → odběratel / dodavatel → subjekt adresáře → země první adresy (jinak země subjektu)
+v číselníku **Státy** (Správa systému; výchozí jazyk dokladů podle země, CZ a SK čeština, ostatní angličtina).
+Šablona tisku má pole **Jazyk**: použije se šablona v nalezeném jazyce, jinak šablona bez jazyka.
 
 ## Postup
 

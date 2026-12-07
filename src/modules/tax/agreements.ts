@@ -17,6 +17,7 @@
  */
 import { fromCents, toCents } from "@/core/money";
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
+import { DocLanguage } from "@/modules/sys/doc-language";
 import { UserError, type DataApi, type EventContext, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { accountingCurrencyId } from "@/modules/gl/posting";
@@ -102,6 +103,7 @@ export function agreementObject(m: string, L: (k: string) => string, partnerId: 
       // povinná, ale doplní se z tarifu — kontrola až v beforeSave
       amount: { edt: Edts.Amount, label: "@TAX:AgrAmount", help: "@TAX:AgrAmountHelp" },
       currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
+      docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageDocHelp" },
       periodMonths: { edt: Edts.Int, label: "@TAX:AgrMonths", mandatory: true, default: 1 },
       /** počet karet / osob – u tarifu „za kartu“ je cena smlouvy cena tarifu × počet */
       quantity: { edt: Edts.Int, label: "@TAX:AgrQuantity", default: 1, help: "@TAX:AgrQuantityHelp" },
@@ -139,7 +141,7 @@ export function agreementObject(m: string, L: (k: string) => string, partnerId: 
     list: ["agreementNum", partnerId, "memberId", "itemId", "amount", "periodMonths", "startDate", "paidUntil", "dueDate", "status"],
     form: [
       { label: "@TAX:Header", fields: ["agreementNum", partnerId, "memberId", "itemId", "description", "status", "vs", "cardNumber", "bankAccountId"] },
-      { label: "@TAX:AgrTerm", fields: ["quantity", "amount", "currencyId", "periodMonths", "startDate", "startOnPayment", "endDate", "autoRenew"] },
+      { label: "@TAX:AgrTerm", fields: ["quantity", "amount", "currencyId", "docLanguage", "periodMonths", "startDate", "startOnPayment", "endDate", "autoRenew"] },
       { label: "@TAX:AgrPayment", fields: ["paidUntil", "periodFrom", "periodTo", "dueDate", "orderId", "advanceId", "blockedDate", "paymentLogId"] },
       { label: "@TAX:AgrSigned", fields: ["signedAt", "formText", "terms", "notes"] },
     ],
@@ -239,6 +241,7 @@ export async function requestAgreementPayment(data: DataApi, docs: AgreementDocs
   const order = await data.create(docs.order, {
     [pf]: agr[pf],
     currencyId: agr.currencyId ?? null,
+    docLanguage: agr.docLanguage ?? null,
     ...(docs.sales ? { pricesInclTax: true } : {}),
     description: text.slice(0, 255),
     agreementId: agr.id,
@@ -256,6 +259,7 @@ export async function requestAgreementPayment(data: DataApi, docs: AgreementDocs
     [pf]: agr[pf],
     orderId: o.id,
     currencyId: o.currencyId ?? null,
+    docLanguage: o.docLanguage ?? null,
     description: text.slice(0, 255),
     amount: o.amountGross,
     issueDate: today,
@@ -516,6 +520,7 @@ async function issueScheduleLine(data: DataApi, docs: AgreementDocs, agr: Record
   const order = await data.create(docs.order, {
     [pf]: agr[pf],
     currencyId: agr.currencyId ?? null,
+    docLanguage: agr.docLanguage ?? null,
     ...(docs.sales ? { pricesInclTax: true } : {}),
     description: text,
     agreementId: agr.id,

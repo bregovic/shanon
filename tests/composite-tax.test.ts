@@ -42,6 +42,11 @@ describe("dělený kód DPH", () => {
     expect(r[1].tax).toBe(BigInt(0));
   });
 
+  it("část s vlastním účtem nese účet (výnos mimo předmět na jiný účet)", () => {
+    const r = splitTax(SPLIT, [{ code: V21, share: 62.91691 }, { code: MIMO, share: 37.08309, accountId: "acc325" }], toCents("12000"), true);
+    expect(r.map((p) => p.accountId ?? null)).toEqual([null, "acc325"]);
+  });
+
   it("kód bez částí = jedna část se sazbou kódu", () => {
     expect(show(splitTax(V21, null, toCents("121"), true))).toEqual([{ code: "V21", net: "100.00", tax: "21.00", gross: "121.00" }]);
   });

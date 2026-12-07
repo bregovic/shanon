@@ -417,37 +417,36 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
   for (const l of lines) {
     const netCur = toCents(l.amountNet);
     const taxCur = toCents(l.taxAmount);
-    const net = conv(netCur);
-    const tax = conv(taxCur);
-    grossAcc += net + tax;
-    grossCur += netCur + taxCur;
-    // výnosy D (vydaná) / náklady MD (přijatá)
-    posting.push({
-      accountId: String(l[cfg.lineAccountField]),
-      amount: fromCents(-s * net),
-      amountCur: fromCents(-s * netCur),
-      currencyId: curId,
-      dims: dimsOf(l),
-      text: (l.description as string) ?? null,
-    });
-    if (l.taxCodeId) {
-      // dělený kód: řádek se rozloží na části (každá vlastní kód, účet DPH a daňovou transakci)
-      const code = await data.get("tax.taxCode", String(l.taxCodeId));
-      const parts = code ? await taxParts(data, String(l.taxCodeId)) : null;
-      const pieces = parts
-        ? splitTax(code, parts, mulCents(l.qty ?? "1", 4, l.unitPrice ?? "0", 2), !!header.pricesInclTax).map((p) => ({ codeId: String(p.code.id), netCur: p.net, taxCur: p.tax }))
-        : [{ codeId: String(l.taxCodeId), netCur, taxCur }];
-      // klíč = kód DPH + kód předmětu plnění KH z řádku (PDP: stavební práce, šrot…; prázdné = z kódu DPH)
-      const pct = deductPctOf(l);
-      for (const pc of pieces) {
-        const key = `${pc.codeId}|${l.khItemCode ?? ""}${pct < 100 ? `|${pct}|${l[cfg.lineAccountField]}` : ""}`;
-        const t = taxByCode.get(key) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0), pct, ...(pct < 100 ? { acc: String(l[cfg.lineAccountField]), dims: dimsOf(l) } : {}) };
-        t.base += parts ? conv(pc.netCur) : net;
-        t.tax += parts ? conv(pc.taxCur) : tax;
-        t.baseCur += pc.netCur;
-        t.taxCur += pc.taxCur;
-        taxByCode.set(key, t);
-      }
+    const lineAcc = String(l[cfg.lineAccountField]);
+    // dělený kód: řádek se rozloží na části (každá vlastní kód, účet DPH, daňovou transakci a případně účet výnosu / nákladu)
+    const code = l.taxCodeId ? await data.get("tax.taxCode", String(l.taxCodeId)) : null;
+    const parts = code ? await taxParts(data, String(l.taxCodeId)) : null;
+    const pieces = parts
+      ? splitTax(code, parts, mulCents(l.qty ?? "1", 4, l.unitPrice ?? "0", 2), !!header.pricesInclTax).map((p) => ({ codeId: String(p.code.id), acc: p.accountId ?? lineAcc, netCur: p.net, taxCur: p.tax, net: conv(p.net), tax: conv(p.tax) }))
+      : [{ codeId: l.taxCodeId ? String(l.taxCodeId) : "", acc: lineAcc, netCur, taxCur, net: conv(netCur), tax: conv(taxCur) }];
+    // výnosy D (vydaná) / náklady MD (přijatá) — po účtech částí
+    const byAcc = new Map<string, { net: bigint; netCur: bigint }>();
+    for (const pc of pieces) {
+      grossAcc += pc.net + pc.tax;
+      grossCur += pc.netCur + pc.taxCur;
+      const a = byAcc.get(pc.acc) ?? { net: BigInt(0), netCur: BigInt(0) };
+      a.net += pc.net;
+      a.netCur += pc.netCur;
+      byAcc.set(pc.acc, a);
+    }
+    for (const [acc, a] of byAcc)
+      posting.push({ accountId: acc, amount: fromCents(-s * a.net), amountCur: fromCents(-s * a.netCur), currencyId: curId, dims: dimsOf(l), text: (l.description as string) ?? null });
+    if (!l.taxCodeId) continue;
+    // klíč = kód DPH + kód předmětu plnění KH z řádku (PDP: stavební práce, šrot…; prázdné = z kódu DPH)
+    const pct = deductPctOf(l);
+    for (const pc of pieces) {
+      const key = `${pc.codeId}|${l.khItemCode ?? ""}${pct < 100 ? `|${pct}|${pc.acc}` : ""}`;
+      const t = taxByCode.get(key) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0), pct, ...(pct < 100 ? { acc: pc.acc, dims: dimsOf(l) } : {}) };
+      t.base += pc.net;
+      t.tax += pc.tax;
+      t.baseCur += pc.netCur;
+      t.taxCur += pc.taxCur;
+      taxByCode.set(key, t);
     }
   }
   const codeRecs = new Map<string, RecordData>();

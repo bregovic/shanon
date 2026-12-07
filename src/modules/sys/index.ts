@@ -1,5 +1,7 @@
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt, type EnumDef } from "@/core/edt";
 import { DocLanguage } from "./doc-language";
+import { country, setupCountries } from "./country";
+export { country };
 import { defineModule, type DataApi } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { TRANSFORMS } from "@/core/transform";
@@ -531,6 +533,7 @@ async function sysSetup(data: DataApi) {
     if ((await data.find("sys.transformation", { code: tr.code }, { take: 1 })).length) continue;
     await data.create("sys.transformation", { code: tr.code, name: tr.name, direction: tr.direction, purpose: tr.purpose, description: tr.description, active: true });
   }
+  await setupCountries(data);
   if ((await data.find("sys.currency", {}, { take: 1 })).length) return;
   for (const [code, name, symbol] of [
     ["CZK", "Česká koruna", "Kč"],
@@ -551,11 +554,11 @@ export default defineModule({
   dependsOn: [],
   enums: [RateSource, RoundingMethod, PermLevel, SecurityTarget, NumberedObject, ShareableObject, TransformDirectionEnum, TransformPurposeEnum, BatchClass, BatchRecurrence, BatchStatus, NoticeKind, DocLanguage],
   setup: sysSetup,
-  objects: [company, numberSeq, currency, exchangeRate, role, rolePermission, batchJob, batchRun, virtualCompany, virtualMember, virtualShare, numberSeqFree, transformation, notification, notificationRead, lastValue],
+  objects: [company, numberSeq, currency, exchangeRate, country, role, rolePermission, batchJob, batchRun, virtualCompany, virtualMember, virtualShare, numberSeqFree, transformation, notification, notificationRead, lastValue],
   menu: [
     {
       label: "@SYS:Setup",
-      items: [{ object: "sys.company" }, { object: "sys.virtualCompany" }, { object: "sys.numberSeq" }, { object: "sys.transformation" }],
+      items: [{ object: "sys.company" }, { object: "sys.virtualCompany" }, { object: "sys.numberSeq" }, { object: "sys.country" }, { object: "sys.transformation" }],
     },
     { label: "@SYS:ModulesAndSetup", kind: "setup", items: [{ href: "/system/modules", label: "@SYS:Modules" }, { href: "/system/extensions", label: "@SYS:Extensions" }, { href: "/system/dat", label: "@SYS:Dat" }] },
     { label: "@SYS:Maintenance", kind: "functions", items: [{ href: "/system/setup", label: "@SYS:DefaultSetup" }, { object: "sys.batchJob" }, { object: "sys.batchRun" }] },
@@ -870,7 +873,8 @@ export default defineModule({
       ImportImages: "Obrázky ke sloupci Obrázek (složka nebo soubory)",
       ImagePromptSheet: "Zadání obrázků",
       DocLanguage: "Jazyk dokladů",
-      DocLanguageHelp: "V jakém jazyce se partnerovi tisknou a posílají doklady (šablona v tomto jazyce). Prázdné = výchozí šablona.",
+      DocLanguageHelp: "V jakém jazyce se partnerovi tisknou a posílají doklady (šablona v tomto jazyce). Prázdné = podle země adresy (Státy).",
+      DocLanguageDocHelp: "Jazyk šablony pro tisk a e-mail tohoto dokladu. Prázdné = jazyk partnera, jinak podle země jeho adresy.",
       TemplateLanguageHelp: "Šablona pro partnery s tímto jazykem dokladů. Prázdné = výchozí šablona pro ostatní.",
       LangCs: "Čeština",
       LangEn: "Angličtina",
@@ -1125,6 +1129,10 @@ export default defineModule({
       AmountCur: "Částka v měně",
       PartnerBlocked: "Partner je blokovaný.",
       Currencies: "Měny",
+      CountryObj: "Stát",
+      Countries: "Státy",
+      NameEn: "Název anglicky",
+      CountryLanguageHelp: "Jazyk dokladů partnerů z této země, pokud nemají vlastní nastavení.",
       Symbol: "Symbol",
       ExchangeRate: "Kurz",
       ExchangeRates: "Kurzy měn",
@@ -1551,7 +1559,8 @@ export default defineModule({
       ImportImages: "Images for the Image column (folder or files)",
       ImagePromptSheet: "Image brief",
       DocLanguage: "Document language",
-      DocLanguageHelp: "Language in which documents are printed and sent to the partner (template in that language). Empty = default template.",
+      DocLanguageHelp: "Language in which documents are printed and sent to the partner (template in that language). Empty = by the address country (Countries).",
+      DocLanguageDocHelp: "Template language for printing and e-mailing this document. Empty = partner language, otherwise by the partner's address country.",
       TemplateLanguageHelp: "Template for partners with this document language. Empty = default template for everyone else.",
       LangCs: "Czech",
       LangEn: "English",
@@ -1807,6 +1816,10 @@ export default defineModule({
       AmountCur: "Amount in currency",
       PartnerBlocked: "The partner is blocked.",
       Currencies: "Currencies",
+      CountryObj: "Country",
+      Countries: "Countries",
+      NameEn: "English name",
+      CountryLanguageHelp: "Document language of partners from this country unless set on the partner.",
       Symbol: "Symbol",
       ExchangeRate: "Exchange rate",
       ExchangeRates: "Exchange rates",

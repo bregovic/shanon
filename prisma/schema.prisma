@@ -647,6 +647,26 @@ model SysExchangeRate {
   @@map("sys_exchange_rate")
 }
 
+/// sys.country — generováno z definice objektu
+model SysCountry {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  code        String   @db.VarChar(2)
+  name        String   @db.VarChar(120)
+  nameEn      String?  @map("name_en") @db.VarChar(120)
+  docLanguage String?  @map("doc_language") @db.VarChar(40)
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("sys_country")
+}
+
 /// sys.role — generováno z definice objektu
 model SysRole {
   id        String   @id @default(uuid(7)) @db.Uuid
@@ -1587,6 +1607,7 @@ model GlAccount {
   glJournalLine_offsetAccount         GlJournalLine[]        @relation("GlJournalLine_offsetAccount")
   taxCode_account                     TaxCode[]              @relation("TaxCode_account")
   taxCode_outputAccount               TaxCode[]              @relation("TaxCode_outputAccount")
+  taxCodePart_account                 TaxCodePart[]          @relation("TaxCodePart_account")
   invItemGroup_revenueAccount         InvItemGroup[]         @relation("InvItemGroup_revenueAccount")
   invItemGroup_costAccount            InvItemGroup[]         @relation("InvItemGroup_costAccount")
   arGroup_receivableAccount           ArGroup[]              @relation("ArGroup_receivableAccount")
@@ -2062,6 +2083,7 @@ model TaxCodePart {
   lineNum    Int?     @map("line_num")
   partCodeId String   @map("part_code_id") @db.Uuid
   share      Decimal  @db.Decimal(9, 6)
+  accountId  String?  @map("account_id") @db.Uuid
   ext        Json     @default("{}")
   version    Int      @default(1)
   createdAt  DateTime @default(now()) @map("created_at")
@@ -2072,11 +2094,13 @@ model TaxCodePart {
   company  SysCompany @relation("TaxCodePart_company", fields: [companyId], references: [id], onDelete: Restrict)
   taxCode  TaxCode    @relation("TaxCodePart_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
   partCode TaxCode    @relation("TaxCodePart_partCode", fields: [partCodeId], references: [id], onDelete: Restrict)
+  account  GlAccount? @relation("TaxCodePart_account", fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([tenantId, companyId, taxCodeId, partCodeId])
   @@index([tenantId, companyId])
   @@index([taxCodeId])
   @@index([partCodeId])
+  @@index([accountId])
   @@map("tax_code_part")
 }
 
@@ -2783,6 +2807,7 @@ model ArAgreement {
   description    String?   @db.VarChar(255)
   amount         Decimal?  @db.Decimal(18, 2)
   currencyId     String?   @map("currency_id") @db.Uuid
+  docLanguage    String?   @map("doc_language") @db.VarChar(40)
   periodMonths   Int       @default(1) @map("period_months")
   quantity       Int?      @default(1)
   startDate      DateTime  @default(now()) @map("start_date") @db.Date
@@ -2890,6 +2915,7 @@ model ArOrder {
   deliveryDate  DateTime? @map("delivery_date") @db.Date
   warehouseId   String?   @map("warehouse_id") @db.Uuid
   currencyId    String?   @map("currency_id") @db.Uuid
+  docLanguage   String?   @map("doc_language") @db.VarChar(40)
   taxGroupId    String?   @map("tax_group_id") @db.Uuid
   pricesInclTax Boolean   @default(false) @map("prices_incl_tax")
   description   String?   @db.VarChar(255)
@@ -2995,6 +3021,7 @@ model ArInvoice {
   taxDate          DateTime? @map("tax_date") @db.Date
   dueDate          DateTime? @map("due_date") @db.Date
   currencyId       String?   @map("currency_id") @db.Uuid
+  docLanguage      String?   @map("doc_language") @db.VarChar(40)
   taxGroupId       String?   @map("tax_group_id") @db.Uuid
   vs               String?   @db.VarChar(10)
   description      String?   @db.VarChar(255)
@@ -3113,6 +3140,7 @@ model ArAdvance {
   issueDate     DateTime  @default(now()) @map("issue_date") @db.Date
   dueDate       DateTime? @map("due_date") @db.Date
   currencyId    String?   @map("currency_id") @db.Uuid
+  docLanguage   String?   @map("doc_language") @db.VarChar(40)
   vs            String?   @db.VarChar(10)
   bankAccountId String?   @map("bank_account_id") @db.Uuid
   description   String?   @db.VarChar(255)
@@ -3424,6 +3452,7 @@ model ApAgreement {
   description    String?   @db.VarChar(255)
   amount         Decimal?  @db.Decimal(18, 2)
   currencyId     String?   @map("currency_id") @db.Uuid
+  docLanguage    String?   @map("doc_language") @db.VarChar(40)
   periodMonths   Int       @default(1) @map("period_months")
   quantity       Int?      @default(1)
   startDate      DateTime  @default(now()) @map("start_date") @db.Date
@@ -3529,6 +3558,7 @@ model ApOrder {
   deliveryDate DateTime? @map("delivery_date") @db.Date
   warehouseId  String?   @map("warehouse_id") @db.Uuid
   currencyId   String?   @map("currency_id") @db.Uuid
+  docLanguage  String?   @map("doc_language") @db.VarChar(40)
   taxGroupId   String?   @map("tax_group_id") @db.Uuid
   description  String?   @db.VarChar(255)
   amountNet    Decimal?  @map("amount_net") @db.Decimal(18, 2)
@@ -3635,6 +3665,7 @@ model ApInvoice {
   taxDate          DateTime? @map("tax_date") @db.Date
   dueDate          DateTime? @map("due_date") @db.Date
   currencyId       String?   @map("currency_id") @db.Uuid
+  docLanguage      String?   @map("doc_language") @db.VarChar(40)
   taxGroupId       String?   @map("tax_group_id") @db.Uuid
   vs               String?   @db.VarChar(10)
   description      String?   @db.VarChar(255)
@@ -3752,6 +3783,7 @@ model ApAdvance {
   issueDate     DateTime  @default(now()) @map("issue_date") @db.Date
   dueDate       DateTime? @map("due_date") @db.Date
   currencyId    String?   @map("currency_id") @db.Uuid
+  docLanguage   String?   @map("doc_language") @db.VarChar(40)
   vs            String?   @db.VarChar(10)
   bankAccountId String?   @map("bank_account_id") @db.Uuid
   description   String?   @db.VarChar(255)

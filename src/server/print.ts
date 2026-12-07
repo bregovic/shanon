@@ -35,6 +35,7 @@ import { can } from "@/core/security";
 import { layoutForPaper, type PaperKind, type PrintLayout, type PrintableDef, type PrintSignatures } from "@/core/print";
 import { labelTable, registry, modules } from "@/registry";
 import { resolveLabel } from "@/core/labels";
+import { docLanguageFor } from "@/modules/sys/country";
 import { inTenant, type Ctx } from "./data";
 import type { PrismaClient } from "@/generated/prisma/client";
 
@@ -65,8 +66,8 @@ export function parseLayout(raw: unknown, p: PrintableDef): PrintLayout {
 }
 
 /**
- * Jazyk dokladů partnera záznamu: první odkaz na objekt s polem `docLanguage` (odběratel, dodavatel, subjekt);
- * prázdný u partnera → jazyk jeho subjektu adresáře. Bez partnera / jazyka = null (výchozí šablona).
+ * Jazyk dokladu: pole dokladu → partner (první odkaz na objekt s polem `docLanguage`: odběratel, dodavatel, subjekt)
+ * → jeho subjekt adresáře → země adresy z číselníku států (`docLanguageFor`). Nic = null (výchozí šablona).
  */
 async function docLanguageOf(api: DataApi, docType: string, record: RecordData): Promise<string | null> {
   const def = registry.objects.get(docType);
@@ -75,14 +76,11 @@ async function docLanguageOf(api: DataApi, docType: string, record: RecordData):
   for (const [name, f] of Object.entries(def.fields)) {
     const target = f.edt.kind === "ref" && f.edt.refObject ? registry.objects.get(f.edt.refObject) : undefined;
     if (!target?.fields.docLanguage || !record[name]) continue;
+    if (target.id === "gab.subject") return docLanguageFor(api, String(record[name]));
     const rec = await api.get(target.id, String(record[name])).catch(() => null);
     if (!rec) continue;
     if (rec.docLanguage) return String(rec.docLanguage);
-    if (target.id !== "gab.subject" && rec.subjectId && target.fields.subjectId) {
-      const subj = await api.get("gab.subject", String(rec.subjectId)).catch(() => null);
-      if (subj?.docLanguage) return String(subj.docLanguage);
-    }
-    return null;
+    return target.fields.subjectId ? docLanguageFor(api, rec.subjectId as string | null) : null;
   }
   return null;
 }
