@@ -119,7 +119,10 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
       const fd = new FormData();
       fd.set("companyId", id);
       await switchCompanyAction(fd);
-      router.refresh();
+      // detail záznamu patří původní firmě (stránka by do ní přepnula zpět) → seznam agendy v nové firmě
+      const m = /^\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(path ?? "");
+      if (m && m[3] !== "new" && !["help", "report", "print"].includes(m[1])) router.push(`/${m[1]}/${m[2]}`);
+      else router.refresh();
     });
 
   return (
