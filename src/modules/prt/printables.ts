@@ -1450,8 +1450,8 @@ function scheduleLayout(): PrintLayout {
       T("custN", 110, 47, 85, 5, "{partner.name}", { size: 10, bold: true, color: INK }),
       T("custA", 110, 52, 85, 9, "{partner.address}", { size: 9, color: INK }),
       { ...T("custI", 110, 61, 85, 9, "IČO: {partner.regNo}\nDIČ: {partner.vatId}", { size: 9, color: INK }), showIf: "partner.regNo" },
-      T("subjH", 15, 83, 18, 5, "Předmět:", { size: 10, bold: true, color: INK }),
-      T("subj", 33, 83, 162, 5, "{doc.tariff}", { size: 10, color: INK }),
+      T("subjH", 15, 83, 24, 5, "Předmět:", { size: 10, bold: true, color: INK }),
+      T("subj", 39, 83, 156, 5, "{doc.tariff}", { size: 10, color: INK }),
       { id: "headLine", type: "line", x: 15, y: 92, w: 180, h: 0, style: { color: INK } },
       {
         id: "lines",
