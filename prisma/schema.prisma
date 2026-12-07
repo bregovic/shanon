@@ -398,6 +398,7 @@ model SysCompany {
   glJournalLine_company            GlJournalLine[]            @relation("GlJournalLine_company")
   glJournalSettlement_company      GlJournalSettlement[]      @relation("GlJournalSettlement_company")
   taxCode_company                  TaxCode[]                  @relation("TaxCode_company")
+  taxCodePart_company              TaxCodePart[]              @relation("TaxCodePart_company")
   taxGroup_company                 TaxGroup[]                 @relation("TaxGroup_company")
   taxItemGroup_company             TaxItemGroup[]             @relation("TaxItemGroup_company")
   taxGroupCode_company             TaxGroupCode[]             @relation("TaxGroupCode_company")
@@ -942,6 +943,7 @@ model PrtTemplate {
   docType     String   @map("doc_type") @db.VarChar(40)
   paper       String   @default("a4") @db.VarChar(40)
   isDefault   Boolean  @default(false) @map("is_default")
+  language    String?  @db.VarChar(40)
   layout      String?
   datSourceId String?  @map("dat_source_id") @db.VarChar(36)
   datLocal    Boolean  @default(false) @map("dat_local")
@@ -1057,6 +1059,7 @@ model GabSubject {
   email          String?   @db.VarChar(254)
   phone          String?   @db.VarChar(30)
   country        String?   @default("CZ") @db.VarChar(2)
+  docLanguage    String?   @map("doc_language") @db.VarChar(40)
   notes          String?
   birthDate      DateTime? @map("birth_date") @db.Date
   isVendor       Boolean   @default(false) @map("is_vendor")
@@ -2021,6 +2024,8 @@ model TaxCode {
   account                      GlAccount        @relation("TaxCode_account", fields: [accountId], references: [id], onDelete: Restrict)
   outputAccount                GlAccount?       @relation("TaxCode_outputAccount", fields: [outputAccountId], references: [id], onDelete: Restrict)
   glJournalLine_taxCode        GlJournalLine[]  @relation("GlJournalLine_taxCode")
+  taxCodePart_taxCode          TaxCodePart[]    @relation("TaxCodePart_taxCode")
+  taxCodePart_partCode         TaxCodePart[]    @relation("TaxCodePart_partCode")
   taxGroupCode_salesCode       TaxGroupCode[]   @relation("TaxGroupCode_salesCode")
   taxGroupCode_purchaseCode    TaxGroupCode[]   @relation("TaxGroupCode_purchaseCode")
   taxTrans_taxCode             TaxTrans[]       @relation("TaxTrans_taxCode")
@@ -2046,6 +2051,33 @@ model TaxCode {
   @@index([accountId])
   @@index([outputAccountId])
   @@map("tax_code")
+}
+
+/// tax.taxCodePart — generováno z definice objektu
+model TaxCodePart {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  taxCodeId  String   @map("tax_code_id") @db.Uuid
+  lineNum    Int?     @map("line_num")
+  partCodeId String   @map("part_code_id") @db.Uuid
+  share      Decimal  @db.Decimal(9, 6)
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company  SysCompany @relation("TaxCodePart_company", fields: [companyId], references: [id], onDelete: Restrict)
+  taxCode  TaxCode    @relation("TaxCodePart_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
+  partCode TaxCode    @relation("TaxCodePart_partCode", fields: [partCodeId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, taxCodeId, partCodeId])
+  @@index([tenantId, companyId])
+  @@index([taxCodeId])
+  @@index([partCodeId])
+  @@map("tax_code_part")
 }
 
 /// tax.taxGroup — generováno z definice objektu
@@ -2683,6 +2715,7 @@ model ArCustomer {
   postingProfileId String?  @map("posting_profile_id") @db.Uuid
   docPurposeId     String?  @map("doc_purpose_id") @db.Uuid
   docEmail         String?  @map("doc_email") @db.VarChar(254)
+  docLanguage      String?  @map("doc_language") @db.VarChar(40)
   blocked          Boolean  @default(false)
   ext              Json     @default("{}")
   version          Int      @default(1)
@@ -3324,6 +3357,7 @@ model ApVendor {
   postingProfileId String?  @map("posting_profile_id") @db.Uuid
   docPurposeId     String?  @map("doc_purpose_id") @db.Uuid
   docEmail         String?  @map("doc_email") @db.VarChar(254)
+  docLanguage      String?  @map("doc_language") @db.VarChar(40)
   blocked          Boolean  @default(false)
   ext              Json     @default("{}")
   version          Int      @default(1)

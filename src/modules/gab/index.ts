@@ -1,4 +1,5 @@
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
+import { DocLanguage } from "@/modules/sys/doc-language";
 import { defineModule } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { DAT_FIELDS } from "@/core/dat-fields";
@@ -99,6 +100,7 @@ export const subject = defineObject({
     email: { edt: Edts.Email },
     phone: { edt: Edts.Phone },
     country: { edt: Edts.CountryCode, default: "CZ" },
+    docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageHelp", aliases: ["jazyk", "language"] },
     notes: { edt: Edts.Notes },
     // osoba: datum narození (nepovinné; věk pro rozšíření, např. oddíly podle věku)
     birthDate: { edt: Edts.TransDate, label: "@GAB:BirthDate", visibleWhen: { field: "type", in: ["person"] }, aliases: ["narozen", "narozena", "datum narozeni", "birth date", "date of birth"] },
@@ -114,7 +116,7 @@ export const subject = defineObject({
   titleField: "name",
   list: ["name", "type", "regNo", "vatId", "vatReliability", "email", "phone", "birthDate"],
   form: [
-    { label: "@SYS:General", fields: ["name", "type", "birthDate", "country", "isVendor", "isCustomer"] },
+    { label: "@SYS:General", fields: ["name", "type", "birthDate", "country", "docLanguage", "isVendor", "isCustomer"] },
     { label: "@SYS:Identification", fields: ["regNo", "vatId", "vatReliability", "vatCheckedAt", "taxOffice"] },
     { label: "@GAB:Contacts", fields: ["email", "phone", "notes"] },
   ],

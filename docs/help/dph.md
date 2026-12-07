@@ -1,7 +1,7 @@
 ---
 title: Přiznání k DPH a kontrolní hlášení
 module: tax
-objects: tax.return, tax.trans, tax.taxCode, tax.parameters, tax.taxGroup, tax.itemTaxGroup
+objects: tax.return, tax.trans, tax.taxCode, tax.taxCodePart, tax.parameters, tax.taxGroup, tax.itemTaxGroup
 order: 10
 video: 05-dph-priznani
 summary: Výpočet z daňových transakcí, kontrola, XML pro EPO a podání.
@@ -46,6 +46,23 @@ Kód jde vždy zadat i ručně – ručně zadaný kód se při změně skupin n
 - Bez té volby se DPH přičte: řádek s protiúčtem ho zahrne do protiúčtu, řádek bez protiúčtu zvýší částku dokladu (dorovnávací řádek s ní počítá).
 - **Číslo daňového dokladu** v záložce DPH jde do kontrolního hlášení; prázdné = číslo dokladu.
 - Před zaúčtováním ukáže **Zobrazit ▾ → Náhled dokladu** i řádek daně a oddíl DPH.
+
+## Dělený kód DPH
+
+Když se jedna cena dělí daňově na části (např. členství: část služba se sazbou 21 %, zbytek mimo předmět daně), není potřeba
+dvou položek. Na kódu DPH vyplňte **Části (dělený kód)**: kód části a podíl z ceny v procentech (až 6 desetinných míst).
+Podíly dávají dohromady 100 %, poslední část dostane zbytek po zaokrouhlení, takže součet vždy sedí na cenu řádku.
+
+- Doklad má dál jeden řádek; základ a daň řádku jsou součtem částí.
+- Zaúčtování, daňové transakce (přiznání, KH), rekapitulace DPH na faktuře a ISDOC počítají každou část jejím kódem.
+- Sazba děleného kódu se dopočítá jako vážený průměr a slouží jen pro přehled cen.
+- Dělený kód se zakládá jen ve firmě, která ho potřebuje (není ve výchozí sadě); položka na něj vede přes vlastní položkovou
+  skupinu DPH a řádek kombinace skupin.
+
+## Jazyk dokladů
+
+Na subjektu adresáře je **Jazyk dokladů**, odběratel a dodavatel ho mohou přepsat. Šablona tisku má pole **Jazyk**: tisk a e-mail
+dokladu vyberou šablonu v jazyce partnera, jinak šablonu bez jazyka.
 
 ## Postup
 

@@ -12,8 +12,8 @@ import { accountingCurrencyId, assertOpenPeriod, checkDuplicate, convertPrice, c
 import { dimsOf } from "@/modules/gl/dimensions";
 import { postingAccount } from "@/modules/gl/setup";
 import { partnerTaxGroup, resolveLineCode, taxTransParts } from "./tax-groups";
-import { netFromGross } from "@/modules/inv/handlers";
 import { paymentDaysOf } from "./payment-terms";
+import { lineTaxSplit, splitTax, taxParts } from "./composite";
 
 export interface InvoiceConfig {
   /** hlavička a řádky, např. ar.invoice / ar.invoiceLine */
@@ -335,18 +335,12 @@ export function documentLineHandlers(cfg: InvoiceConfig): Record<string, ObjectH
         // dar: bez DPH (nevzniká daňová transakce, nejde do přiznání ani KH)
         if (donation) Object.assign(data, { taxCodeId: null, taxGroupId: null, itemTaxGroupId: null });
         const amount = mulCents(data.qty ?? "1", 4, data.unitPrice ?? "0", 2);
-        const code = data.taxCodeId ? await ctx.data.get("tax.taxCode", String(data.taxCodeId)) : null;
-        const taxed = !!code && !code.reverseCharge;
-        if (h.pricesInclTax) {
-          // ceny s DPH (e-shop): základ z ceny s DPH, daň = rozdíl (celkem sedí na zobrazenou cenu)
-          const net = taxed ? netFromGross(amount, code!.rate) : amount;
-          data.amountNet = fromCents(net);
-          data.taxAmount = fromCents(amount - net);
-        } else {
-          data.amountNet = fromCents(amount);
-          // samovyměření (přenesená povinnost, EU): daň se nefakturuje, přizná ji příjemce při zaúčtování
-          data.taxAmount = fromCents(taxed ? percentOf(amount, code!.rate) : BigInt(0));
-        }
+        // ceny s DPH (e-shop): základ z ceny s DPH, daň = rozdíl (celkem sedí na zobrazenou cenu);
+        // samovyměření (přenesená povinnost, EU): daň se nefakturuje, přizná ji příjemce při zaúčtování;
+        // dělený kód: součet částí, každá část svou sazbou (composite.ts)
+        const split = await lineTaxSplit(ctx.data, data, !!h.pricesInclTax, amount);
+        data.amountNet = fromCents(split.reduce((a, p) => a + p.net, BigInt(0)));
+        data.taxAmount = fromCents(split.reduce((a, p) => a + p.tax, BigInt(0)));
       },
       async afterSave(ctx, data) {
         await recalcHeader(ctx.data, cfg, String(data[cfg.lineHeaderField]));
@@ -437,15 +431,23 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
       text: (l.description as string) ?? null,
     });
     if (l.taxCodeId) {
+      // dělený kód: řádek se rozloží na části (každá vlastní kód, účet DPH a daňovou transakci)
+      const code = await data.get("tax.taxCode", String(l.taxCodeId));
+      const parts = code ? await taxParts(data, String(l.taxCodeId)) : null;
+      const pieces = parts
+        ? splitTax(code, parts, mulCents(l.qty ?? "1", 4, l.unitPrice ?? "0", 2), !!header.pricesInclTax).map((p) => ({ codeId: String(p.code.id), netCur: p.net, taxCur: p.tax }))
+        : [{ codeId: String(l.taxCodeId), netCur, taxCur }];
       // klíč = kód DPH + kód předmětu plnění KH z řádku (PDP: stavební práce, šrot…; prázdné = z kódu DPH)
       const pct = deductPctOf(l);
-      const key = `${l.taxCodeId}|${l.khItemCode ?? ""}${pct < 100 ? `|${pct}|${l[cfg.lineAccountField]}` : ""}`;
-      const t = taxByCode.get(key) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0), pct, ...(pct < 100 ? { acc: String(l[cfg.lineAccountField]), dims: dimsOf(l) } : {}) };
-      t.base += net;
-      t.tax += tax;
-      t.baseCur += netCur;
-      t.taxCur += taxCur;
-      taxByCode.set(key, t);
+      for (const pc of pieces) {
+        const key = `${pc.codeId}|${l.khItemCode ?? ""}${pct < 100 ? `|${pct}|${l[cfg.lineAccountField]}` : ""}`;
+        const t = taxByCode.get(key) ?? { base: BigInt(0), tax: BigInt(0), baseCur: BigInt(0), taxCur: BigInt(0), pct, ...(pct < 100 ? { acc: String(l[cfg.lineAccountField]), dims: dimsOf(l) } : {}) };
+        t.base += parts ? conv(pc.netCur) : net;
+        t.tax += parts ? conv(pc.taxCur) : tax;
+        t.baseCur += pc.netCur;
+        t.taxCur += pc.taxCur;
+        taxByCode.set(key, t);
+      }
     }
   }
   const codeRecs = new Map<string, RecordData>();

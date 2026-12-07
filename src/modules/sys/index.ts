@@ -1,4 +1,5 @@
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt, type EnumDef } from "@/core/edt";
+import { DocLanguage } from "./doc-language";
 import { defineModule, type DataApi } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { TRANSFORMS } from "@/core/transform";
@@ -426,6 +427,8 @@ export const batchRun = defineObject({
   defaultSort: { field: "startedAt", dir: "desc" },
 });
 
+export { DocLanguage };
+
 export const NoticeKind = defineEnum({
   id: "SysNoticeKind",
   label: "@SYS:NoticeKind",
@@ -546,7 +549,7 @@ export default defineModule({
   icon: "Settings",
   core: true,
   dependsOn: [],
-  enums: [RateSource, RoundingMethod, PermLevel, SecurityTarget, NumberedObject, ShareableObject, TransformDirectionEnum, TransformPurposeEnum, BatchClass, BatchRecurrence, BatchStatus, NoticeKind],
+  enums: [RateSource, RoundingMethod, PermLevel, SecurityTarget, NumberedObject, ShareableObject, TransformDirectionEnum, TransformPurposeEnum, BatchClass, BatchRecurrence, BatchStatus, NoticeKind, DocLanguage],
   setup: sysSetup,
   objects: [company, numberSeq, currency, exchangeRate, role, rolePermission, batchJob, batchRun, virtualCompany, virtualMember, virtualShare, numberSeqFree, transformation, notification, notificationRead, lastValue],
   menu: [
@@ -866,6 +869,11 @@ export default defineModule({
       ImageNotFound: "Obrázek „{path}“ nebyl mezi nahranými soubory.",
       ImportImages: "Obrázky ke sloupci Obrázek (složka nebo soubory)",
       ImagePromptSheet: "Zadání obrázků",
+      DocLanguage: "Jazyk dokladů",
+      DocLanguageHelp: "V jakém jazyce se partnerovi tisknou a posílají doklady (šablona v tomto jazyce). Prázdné = výchozí šablona.",
+      TemplateLanguageHelp: "Šablona pro partnery s tímto jazykem dokladů. Prázdné = výchozí šablona pro ostatní.",
+      LangCs: "Čeština",
+      LangEn: "Angličtina",
       ImagePromptFile: "Soubor",
       ImagePrompt:
         "Vytvoř ilustrační obrázky k záznamům ({object}) z tabulky níže.\n\n1. Ke každému řádku tabulky vytvoř jeden obrázek, který výstižně ilustruje záznam podle názvu a popisu.\n2. Všechny obrázky ve stejném stylu: čtverec 1024 × 1024 px, PNG, světlé neutrální pozadí, čistá moderní ilustrace, bez textu, písmen, čísel, log a vodoznaků, bez rozpoznatelných skutečných osob.\n3. Soubor pojmenuj přesně podle sloupce „{file}“ (velikost písmen nevadí), nic k názvu nepřidávej.\n4. Všechny obrázky zabal do jednoho ZIP archivu bez podsložek a dej mi ho ke stažení.\n5. Tento sešit neupravuj — první list už názvy souborů obsahuje.\n\nPotom: rozbalte ZIP do složky, v Shanonu dejte Import, vyberte tento sešit a ke sloupci Obrázek tu složku.",
@@ -1542,6 +1550,11 @@ export default defineModule({
       ImageNotFound: "Image “{path}” was not among the uploaded files.",
       ImportImages: "Images for the Image column (folder or files)",
       ImagePromptSheet: "Image brief",
+      DocLanguage: "Document language",
+      DocLanguageHelp: "Language in which documents are printed and sent to the partner (template in that language). Empty = default template.",
+      TemplateLanguageHelp: "Template for partners with this document language. Empty = default template for everyone else.",
+      LangCs: "Czech",
+      LangEn: "English",
       ImagePromptFile: "File",
       ImagePrompt:
         "Create illustration images for the records ({object}) in the table below.\n\n1. Create one image per table row that aptly illustrates the record by its name and description.\n2. All images in the same style: 1024 × 1024 px square, PNG, light neutral background, clean modern illustration, no text, letters, numbers, logos or watermarks, no recognisable real people.\n3. Name each file exactly as in the “{file}” column (case does not matter), add nothing to the name.\n4. Pack all images into one ZIP archive without subfolders and give it to me to download.\n5. Do not edit this workbook — the first sheet already contains the file names.\n\nThen: unzip into a folder, in Shanon choose Import, select this workbook and that folder for the Image column.",

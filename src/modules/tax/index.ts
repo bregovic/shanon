@@ -34,7 +34,7 @@ export const taxCode = defineObject({
   fields: {
     code: { edt: Edts.Code, mandatory: true },
     name: { edt: Edts.Name, mandatory: true },
-    rate: { edt: Edts.Percent, label: "@TAX:Rate", mandatory: true },
+    rate: { edt: Edts.Percent, label: "@TAX:Rate", mandatory: true, help: "@TAX:RateHelp" },
     direction: { edt: enumEdt(TaxDirection), mandatory: true },
     reverseCharge: { edt: Edts.NoYes, label: "@TAX:ReverseCharge" },
     accountId: { edt: refEdt("gl.account", "@TAX:Account"), mandatory: true },
@@ -57,6 +57,29 @@ export const taxCode = defineObject({
   ],
   unique: [["code"]],
   defaultSort: { field: "code", dir: "asc" },
+  // dělený kód: cena řádku se rozdělí podle podílů na části s vlastním kódem (src/modules/tax/composite.ts)
+  lines: [{ object: "tax.taxCodePart", field: "taxCodeId", label: "@TAX:CodeParts", inline: true }],
+});
+
+/** Část děleného kódu DPH: podíl z ceny řádku, který se zdaní kódem části. */
+export const taxCodePart = defineObject({
+  id: "tax.taxCodePart",
+  table: "tax_code_part",
+  label: "@TAX:CodePart",
+  labelPlural: "@TAX:CodeParts",
+  scope: "company",
+  fields: {
+    taxCodeId: { edt: refEdt("tax.taxCode", "@TAX:TaxCode"), mandatory: true },
+    lineNum: { edt: Edts.Int, label: "@SYS:SortOrder" },
+    partCodeId: { edt: refEdt("tax.taxCode", "@TAX:PartCode"), mandatory: true },
+    // 6 desetinných míst: podíl odvozený z dosavadních cen musí dát stejné haléře
+    share: { edt: defineEdt({ id: "TaxShare", kind: "decimal", label: "@TAX:Share", precision: 9, scale: 6, align: "right", noTotal: true }), mandatory: true, help: "@TAX:ShareHelp" },
+  },
+  titleField: "partCodeId",
+  list: ["lineNum", "partCodeId", "share"],
+  form: [{ label: "@SYS:General", fields: ["taxCodeId", "lineNum", "partCodeId", "share"] }],
+  unique: [["taxCodeId", "partCodeId"]],
+  defaultSort: { field: "lineNum", dir: "asc" },
 });
 
 /**
@@ -442,7 +465,7 @@ export default defineModule({
   icon: "ReceiptMoney",
   dependsOn: ["gl", "gab", "prt"],
   enums: [TaxDirection, SubjectKind, FilingPeriod, ReturnKind, ReturnStatus],
-  objects: [taxCode, taxGroup, itemTaxGroup, taxGroupCode, paymentTerm, taxTrans, parameters, vatReturn],
+  objects: [taxCode, taxCodePart, taxGroup, itemTaxGroup, taxGroupCode, paymentTerm, taxTrans, parameters, vatReturn],
   menu: [
     { label: "@TAX:Module", items: [{ object: "tax.return" }, { object: "tax.trans" }] },
     { label: "@SYS:Setup", items: [{ object: "tax.taxCode" }, { object: "tax.taxGroup" }, { object: "tax.itemTaxGroup" }, { object: "tax.paymentTerm" }, { object: "tax.parameters" }] },
@@ -588,6 +611,14 @@ export default defineModule({
       ItemTaxGroups: "Položky DPH",
       TaxGroupCode: "Kód DPH skupiny",
       TaxGroupCodes: "Kódy DPH podle položky",
+      CodePart: "Část kódu DPH",
+      CodeParts: "Části (dělený kód)",
+      PartCode: "Kód části",
+      Share: "Podíl z ceny",
+      ShareHelp: "Kolik procent ceny řádku se zdaní kódem části. Podíly všech částí dávají 100 %, poslední část dostane zbytek po zaokrouhlení.",
+      RateHelp: "U děleného kódu (s částmi) se sazba dopočítá jako vážený průměr částí a slouží jen pro přehled cen.",
+      PartsNot100: "Podíly částí kódu DPH {code} musí dát dohromady 100 % (teď {sum} %).",
+      PartNested: "Část nemůže být dělený kód ani kód sám.",
       SalesCode: "Kód při prodeji",
       PurchaseCode: "Kód při nákupu",
       TaxDocNum: "Číslo daňového dokladu",
@@ -909,6 +940,14 @@ export default defineModule({
       ItemTaxGroups: "Item sales tax groups",
       TaxGroupCode: "Tax group code",
       TaxGroupCodes: "Tax codes by item group",
+      CodePart: "Tax code part",
+      CodeParts: "Parts (split code)",
+      PartCode: "Part code",
+      Share: "Share of price",
+      ShareHelp: "Percentage of the line price taxed with the part code. Shares of all parts add up to 100 %; the last part takes the remainder after rounding.",
+      RateHelp: "For a split code (with parts) the rate is computed as the weighted average of the parts and is used only for price overviews.",
+      PartsNot100: "The parts of tax code {code} must add up to 100 % (now {sum} %).",
+      PartNested: "A part cannot be a split code or the code itself.",
       SalesCode: "Sales code",
       PurchaseCode: "Purchase code",
       TaxDocNum: "Tax document number",

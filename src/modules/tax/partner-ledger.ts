@@ -5,6 +5,7 @@
  * účtování. Modul dodá parametry a labely, objekty a logika jsou společné.
  */
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
+import { DocLanguage } from "@/modules/sys/doc-language";
 import { UserError, type DataApi, type EventContext, type ObjectHandlers, type RecordData } from "@/core/module";
 import { defineObject, type ObjectDef } from "@/core/object";
 import { DIM_NAMES, DupCheck, JournalStatus, dimFields } from "@/modules/gl";
@@ -252,13 +253,15 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       docPurposeId: { edt: refEdt("gab.contactPurpose", "@TAX:DocPurpose"), help: "@TAX:DocPurposeHelp" },
       /** dřívější jedna adresa pro doklady — výchozí nastavení ji převede na kontakt s typem (`docEmailToPurpose`) */
       docEmail: { edt: Edts.Email, label: "@TAX:DocEmail" },
+      /** prázdné = jazyk subjektu adresáře */
+      docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageHelp" },
       blocked: { edt: Edts.NoYes, label: "@GL:Blocked" },
     },
     titleField: "accountNum",
     list: ["accountNum", "subjectId", "regNo", "groupId", "currencyId", "paymentTermId", "blocked"],
     form: [
       { label: "@SYS:General", fields: ["accountNum", "subjectId", "regNo", "groupId", "taxGroupId", "postingProfileId", "blocked"] },
-      { label: L("Terms"), fields: ["currencyId", "paymentTermId", "paymentMethodId", "bankAccountId", "docPurposeId"] },
+      { label: L("Terms"), fields: ["currencyId", "paymentTermId", "paymentMethodId", "bankAccountId", "docPurposeId", "docLanguage"] },
       { label: "@GL:DefaultDims", fields: ["dim1", "dim2", "dim3", "dim4", "dim5", "dim6"] },
     ],
     // import: podle čísla, subjektu, nebo jen podle IČO (opakovaný import partnera nezdvojí)

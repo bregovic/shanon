@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { inflateRawSync, inflateSync } from "node:zlib";
 import { fromCents, toCents } from "@/core/money";
+import { expandTaxLines } from "@/modules/tax/composite";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { czIban } from "@/core/print";
 import type { OcrResult } from "@/modules/int/ocr";
@@ -183,14 +184,17 @@ export async function invoiceIsdoc(data: DataApi, companyId: string | null, invo
     vatPayer: sup.vatPayer,
     supplier: sup.party,
     customer: { regNo: subj?.regNo, name: subj?.name, street: addr?.street, city: addr?.city, zip: addr?.zipCode, country: addr?.country ?? subj?.country, vatId: subj?.vatId },
-    lines: lines.map((l) => ({
-      qty: Number(l.qty ?? 1),
-      unit: String(units.get(String(l.unitId ?? ""))?.code ?? "ks"),
-      net: toCents(l.amountNet ?? 0),
-      tax: toCents(l.taxAmount ?? 0),
-      rate: String(Number(codes.get(String(l.taxCodeId ?? ""))?.rate ?? 0)),
-      description: String(l.description ?? ""),
-    })),
+    // dělený kód DPH: ISDOC zná jen jednu sazbu na řádek → řádek po částech
+    lines: (await expandTaxLines(data, lines, !!inv.pricesInclTax)).flatMap(({ line: l, parts }) =>
+      (parts ?? [null]).map((p) => ({
+        qty: Number(l.qty ?? 1),
+        unit: String(units.get(String(l.unitId ?? ""))?.code ?? "ks"),
+        net: p ? p.net : toCents(l.amountNet ?? 0),
+        tax: p ? p.tax : toCents(l.taxAmount ?? 0),
+        rate: String(Number((p ? p.code : codes.get(String(l.taxCodeId ?? "")))?.rate ?? 0)),
+        description: p ? `${String(l.description ?? "")} (${Number(p.code.rate ?? 0)} %)` : String(l.description ?? ""),
+      })),
+    ),
     paid: toCents(inv.paidAmount ?? 0),
     payment: { code: 42, dueDate: String(inv.dueDate ?? inv.invoiceDate), vs: String(inv.vs ?? ""), account: sup.account, iban: sup.iban, bic: sup.bic },
   });

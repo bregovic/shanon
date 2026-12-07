@@ -30,7 +30,7 @@ export async function cleanSignature(bytes: Uint8Array | Buffer): Promise<string
     return `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
   }
 }
-import { UserError, type RecordData } from "@/core/module";
+import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { can } from "@/core/security";
 import { layoutForPaper, type PaperKind, type PrintLayout, type PrintableDef, type PrintSignatures } from "@/core/print";
 import { labelTable, registry, modules } from "@/registry";
@@ -64,7 +64,30 @@ export function parseLayout(raw: unknown, p: PrintableDef): PrintLayout {
   return p.defaultLayout();
 }
 
-/** Data dokladu a šablona (zvolená, jinak výchozí druhu). */
+/**
+ * Jazyk dokladů partnera záznamu: první odkaz na objekt s polem `docLanguage` (odběratel, dodavatel, subjekt);
+ * prázdný u partnera → jazyk jeho subjektu adresáře. Bez partnera / jazyka = null (výchozí šablona).
+ */
+async function docLanguageOf(api: DataApi, docType: string, record: RecordData): Promise<string | null> {
+  const def = registry.objects.get(docType);
+  if (!def) return null;
+  if (def.fields.docLanguage && record.docLanguage) return String(record.docLanguage);
+  for (const [name, f] of Object.entries(def.fields)) {
+    const target = f.edt.kind === "ref" && f.edt.refObject ? registry.objects.get(f.edt.refObject) : undefined;
+    if (!target?.fields.docLanguage || !record[name]) continue;
+    const rec = await api.get(target.id, String(record[name])).catch(() => null);
+    if (!rec) continue;
+    if (rec.docLanguage) return String(rec.docLanguage);
+    if (target.id !== "gab.subject" && rec.subjectId && target.fields.subjectId) {
+      const subj = await api.get("gab.subject", String(rec.subjectId)).catch(() => null);
+      if (subj?.docLanguage) return String(subj.docLanguage);
+    }
+    return null;
+  }
+  return null;
+}
+
+/** Data dokladu a šablona (zvolená, jinak výchozí druhu v jazyce partnera). */
 /** `paper` = papír tiskárny, na kterou se tiskne (tisková stanice); jinak podle tiskárny pokladny */
 export async function printJob(ctx: Ctx, docType: string, recordId: string, templateId?: string | null, client?: PrismaClient, paper?: PaperKind | null) {
   const p = assertPrintable(ctx, docType);
@@ -72,13 +95,19 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
     ctx,
     async (s) => {
       const api = s.sys().api();
-      if (!(await s.get(docType, recordId))) throw new UserError("@SYS:NotFound");
-      const templates = await api.find("prt.template", { docType }, { take: 50, orderBy: { code: "asc" } });
+      const rec0 = await s.get(docType, recordId);
+      if (!rec0) throw new UserError("@SYS:NotFound");
+      const all = await api.find("prt.template", { docType }, { take: 50, orderBy: { code: "asc" } });
+      // jazyk dokladů partnera: šablony v tom jazyce, jinak šablony bez jazyka (výchozí), jinak všechny
+      const lang = await docLanguageOf(api, docType, rec0);
+      const inLang = lang ? all.filter((t) => t.language === lang) : [];
+      const neutral = all.filter((t) => !t.language);
+      const templates = inLang.length ? inLang : neutral.length ? neutral : all;
       // papír tiskárny (účtenka: role pokladny / A6) — šablona navržená přímo na něj má přednost
       const roll = !p.rollPaper ? null : paper !== undefined ? paper : await p.rollPaper(api, ctx.companyId, recordId).catch(() => null);
       const forPaper = roll ? templates.filter((t) => parseLayout(t.layout, p).paper === roll) : [];
       const tpl =
-        templates.find((t) => t.id === templateId) ??
+        all.find((t) => t.id === templateId) ??
         forPaper.find((t) => t.isDefault) ??
         forPaper[0] ??
         templates.find((t) => t.isDefault) ??
@@ -88,8 +117,9 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
       // způsob platby účtenky v jazyce uživatele
       const doc = data.doc as Record<string, unknown> | undefined;
       const payLabels: Record<string, string> = { cash: "@POS:Cash", card: "@POS:Card", qr: "@POS:QrPayment" };
-      if (doc && typeof doc.payment === "string" && payLabels[doc.payment]) doc.payment = resolveLabel(labelTable, payLabels[doc.payment], ctx.lang ?? "cs");
-      if (doc?.qr) doc.qrNote = resolveLabel(labelTable, "@POS:QrAwaitingNote", ctx.lang ?? "cs");
+      const textLang = (lang === "cs" || lang === "en" ? lang : null) ?? ctx.lang ?? "cs";
+      if (doc && typeof doc.payment === "string" && payLabels[doc.payment]) doc.payment = resolveLabel(labelTable, payLabels[doc.payment], textLang);
+      if (doc?.qr) doc.qrNote = resolveLabel(labelTable, "@POS:QrAwaitingNote", textLang);
       const record = (await api.get(docType, recordId)) as RecordData;
       // logo firmy (příloha Organizace) → data: URL pro sestavu
       const co = data.company as Record<string, unknown> | undefined;
@@ -121,7 +151,8 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
         title: String(record[p.numberField] ?? ""),
         layout: layoutForPaper(p, base, roll),
         templateId: tpl ? String(tpl.id) : null,
-        templates: templates.map((t) => ({ id: String(t.id), name: String(t.name) })),
+        // výběr v náhledu: všechny šablony druhu (i v jiném jazyce)
+        templates: all.map((t) => ({ id: String(t.id), name: String(t.name) })),
         data,
       };
     },

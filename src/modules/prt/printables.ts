@@ -5,6 +5,7 @@
 import { devicePaperRoll, resolvePrintTarget } from "@/modules/int/print-rules";
 import { fromCents, percentOf, toCents, toScaled } from "@/core/money";
 import { vatPayer } from "@/modules/tax/orders";
+import { expandTaxLines } from "@/modules/tax/composite";
 import type { DataApi, RecordData } from "@/core/module";
 import { czIban, spayd, textHeading, type PrintElement, type PrintField, type PrintLayout, type PrintableDef } from "@/core/print";
 import { paymentQrText } from "@/core/transform";
@@ -161,16 +162,23 @@ async function invoiceDataset(data: DataApi, companyId: string | null, id: strin
   const lines = await data.find("ar.invoiceLine", { invoiceId: id }, { take: 1000, orderBy: { createdAt: "asc" } });
   const vat = new Map<string, { base: bigint; tax: bigint }>();
   const out: RecordData[] = [];
+  // dělený kód DPH: řádek zůstane jeden, do rekapitulace jdou jeho části podle sazeb
+  const split = new Map((await expandTaxLines(data, lines, !!inv.pricesInclTax)).map((x) => [x.line, x.parts]));
+  const addVat = (rate: string, base: bigint, tax: bigint) => {
+    const v = vat.get(rate) ?? { base: zero, tax: zero };
+    v.base += base;
+    v.tax += tax;
+    vat.set(rate, v);
+  };
   for (const l of lines) {
     const code = l.taxCodeId ? await data.get("tax.taxCode", String(l.taxCodeId)) : null;
     const unit = l.unitId ? await data.get("inv.unit", String(l.unitId)) : null;
-    const rate = String(Number(code?.rate ?? 0));
+    const parts = split.get(l);
+    const rate = parts ? parts.map((p) => String(Number(p.code.rate ?? 0))).join(" + ") : String(Number(code?.rate ?? 0));
     const net = toCents(l.amountNet ?? 0);
     const tax = toCents(l.taxAmount ?? 0);
-    const v = vat.get(rate) ?? { base: zero, tax: zero };
-    v.base += net;
-    v.tax += tax;
-    vat.set(rate, v);
+    if (parts) for (const p of parts) addVat(String(Number(p.code.rate ?? 0)), p.net, p.tax);
+    else addVat(rate, net, tax);
     // ceny včetně DPH: na daňovém dokladu jednotková cena bez daně (§ 29) = základ řádku / množství
     const q = toScaled(l.qty ?? 1, 4);
     const unitPrice = inv.pricesInclTax && q > zero ? fromCents((net * BigInt(10000) + q / BigInt(2)) / q) : l.unitPrice;

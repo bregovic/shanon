@@ -5,6 +5,7 @@
  */
 import { DAT_FIELDS } from "@/core/dat-fields";
 import { Edts, defineEnum, enumEdt } from "@/core/edt";
+import { DocLanguage } from "@/modules/sys/doc-language";
 import { defineModule, type DataApi, type ObjectHandlers } from "@/core/module";
 import { defineObject } from "@/core/object";
 import type { PrintableDef } from "@/core/print";
@@ -39,13 +40,14 @@ export const template = defineObject({
     docType: { edt: enumEdt(PrintDocType), mandatory: true },
     paper: { edt: enumEdt(Paper), mandatory: true, default: "a4" },
     isDefault: { edt: Edts.NoYes, label: "@PRT:IsDefault" },
+    language: { edt: enumEdt(DocLanguage), help: "@SYS:TemplateLanguageHelp" },
     // rozvržení (JSON) upravuje návrhář, ve formuláři se neukazuje
     layout: { edt: Edts.Notes, label: "@PRT:Layout" },
     ...DAT_FIELDS,
   },
   titleField: "code",
-  list: ["code", "name", "docType", "paper", "isDefault"],
-  form: [{ label: "@SYS:General", fields: ["code", "name", "docType", "paper", "isDefault"] }],
+  list: ["code", "name", "docType", "paper", "language", "isDefault"],
+  form: [{ label: "@SYS:General", fields: ["code", "name", "docType", "paper", "language", "isDefault"] }],
   unique: [["code"]],
   defaultSort: { field: "docType", dir: "asc" },
 });
