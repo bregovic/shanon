@@ -105,6 +105,8 @@ export async function companyData(data: DataApi, companyId: string | null, curre
     name: String(org?.legalName ?? company?.name ?? ""),
     tradeName: org?.tradeName && org.tradeName !== org.legalName ? String(org.tradeName) : "",
     address: addressLine(org) ?? "",
+    /** obec sídla (místo vystavení) */
+    city: String(org?.city ?? ""),
     regNo: (org?.regNo ?? company?.regNo ?? "") as string,
     vatId: (org?.vatId ?? company?.vatId ?? "") as string,
     // zápis v rejstříku; fyzická osoba bez vlastního textu = živnostenský rejstřík (běžná praxe na fakturách)

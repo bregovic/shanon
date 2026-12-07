@@ -45,6 +45,7 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
     .replaceAll("{to}", day(to))
     .replaceAll("{year}", String(r.year ?? ""));
   const place = String(params?.issuePlace ?? "").trim();
+  const orgCity = String(company.city ?? "").split(/\s[–-]\s/)[0].trim();
   return {
     company,
     doc: {
@@ -56,8 +57,9 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
       amount,
       text,
       place,
-      // „V Praze dne 7. 12. 2026“; bez vyplněného místa jen „Dne 7. 12. 2026“
-      placeDate: place ? `V ${place} dne ${day(issueDate)}` : `Dne ${day(issueDate)}`,
+      // „V Praze dne 7. 12. 2026“; bez vyplněného místa obec sídla v 1. pádě („Praha, 7. 12. 2026“ — skloňovat ji nejde spolehlivě),
+      // část obce za pomlčkou (Praha – Bubeneč) se vynechá; bez sídla jen „Dne …“
+      placeDate: place ? `V ${place} dne ${day(issueDate)}` : orgCity ? `${orgCity}, ${day(issueDate)}` : `Dne ${day(issueDate)}`,
       signNote: params?.electronic ? "Potvrzení je vystaveno elektronicky a je platné bez podpisu." : "podpis a razítko obdarovaného",
       signer: String(params?.signerName ?? ""),
       signerRole: String(params?.signerRole ?? ""),
