@@ -10,8 +10,9 @@ import { donorSnapshot } from "./donors";
 
 /** Výchozí text potvrzení; {amount} {from} {to} {year} se doplní. */
 export const DEFAULT_TEXT =
-  "Potvrzujeme, že jsme od výše uvedeného dárce přijali bezúplatné plnění (dar) v celkové výši {amount} Kč v období od {from} do {to}. " +
-  "Dar bude použit v souladu s posláním a účelem organizace na veřejně prospěšné účely.";
+  "Potvrzujeme, že jsme od výše uvedeného dárce přijali peněžní dar v celkové výši {amount} Kč v období od {from} do {to}. " +
+  "Dar bude použit na veřejně prospěšné účely v souladu s posláním organizace. " +
+  "Potvrzení se vydává pro účely uplatnění odpočtu hodnoty daru ze základu daně podle § 15 odst. 1 a § 20 odst. 8 zákona č. 586/1992 Sb., o daních z příjmů.";
 
 const day = (v: unknown) => {
   const s = String(v ?? "").slice(0, 10);
@@ -30,26 +31,34 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
   const donor = issued
     ? { name: String(r.donorName ?? ""), address: String(r.donorAddress ?? ""), regNo: String(r.donorRegNo ?? ""), birthDate: String(r.donorBirthDate ?? "").slice(0, 10) }
     : { name: live!.name, address: live!.address, regNo: live!.regNo, birthDate: live!.birthDate };
-  const ident = donor.regNo ? `IČO ${donor.regNo}` : donor.birthDate ? `nar. ${day(donor.birthDate)}` : "";
+  // datum narození se netiskne (k potvrzení daru není potřeba — minimalizace osobních údajů)
+  const ident = donor.regNo ? `IČO ${donor.regNo}` : "";
   const links = (await data.find("xdar.requestPayment", { requestId: id }, { take: 1000 })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const amount = String(r.matchedAmount ?? "0");
+  const issueDate = issued ? String(r.issueDate ?? "").slice(0, 10) : new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date());
+  // konec období nejvýš datum vystavení — potvrzení nesmí tvrdit nic o dnech, které ještě neproběhly
+  const periodTo = String(r.periodTo ?? "").slice(0, 10);
+  const to = issueDate && periodTo > issueDate ? issueDate : periodTo;
   const text = String((params as RecordData | undefined)?.confirmationText || DEFAULT_TEXT)
     .replaceAll("{amount}", czk(amount))
     .replaceAll("{from}", day(r.periodFrom))
-    .replaceAll("{to}", day(r.periodTo))
+    .replaceAll("{to}", day(to))
     .replaceAll("{year}", String(r.year ?? ""));
-  const issueDate = issued ? String(r.issueDate ?? "").slice(0, 10) : new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date());
+  const place = String(params?.issuePlace ?? "").trim();
   return {
     company,
     doc: {
       number: String(r.requestNum ?? ""),
       issueDate,
       periodFrom: r.periodFrom ?? "",
-      periodTo: r.periodTo ?? "",
+      periodTo: to,
       year: String(r.year ?? ""),
       amount,
       text,
-      place: String(params?.issuePlace ?? ""),
+      place,
+      // „V Praze dne 7. 12. 2026“; bez vyplněného místa jen „Dne 7. 12. 2026“
+      placeDate: place ? `V ${place} dne ${day(issueDate)}` : `Dne ${day(issueDate)}`,
+      signNote: params?.electronic ? "Potvrzení je vystaveno elektronicky a je platné bez podpisu." : "podpis a razítko obdarovaného",
       signer: String(params?.signerName ?? ""),
       signerRole: String(params?.signerRole ?? ""),
       draft: issued ? "" : "NÁHLED – potvrzení zatím není vystavené",
@@ -110,11 +119,11 @@ function confirmationLayout(): PrintLayout {
       T("totH", 143, 110, 49, 5, "DAR CELKEM", { size: 7.5, bold: true, color: "#dbe7f3", align: "right" }),
       T("tot", 143, 116, 49, 9, "{doc.amount:money} Kč", { size: 15, bold: true, color: "#ffffff", align: "right" }),
       // místo, datum, podpis
-      T("place", 15, 160, 100, 6, "V {doc.place} dne {doc.issueDate:date}", { size: 10, color: INK }),
+      T("place", 15, 160, 100, 6, "{doc.placeDate}", { size: 10, color: INK }),
       { id: "signLine", type: "line", x: 125, y: 182, w: 70, h: 1, style: { color: "#9ca3af" } },
       T("signer", 125, 184, 70, 5, "{doc.signer}", { size: 10, bold: true, align: "center", color: INK }),
       T("signerRole", 125, 189, 70, 5, "{doc.signerRole}", { size: 9, align: "center", color: MUTED }),
-      T("stamp", 125, 194, 70, 5, "podpis a razítko obdarovaného", { size: 7.5, align: "center", color: MUTED }),
+      T("stamp", 125, 194, 70, 8, "{doc.signNote}", { size: 7.5, align: "center", color: MUTED }),
       { id: "footLine", type: "line", x: 15, y: 280, w: 180, h: 1, style: { color: "#d1d5db" } },
       T("foot", 15, 282, 180, 5, "{company.email}   {company.phone}   {company.web}", { size: 7.5, color: MUTED, align: "right" }),
     ],
@@ -135,6 +144,8 @@ export const confirmationPrintable: PrintableDef = {
     { path: "doc.amount", label: "@XDAR:MatchedAmount", format: "money" },
     { path: "doc.text", label: "@XDAR:ConfirmationText" },
     { path: "doc.place", label: "@XDAR:IssuePlace" },
+    { path: "doc.placeDate", label: "@XDAR:IssuePlace" },
+    { path: "doc.signNote", label: "@XDAR:Electronic" },
     { path: "doc.signer", label: "@XDAR:SignerName" },
     { path: "doc.signerRole", label: "@XDAR:SignerRole" },
     { path: "donor.name", label: "@XDAR:DonorName" },

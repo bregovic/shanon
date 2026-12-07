@@ -7363,6 +7363,7 @@ model XdarParameters {
   signerName         String?  @map("signer_name") @db.VarChar(120)
   signerRole         String?  @map("signer_role") @db.VarChar(120)
   confirmationText   String?  @map("confirmation_text")
+  electronic         Boolean  @default(false)
   ext                Json     @default("{}")
   version            Int      @default(1)
   createdAt          DateTime @default(now()) @map("created_at")

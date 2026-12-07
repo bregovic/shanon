@@ -42,12 +42,14 @@ const parameters = defineObject({
     signerName: { edt: defineEdt({ id: "XDarSignerName", kind: "string", label: "@XDAR:SignerName", maxLength: 120 }) },
     signerRole: { edt: defineEdt({ id: "XDarSignerRole", kind: "string", label: "@XDAR:SignerRole", maxLength: 120 }) },
     confirmationText: { edt: defineEdt({ id: "XDarConfirmText", kind: "text", label: "@XDAR:ConfirmationText" }), help: "@XDAR:ConfirmationTextHelp" },
+    /** potvrzení se posílá elektronicky bez podpisu: pod podpisem věta o platnosti bez podpisu místo „podpis a razítko“ */
+    electronic: { edt: Edts.NoYes, label: "@XDAR:Electronic", help: "@XDAR:ElectronicHelp" },
   },
   titleField: "nameCase",
   list: ["purposeDimensionId", "incomingAccountId", "postUnsorted", "customerGroupId", "nameCase"],
   form: [
     { label: "@SYS:General", fields: ["purposeDimensionId", "incomingAccountId", "postUnsorted", "customerGroupId", "nameCase"] },
-    { label: "@XDAR:Confirmation", fields: ["issuePlace", "signerName", "signerRole", "confirmationText"] },
+    { label: "@XDAR:Confirmation", fields: ["issuePlace", "signerName", "signerRole", "electronic", "confirmationText"] },
   ],
 });
 
@@ -314,7 +316,9 @@ export default defineExtension({
       EmailedTo: "Odesláno na",
       DonorIdent: "Datum narození / IČO dárce",
       ConfirmationText: "Text potvrzení",
-      ConfirmationTextHelp: "Prázdné = výchozí text. Doplní se {amount} (částka), {from} a {to} (období), {year} (rok).",
+      ConfirmationTextHelp: "Prázdné = výchozí text. Doplní se {amount} (částka), {from} a {to} (období; konec nejvýš datum vystavení), {year} (rok). Uveďte účel daru podle § 15 odst. 1 ZDP.",
+      Electronic: "Vystavuje se elektronicky bez podpisu",
+      ElectronicHelp: "Pod jménem podepisujícího se vytiskne, že potvrzení je vystaveno elektronicky a platí bez podpisu.",
       IssuePlace: "Místo vystavení",
       IssuePlaceHelp: "Tiskne se jako „V … dne …“, např. Praze.",
       SignerName: "Podepisující osoba",
@@ -522,7 +526,9 @@ export default defineExtension({
       EmailedTo: "Sent to",
       DonorIdent: "Donor date of birth / company ID",
       ConfirmationText: "Confirmation text",
-      ConfirmationTextHelp: "Empty = default text. {amount}, {from} and {to} (period) and {year} are filled in.",
+      ConfirmationTextHelp: "Empty = default text. {amount}, {from} and {to} (period; end at most the issue date) and {year} are filled in. State the purpose of the gift.",
+      Electronic: "Issued electronically without signature",
+      ElectronicHelp: "A note that the confirmation is issued electronically and valid without signature is printed below the signatory.",
       IssuePlace: "Place of issue",
       IssuePlaceHelp: "Printed as “In … on …”.",
       SignerName: "Signatory",

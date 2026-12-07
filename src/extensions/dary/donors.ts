@@ -304,7 +304,9 @@ export async function donorSnapshot(data: DataApi, customerId: string) {
   const addrs = s ? await data.find("gab.address", { subjectId: s.id }, { take: 10 }) : [];
   const a = addrs.find((x) => x.kind === "registered") ?? addrs[0] ?? null;
   const num = a ? [a.houseNo, a.orientNo].filter(Boolean).join("/") : "";
-  const address = a ? [`${String(a.street ?? "")} ${num}`.trim(), `${String(a.zipCode ?? "")} ${String(a.city ?? "")}`.trim()].filter(Boolean).join(", ") : "";
+  // PSČ jednotně „160 00“ (CZ/SK pětimístné bez mezery z webu)
+  const zip = String(a?.zipCode ?? "").trim().replace(/^(\d{3})\s?(\d{2})$/, "$1 $2");
+  const address = a ? [`${String(a.street ?? "")} ${num}`.trim(), `${zip} ${String(a.city ?? "")}`.trim()].filter(Boolean).join(", ") : "";
   const ext = (s?.ext ?? {}) as RecordData;
   return {
     name: String(s?.name ?? ""),
