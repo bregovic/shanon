@@ -147,8 +147,8 @@ function confirmationLayout(): PrintLayout {
       // místo, datum, podpis
       T("place", 15, 160, 100, 6, "{doc.placeDate}", { size: 10, color: INK }),
       T("for", 15, 167, 180, 6, "Za {company.name}:", { size: 10, color: INK }),
-      // až tři podepisující vedle sebe (Parametry darů), další se ukážou jen vyplnění
-      ...[["", 15], ["2", 77], ["3", 139]].flatMap(([n, x]) => {
+      // až tři podepisující (Parametry darů): první vlevo, druhý vpravo, třetí uprostřed; další se ukážou jen vyplnění
+      ...[["", 15], ["2", 139], ["3", 77]].flatMap(([n, x]) => {
         const show = (e: PrintElement): PrintElement => (n ? { ...e, showIf: `doc.signer${n}` } : e);
         return [
           show({ id: `sign${n}Img`, type: "image" as const, x: Number(x) + 8, y: 170, w: 40, h: 15, field: `sig.signer${n}`, style: { align: "center" } }),
