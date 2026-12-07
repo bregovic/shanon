@@ -33,7 +33,7 @@ import { useRouter } from "next/navigation";
 import { navigateGuarded } from "./unsaved-guard";
 import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
 import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, subjectEmailsAction, uploadImageAction } from "@/app/actions";
-import { displayValue, type FieldMeta, refLink } from "@/lib/meta";
+import { displayValue, type FieldMeta, objectHref, refLink } from "@/lib/meta";
 
 export type Values = Record<string, unknown>;
 
@@ -120,6 +120,7 @@ export function RecordForm({
                   onChange={onChange}
                   openLabel={openLabel}
                   linkId={f.linkIdField ? String(values[f.linkIdField] ?? "") : undefined}
+                  linkObject={f.linkObjectField ? String(values[f.linkObjectField] ?? "") : undefined}
                 />
                 )}
               </div>
@@ -290,6 +291,7 @@ function FieldInput({
   onChange,
   openLabel,
   linkId,
+  linkObject,
 }: {
   f: FieldMeta;
   where?: Record<string, string>;
@@ -301,15 +303,17 @@ function FieldInput({
   openLabel: string;
   /** id záznamu pro text jako odkaz (`linkTo`) */
   linkId?: string;
+  linkObject?: string;
 }) {
   const v = value === null || value === undefined ? "" : String(value);
   let control: React.ReactElement;
   // text jako odkaz (linkTo): zamčené pole = odkaz na záznam podle id z jiného pole
-  if (disabled && f.linkHref && linkId && v)
+  const linkHref = f.linkObjectField ? (linkObject && /^[a-z]+\.[a-zA-Z]+$/.test(linkObject) ? objectHref(linkObject, linkId) : null) : f.linkHref ? refLink({ refHref: f.linkHref, refList: f.linkList }, linkId ?? "") : null;
+  if (disabled && linkHref && linkId && v)
     return (
       <Field label={f.label} hint={f.help}>
         <div style={{ minHeight: 32, display: "flex", alignItems: "center" }}>
-          <NextLink href={refLink({ refHref: f.linkHref, refList: f.linkList }, linkId)} style={{ color: tokens.colorBrandForegroundLink, textDecoration: "none", fontWeight: 600 }}>
+          <NextLink href={linkHref} style={{ color: tokens.colorBrandForegroundLink, textDecoration: "none", fontWeight: 600 }}>
             {v}
           </NextLink>
         </div>

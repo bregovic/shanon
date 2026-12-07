@@ -458,7 +458,8 @@ export const document = defineObject({
     status: { edt: enumEdt(DocStatus), mandatory: true, default: "new", readOnly: true },
     docType: { edt: enumEdt(OcrDocType) },
     // poslední volba uživatele (SysLastValue) se předvolí na obrazovce Načíst doklady
-    paymentState: { edt: enumEdt(DocPaymentState), mandatory: true, default: "toPay", rememberLast: true },
+    // bez rememberLast: zapamatovaný „hradí zaměstnanec“ z účtenky by se přenesl na další fakturu dodavatele
+    paymentState: { edt: enumEdt(DocPaymentState), mandatory: true, default: "toPay" },
     // způsob úhrady z Portálu (firemní karta, hotovost…) → přijatá faktura
     paymentMethodId: { edt: refEdt("bank.paymentMethod", "@TAX:PaymentMethod"), optionalRef: true, module: "bank" },
     /** jak jistě vytěžení doklad přečetlo; nejisté údaje vyjmenuje */
@@ -487,7 +488,7 @@ export const document = defineObject({
     connectionId: { edt: refEdt("int.connection", "@INT:Connection"), readOnly: true },
     resultObject: { edt: ObjId, readOnly: true },
     resultId: { edt: RecId, readOnly: true },
-    resultTitle: { edt: Edts.Description, label: "@INT:Result", readOnly: true },
+    resultTitle: { edt: Edts.Description, label: "@INT:Result", readOnly: true, linkTo: { objectField: "resultObject", idField: "resultId" } },
     raw: { edt: Edts.Notes, label: "@INT:Raw", readOnly: true },
     // odkud doklad přišel (portál dodavatelů) a co k němu odesílatel uvedl
     source: { edt: enumEdt(DocSource), readOnly: true, default: "manual" },
@@ -499,7 +500,7 @@ export const document = defineObject({
     /** kdo doklad poslal z aplikace Portál (karta zaměstnance / kontakt dodavatele) — jeho přehled Moje doklady */
     submitterId: { edt: RecId, label: "@INT:Submitter", readOnly: true },
     /** účtenka zaplacená zaměstnancem: zalistuje se na jeho dodavatele (profil ZAM) k proplacení */
-    employeeId: { edt: refEdt("hr.employee", "@INT:Employee"), optionalRef: true, help: "@INT:EmployeeHelp", rememberLast: true },
+    employeeId: { edt: refEdt("hr.employee", "@INT:Employee"), optionalRef: true, help: "@INT:EmployeeHelp" },
     /** majetek, ke kterému doklad patří (dodavatel ho vybral v Portálu) — řádky přijaté faktury ho převezmou */
     faAssetId: { edt: refEdt("fa.asset", "@FA:Asset"), optionalRef: true, module: "fa" },
   },

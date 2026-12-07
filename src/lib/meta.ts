@@ -26,6 +26,8 @@ export interface FieldMeta {
   linkHref?: string;
   linkList?: boolean;
   linkIdField?: string;
+  /** cíl odkazu podle hodnoty jiného pole (id objektu) */
+  linkObjectField?: string;
   /** číslo se nesčítá v řádku Celkem */
   noTotal?: boolean;
   /** pole rozšíření (hodnota v record.ext) */

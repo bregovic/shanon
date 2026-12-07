@@ -35,7 +35,7 @@ export interface FieldDef {
    * Text jako odkaz na záznam jiného objektu podle id v jiném poli (bez cizího klíče — odkazovaný záznam jde smazat),
    * např. číslo deníku → deník: `{ object: "gl.journal", idField: "journalId" }`. Seznam i formulář ho ukážou jako odkaz.
    */
-  linkTo?: { object: string; idField: string };
+  linkTo?: { object?: string; /** objekt cíle z jiného pole (výsledek dokladu ke zpracování: faktura / deník) */ objectField?: string; idField: string };
   /** odkaz ke sdílení: ve formuláři tlačítka Kopírovat a E-mail (předmět a text s {url}, {company}) */
   share?: ShareTexts & {
     /** texty podle hodnoty jiného pole (portál podle účelu); hodnota bez textů = výchozí */
