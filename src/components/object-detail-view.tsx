@@ -41,7 +41,7 @@ import { printHref } from "@/lib/station-print";
 import { WorkflowBar, type WorkflowBarLabels } from "./workflow-bar";
 import type { WorkflowBarData } from "@/server/workflow-bar";
 import type { ActionIcon as ActionIconName } from "@/core/object";
-import { Add24Regular, ArrowDownload24Regular, Code24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Eye24Regular, MoreHorizontal24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
+import { Add24Regular, ArrowClockwise24Regular, ArrowDownload24Regular, Code24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Eye24Regular, MoreHorizontal24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
 import { PostingPreviewDrawer } from "./posting-preview";
 import type { LineDims } from "./dims-dialog";
 import { ChevronDown20Regular, ChevronUp20Regular } from "@fluentui/react-icons";
@@ -376,8 +376,38 @@ function UploadButton({ label, accept, disabled, onFile }: { label: string; acce
 export function ObjectDetailView(p: ObjectDetailProps) {
   const s = useStyles();
   const router = useRouter();
-  const [values, setValues] = useState<Values>(p.values);
+  // Obnovit (Shift+R): rozepsané změny přežijí i nové načtení stránky (jiná verze záznamu = nový mount)
+  const stashKey = p.id ? `refresh:${p.objectId}:${p.id}` : null;
+  const [restored] = useState<Values | null>(() => {
+    if (!stashKey || typeof window === "undefined") return null;
+    const raw = sessionStorage.getItem(stashKey);
+    if (!raw) return null;
+    sessionStorage.removeItem(stashKey);
+    try {
+      return JSON.parse(raw) as Values;
+    } catch {
+      return null;
+    }
+  });
+  const changed = useRef<Set<string>>(new Set(Object.keys(restored ?? {})));
+  const [values, setValues] = useState<Values>(() => ({ ...p.values, ...restored }));
   const [titles, setTitles] = useState(p.titles);
+  const [linesKey, setLinesKey] = useState(0);
+  // stejná verze záznamu (bez nového mountu): hodnoty ze serveru, rozepsané změny zůstanou
+  const firstValues = useRef(p.values);
+  useEffect(() => {
+    if (firstValues.current === p.values) return;
+    firstValues.current = p.values;
+    // obnoveno bez nového mountu: odložené změny už nejsou potřeba (jinak by se vrátily při příštím otevření)
+    if (stashKey) sessionStorage.removeItem(stashKey);
+    setValues((v) => ({ ...p.values, ...Object.fromEntries([...changed.current].map((k) => [k, v[k]])) }));
+    setTitles((x) => ({ ...p.titles, ...Object.fromEntries([...changed.current].filter((k) => k in x).map((k) => [k, x[k]])) }));
+  }, [p.values, p.titles, stashKey]);
+  const refresh = () => {
+    if (stashKey && changed.current.size) sessionStorage.setItem(stashKey, JSON.stringify(Object.fromEntries([...changed.current].map((k) => [k, values[k] ?? null]))));
+    setLinesKey((n) => n + 1);
+    router.refresh();
+  };
   const [errors, setErrors] = useState<Record<string, string>>(() => Object.fromEntries(Object.keys(p.mustChange?.fields ?? {}).map((f) => [f, p.mustChange!.text])));
   const [message, setMessage] = useState<{ intent: "error" | "success"; text: string }>();
   const [busy, start] = useTransition();
@@ -422,7 +452,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   }, []);
 
   // neuložené změny (změna pole uživatelem) — při odchodu dotaz Uložit / Neukládat / Zpět
-  const dirtyRef = useRef(false);
+  const dirtyRef = useRef(!!restored);
   const doSave = async (current: Values = values, stay = true): Promise<boolean> => {
     // kopie: klíč (kód) se musí změnit, jinak by šlo o tentýž záznam
     const same = Object.entries(p.mustChange?.fields ?? {}).filter(([f, orig]) => String(current[f] ?? "").trim() === orig.trim());
@@ -558,6 +588,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   useShortcuts(
     {
       save: !p.readOnly ? () => !drawerOpen() && save() : undefined,
+      refresh: p.id ? () => !drawerOpen() && refresh() : undefined,
       delete: p.canDelete ? () => !drawerOpen() && setConfirm(true) : undefined,
       // Esc = zpět tam, odkud uživatel přišel (třeba z faktury na dodavatele), jinak na seznam
       escape: () => unsaved.guard(() => goBack(router, p.crumbs[p.crumbs.length - 1]?.href)),
@@ -570,6 +601,9 @@ export function ObjectDetailView(p: ObjectDetailProps) {
       <ActionBar>
         <Crumbs items={[...p.crumbs, { label: p.recordTitle }]} />
         <Spacer />
+        {p.id && (
+          <Button appearance="subtle" icon={<ArrowClockwise24Regular />} title={`${p.labels.actions.refresh} (Shift+R)`} aria-label={p.labels.actions.refresh} disabled={busy} onClick={refresh} />
+        )}
         {(!p.readOnly || p.id) && (
           <Button appearance="primary" icon={<Save24Regular />} title={`${p.labels.actions.save} (Shift+S)`} disabled={busy || p.readOnly} onClick={() => save()}>
             {p.labels.actions.save}
@@ -723,6 +757,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             onChange={(name, value, t) => {
               const next = { ...values, [name]: value };
               dirtyRef.current = true;
+              changed.current.add(name);
               pv.touch(name);
               setValues(next);
               if (triggersPreview(allFields.find((f) => f.name === name)?.kind)) pv.run(next, applyPreview);
@@ -740,7 +775,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
         {!p.id && p.autoCreate && p.newLinesHint && <Text style={{ color: tokens.colorNeutralForeground3 }}>{p.newLinesHint}</Text>}
         {p.id &&
           p.lines.map((l) => (
-            <Lines key={`${l.objectId}:${l.field}`} spec={l} parentId={l.parentKey ?? p.id!} lang={p.lang} labels={p.labels} />
+            <Lines key={`${l.objectId}:${l.field}:${linesKey}`} spec={l} parentId={l.parentKey ?? p.id!} lang={p.lang} labels={p.labels} />
           ))}
       </PageContent>
 
