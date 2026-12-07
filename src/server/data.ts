@@ -1015,10 +1015,10 @@ export class Session {
     const fn = handlersFor(this.ctx, objectId).find((h) => h.actions?.[actionId])?.actions?.[actionId];
     if (!fn) throw new UserError("@SYS:InvalidValue");
     if (a.upload && !file) throw new UserError("@SYS:Required");
-    // akce se zadáním hodnoty: povinná, datum ve tvaru RRRR-MM-DD
+    // akce se zadáním hodnoty: datum povinné ve tvaru RRRR-MM-DD, text nepovinný (nejvýš 500 znaků)
     let input: RecordData | undefined;
     if (a.input) {
-      let v = String(opts.input?.[a.input.name] ?? "").slice(0, 10);
+      let v = String(opts.input?.[a.input.name] ?? "").trim().slice(0, a.input.kind === "text" ? 500 : 10);
       if (!v && a.input.default === "$today") v = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date());
       if (a.input.kind === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new UserError("@SYS:FixErrors", {}, { [a.input.name]: "@SYS:Required" });
       input = { [a.input.name]: v };

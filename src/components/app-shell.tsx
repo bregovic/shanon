@@ -45,7 +45,7 @@ interface Props {
   companies: { id: string; code: string; name: string }[];
   companyId: string | null;
   user: { name: string; email: string; initials: string; admin: boolean };
-  labels: { home: string; settings: string; system: string; signOut: string; search: string; noResults: string; recent: string; noRecent: string; help: string; lang: string; notices: { title: string; empty: string; allRead: string; showRead: string } };
+  labels: { home: string; settings: string; system: string; signOut: string; search: string; noResults: string; recent: string; noRecent: string; help: string; lang: string; notices: { title: string; empty: string; allRead: string; showRead: string; forYou: string; operations: string; info: string } };
   menu: MenuHit[];
   children: React.ReactNode;
   /** logo organizace aktuální firmy (/api/files/<id>), jinak logo Shanon */

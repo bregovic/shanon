@@ -77,7 +77,7 @@ export interface ObjectListProps {
   /** tlačítko v liště → dialog bez výběru záznamu (ObjectDef.listDialog) */
   listDialog?: { kind: "stationDiag"; label: string };
   /** akce nad víc vybranými záznamy (výpisy → deník HK) */
-  bulkActions?: { id: string; label: string; icon?: ActionIconName; input?: { name: string; label: string; kind: "date" } }[];
+  bulkActions?: { id: string; label: string; icon?: ActionIconName; input?: { name: string; label: string; kind: "date" | "text" } }[];
   /** hromadný tisk vybraných dokladů (tisknutelný objekt): adresa `/print/<objekt>/batch` */
   printHref?: string;
   /** hromadné stažení souborů vybraných (ZIP): `/api/download/<objekt>/bulk/<akce>?ids=` */
@@ -196,7 +196,7 @@ export function ObjectListView(p: ObjectListProps) {
   // tiskový dialog: vybrané záznamy (null = zavřený)
   const [printing, setPrinting] = useState<string[] | null>(null);
   // akce se zadáním hodnoty: nejdřív dialog
-  const [ask, setAsk] = useState<{ id: string; label: string; input: { name: string; label: string; kind: "date" }; value: string | null } | null>(null);
+  const [ask, setAsk] = useState<{ id: string; label: string; input: { name: string; label: string; kind: "date" | "text" }; value: string | null } | null>(null);
   const bulk = async (actionId: string, input?: Record<string, string>) => {
     setBulkBusy(true);
     // po jednom záznamu (vytěžení dokladu trvá desítky sekund) — průběh „3/10“

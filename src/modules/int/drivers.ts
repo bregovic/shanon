@@ -554,8 +554,10 @@ export const intHandlers: Record<string, ObjectHandlers> = {
         const out = await listDocumentFull(ctx.data, doc, ctx.t);
         for (const k of ["fix", "review"]) await closeWorkItems(ctx.data, { sourceKey: `int.document:${doc.id}:${k}` }, "done", out.title, ctx.userId);
       },
-      async reject(ctx, doc) {
-        await ctx.data.update("int.document", String(doc.id), { status: "rejected" });
+      async reject(ctx, doc, _file, input) {
+        // důvod zamítnutí: v dokladu (Zpráva) a v upozornění původci; z portálu ho uvidí i odesílatel
+        const reason = String(input?.reason ?? "").trim();
+        await ctx.data.update("int.document", String(doc.id), { status: "rejected", message: reason ? ctx.t("@INT:RejectedBecause", { reason }).slice(0, 255) : null });
         // úkoly a workflow k odmítnutému dokladu už nejsou potřeba
         for (const k of ["fix", "review"]) await closeWorkItems(ctx.data, { sourceKey: `int.document:${doc.id}:${k}` }, "cancelled", undefined, ctx.userId);
         await cancelWorkflows(ctx.data, "int.document", String(doc.id), ctx.userId, "rejected");

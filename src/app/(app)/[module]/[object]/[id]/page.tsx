@@ -219,7 +219,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
           ? []
           : objectActions(s.ctx, def.id)
               .filter((a) => (!a.module || s.ctx.modules.has(a.module)) && (!a.adminOnly || s.ctx.perms.admin))
-              .map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, upload: a.upload, download: a.download, group: a.group ?? (a.download ? "print" : "process"), confirm: a.confirm ? { value: String(record[a.confirm.field] ?? ""), text: t(a.confirm.text) } : undefined, dialog: a.dialog, input: a.input ? { name: a.input.name, label: t(a.input.label) } : undefined, disabled: !actionAllowed(a.when, record) }))
+              .map((a) => ({ id: a.id, label: t(a.label), icon: a.icon, upload: a.upload, download: a.download, group: a.group ?? (a.download ? "print" : "process"), confirm: a.confirm ? { value: String(record[a.confirm.field] ?? ""), text: t(a.confirm.text) } : undefined, dialog: a.dialog, input: a.input ? { name: a.input.name, label: t(a.input.label), kind: a.input.kind } : undefined, disabled: !actionAllowed(a.when, record) }))
       }
       titleField={def.titleField}
       postingPreview={

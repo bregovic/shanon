@@ -19,7 +19,10 @@ summary: Nahrání faktur a dalších dokladů, vytěžení, kontrola, založen�
 2. Každý soubor se objeví v [Dokladech ke zpracování](/int/document) se stavem:
    - **Připraveno** – vše sedí, lze zalistovat (chybějící dodavatel s IČO / DIČ se při zalistování založí sám),
    - **Ke kontrole** – výhrada ve sloupci *Výhrady* (nejisté vytěžení, chybí IČO i DIČ, nesedí součty, duplicita…),
-   - **Chyba** – vytěžení se nepovedlo (zkuste **Vytěžit** znovu).
+   - **Nový** s důvodem ve *Zprávě* – vytěžování je teď nedostupné (chybí napojení nebo klíč, vyčerpaný denní limit,
+     výpadek služby). Doklad počká, dávka ho zkusí vytěžit znovu a původce dostane úkol; údaje jde doplnit i ručně,
+   - **Chyba** – vytěžení dokladu se nepovedlo (zkuste **Vytěžit** znovu).
+   - **Zamítnuto** – doklad nebude zpracován. Při zamítnutí jde zapsat důvod, uloží se do *Zprávy* dokladu.
 3. Otevřete doklad, opravte údaje nebo řádky a dejte **Zkontrolovat**.
 4. **Zalistovat** – chybějícího dodavatele / odběratele založí z registru (ARES podle IČO, VIES podle DIČ, jinak z vytěžených
    údajů) a vznikne koncept faktury, zálohy nebo objednávky s řádky, DPH a přiloženým souborem.

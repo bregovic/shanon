@@ -10,7 +10,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type RecordData } from "@/core/module";
 import { applyExtraction } from "@/modules/int/documents";
 import { writeLog } from "@/modules/int/drivers";
-import { extractWithOpenAi } from "@/modules/int/ocr";
+import { extractWithOpenAi, OCR_UNAVAILABLE } from "@/modules/int/ocr";
 import { isdocFromFile, parseIsdoc } from "@/modules/prt/isdoc";
 import { readFile } from "./docuref";
 import { ADMIN } from "@/core/security";
@@ -32,8 +32,8 @@ async function pickConnection(ctx: Ctx, client?: PrismaClient) {
         (a, b) => Number(!String(a.code).startsWith("TEST-")) - Number(!String(b.code).startsWith("TEST-")) || String(a.code).localeCompare(String(b.code)),
       );
       if (!all.length) throw new UserError("@INT:OcrNoConnection");
-      const conns = all.filter((c) => c.driver === "openaiTest" || !!c.apiKey);
-      if (!conns.length) throw new UserError("@INT:OcrNoKeyIn", { code: String(all[0].code) });
+      const conns = all.filter((c) => (c.driver === "openaiTest" ? !!process.env.SHANON_TEST_OCR_KEY : !!c.apiKey));
+      if (!conns.length) throw all[0].driver === "openaiTest" ? new UserError("@INT:OcrNoTestKey") : new UserError("@INT:OcrNoKeyIn", { code: String(all[0].code) });
       // první s volným denním limitem
       const since = new Date();
       since.setHours(0, 0, 0, 0);
@@ -50,8 +50,8 @@ async function pickConnection(ctx: Ctx, client?: PrismaClient) {
 
 const fixKey = (id: string) => `int.document:${id}:fix`;
 
-/** Úkol „vytěžení selhalo“ původci dokladu (chyba sítě / vytěžení — workflow se ještě nespustilo). */
-async function failedTask(ctx: Ctx, id: string, client?: PrismaClient) {
+/** Úkol původci dokladu: vytěžení selhalo, nebo doklad čeká, až bude vytěžování dostupné (workflow se ještě nespustilo). */
+async function failedTask(ctx: Ctx, id: string, client?: PrismaClient, waiting = false) {
   await inTenant(
     ctx,
     async (s) => {
@@ -60,7 +60,7 @@ async function failedTask(ctx: Ctx, id: string, client?: PrismaClient) {
       const t = s.sys().eventCtx("int.document").t;
       await createWorkItem(api, {
         kind: "fix",
-        title: t("@INT:TaskFailed", { num: String(doc.docNum) }),
+        title: t(waiting ? "@INT:TaskWaiting" : "@INT:TaskFailed", { num: String(doc.docNum) }),
         description: (doc.message as string) ?? null,
         assignedTo: await s.sys().originator("int.document", doc),
         ref: { object: "int.document", id, title: [doc.docNum, doc.partnerName ?? doc.fileName].filter(Boolean).join(" · ") },
@@ -95,7 +95,7 @@ export async function extractDocument(ctx: Ctx, id: string, client?: PrismaClien
   await extractOnly(ctx, id, client).catch(async (e) => {
     // chyba vytěžení (ne zamčený / zpracovávaný doklad, ne vyčerpaný limit) → úkol původci
     const label = (e as UserError).label;
-    if (!["@SYS:Locked", "@SYS:Conflict", "@SYS:NotFound", "@INT:OcrDailyLimit"].includes(label)) await failedTask(ctx, id, client).catch(() => undefined);
+    if (!["@SYS:Locked", "@SYS:Conflict", "@SYS:NotFound"].includes(label)) await failedTask(ctx, id, client, OCR_UNAVAILABLE.includes(label)).catch(() => undefined);
     throw e;
   });
   return settleDocument(ctx, id, client);
@@ -133,7 +133,11 @@ async function extractOnly(ctx: Ctx, id: string, client?: PrismaClient): Promise
       client,
     );
   }
-  const conn = await pickConnection(ctx, client);
+  const conn = await pickConnection(ctx, client).catch(async (e) => {
+    // vytěžování není k dispozici: doklad zůstane Nový s důvodem
+    await inTenant(ctx, async (s) => s.sys().api().update("int.document", id, { status: "new", message: s.sys().eventCtx("int.document").t((e as UserError).label, (e as UserError).params).slice(0, 255) }), client).catch(() => undefined);
+    throw e;
+  });
   await inTenant(ctx, (s) => s.sys().api().update("int.document", id, { status: "processing", connectionId: conn.id, message: null }), client);
   const context = `Naše firma (příjemce nákupních a vystavitel prodejních dokladů): ${c?.name ?? "?"}, IČO ${c?.regNo ?? "-"}, DIČ ${c?.vatId ?? "-"}.`;
 
@@ -159,7 +163,9 @@ async function extractOnly(ctx: Ctx, id: string, client?: PrismaClient): Promise
         const t = s.sys().eventCtx("int.document").t;
         const msg = e instanceof UserError ? t(e.label, e.params) : e instanceof Error ? e.message : String(e);
         await writeLog(api, conn, "ocr.extract", "error", { reference: file.name, message: msg });
-        await api.update("int.document", id, { status: "error", message: msg.slice(0, 255) });
+        // nedostupné vytěžování (klíč, kredit, výpadek) = doklad čeká jako Nový; chyba jen u problému s dokladem
+        const waiting = e instanceof UserError && OCR_UNAVAILABLE.includes(e.label);
+        await api.update("int.document", id, { status: waiting ? "new" : "error", message: msg.slice(0, 255) });
       },
       client,
     );
@@ -177,6 +183,7 @@ export async function processPendingDocuments(ctx: Ctx, client?: PrismaClient): 
   let failed = 0;
   let listed = 0;
   let attention = 0;
+  let unavailable: UserError | null = null;
   for (const id of ids) {
     try {
       // dodavatelský portál bez automatického vytěžení: čeká na ruční Vytěžit
@@ -191,10 +198,12 @@ export async function processPendingDocuments(ctx: Ctx, client?: PrismaClient): 
       if (doc.status === "attention") attention++;
       if (doc.status === "listed") listed++;
     } catch (e) {
+      // vytěžování není k dispozici (napojení, klíč, limit, výpadek): dál nepokračovat, doklady počkají na další běh
+      if (e instanceof UserError && OCR_UNAVAILABLE.includes(e.label)) {
+        unavailable = e;
+        break;
+      }
       failed++;
-      // vyčerpaný limit / chybějící napojení: dál nepokračovat
-      const label = (e as UserError).label;
-      if (label === "@INT:OcrDailyLimit" || label === "@INT:OcrNoConnection") break;
     }
   }
   // vytěžené, ale bez workflow
@@ -219,6 +228,22 @@ export async function processPendingDocuments(ctx: Ctx, client?: PrismaClient): 
     const doc = await settleDocument(ctx, id, client).catch(() => null);
     if (doc?.status === "listed") listed++;
     else if (doc?.status === "attention") attention++;
+  }
+  if (unavailable) {
+    const why = unavailable;
+    await inTenant(
+      ctx,
+      async (s) =>
+        notify(s.sys().api(), {
+          kind: "warning",
+          title: "@INT:NotifyOcrUnavailable",
+          message: s.sys().eventCtx("int.document").t(why.label, why.params),
+          href: "/int/document",
+          key: `ocr-unavailable:${new Date().toISOString().slice(0, 10)}`,
+          dedupeHours: 24,
+        }),
+      client,
+    ).catch(() => undefined);
   }
   if (attention || failed)
     await inTenant(

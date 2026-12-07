@@ -109,6 +109,12 @@ const SYSTEM = [
   "Potvrzení o přijetí daru, darovací smlouva nebo dar bez protiplnění = docType donation (issuer = obdarovaný, který potvrzení vystavil; recipient = dárce; bez DPH).",
 ].join(" ");
 
+/** HTTP stav, při kterém je vytěžování dočasně nedostupné (ne chyba dokladu). */
+export const ocrUnavailableStatus = (status: number) => [401, 402, 403, 408, 429].includes(status) || status >= 500;
+
+/** Důvody, kdy se doklad nevytěžil, protože vytěžování není k dispozici — doklad zůstává Nový a počká na další pokus. */
+export const OCR_UNAVAILABLE = ["@INT:OcrUnavailable", "@INT:OcrNoConnection", "@INT:OcrNoKeyIn", "@INT:OcrNoKey", "@INT:OcrNoTestKey", "@INT:OcrDailyLimit"];
+
 /** Klíč napojení (testovací z prostředí serveru, ostrý z napojení). */
 export function ocrKey(conn: RecordData): string {
   const key = conn.driver === "openaiTest" ? (process.env.SHANON_TEST_OCR_KEY ?? "") : (revealSecret(conn.apiKey) ?? "");
@@ -137,6 +143,10 @@ export async function extractWithOpenAi(
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ result: OcrResult; inTokens: number; outTokens: number; responseId: string }> {
   const key = ocrKey(conn);
+  // výpadek sítě / vypršený čas = služba nedostupná, doklad počká na další pokus
+  const unavailable = (e: unknown): never => {
+    throw new UserError("@INT:OcrUnavailable", { reason: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
+  };
   const res = await fetchImpl(`${API}/responses`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -151,9 +161,13 @@ export async function extractWithOpenAi(
       reasoning: { effort: "low" },
       max_output_tokens: 16_000,
     }),
-  });
+  }).catch(unavailable);
   const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!res.ok || !j) throw new UserError("@INT:OcrFailed", { reason: String((j?.error as { message?: string })?.message ?? `HTTP ${res.status}`).slice(0, 200) });
+  if (!res.ok || !j) {
+    const reason = String((j?.error as { message?: string })?.message ?? `HTTP ${res.status}`).slice(0, 200);
+    // služba nedostupná (klíč, kredit, přetížení, výpadek): doklad počká na další pokus, nejde o chybu dokladu
+    throw new UserError(ocrUnavailableStatus(res.status) ? "@INT:OcrUnavailable" : "@INT:OcrFailed", { reason });
+  }
   const output = (j.output as { type: string; content?: { type: string; text?: string }[] }[]) ?? [];
   const text = output.find((o) => o.type === "message")?.content?.find((c) => c.type === "output_text")?.text;
   if (!text) throw new UserError("@INT:OcrFailed", { reason: String(j.status ?? "empty") });

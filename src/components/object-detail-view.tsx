@@ -30,6 +30,7 @@ import {
   tokens,
   ToolbarDivider,
   Text,
+  Textarea,
 } from "@fluentui/react-components";
 import { actionIcon } from "./action-icon";
 import { DateInput } from "./date-input";
@@ -129,7 +130,7 @@ export interface ObjectDetailProps {
   autoCreate?: boolean;
   /** text místo řádků u nového dokladu */
   newLinesHint?: string;
-  actions: { id: string; label: string; icon?: ActionIconName; upload?: string; download?: boolean; disabled?: boolean; group?: "process" | "print" | "inquiry" | "more" | "dev"; confirm?: { value: string; text: string }; dialog?: "markSettle" | "stationDiag"; /** před spuštěním zadat datum (Označit jako zaplacené) */ input?: { name: string; label: string } }[];
+  actions: { id: string; label: string; icon?: ActionIconName; upload?: string; download?: boolean; disabled?: boolean; group?: "process" | "print" | "inquiry" | "more" | "dev"; confirm?: { value: string; text: string }; dialog?: "markSettle" | "stationDiag"; /** před spuštěním zadat datum (Označit jako zaplacené) nebo komentář (Zamítnout) */ input?: { name: string; label: string; kind?: "date" | "text" } }[];
   /** Náhled dokladu (zaúčtování nanečisto) — dokud jde zaúčtovat */
   postingPreview?: boolean;
   /** pole s číslem / kódem záznamu (souhrn sbalené hlavičky, klik = uložit nový doklad) */
@@ -464,13 +465,14 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   // akce vrátila QR kód (QR platba přijaté faktury): obrázek + popisek
   const [qr, setQr] = useState<{ img: string; caption: string; title: string } | null>(null);
   // akce se zadáním data (Označit jako zaplacené): dialog s předvyplněným dneškem
-  const [ask, setAsk] = useState<{ id: string; label: string; name: string; fieldLabel: string; value: string | null } | null>(null);
+  const [ask, setAsk] = useState<{ id: string; label: string; name: string; fieldLabel: string; value: string | null; text?: boolean } | null>(null);
   const act = (actionId: string, input?: Record<string, string>) => {
     const a = p.actions.find((x) => x.id === actionId);
     // akce s vlastním dialogem (Označit k vyrovnání)
     if (a?.dialog) return setDialog(a.dialog);
     if (a?.input && !input) {
       const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague" }).format(new Date());
+      if (a.input.kind === "text") return setAsk({ id: a.id, label: a.label, name: a.input.name, fieldLabel: a.input.label, value: "", text: true });
       return setAsk({ id: a.id, label: a.label, name: a.input.name, fieldLabel: a.input.label, value: today });
     }
     if (a?.confirm && typed?.id !== actionId) return setTyped({ id: a.id, label: a.label, value: a.confirm.value, text: a.confirm.text, input: "" });
@@ -817,19 +819,25 @@ export function ObjectDetailView(p: ObjectDetailProps) {
           <DialogBody>
             <DialogTitle>{ask?.label}</DialogTitle>
             <DialogContent>
-              <Field label={ask?.fieldLabel} required>
-                <DateInput value={ask?.value ?? null} onChange={(v) => setAsk((x) => (x ? { ...x, value: v } : x))} autoFocus />
-              </Field>
+              {ask?.text ? (
+                <Field label={ask.fieldLabel}>
+                  <Textarea value={ask.value ?? ""} maxLength={500} resize="vertical" rows={4} onChange={(_, d) => setAsk((x) => (x ? { ...x, value: d.value } : x))} autoFocus />
+                </Field>
+              ) : (
+                <Field label={ask?.fieldLabel} required>
+                  <DateInput value={ask?.value ?? null} onChange={(v) => setAsk((x) => (x ? { ...x, value: v } : x))} autoFocus />
+                </Field>
+              )}
             </DialogContent>
             <DialogActions>
               <Button onClick={() => setAsk(null)}>{p.labels.actions.cancel}</Button>
               <Button
                 appearance="primary"
-                disabled={!ask?.value || busy}
+                disabled={(!ask?.text && !ask?.value) || busy}
                 onClick={() => {
                   const a = ask!;
                   setAsk(null);
-                  act(a.id, { [a.name]: a.value! });
+                  act(a.id, { [a.name]: a.value ?? "" });
                 }}
               >
                 {ask?.label}
