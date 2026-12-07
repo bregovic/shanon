@@ -56,7 +56,7 @@ export default defineModule({
       Agreements: "Nákupní smlouvy",
       Order: "Nákupní objednávka",
       Orders: "Nákupní objednávky",
-      OrderRef: "Potvrzení dodavatele",
+      OrderRef: "Číslo potvrzení u dodavatele",
       Advance: "Zálohová faktura dodavatele",
       Advances: "Zálohové faktury dodavatelů",
       AdvanceAccount: "Účet poskytnutých záloh",
