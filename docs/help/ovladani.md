@@ -18,7 +18,7 @@ summary: Přehled zkratek po oblastech (všude, seznam, formulář, mřížka ř
 | Klávesy | Co udělají |
 |---|---|
 | `Shift+N` | Nový záznam |
-| `Shift+R` | Obnovit seznam |
+| `Shift+R` | Obnovit seznam; v detailu záznamu načíst aktuální data (rozepsané změny zůstanou) |
 | `Shift+D` | Smazat vybrané (vždy s potvrzením) |
 | `Enter` | Otevřít vybraný řádek (stejně jako dvojklik) |
 | zaškrtnutí u řádků | Výběr více řádků pro hromadnou akci |
