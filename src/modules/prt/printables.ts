@@ -1225,6 +1225,7 @@ async function agreementDataset(data: DataApi, companyId: string | null, id: str
       email: subj?.email ?? "",
       phone: subj?.phone ?? "",
       regNo: subj?.regNo ?? "",
+      vatId: subj?.vatId ?? "",
       address: fmt(reg),
       contactAddress: fmt(contact),
     },
@@ -1251,21 +1252,23 @@ async function scheduleLines(data: DataApi, agr: RecordData, item: RecordData | 
     const split = splitTax(code, parts, toCents(r.amount), true);
     const net = split.reduce((a, p) => a + p.net, BigInt(0));
     const tax = split.reduce((a, p) => a + p.tax, BigInt(0));
+    // rozpis po částech jen u děleného kódu (víc částí); jinak základ a DPH přímo v řádku splátky
+    const details = org && split.length > 1
+      ? split.map((p) => ({ kind: "detail", n: "", subject: `    ${String(p.code.name ?? p.code.code ?? "")}`, rate: String(Number(p.code.rate ?? 0)), base: fromCents(p.net), vat: fromCents(p.tax), amount: fromCents(p.net + p.tax), currency }))
+      : [];
     const main = {
       kind: "installment",
       n: `${r.lineNum}/${rows.length}`,
       subject,
       period: `${dmyText(r.periodFrom)} – ${dmyText(r.periodTo)}`,
-      taxDate: r.periodFrom,
+      // DUZP, základ a DPH jen u odběratele s IČO (fyzická osoba daňový rozpis nepotřebuje)
+      taxDate: org ? r.periodFrom : "",
       dueDate: r.dueDate,
       amount: r.amount,
-      base: fromCents(net),
-      vat: fromCents(tax),
+      base: org && !details.length ? fromCents(net) : "",
+      vat: org && !details.length ? fromCents(tax) : "",
       currency,
     };
-    const details = org && code
-      ? split.map((p) => ({ kind: "detail", n: "", subject: `    ${String(p.code.name ?? p.code.code ?? "")}`, rate: String(Number(p.code.rate ?? 0)), base: fromCents(p.net), vat: fromCents(p.tax), amount: fromCents(p.net + p.tax), currency }))
-      : [];
     return [main, ...details];
   });
 }
@@ -1471,6 +1474,8 @@ export const agreementPrintable: PrintableDef = {
     { path: "partner.phone", label: "@PRT:MemberPhone" },
     { path: "partner.address", label: "@PRT:MemberAddress" },
     { path: "partner.contactAddress", label: "@PRT:MemberContact" },
+    { path: "partner.regNo", label: "@PRT:MemberRegNo" },
+    { path: "partner.vatId", label: "@PRT:MemberVatId" },
   ],
   // řádky = splátkový kalendář (šablona SPLATKY)
   lineFields: [
