@@ -245,6 +245,8 @@ model SysDocuRef {
   recordId   String   @map("record_id") @db.Uuid
   /// note | file
   kind       String   @db.VarChar(10)
+  /// druh přílohy (signature = obrázek podpisu osoby pro tiskové sestavy); prázdné = obecná
+  docType    String?  @map("doc_type") @db.VarChar(20)
   name       String   @db.VarChar(255)
   note       String?
   mime       String?  @db.VarChar(120)

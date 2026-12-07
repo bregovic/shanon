@@ -97,6 +97,12 @@ export interface PrintLayout {
 
 export type PrintData = Record<string, unknown>;
 
+/**
+ * Podpisy do sestavy: dataset vrátí `signatures: { klíč: { objectId, recordId } }` (osoba z adresáře),
+ * tisk doplní `sig.<klíč>` = obrázek přílohy druhu „Podpis“ toho záznamu (prvek image s `field: "sig.<klíč>"`).
+ */
+export type PrintSignatures = Record<string, { objectId: string; recordId: string }>;
+
 export interface PrintField {
   path: string;
   label: LabelRef;

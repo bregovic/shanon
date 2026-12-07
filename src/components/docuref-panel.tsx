@@ -17,12 +17,13 @@ import {
   makeStyles,
   MessageBar,
   MessageBarBody,
+  Select,
   Spinner,
   Textarea,
   tokens,
 } from "@fluentui/react-components";
 import { ArrowUpload24Regular, Attach24Regular, Delete24Regular, Dismiss24Regular, Document24Regular, DocumentPdf24Regular, Note24Regular } from "@fluentui/react-icons";
-import { addNoteAction, deleteDocuRefAction, docuRefCountAction, docuRefListAction } from "@/app/actions";
+import { addNoteAction, deleteDocuRefAction, docuRefCountAction, docuRefListAction, setDocuRefTypeAction } from "@/app/actions";
 import type { DocuRefItem } from "@/server/docuref";
 
 export interface DocuRefLabels {
@@ -38,6 +39,9 @@ export interface DocuRefLabels {
   delete: string;
   /** „Z dokladu {doc}“ u přílohy dokladu, ze kterého záznam vznikl */
   fromSource: string;
+  /** druh přílohy: popisek, obecná, podpis */
+  docType: string;
+  docTypes: Record<string, string>;
 }
 
 const useStyles = makeStyles({
@@ -250,6 +254,13 @@ function PanelBody({
     await load();
   };
 
+  const setType = async (id: string, docType: string) => {
+    const r = await setDocuRefTypeAction(id, docType || null);
+    if (!r.ok) return setError(r.message);
+    setError(undefined);
+    await load();
+  };
+
   const remove = async (id: string) => {
     const r = await deleteDocuRefAction(id);
     if (!r.ok) return setError(r.message);
@@ -319,6 +330,22 @@ function PanelBody({
                   {it.source && `${it.kind !== "pdf" ? " · " : ""}${labels.fromSource.replace("{doc}", it.source.title)}`}
                 </div>
                 {it.note && <div className={s.note}>{it.note}</div>}
+                {it.kind === "file" && !it.source && (canWrite || it.docType) && it.mime?.startsWith("image/") && (
+                  <Select
+                    size="small"
+                    aria-label={labels.docType}
+                    disabled={!canWrite}
+                    value={it.docType ?? ""}
+                    onChange={(_, d) => setType(it.id, d.value)}
+                    style={{ marginTop: 4, maxWidth: 200 }}
+                  >
+                    {Object.entries(labels.docTypes).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </Select>
+                )}
               </div>
               {canWrite && !it.source && it.kind !== "pdf" && (
                 <Button appearance="subtle" size="small" icon={<Delete24Regular />} aria-label={labels.delete} onClick={() => remove(it.id)} />

@@ -13,10 +13,15 @@ import { defaultStorage, storageFor } from "./storage";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
+/** Druhy příloh: podpis = obrázek podpisu osoby (adresář), tiskne se nad jménem podepisujícího. */
+export const DOCU_TYPES = ["signature"] as const;
+
 export interface DocuRefItem {
   id: string;
   /** pdf = tiskový výstup dokladu (vzniká při otevření, nikde se neukládá) */
   kind: "note" | "file" | "pdf";
+  /** druh přílohy (`DOCU_TYPES`), prázdné = obecná */
+  docType?: string | null;
   /** odkaz na soubor (pdf); jinak /api/files/<id> */
   href?: string;
   /** příloha dokladu, ze kterého záznam vznikl (jen ke čtení): „Faktura dodavatele FP26001“ */
@@ -89,9 +94,10 @@ async function linkedSources(s: Session, ctx: Ctx, objectId: string, recordId: s
   return { self: { objectId, recordId, title: title(objectId, start) }, sources };
 }
 
-const toItem = (r: { id: string; kind: string; name: string; note: string | null; mime: string | null; size: number | null; createdAt: Date; createdBy: string | null }, source?: Linked): DocuRefItem => ({
+const toItem = (r: { id: string; kind: string; docType?: string | null; name: string; note: string | null; mime: string | null; size: number | null; createdAt: Date; createdBy: string | null }, source?: Linked): DocuRefItem => ({
   id: r.id,
   kind: r.kind as "note" | "file",
+  docType: r.docType ?? null,
   name: r.name,
   note: r.note,
   mime: r.mime,
@@ -271,6 +277,23 @@ export async function deleteDocuRef(ctx: Ctx, id: string, client?: PrismaClient)
       if (ref.kind === "file" && ref.storageKey) await storageFor(ref.storage).remove(s.tx, ctx.tenantId, ref.storageKey);
       await s.tx.sysDocuRef.delete({ where: { id } });
       await s.audit(ref.objectId, ref.recordId, "docuref", { [`docuref:${ref.id}`]: ref.name }, null);
+    },
+    client,
+  );
+}
+
+/** Druh přílohy; podpis jen obrázek PNG / JPEG (vkládá se do PDF). */
+export async function setDocuRefType(ctx: Ctx, id: string, docType: string | null, client?: PrismaClient) {
+  const ref = await inTenant(ctx, (s) => s.tx.sysDocuRef.findFirst({ where: { id, tenantId: ctx.tenantId } }), client);
+  if (!ref) throw new UserError("@SYS:NotFound");
+  await checkRecord(ctx, ref.objectId, ref.recordId, "write", client);
+  const type = docType && (DOCU_TYPES as readonly string[]).includes(docType) ? docType : null;
+  if (type === "signature" && !/^image\/(png|jpe?g)$/i.test(ref.mime ?? "")) throw new UserError("@SYS:SignatureImageOnly");
+  await inTenant(
+    ctx,
+    async (s) => {
+      await s.tx.sysDocuRef.update({ where: { id }, data: { docType: type } });
+      await s.audit(ref.objectId, ref.recordId, "docuref", { [`docuref:${ref.id}`]: ref.docType ?? "" }, { [`docuref:${ref.id}`]: type ?? "" });
     },
     client,
   );

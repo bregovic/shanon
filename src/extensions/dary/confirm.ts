@@ -4,7 +4,7 @@
  * a nápis Náhled). Text potvrzení, místo a podepisující osoba jsou v Parametrech darů.
  */
 import type { DataApi, RecordData } from "@/core/module";
-import type { PrintElement, PrintLayout, PrintableDef } from "@/core/print";
+import type { PrintElement, PrintLayout, PrintableDef, PrintSignatures } from "@/core/print";
 import { COMPANY_FIELDS, companyData } from "@/modules/prt/printables";
 import { donorSnapshot } from "./donors";
 
@@ -50,8 +50,13 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
   const people = signRows.length ? await data.find("gab.subject", { id: { in: signRows.map((x) => String(x.subjectId)) } }, { take: 10 }) : [];
   const nameOf = new Map(people.map((p) => [String(p.id), String(p.name ?? "")]));
   const signers = signRows.length
-    ? signRows.map((x) => ({ name: nameOf.get(String(x.subjectId)) ?? "", role: String(x.role ?? "") }))
-    : params?.signerName ? [{ name: String(params.signerName), role: String(params.signerRole ?? "") }] : [];
+    ? signRows.map((x) => ({ name: nameOf.get(String(x.subjectId)) ?? "", role: String(x.role ?? ""), subjectId: String(x.subjectId) }))
+    : params?.signerName ? [{ name: String(params.signerName), role: String(params.signerRole ?? ""), subjectId: "" }] : [];
+  // obrázek podpisu = příloha druhu Podpis u osoby v adresáři (doplní tisk do sig.signer…)
+  const signatures: PrintSignatures = {};
+  signers.forEach((x, i) => {
+    if (x.subjectId) signatures[`signer${i ? i + 1 : ""}`] = { objectId: "gab.subject", recordId: x.subjectId };
+  });
   // číslo potvrzení = variabilní symbol dárce (nejčastější VS připojených plateb, jinak VS z karty dárce), bez VS číslo žádosti
   const vsCount = new Map<string, number>();
   for (const l of links) if (l.vs) vsCount.set(String(l.vs), (vsCount.get(String(l.vs)) ?? 0) + 1);
@@ -74,7 +79,7 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
       // „V Praze dne 7. 12. 2026“; bez vyplněného místa obec sídla v 1. pádě („Praha, 7. 12. 2026“ — skloňovat ji nejde spolehlivě),
       // část obce za pomlčkou (Praha – Bubeneč) se vynechá; bez sídla jen „Dne …“
       placeDate: place ? `V ${place} dne ${day(issueDate)}` : orgCity ? `${orgCity}, ${day(issueDate)}` : `Dne ${day(issueDate)}`,
-      signNote: params?.electronic ? "Potvrzení je vystaveno elektronicky a je platné bez podpisu." : "podpis a razítko obdarovaného",
+      signNote: params?.electronic ? "Potvrzení je vystaveno elektronicky." : "podpis a razítko obdarovaného",
       signer: signers[0]?.name ?? "",
       signerRole: signers[0]?.role ?? "",
       signer2: signers[1]?.name ?? "",
@@ -85,6 +90,7 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
       count: String(links.length),
     },
     donor: { ...donor, ident },
+    signatures,
     lines: links.map((l) => ({ date: l.date, vs: l.vs ?? "", amount: l.amount })),
     vat: [],
   };
@@ -145,6 +151,7 @@ function confirmationLayout(): PrintLayout {
       ...[["", 15], ["2", 77], ["3", 139]].flatMap(([n, x]) => {
         const show = (e: PrintElement): PrintElement => (n ? { ...e, showIf: `doc.signer${n}` } : e);
         return [
+          show({ id: `sign${n}Img`, type: "image" as const, x: Number(x) + 8, y: 170, w: 40, h: 15, field: `sig.signer${n}`, style: { align: "center" } }),
           show({ id: `signLine${n}`, type: "line" as const, x: Number(x), y: 186, w: 56, h: 1, style: { color: "#9ca3af" } }),
           show(T(`signer${n}`, Number(x), 188, 56, 5, `{doc.signer${n}}`, { size: 10, bold: true, align: "center", color: INK })),
           show(T(`signer${n}Role`, Number(x), 193, 56, 5, `{doc.signer${n}Role}`, { size: 9, align: "center", color: MUTED })),

@@ -5,7 +5,7 @@
 import { storageFor } from "./storage";
 import { UserError, type RecordData } from "@/core/module";
 import { can } from "@/core/security";
-import { layoutForPaper, type PaperKind, type PrintLayout, type PrintableDef } from "@/core/print";
+import { layoutForPaper, type PaperKind, type PrintLayout, type PrintableDef, type PrintSignatures } from "@/core/print";
 import { labelTable, registry, modules } from "@/registry";
 import { resolveLabel } from "@/core/labels";
 import { inTenant, type Ctx } from "./data";
@@ -70,6 +70,21 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
         const ref = await s.tx.sysDocuRef.findFirst({ where: { id: String(co.logoId), tenantId: ctx.tenantId } });
         const bytes = ref?.storageKey ? await storageFor(ref.storage).get(s.tx, ctx.tenantId, ref.storageKey) : null;
         if (bytes && ref) co.logo = `data:${ref.mime ?? "image/png"};base64,${Buffer.from(bytes).toString("base64")}`;
+      }
+      // podpisy osob (příloha druhu Podpis, nejnovější) → data: URL; hromadně jedním dotazem
+      const sigs = data.signatures as PrintSignatures | undefined;
+      if (sigs && Object.keys(sigs).length) {
+        const refs = await s.tx.sysDocuRef.findMany({
+          where: { tenantId: ctx.tenantId, docType: "signature", kind: "file", OR: Object.values(sigs).map((x) => ({ objectId: x.objectId, recordId: x.recordId })) },
+          orderBy: { createdAt: "desc" },
+        });
+        const sig: Record<string, string> = {};
+        for (const [key, who] of Object.entries(sigs)) {
+          const ref = refs.find((r) => r.objectId === who.objectId && r.recordId === who.recordId);
+          const bytes = ref?.storageKey ? await storageFor(ref.storage).get(s.tx, ctx.tenantId, ref.storageKey) : null;
+          if (bytes && ref) sig[key] = `data:${ref.mime ?? "image/png"};base64,${Buffer.from(bytes).toString("base64")}`;
+        }
+        data.sig = sig;
       }
       // přílohy PDF (ISDOC); chyba přílohy tisk nezastaví
       const attachments = p.attachments ? await p.attachments(api, ctx.companyId, recordId).catch(() => []) : [];

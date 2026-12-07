@@ -24,7 +24,7 @@ import { registry } from "@/registry";
 import { clearLoginLock, isAnyAdmin, login, logout, requireSession, setCompany } from "@/server/auth";
 import { countAllRecords, deleteRecord, getObject, getRecord, inTenant, listRecords, objectActions, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
 import { prisma, withTenant } from "@/server/db";
-import { addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setImage, type DocuRefItem } from "@/server/docuref";
+import { addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setDocuRefType, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
 import { applyImportMap, decodeText, detectImportMap, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
 import { runMigration, type MigrationReport } from "@/server/migration";
@@ -1410,6 +1410,16 @@ export async function addNoteAction(objectId: string, recordId: string, name: st
   const s = await requireSession();
   try {
     await addNote(s.ctx, objectId, recordId, name, note);
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+export async function setDocuRefTypeAction(id: string, docType: string | null): Promise<ActionResult> {
+  const s = await requireSession();
+  try {
+    await setDocuRefType(s.ctx, id, docType);
     return { ok: true, data: undefined };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);

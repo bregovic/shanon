@@ -266,6 +266,8 @@ export function uiLabels(t: T) {
       close: t("@SYS:Close"),
       delete: t("@SYS:Delete"),
       fromSource: t("@SYS:AttachmentFrom"),
+      docType: t("@SYS:AttachmentType"),
+      docTypes: { "": t("@SYS:AttachmentGeneral"), signature: t("@SYS:AttachmentSignature") },
     },
     actions: {
       new: t("@SYS:New"),
