@@ -494,6 +494,28 @@ export async function ensureSchedule(data: DataApi, docs: AgreementDocs, agr: Re
   }
 }
 
+/**
+ * Splátky pro tisk kalendáře (bez zápisu): kalendář smlouvy bez zrušených splátek; bez kalendáře plán jako `ensureSchedule`
+ * od začátku smlouvy do konce, bez konce na rok. Splatnost = splatnost vystavené splátky, jinak den po konci období.
+ */
+export async function scheduleRows(data: DataApi, lineObject: string, agr: RecordData): Promise<{ lineNum: number; periodFrom: string; periodTo: string; amount: string; dueDate: string }[]> {
+  const day = (v: unknown) => String(v ?? "").slice(0, 10);
+  const lines = (await data.find(lineObject, { agreementId: agr.id }, { take: 1000, orderBy: { lineNum: "asc" } })).filter((l) => l.status !== "cancelled");
+  if (lines.length)
+    return lines.map((l) => ({ lineNum: Number(l.lineNum), periodFrom: day(l.periodFrom), periodTo: day(l.periodTo), amount: String(l.amount ?? 0), dueDate: l.dueDate ? day(l.dueDate) : addDays(day(l.periodTo), 1) }));
+  if (!agr.startDate || toCents(String(agr.amount ?? 0)) <= BigInt(0)) return [];
+  const months = Math.max(1, Number(agr.periodMonths ?? 1));
+  const end = agr.endDate ? day(agr.endDate) : periodEnd(day(agr.startDate), 12);
+  const out: { lineNum: number; periodFrom: string; periodTo: string; amount: string; dueDate: string }[] = [];
+  for (let from = day(agr.startDate), n = 1; from <= end && n <= 120; n++) {
+    const to = periodEnd(from, months);
+    const periodTo = to > end ? end : to;
+    out.push({ lineNum: n, periodFrom: from, periodTo, amount: String(agr.amount), dueDate: addDays(periodTo, 1) });
+    from = addDays(to, 1);
+  }
+  return out;
+}
+
 /** Výzva v režimu Kalendář: kalendář splátek a čekání na první platbu (bez zálohy). */
 async function requestSchedulePayment(data: DataApi, docs: AgreementDocs, agr: RecordData, today: string) {
   if (agr.status === "active") throw new UserError("@TAX:AgrAlreadyActive");

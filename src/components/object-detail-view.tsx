@@ -116,6 +116,8 @@ export interface ObjectDetailProps {
   mustChange?: { fields: Record<string, string>; text: string };
   /** tisk podle šablony (Tiskové sestavy) */
   printHref?: string;
+  /** další sestavy dokladu (šablona podle kódu, např. splátkový kalendář) — v nabídce Tisk */
+  printExtras?: { code: string; label: string }[];
   /** Tisk rovnou do tiskárny, bez náhledu (účtenka — `PrintableDef.directPrint`) */
   printDirect?: boolean;
   /** texty tiskového dialogu */
@@ -414,6 +416,9 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   const [confirm, setConfirm] = useState(false);
   const [posting, setPosting] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // šablona další sestavy (kód) pro tiskový dialog; null = výchozí šablona dokladu
+  const [printTpl, setPrintTpl] = useState<string | null>(null);
+  const printSrc = p.printHref && printTpl ? `${p.printHref}?template=${encodeURIComponent(printTpl)}` : p.printHref;
   // uložený doklad s mřížkou řádků (deník): hlavička sbalená do souhrnu, rozbalí se tlačítkem
   const collapsible = !!p.compactHeader && !!p.id && (p.lines.some((l) => l.inline) || (!!p.collapseHeader && p.lines.length > 0));
   const [headerOpen, setHeaderOpen] = useState(!collapsible);
@@ -640,12 +645,17 @@ export function ObjectDetailView(p: ObjectDetailProps) {
           const printItems = [
             ...(p.printHref
               ? [
-                  <MenuItem key="print" icon={<Print24Regular />} onClick={() => (p.printDirect ? void printHref(p.printHref!, () => printInFrame(p.printHref!)) : setPrinting(true))}>
+                  <MenuItem key="print" icon={<Print24Regular />} onClick={() => (p.printDirect ? void printHref(p.printHref!, () => printInFrame(p.printHref!)) : (setPrintTpl(null), setPrinting(true)))}>
                     {p.labels.actions.print}
                   </MenuItem>,
                   <MenuItem key="pdf" icon={<DocumentPdf24Regular />} onClick={() => window.open(p.printHref!.replace(/^\/print\//, "/api/pdf/"), "_blank")}>
                     PDF
                   </MenuItem>,
+                  ...(p.printExtras ?? []).map((x) => (
+                    <MenuItem key={`tpl-${x.code}`} icon={<Print24Regular />} onClick={() => (setPrintTpl(x.code), setPrinting(true))}>
+                      {x.label}
+                    </MenuItem>
+                  )),
                 ]
               : []),
             ...p.actions.filter((a) => a.group === "print").map(item),
@@ -783,7 +793,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
         <PrintDialog
           open={printing}
           onClose={() => setPrinting(false)}
-          src={p.printHref}
+          src={printSrc!}
           pdfHref={p.printHref.replace(/^\/print\//, "/api/pdf/")}
           email={p.actions.some((a) => a.id === "email" && !a.disabled) ? { objectId: p.objectId, id: p.id } : null}
           labels={p.printDialog}

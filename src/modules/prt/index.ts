@@ -13,6 +13,16 @@ import type { PrintableDef } from "@/core/print";
 /** Druhy dokladů — hodnoty doplní registr z `ModuleDef.printables`. */
 export const PrintDocType = defineEnum({ id: "PrtDocType", label: "@PRT:DocType", values: [] });
 
+export const PrintColorModeEnum = defineEnum({
+  id: "PrtColorMode",
+  label: "@PRT:ColorMode",
+  values: [
+    { value: "color", label: "@PRT:ColorColor" },
+    { value: "gray", label: "@PRT:ColorGray" },
+    { value: "black", label: "@PRT:ColorBlack" },
+  ],
+});
+
 export const Paper = defineEnum({
   id: "PrtPaper",
   label: "@PRT:Paper",
@@ -41,19 +51,20 @@ export const template = defineObject({
     paper: { edt: enumEdt(Paper), mandatory: true, default: "a4" },
     isDefault: { edt: Edts.NoYes, label: "@PRT:IsDefault" },
     language: { edt: enumEdt(DocLanguage), help: "@SYS:TemplateLanguageHelp" },
+    colorMode: { edt: enumEdt(PrintColorModeEnum), default: "color", help: "@PRT:ColorModeHelp" },
     // rozvržení (JSON) upravuje návrhář, ve formuláři se neukazuje
     layout: { edt: Edts.Notes, label: "@PRT:Layout" },
     ...DAT_FIELDS,
   },
   titleField: "code",
   list: ["code", "name", "docType", "paper", "language", "isDefault"],
-  form: [{ label: "@SYS:General", fields: ["code", "name", "docType", "paper", "language", "isDefault"] }],
+  form: [{ label: "@SYS:General", fields: ["code", "name", "docType", "paper", "language", "colorMode", "isDefault"] }],
   unique: [["code"]],
   defaultSort: { field: "docType", dir: "asc" },
 });
 
 /** Výchozí šablony tisknutelných dokladů modulu (jen chybějící druh); `name` = přeložený název. */
-export async function setupPrintTemplates(data: DataApi, printables: (PrintableDef & { name: string })[]) {
+export async function setupPrintTemplates(data: DataApi, printables: (PrintableDef & { name: string; extraTemplates?: (NonNullable<PrintableDef["extraTemplates"]>[number] & { label?: string })[] })[]) {
   for (const p of printables) {
     const existing = await data.find("prt.template", { docType: p.id }, { take: 50 });
     // neupravená šablona v původní podobě → nové výchozí rozvržení (upravené se nemění)
@@ -68,6 +79,12 @@ export async function setupPrintTemplates(data: DataApi, printables: (PrintableD
         await data.create("prt.template", { code: code2, name: `${p.name} 2026`, docType: p.id, paper: p.defaultLayout().paper, isDefault: false, layout: now });
       }
     }
+    // další sestavy dokladu (splátkový kalendář): podle kódu, jen chybějící
+    for (const x of p.extraTemplates ?? [])
+      if (!existing.some((t) => t.code === x.code)) {
+        const l = x.layout();
+        await data.create("prt.template", { code: x.code, name: x.label ?? x.code, docType: p.id, paper: l.paper, isDefault: false, layout: JSON.stringify(l) });
+      }
     if (existing.length) continue;
     const layout = p.defaultLayout();
     const code = p.id.split(".").pop()!.toUpperCase().slice(0, 20);
@@ -101,7 +118,7 @@ export default defineModule({
   description: "@PRT:ModuleDesc",
   icon: "Print",
   dependsOn: ["sys"],
-  enums: [PrintDocType, Paper],
+  enums: [PrintDocType, Paper, PrintColorModeEnum],
   objects: [template],
   menu: [
     { label: "@PRT:Module", items: [{ href: "/print/designer", label: "@PRT:Designer" }, { object: "prt.template" }] },
@@ -110,6 +127,24 @@ export default defineModule({
     cs: {
       DocAdvance: "Zálohová faktura / daňový doklad k platbě",
       DocAgreement: "Smlouva (členství, předplatné)",
+      ColorMode: "Barvy",
+      ColorColor: "Barevně",
+      ColorGray: "Odstíny šedi",
+      ColorBlack: "Černobíle",
+      ColorModeHelp: "Odstíny šedi a černobíle převedou barvy textu, čar, výplní i logo — pro tisk na černobílé tiskárně.",
+      DocSchedule: "Splátkový kalendář",
+      SchInstallment: "Splátka",
+      SchPeriod: "Období",
+      SchTaxDate: "DUZP",
+      SchDue: "Splatnost",
+      SchSubject: "Předmět plnění",
+      SchBase: "Základ",
+      SchVat: "DPH",
+      SchRate: "Sazba",
+      SchAmount: "K úhradě",
+      SchStatus: "Stav",
+      SchValidFrom: "Platný od",
+      SchSubjectText: "Předmět plnění smlouvy",
       AgreementNum: "Číslo smlouvy",
       AgrTariff: "Tarif",
       AgrStart: "Začátek smlouvy",
@@ -254,6 +289,24 @@ export default defineModule({
     en: {
       DocAdvance: "Advance invoice / tax document for payment",
       DocAgreement: "Agreement (membership, subscription)",
+      ColorMode: "Colours",
+      ColorColor: "Colour",
+      ColorGray: "Greyscale",
+      ColorBlack: "Black and white",
+      ColorModeHelp: "Greyscale and black and white convert text, line and fill colours and the logo — for black-and-white printers.",
+      DocSchedule: "Payment schedule",
+      SchInstallment: "Instalment",
+      SchPeriod: "Period",
+      SchTaxDate: "Tax point",
+      SchDue: "Due date",
+      SchSubject: "Subject",
+      SchBase: "Net",
+      SchVat: "VAT",
+      SchRate: "Rate",
+      SchAmount: "Amount due",
+      SchStatus: "Status",
+      SchValidFrom: "Valid from",
+      SchSubjectText: "Subject of the agreement",
       AgreementNum: "Agreement number",
       AgrTariff: "Tariff",
       AgrStart: "Agreement start",

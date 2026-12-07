@@ -5,7 +5,9 @@
 import { devicePaperRoll, resolvePrintTarget } from "@/modules/int/print-rules";
 import { fromCents, percentOf, toCents, toScaled } from "@/core/money";
 import { vatPayer } from "@/modules/tax/orders";
-import { expandTaxLines } from "@/modules/tax/composite";
+import { expandTaxLines, splitTax, taxParts } from "@/modules/tax/composite";
+import { scheduleRows } from "@/modules/tax/agreements";
+import { partnerTaxGroup, taxCodeFor } from "@/modules/tax/tax-groups";
 import type { DataApi, RecordData } from "@/core/module";
 import { czIban, spayd, textHeading, type PrintElement, type PrintField, type PrintLayout, type PrintableDef } from "@/core/print";
 import { paymentQrText } from "@/core/transform";
@@ -1227,7 +1229,91 @@ async function agreementDataset(data: DataApi, companyId: string | null, id: str
       contactAddress: fmt(contact),
     },
     form,
-    lines: [],
+    lines: await scheduleLines(data, agr, item, subj, String(cur?.code ?? "CZK")),
+  };
+}
+
+/**
+ * Řádky splátkového kalendáře smlouvy: splátka (n/počet, období, DUZP, splatnost, k úhradě, základ a DPH) a u odběratele
+ * s IČO pod ní rozpis po částech kódu DPH tarifu (dělený kód: zdaněná část a část mimo předmět) — `kind` = installment / detail.
+ */
+async function scheduleLines(data: DataApi, agr: RecordData, item: RecordData | null, subj: RecordData | null, currency: string) {
+  const rows = await scheduleRows(data, "ar.agreementLine", agr);
+  if (!rows.length) return [];
+  const group = await partnerTaxGroup(data, "ar.customer", "ar.group", agr.customerId);
+  const ig = item?.groupId ? await data.get("inv.itemGroup", String(item.groupId)).catch(() => null) : null;
+  const codeId = await taxCodeFor(data, group, item?.itemTaxGroupId ?? ig?.itemTaxGroupId, "sales");
+  const code = codeId ? await data.get("tax.taxCode", codeId) : null;
+  const parts = code ? await taxParts(data, String(code.id)) : null;
+  const org = !!subj?.regNo;
+  const subject = String(item?.name ?? agr.description ?? "");
+  return rows.flatMap((r) => {
+    const split = splitTax(code, parts, toCents(r.amount), true);
+    const net = split.reduce((a, p) => a + p.net, BigInt(0));
+    const tax = split.reduce((a, p) => a + p.tax, BigInt(0));
+    const main = {
+      kind: "installment",
+      n: `${r.lineNum}/${rows.length}`,
+      subject,
+      period: `${dmyText(r.periodFrom)} – ${dmyText(r.periodTo)}`,
+      taxDate: r.periodFrom,
+      dueDate: r.dueDate,
+      amount: r.amount,
+      base: fromCents(net),
+      vat: fromCents(tax),
+      currency,
+    };
+    const details = org && code
+      ? split.map((p) => ({ kind: "detail", n: "", subject: `    ${String(p.code.name ?? p.code.code ?? "")}`, rate: String(Number(p.code.rate ?? 0)), base: fromCents(p.net), vat: fromCents(p.tax), amount: fromCents(p.net + p.tax), currency }))
+      : [];
+    return [main, ...details];
+  });
+}
+
+/** Splátkový kalendář smlouvy (výchozí jednoduchý): hlavička jako smlouva, tabulka splátek, platební údaje. */
+function scheduleLayout(): PrintLayout {
+  const H = (id: string, x: number, y: number, w: number, text: string) => T(id, x, y, w, 5, text, { size: 7, bold: true, color: MUTED });
+  return {
+    paper: "a4",
+    fontSize: 9,
+    elements: [
+      { id: "band", type: "rect", x: 0, y: 0, w: 210, h: 3, style: { fill: ACCENT, color: ACCENT } },
+      { id: "logo", type: "image", x: 15, y: 11, w: 55, h: 20, field: "company.logo" },
+      T("title", 105, 12, 90, 5, "SPLÁTKOVÝ KALENDÁŘ", { size: 8, bold: true, align: "right", color: MUTED }),
+      T("num", 105, 17, 90, 10, "{doc.number}", { size: 18, bold: true, align: "right", color: INK }),
+      T("vs", 105, 27, 90, 5, "VS {doc.vs}   Platný od {doc.startDate:date}", { size: 9, align: "right", color: INK }),
+      H("supH", 15, 37, 85, "POSKYTOVATEL"),
+      T("supN", 15, 42, 85, 5, "{company.name}", { size: 10, bold: true, color: INK }),
+      T("supA", 15, 47, 85, 9, "{company.address}", { size: 9, color: INK }),
+      T("supV", 15, 56, 85, 9, "IČO {company.regNo}   DIČ {company.vatId}\nÚčet {company.bankAccount}", { size: 9, color: INK }),
+      { id: "custBox", type: "rect", x: 106, y: 35, w: 89, h: 31, style: { fill: PANEL, color: PANEL } },
+      H("custH", 110, 37, 82, "ODBĚRATEL"),
+      T("custN", 110, 42, 82, 5, "{partner.name}", { size: 10, bold: true, color: INK }),
+      T("custA", 110, 47, 82, 9, "{partner.address}", { size: 9, color: INK }),
+      { ...T("custI", 110, 56, 82, 5, "IČO {partner.regNo}", { size: 9, color: INK }), showIf: "partner.regNo" },
+      T("subj", 15, 72, 180, 5, "Předmět plnění: {doc.tariff}", { size: 9.5, bold: true, color: INK }),
+      {
+        id: "lines",
+        type: "table",
+        x: 15,
+        y: 80,
+        w: 180,
+        h: 40,
+        style: { fill: ACCENT, color: "#ffffff", size: 8.5, rowPad: 1.2 },
+        columns: [
+          { field: "n", label: "Splátka", width: 16 },
+          { field: "subject", label: "Předmět plnění", width: 50 },
+          { field: "period", label: "Období", width: 38 },
+          { field: "dueDate", label: "Splatnost", width: 20, align: "right", format: "date" },
+          { field: "base", label: "Základ", width: 18, align: "right", format: "money", hideEmpty: true },
+          { field: "vat", label: "DPH", width: 16, align: "right", format: "money", hideEmpty: true },
+          { field: "amount", label: "K úhradě", width: 22, align: "right", format: "money" },
+        ],
+      },
+      { ...T("pay", 15, 124, 180, 10, "Platby převodem na účet {company.bankAccount}, variabilní symbol {doc.vs}.", { size: 9, color: INK }), showIf: "company.bankAccount" },
+      { id: "footLine", type: "line", x: 15, y: 280, w: 180, h: 1, style: { color: "#d1d5db" } },
+      T("foot", 15, 282, 180, 5, "{company.name} · {company.registration}", { size: 7, color: MUTED }),
+    ],
   };
 }
 
@@ -1386,7 +1472,19 @@ export const agreementPrintable: PrintableDef = {
     { path: "partner.address", label: "@PRT:MemberAddress" },
     { path: "partner.contactAddress", label: "@PRT:MemberContact" },
   ],
-  lineFields: [],
+  // řádky = splátkový kalendář (šablona SPLATKY)
+  lineFields: [
+    { path: "n", label: "@PRT:SchInstallment" },
+    { path: "subject", label: "@PRT:SchSubject" },
+    { path: "period", label: "@PRT:SchPeriod" },
+    { path: "taxDate", label: "@PRT:SchTaxDate", format: "date" },
+    { path: "dueDate", label: "@PRT:SchDue", format: "date" },
+    { path: "rate", label: "@PRT:SchRate", format: "percent" },
+    { path: "base", label: "@PRT:SchBase", format: "money" },
+    { path: "vat", label: "@PRT:SchVat", format: "money" },
+    { path: "amount", label: "@PRT:SchAmount", format: "money" },
+  ],
+  extraTemplates: [{ code: "SPLATKY", name: "@PRT:DocSchedule", layout: scheduleLayout }],
   dataset: agreementDataset,
   defaultLayout: agreementLayout,
   legacyLayouts: [agreementLayoutV1(), agreementLayoutV2(), agreementLayoutV3()],

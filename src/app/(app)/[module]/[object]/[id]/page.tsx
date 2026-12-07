@@ -9,7 +9,7 @@ import { requireSession, setCompany } from "@/server/auth";
 import { otherCompanyOf } from "@/server/record-company";
 import { inTenant, getRecord, listRecords, objectActions, recordNotices } from "@/server/data";
 import { duplicateRecord } from "@/server/duplicate";
-import { directPrintObjectIds, printableObjectIds } from "@/server/print";
+import { directPrintObjectIds, findPrintable, printableObjectIds } from "@/server/print";
 import { getT } from "@/server/i18n";
 import { fieldsMeta, formGroups, hiddenFields, objectHref, uiLabels } from "@/server/ui";
 import { can } from "@/core/security";
@@ -214,6 +214,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
       autoCreate={isNew && !!def.numberSeq && (def.lines ?? []).some((l) => l.owned !== false)}
       newLinesHint={t("@SYS:LinesAfterHeader")}
       printDirect={directPrintObjectIds().has(def.id)}
+      printExtras={(findPrintable(def.id)?.extraTemplates ?? []).map((x) => ({ code: x.code, label: t(x.name) }))}
       printHref={!isNew && s.ctx.modules.has("prt") && printableObjectIds().has(def.id) ? `/print/${def.id}/${id}` : undefined}
       printDialog={{ title: t("@PRT:Print"), print: t("@PRT:Print"), pdf: t("@PRT:Pdf"), email: t("@INT:SendByEmail"), newWindow: t("@PRT:OpenNewWindow"), close: t("@PRT:Close") }}
       actions={

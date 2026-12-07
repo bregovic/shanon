@@ -32,7 +32,7 @@ export async function cleanSignature(bytes: Uint8Array | Buffer): Promise<string
 }
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { can } from "@/core/security";
-import { layoutForPaper, type PaperKind, type PrintLayout, type PrintableDef, type PrintSignatures } from "@/core/print";
+import { applyColorMode, layoutForPaper, type PaperKind, type PrintLayout, type PrintableDef, type PrintSignatures } from "@/core/print";
 import { labelTable, registry, modules } from "@/registry";
 import { resolveLabel } from "@/core/labels";
 import { docLanguageFor } from "@/modules/sys/country";
@@ -105,7 +105,8 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
       const roll = !p.rollPaper ? null : paper !== undefined ? paper : await p.rollPaper(api, ctx.companyId, recordId).catch(() => null);
       const forPaper = roll ? templates.filter((t) => parseLayout(t.layout, p).paper === roll) : [];
       const tpl =
-        all.find((t) => t.id === templateId) ??
+        // šablona podle id, nebo podle kódu (další sestava dokladu z nabídky Tisk, např. SPLATKY)
+        all.find((t) => t.id === templateId || (!!templateId && t.code === templateId)) ??
         forPaper.find((t) => t.isDefault) ??
         forPaper[0] ??
         templates.find((t) => t.isDefault) ??
@@ -124,7 +125,10 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
       if (co?.logoId) {
         const ref = await s.tx.sysDocuRef.findFirst({ where: { id: String(co.logoId), tenantId: ctx.tenantId } });
         const bytes = ref?.storageKey ? await storageFor(ref.storage).get(s.tx, ctx.tenantId, ref.storageKey) : null;
-        if (bytes && ref) co.logo = `data:${ref.mime ?? "image/png"};base64,${Buffer.from(bytes).toString("base64")}`;
+        // šablona v odstínech šedi / černobíle: logo taky šedě
+        const mono = tpl?.colorMode === "gray" || tpl?.colorMode === "black";
+        const img = bytes && mono ? await sharp(Buffer.from(bytes)).grayscale().png().toBuffer().catch(() => null) : null;
+        if (bytes && ref) co.logo = img ? `data:image/png;base64,${img.toString("base64")}` : `data:${ref.mime ?? "image/png"};base64,${Buffer.from(bytes).toString("base64")}`;
       }
       // podpisy osob (příloha druhu Podpis, nejnovější) → data: URL; hromadně jedním dotazem
       const sigs = data.signatures as PrintSignatures | undefined;
@@ -147,7 +151,7 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
       return {
         attachments,
         title: String(record[p.numberField] ?? ""),
-        layout: layoutForPaper(p, base, roll),
+        layout: applyColorMode(layoutForPaper(p, base, roll), tpl?.colorMode as string | undefined),
         templateId: tpl ? String(tpl.id) : null,
         // výběr v náhledu: všechny šablony druhu (i v jiném jazyce)
         templates: all.map((t) => ({ id: String(t.id), name: String(t.name) })),

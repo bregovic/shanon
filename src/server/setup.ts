@@ -48,7 +48,7 @@ export async function setupCompany(api: DataApi, enabled: Set<string>, lang: Lan
     // výchozí dávkové úlohy modulu (název v jazyce uživatele)
     if (m.jobs?.length) await setupJobs(counting, m.jobs.map((j) => ({ ...j, label: resolveLabel(labelTable, j.label, lang) })));
     // výchozí tiskové šablony dokladů modulu
-    if (m.printables?.length) await setupPrintTemplates(counting, m.printables.map((p) => ({ ...p, name: resolveLabel(labelTable, p.label, lang) })));
+    if (m.printables?.length) await setupPrintTemplates(counting, m.printables.map((p) => ({ ...p, name: resolveLabel(labelTable, p.label, lang), extraTemplates: p.extraTemplates?.map((x) => ({ ...x, label: resolveLabel(labelTable, x.name, lang) })) })));
   }
   return created;
 }

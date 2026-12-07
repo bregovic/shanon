@@ -100,6 +100,34 @@ export interface PrintLayout {
 
 export type PrintData = Record<string, unknown>;
 
+/** Barvy tisku šablony: barevně, odstíny šedi (barvy → šedá stejného jasu), černobíle (text a čáry černě, bez výplní). */
+export type PrintColorMode = "color" | "gray" | "black";
+
+function grayOf(c: string): string {
+  let h = c.replace("#", "");
+  if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split("").map((x) => x + x).join("");
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  if ([r, g, b].some((x) => Number.isNaN(x))) return c;
+  const y = Math.round(0.299 * r + 0.587 * g + 0.114 * b).toString(16).padStart(2, "0");
+  return `#${y}${y}${y}`;
+}
+
+/** Rozvržení v barevném režimu šablony (obrázky převádí tisk zvlášť). */
+export function applyColorMode(layout: PrintLayout, mode: PrintColorMode | string | null | undefined): PrintLayout {
+  if (!mode || mode === "color") return layout;
+  const conv = (c: string | undefined, fill: boolean): string | undefined => {
+    if (!c || !/^#[0-9a-f]{3,8}$/i.test(c)) return c;
+    if (mode === "gray") return grayOf(c);
+    if (fill) return undefined;
+    // černobíle: světlé čáry (oddělovače) zůstanou šedé, jinak černá
+    return parseInt(grayOf(c).slice(1, 3), 16) > 200 ? "#bbbbbb" : "#000000";
+  };
+  return {
+    ...layout,
+    elements: layout.elements.map((e) => (e.style ? { ...e, style: { ...e.style, color: conv(e.style.color, false), fill: conv(e.style.fill, true) } } : e)),
+  };
+}
+
 /**
  * Podpisy do sestavy: dataset vrátí `signatures: { klíč: { objectId, recordId } }` (osoba z adresáře),
  * tisk doplní `sig.<klíč>` = obrázek přílohy druhu „Podpis“ toho záznamu (prvek image s `field: "sig.<klíč>"`).
@@ -134,6 +162,11 @@ export interface PrintableDef {
   rollPaper?: (data: DataApi, companyId: string | null, id: string) => Promise<PaperKind | null>;
   /** Tisk v seznamu / detailu tiskne rovnou (bez náhledu) — účtenka do účtenkové tiskárny */
   directPrint?: boolean;
+  /**
+   * další sestavy téhož dokladu (splátkový kalendář smlouvy): výchozí nastavení založí šablonu s kódem, když chybí;
+   * v detailu dokladu jsou v nabídce Tisk ▾. Firma si šablonu s tímto kódem upraví po svém (jiné rozvržení).
+   */
+  extraTemplates?: { code: string; name: LabelRef; layout: () => PrintLayout }[];
   /** soubory vložené do PDF (ISDOC u faktury) */
   attachments?: (data: DataApi, companyId: string | null, id: string) => Promise<{ name: string; mime: string; data: string | Buffer }[]>;
 }

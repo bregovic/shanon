@@ -964,6 +964,7 @@ model PrtTemplate {
   paper       String   @default("a4") @db.VarChar(40)
   isDefault   Boolean  @default(false) @map("is_default")
   language    String?  @db.VarChar(40)
+  colorMode   String?  @default("color") @map("color_mode") @db.VarChar(40)
   layout      String?
   datSourceId String?  @map("dat_source_id") @db.VarChar(36)
   datLocal    Boolean  @default(false) @map("dat_local")
