@@ -8,6 +8,7 @@ import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { defineModule, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { postingAccount } from "@/modules/gl/setup";
+import { dimFields } from "@/modules/gl";
 import { vatPayer } from "@/modules/tax/orders";
 
 import { refreshItemVat } from "./handlers";
@@ -73,6 +74,8 @@ export const itemGroup = defineObject({
     revenueAccountId: { edt: AccountRef("@INV:RevenueAccount") },
     purchaseTaxCodeId: { edt: TaxRef("@INV:PurchaseTax"), readOnly: true },
     costAccountId: { edt: AccountRef("@INV:CostAccount") },
+    // výchozí dimenze řádků dokladů s položkou skupiny (prázdné na položce = ze skupiny)
+    ...dimFields(),
   },
   titleField: "code",
   list: ["code", "name", "itemTaxGroupId", "revenueAccountId", "costAccountId"],
@@ -80,6 +83,7 @@ export const itemGroup = defineObject({
     { label: "@SYS:General", fields: ["code", "name"] },
     { label: "@INV:Sales", fields: ["itemTaxGroupId", "revenueAccountId"] },
     { label: "@INV:Purchase", fields: ["costAccountId"] },
+    { label: "@GL:DefaultDims", fields: ["dim1", "dim2", "dim3", "dim4", "dim5", "dim6"] },
   ],
   unique: [["code"]],
   defaultSort: { field: "code", dir: "asc" },
@@ -157,6 +161,8 @@ export const item = defineObject({
     taxRate: { edt: Edts.Percent, label: "@INV:TaxRate", readOnly: true, help: "@INV:ItemVatHelp" },
     priceNet: { edt: Edts.Price, label: "@INV:PriceNet", readOnly: true },
     priceGross: { edt: Edts.Price, label: "@INV:PriceGross", readOnly: true },
+    // výchozí dimenze řádků dokladů (projekt, středisko…); prázdné = ze skupiny položek
+    ...dimFields(),
     purchasePrice: { edt: Edts.Price, label: "@INV:PurchasePrice", aliases: ["nakupni cena", "nákupní cena", "cena bez dph nakup"] },
     /** marže z prodejní ceny bez DPH: (prodej − nákup) / prodej */
     marginPct: { edt: Edts.Percent, label: "@INV:Margin", readOnly: true },
@@ -190,6 +196,7 @@ export const item = defineObject({
     { label: "@INV:Description", fields: ["description"] },
     { label: "@INV:Eshop", fields: ["eshop", "weighBufferPct"] },
     { label: "@INV:AgreementGroup", fields: ["agreementMonths", "agreementPerUnit", "agreementOnce"] },
+    { label: "@GL:DefaultDims", fields: ["dim1", "dim2", "dim3", "dim4", "dim5", "dim6"] },
   ],
   unique: [["itemNum"]],
   numberSeq: { field: "itemNum", seq: "INVITEM" },

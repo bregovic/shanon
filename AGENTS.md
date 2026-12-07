@@ -252,8 +252,8 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
   popisek = název dimenze, nepoužité se skryjí. Pravidla firmy podle začátku čísla
   účtu → `dimNReq` na účtu; kontroluje `postVoucher` (ruční zápis přísně, doklady
   modulů nepovolené vynechají). Partner se doplní z `PostingRequest.partner`.
-  Výchozí dimenze: řádek → partner (`PostingRequest.partnerDims`, pole dim1…6 na
-  dodavateli/odběrateli) → účet (dim1…6 na účtu). Zdroj „subject“: nový subjekt
+  Výchozí dimenze: řádek (s položkou: dim1…6 položky, jinak skupiny položek) → partner (`PostingRequest.partnerDims`, pole dim1…6 na
+  dodavateli/odběrateli) → účet (dim1…6 na účtu). Zápis DPH faktury nese dimenze řádků (rozpočet podle základu, `vatLines`). Zdroj „subject“: nový subjekt
   adresáře založí hodnotu (předpona + číslo) a partneři subjektu ji dostanou.
 - Reporty: `ModuleDef.reports` (`defineReport`, `src/core/report.ts`) — parametry,
   výpočet přes DataApi, `requires` = objekty ke čtení; obecná stránka

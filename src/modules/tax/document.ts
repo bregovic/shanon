@@ -10,6 +10,7 @@ import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@
 import { convertCents } from "@/modules/sys/currency";
 import { accountingCurrencyId, assertOpenPeriod, checkDuplicate, convertPrice, currencyRounding, ledgerRate, postVoucher, systemAccount, type PostingLine } from "@/modules/gl/posting";
 import { dimsOf } from "@/modules/gl/dimensions";
+import { DIM_NAMES } from "@/modules/gl";
 import { postingAccount } from "@/modules/gl/setup";
 import { partnerTaxGroup, resolveLineCode, taxTransParts } from "./tax-groups";
 import { paymentDaysOf } from "./payment-terms";
@@ -308,6 +309,14 @@ export function documentLineHandlers(cfg: InvoiceConfig): Record<string, ObjectH
             itemTaxGroup = item.itemTaxGroupId ?? ig?.itemTaxGroupId ?? null;
             if (isNew && !data.taxCodeId && !itemTaxGroup) data.taxCodeId = ig?.[cfg.item.tax] ?? null;
             if (isNew && !data[cfg.lineAccountField]) data[cfg.lineAccountField] = ig?.[cfg.item.groupAccount] ?? null;
+            // výchozí dimenze položky (jinak skupiny položek): doplní prázdné; změna položky nahradí hodnoty předchozí položky
+            const prevItem = !isNew && data.id ? await ctx.data.get(cfg.line, String(data.id)).then((b) => (b?.itemId && b.itemId !== data.itemId ? ctx.data.get("inv.item", String(b.itemId)) : null)) : null;
+            const prevIg = prevItem?.groupId ? await ctx.data.get("inv.itemGroup", String(prevItem.groupId)) : null;
+            for (const f of DIM_NAMES) {
+              const v = item[f] || ig?.[f] || null;
+              const old = prevItem ? prevItem[f] || prevIg?.[f] || null : null;
+              if (v && (!data[f] || (old && data[f] === old))) data[f] = v;
+            }
           }
         }
         const missing: Record<string, string> = {};
@@ -411,7 +420,8 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
   const s = BigInt(cfg.side);
   const posting: PostingLine[] = [];
   // pct < 100 = poměrný nárok (§ 75): neuplatněná daň jde na účet řádku (acc, dims)
-  const taxByCode = new Map<string, { base: bigint; tax: bigint; baseCur: bigint; taxCur: bigint; pct: number; acc?: string; dims?: PostingLine["dims"]; taxFull?: bigint }>();
+  // byDims = základ podle dimenzí řádků → DPH v hlavní knize se rozpočítá na stejné dimenze (projekt, středisko)
+  const taxByCode = new Map<string, { base: bigint; tax: bigint; baseCur: bigint; taxCur: bigint; pct: number; acc?: string; dims?: PostingLine["dims"]; taxFull?: bigint; byDims?: Map<string, { dims: PostingLine["dims"]; base: bigint }> }>();
   let grossAcc = BigInt(0);
   let grossCur = BigInt(0);
   for (const l of lines) {
@@ -446,10 +456,34 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
       t.tax += pc.tax;
       t.baseCur += pc.netCur;
       t.taxCur += pc.taxCur;
+      const ld = dimsOf(l);
+      const dk = JSON.stringify(ld ?? {});
+      t.byDims ??= new Map();
+      const g = t.byDims.get(dk) ?? { dims: ld, base: BigInt(0) };
+      g.base += pc.net;
+      t.byDims.set(dk, g);
       taxByCode.set(key, t);
     }
   }
   const codeRecs = new Map<string, RecordData>();
+  /** zápis DPH rozpočtený na dimenze řádků podle základu (poslední skupina dostane zbytek) */
+  const vatLines = (t: { byDims?: Map<string, { dims: PostingLine["dims"]; base: bigint }> }, accountId: string, tax: bigint, taxCur: bigint, sign: bigint, text: string | null) => {
+    const groups = [...(t.byDims?.values() ?? [])];
+    const sum = groups.reduce((a, g) => a + g.base, BigInt(0));
+    if (groups.length <= 1 || sum === BigInt(0)) {
+      posting.push({ accountId, amount: fromCents(sign * tax), amountCur: fromCents(sign * taxCur), currencyId: curId, dims: groups[0]?.dims, ...(text ? { text } : {}) });
+      return;
+    }
+    let restT = tax, restC = taxCur;
+    groups.forEach((g, i) => {
+      const last = i === groups.length - 1;
+      const pt = last ? restT : (tax * g.base) / sum;
+      const pc = last ? restC : (taxCur * g.base) / sum;
+      restT -= pt;
+      restC -= pc;
+      if (pt !== BigInt(0) || pc !== BigInt(0)) posting.push({ accountId, amount: fromCents(sign * pt), amountCur: fromCents(sign * pc), currencyId: curId, dims: g.dims, ...(text ? { text } : {}) });
+    });
+  };
   for (const [codeKey, t] of taxByCode) {
     const code = (await data.get("tax.taxCode", codeKey.split("|")[0]))!;
     codeRecs.set(codeKey, code);
@@ -468,8 +502,8 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
       t.taxCur = percentOf(t.baseCur, code.rate);
       if (t.tax === BigInt(0)) continue;
       const claim = split(t.tax, t.taxCur);
-      if (claim.tax !== BigInt(0)) posting.push({ accountId: String(code.accountId), amount: fromCents(-s * claim.tax), amountCur: fromCents(-s * claim.taxCur), currencyId: curId, text: String(code.code) });
-      posting.push({ accountId: String(code.outputAccountId ?? code.accountId), amount: fromCents(s * t.tax), amountCur: fromCents(s * t.taxCur), currencyId: curId, text: String(code.code) });
+      if (claim.tax !== BigInt(0)) vatLines(t, String(code.accountId), claim.tax, claim.taxCur, -s, String(code.code));
+      vatLines(t, String(code.outputAccountId ?? code.accountId), t.tax, t.taxCur, s, String(code.code));
       continue;
     }
     // cizí měna: daň v Kč ze základu přepočteného kurzem (§ 37 ZDPH), ne přepočtená daň v cizí měně
@@ -482,7 +516,7 @@ export async function postInvoice(data: DataApi, companyId: string | null, cfg: 
     const claim = split(t.tax, t.taxCur);
     t.tax = claim.tax;
     t.taxCur = claim.taxCur;
-    if (t.tax !== BigInt(0)) posting.push({ accountId: String(code.accountId), amount: fromCents(-s * t.tax), amountCur: fromCents(-s * t.taxCur), currencyId: curId });
+    if (t.tax !== BigInt(0)) vatLines(t, String(code.accountId), t.tax, t.taxCur, -s, null);
   }
   // zaokrouhlení celkové částky (mimo DPH): výnos / náklad na systémový účet zaokrouhlení
   const roundCur = toCents(header.roundingAmount ?? "0");

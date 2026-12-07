@@ -1,0 +1,15 @@
+-- AlterTable
+ALTER TABLE "inv_item_group" ADD COLUMN     "dim1" VARCHAR(20),
+ADD COLUMN     "dim2" VARCHAR(20),
+ADD COLUMN     "dim3" VARCHAR(20),
+ADD COLUMN     "dim4" VARCHAR(20),
+ADD COLUMN     "dim5" VARCHAR(20),
+ADD COLUMN     "dim6" VARCHAR(20);
+
+-- AlterTable
+ALTER TABLE "inv_item" ADD COLUMN     "dim1" VARCHAR(20),
+ADD COLUMN     "dim2" VARCHAR(20),
+ADD COLUMN     "dim3" VARCHAR(20),
+ADD COLUMN     "dim4" VARCHAR(20),
+ADD COLUMN     "dim5" VARCHAR(20),
+ADD COLUMN     "dim6" VARCHAR(20);
