@@ -59,6 +59,13 @@ zaměstnanci založí dodavatel s účtovacím profilem **ZAM (333)** a uloží 
 Proplacení = platební příkaz na dodavatele zaměstnance. *Doklad pro firmu* (faktura na firmu) se zpracuje jako běžný
 přijatý doklad bez proplacení.
 
+## Moje doklady
+
+Dlaždice **Moje doklady** ukáže posledních 50 dokladů, které přihlášený poslal ve zvolené firmě, a jejich stav:
+*Přijato, čeká na zpracování* → *Kontroluje účtárna* → *Zpracováno* (přijatá faktura uhrazená nebo proplacená = *Proplaceno*),
+případně *Zamítnuto* s důvodem, který účetní zapsala při **Zamítnout** v Dokladech ke zpracování, nebo *Zrušeno*. Interní
+výhrady kontroly se odesílateli neukazují.
+
 ## Instalace aplikace
 
 V Portálu (i ve Shanonu v **Mém nastavení**) je tlačítko **Nainstalovat aplikaci** – v Chromu, Edgi a na Androidu

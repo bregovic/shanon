@@ -16,6 +16,7 @@
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
+import { toCents } from "@/core/money";
 import { ADMIN } from "@/core/security";
 import { PORTAL_CAPS, sniffPortalFile } from "@/modules/int/portal";
 import { hoursBetween, recordAbsence, recordWorkDay, workDayInfo } from "@/modules/hr/attendance";
@@ -197,6 +198,64 @@ export interface PortalSubmitResult {
   files: { name: string; ok: boolean; docNum?: string; error?: string }[];
 }
 
+/** Doklad v přehledu Moje doklady (stav srozumitelně pro odesílatele, bez interních výhrad). */
+export interface PortalMyDoc {
+  id: string;
+  docNum: string;
+  fileName: string;
+  at: string;
+  /** received = přijato, čeká; review = kontroluje účtárna; done = zpracováno; paid = proplaceno / uhrazeno; rejected; cancelled */
+  state: "received" | "review" | "done" | "paid" | "rejected" | "cancelled";
+  /** důvod zamítnutí */
+  reason: string | null;
+  partner: string | null;
+  amount: string | null;
+  currency: string | null;
+  note: string | null;
+}
+
+const MY_DOCS = 50;
+
+/** Moje doklady: posledních 50 dokladů, které přihlášený poslal z aplikace ve zvolené firmě (2 dotazy + 1 na faktury). */
+export async function portalMyDocuments(identity: PortalIdentity, companyId: string, client: PrismaClient = prisma): Promise<PortalMyDoc[]> {
+  const c = identity.companies.find((x) => x.companyId === companyId);
+  if (!c) return [];
+  const ctx = await companyCtx(identity, c, client);
+  return inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const docs = await api.find("int.document", { submitterId: c.refId, portalId: c.portalId }, { take: MY_DOCS, orderBy: { createdAt: "desc" } });
+      // zalistované přijaté faktury: proplaceno / uhrazeno podle zaplacené částky (bez modulu závazků jen „zpracováno“)
+      const invIds = docs.filter((d) => d.status === "listed" && d.resultObject === "ap.invoice" && d.resultId).map((d) => String(d.resultId));
+      let invoices = new Map<string, RecordData>();
+      if (invIds.length && ctx.modules?.has("ap"))
+        invoices = new Map((await api.find("ap.invoice", { id: { in: invIds } }, { take: MY_DOCS }).catch(() => [] as RecordData[])).map((i) => [String(i.id), i]));
+      return docs.map((d): PortalMyDoc => {
+        const inv = d.resultId ? invoices.get(String(d.resultId)) : undefined;
+        const paid = !!inv && (inv.paymentState === "paid" || (toCents(inv.amountGross ?? 0) > BigInt(0) && toCents(inv.paidAmount ?? 0) >= toCents(inv.amountGross ?? 0)));
+        const st = String(d.status);
+        const state: PortalMyDoc["state"] =
+          st === "rejected" ? "rejected" : st === "deleted" ? "cancelled" : st === "listed" ? (paid ? "paid" : "done") : st === "new" || st === "processing" ? "received" : "review";
+        return {
+          id: String(d.id),
+          docNum: String(d.docNum ?? ""),
+          fileName: String(d.fileName ?? ""),
+          at: String(d.createdAt ?? ""),
+          state,
+          // jen důvod zamítnutí — interní výhrady kontroly odesílateli nepatří
+          reason: state === "rejected" ? ((d.message as string) ?? null) : null,
+          partner: (d.partnerName as string) ?? null,
+          amount: d.amountGross === null || d.amountGross === undefined ? null : String(d.amountGross),
+          currency: (d.currencyCode as string) ?? null,
+          note: (d.senderNote as string) ?? null,
+        };
+      });
+    },
+    client,
+  );
+}
+
 /** Podání dokladů z aplikace Portál. */
 export async function portalAppSubmit(
   identity: PortalIdentity,
@@ -267,6 +326,8 @@ export async function portalAppSubmit(
           senderName: (c.name || identity.login).slice(0, 120),
           senderEmail: identity.kind === "vendor" ? identity.login : c.email,
           senderNote: note || null,
+          // odesílatel (karta zaměstnance / kontakt dodavatele) — jeho přehled Moje doklady
+          submitterId: c.refId,
           // účtenka zaměstnance: platil on (proplatit, jeho dodavatel) / firma (zaplaceno, dodavatel z dokladu)
           employeeId: agenda === "receipt" && input.paymentState !== "paid" ? c.refId : null,
           paymentState: agenda === "receipt" ? (input.paymentState === "paid" ? "paid" : "employee") : "toPay",

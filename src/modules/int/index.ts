@@ -496,12 +496,15 @@ export const document = defineObject({
     senderRegNo: { edt: Str("IntSenderRegNo", "@INT:SenderRegNo", 20), readOnly: true },
     senderEmail: { edt: Str("IntSenderEmail", "@INT:SenderEmail", 254), readOnly: true },
     senderNote: { edt: Edts.Description, label: "@INT:SenderNote", readOnly: true },
+    /** kdo doklad poslal z aplikace Portál (karta zaměstnance / kontakt dodavatele) — jeho přehled Moje doklady */
+    submitterId: { edt: RecId, label: "@INT:Submitter", readOnly: true },
     /** účtenka zaplacená zaměstnancem: zalistuje se na jeho dodavatele (profil ZAM) k proplacení */
     employeeId: { edt: refEdt("hr.employee", "@INT:Employee"), optionalRef: true, help: "@INT:EmployeeHelp", rememberLast: true },
     /** majetek, ke kterému doklad patří (dodavatel ho vybral v Portálu) — řádky přijaté faktury ho převezmou */
     faAssetId: { edt: refEdt("fa.asset", "@FA:Asset"), optionalRef: true, module: "fa" },
   },
   titleField: "docNum",
+  indexes: [["submitterId"]],
   list: ["docNum", "fileName", "status", "target", "partnerName", "docNumber", "issueDate", "dueDate", "currencyCode", "amountGross", "message", "resultTitle"],
   form: [
     { label: "@SYS:General", fields: ["docNum", "fileName", "target", "status", "docType", "confidence", "uncertain", "message", "resultTitle"] },
@@ -1596,7 +1599,8 @@ export default defineModule({
       CreatePartner: "Založit partnera",
       ListDoc: "Zalistovat",
       Reject: "Zamítnout",
-      RejectReason: "Důvod zamítnutí (nepovinné)",
+      RejectReason: "Důvod zamítnutí (nepovinné, uvidí ho i odesílatel v Portálu)",
+      Submitter: "Odesílatel z Portálu",
       RejectedBecause: "Zamítnuto: {reason}",
       DocImport: "Načíst doklady",
       DocImportIntro: "Nahrajte PDF, fotky nebo ISDOC dokladů (ISDOC se načte přesně, bez vytěžování). Soubory se jen uloží a vytěžení s kontrolou proběhne na pozadí – nemusíte čekat; připravené doklady zalistujete v seznamu Doklady ke zpracování.",
@@ -2479,7 +2483,8 @@ export default defineModule({
       CreatePartner: "Create partner",
       ListDoc: "List",
       Reject: "Reject",
-      RejectReason: "Reason for rejection (optional)",
+      RejectReason: "Reason for rejection (optional, the sender sees it in the Portal)",
+      Submitter: "Portal sender",
       RejectedBecause: "Rejected: {reason}",
       DocImport: "Load documents",
       DocImportIntro: "Upload PDFs or photos of documents. Files are only saved; capture and checks run in the background, no need to wait. List the ready ones in Incoming documents.",

@@ -5377,6 +5377,7 @@ model IntDocument {
   senderRegNo     String?   @map("sender_reg_no") @db.VarChar(20)
   senderEmail     String?   @map("sender_email") @db.VarChar(254)
   senderNote      String?   @map("sender_note") @db.VarChar(255)
+  submitterId     String?   @map("submitter_id") @db.VarChar(36)
   employeeId      String?   @map("employee_id") @db.Uuid
   faAssetId       String?   @map("fa_asset_id") @db.Uuid
   ext             Json      @default("{}")
@@ -5407,6 +5408,7 @@ model IntDocument {
   @@index([portalId])
   @@index([employeeId])
   @@index([faAssetId])
+  @@index([tenantId, companyId, submitterId])
   @@map("int_document")
 }
 

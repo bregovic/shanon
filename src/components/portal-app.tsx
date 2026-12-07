@@ -26,8 +26,9 @@ import {
   tokens,
   Link,
 } from "@fluentui/react-components";
-import { Location20Regular, ArrowLeft24Regular, CalendarCancel24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
-import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEmployeeLoginAction, portalLogoutAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
+import { Location20Regular, ArrowClockwise24Regular, ArrowLeft24Regular, CalendarCancel24Regular, DocumentBulletList24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
+import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEmployeeLoginAction, portalLogoutAction, portalMyDocsAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
+import type { PortalMyDoc } from "@/server/portal-app";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
 import { PortalLogo, PortalTheme, portalBackground, useNarrow } from "./portal-theme";
@@ -60,6 +61,15 @@ const useStyles = makeStyles({
   thumb: { width: "56px", height: "56px", objectFit: "cover", borderRadius: tokens.borderRadiusSmall, backgroundColor: tokens.colorNeutralBackground3 },
   big: { minHeight: "48px", fontSize: tokens.fontSizeBase400 },
   hidden: { display: "none" },
+  doc: { display: "flex", flexDirection: "column", gap: "2px", padding: "10px 0 10px 12px", borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, borderLeft: "3px solid transparent" },
+  docHead: { display: "flex", justifyContent: "space-between", gap: tokens.spacingHorizontalS, alignItems: "baseline" },
+  docMuted: { color: tokens.colorNeutralForeground3 },
+  stReceived: { borderLeftColor: tokens.colorNeutralStroke1 },
+  stReview: { borderLeftColor: tokens.colorPaletteDarkOrangeBorder2 },
+  stDone: { borderLeftColor: tokens.colorBrandStroke1 },
+  stPaid: { borderLeftColor: tokens.colorPaletteGreenBorder2 },
+  stRejected: { borderLeftColor: tokens.colorPaletteRedBorder2 },
+  stCancelled: { borderLeftColor: tokens.colorNeutralStroke2 },
   tiles: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: tokens.spacingHorizontalM },
   tile: {
     display: "flex",
@@ -365,6 +375,7 @@ type PayMethod = { id: string; label: string };
 const ICONS: Record<string, React.ReactElement> = {
   attendance: <Clock24Regular />,
   receipt: <Receipt24Regular />,
+  mydocs: <DocumentBulletList24Regular />,
   absence: <CalendarCancel24Regular />,
   request: <CalendarCancel24Regular />,
   calendar: <CalendarLtr24Regular />,
@@ -425,10 +436,20 @@ export function PortalApp(p: {
   const picker = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
 
+  // Moje doklady: načtou se při otevření obrazovky (a tlačítkem Obnovit)
+  const [myDocs, setMyDocs] = useState<PortalMyDoc[] | null>(null);
+  const loadMyDocs = async (cid = companyId) => {
+    setMyDocs(null);
+    const r = await portalMyDocsAction(p.tenant, cid);
+    if (r.ok && r.data) setMyDocs(r.data);
+    else setMsg({ intent: "error", text: (!r.ok && r.message) || L.AppError });
+  };
+
   const open = (id: string | null) => {
     setAgenda(id);
     setMsg(null);
     setSent(null);
+    if (id === "mydocs") return void loadMyDocs();
     if (id === "attendance") setAtt((a) => ({ ...a, start: a.start || (workInfo?.rateUnit === "hour" ? nowTime() : "") }));
     if (id && id !== "calendar") void portalRememberAgendaAction(p.tenant, companyId, id);
   };
@@ -573,6 +594,8 @@ export function PortalApp(p: {
   const tiles = [
     ...agendas.filter((a) => a.id !== "companyDoc").map((a) => ({ id: a.id, label: a.id === "receipt" ? L.AppTileDoc : a.label })),
     ...(workInfo ? [{ id: "calendar", label: L.AppTileCalendar }] : []),
+    // přehled poslaných dokladů, když portál nějaké doklady přijímá
+    ...(agendas.some((a) => !["attendance", "absence", "request", "workReport"].includes(a.id)) ? [{ id: "mydocs", label: L.AppTileMyDocs }] : []),
   ];
   const title = agenda ? (tiles.find((t) => t.id === agenda)?.label ?? "") : look?.title || L.AppTitle;
   const back = (
@@ -585,6 +608,57 @@ export function PortalApp(p: {
       <MessageBarBody>{msg.text}</MessageBarBody>
     </MessageBar>
   );
+
+  // Moje doklady: stav srozumitelně, u zamítnutého důvod
+  const myDocsView = () => {
+    const stLabel: Record<PortalMyDoc["state"], string> = { received: L.AppDocReceived, review: L.AppDocReview, done: L.AppDocDone, paid: L.AppDocPaid, rejected: L.AppDocRejected, cancelled: L.AppDocCancelled };
+    const stClass: Record<PortalMyDoc["state"], string> = { received: s.stReceived, review: s.stReview, done: s.stDone, paid: s.stPaid, rejected: s.stRejected, cancelled: s.stCancelled };
+    const money = (d: PortalMyDoc) => (d.amount === null ? "" : `${Number(d.amount).toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${d.currency ?? "Kč"}`);
+    const when = (at: string) => (at ? new Date(at).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric" }) : "");
+    return (
+      <>
+        <div className={s.row} style={{ justifyContent: "space-between" }}>
+          <Text className={s.docMuted}>{L.AppMyDocsHint}</Text>
+          <Button appearance="subtle" icon={<ArrowClockwise24Regular />} onClick={() => void loadMyDocs()} aria-label={L.AppRefresh} title={L.AppRefresh} />
+        </div>
+        {errorBar}
+        {myDocs === null ? (
+          <Spinner />
+        ) : !myDocs.length ? (
+          <MessageBar>
+            <MessageBarBody>{L.AppMyDocsEmpty}</MessageBarBody>
+          </MessageBar>
+        ) : (
+          <div>
+            {myDocs.map((d) => (
+              <div key={d.id} className={`${s.doc} ${stClass[d.state]}`}>
+                <div className={s.docHead}>
+                  <Text weight="semibold">{d.partner || d.fileName}</Text>
+                  <Text weight="semibold">{money(d)}</Text>
+                </div>
+                <div className={s.docHead}>
+                  <Text size={200}>{stLabel[d.state]}</Text>
+                  <Text size={200} className={s.docMuted}>
+                    {when(d.at)} · {d.docNum}
+                  </Text>
+                </div>
+                {d.reason && (
+                  <Text size={200}>
+                    {L.AppDocReason}: {d.reason.replace(/^[^:]+:\s*/, "")}
+                  </Text>
+                )}
+                {d.note && (
+                  <Text size={200} className={s.docMuted}>
+                    {d.note}
+                  </Text>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  };
 
   // kalendář měsíce
   const calendar = () => {
@@ -753,6 +827,8 @@ export function PortalApp(p: {
         </>
       ) : agenda === "calendar" ? (
         calendar()
+      ) : agenda === "mydocs" ? (
+        myDocsView()
       ) : agenda ? (
         <>
           {isAtt && workInfo && (

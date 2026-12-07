@@ -8,7 +8,7 @@ import { UserError } from "@/core/module";
 import { getT } from "@/server/i18n";
 import { employeeLogin, portalIdentity, portalLogout, requestVendorLink, savePortalPrefs, setEmployeePassword } from "@/server/portal-auth";
 import { submitRegistration, type RegistrationInput } from "@/server/portal-registration";
-import { portalAgendas, portalCalendar, type PortalAgendaInfo, type PortalAsset, type PortalPayMethod, type PortalRequests, type PortalWork } from "@/server/portal-app";
+import { portalAgendas, portalCalendar, portalMyDocuments, type PortalMyDoc, type PortalAgendaInfo, type PortalAsset, type PortalPayMethod, type PortalRequests, type PortalWork } from "@/server/portal-app";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -95,6 +95,17 @@ export async function portalCalendarAction(tenant: string, companyId: string, mo
   if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
   try {
     return { ok: true, data: await portalCalendar(id, companyId, month) };
+  } catch (e) {
+    return fail(e, id.tenantId);
+  }
+}
+
+/** Moje doklady: co přihlášený poslal a v jakém je stavu. */
+export async function portalMyDocsAction(tenant: string, companyId: string): Promise<Result<PortalMyDoc[]>> {
+  const id = await portalIdentity(tenant);
+  if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
+  try {
+    return { ok: true, data: await portalMyDocuments(id, companyId) };
   } catch (e) {
     return fail(e, id.tenantId);
   }
