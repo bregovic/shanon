@@ -110,7 +110,7 @@ async function imageBriefWorkbook(
   const textField = Object.entries(def.fields).find(([n, f]) => f.edt.kind === "text" && !f.secret && fields.includes(n))?.[0] ?? null;
   const fileHead = t("@SYS:ImagePromptFile");
   const brief = wb.addWorksheet(t("@SYS:ImagePromptSheet").slice(0, 31));
-  brief.getCell("A1").value = t("@SYS:ImagePrompt", { object: t(def.labelPlural).toLowerCase(), file: fileHead });
+  brief.getCell("A1").value = t("@SYS:ImagePrompt", { object: t(def.labelPlural).toLowerCase(), file: fileHead, key: label(def.titleField) ?? "" });
   brief.getCell("A1").alignment = { wrapText: true, vertical: "top" };
   brief.mergeCells("A1:D1");
   brief.getRow(1).height = 260;

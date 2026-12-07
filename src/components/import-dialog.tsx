@@ -6,6 +6,7 @@
  */
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { imageBatches, imagePath, prepareImages } from "@/lib/import-images";
 import {
   Badge,
   Button,
@@ -82,6 +83,16 @@ export function ImportButton({
   const [mapId, setMapId] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
+  // vybrané obrázky / ZIP: rozbalit a zmenšit hned po výběru (pak se posílají po dávkách)
+  const pickImages = (picked: File[]) => {
+    setReport(null);
+    setBusy(true);
+    void prepareImages(picked)
+      .then(setImages)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+
   const run = async (dryRun: boolean) => {
     if (!file) return;
     setBusy(true);
@@ -138,19 +149,33 @@ export function ImportButton({
       if (sum.applied) onDone();
       return;
     }
-    const fd = new FormData();
-    fd.set("objectId", objectId);
-    fd.set("file", file);
-    fd.set("dryRun", dryRun ? "1" : "0");
-    if (mapId) fd.set("mapId", mapId);
-    if (fixed) fd.set("fixed", JSON.stringify(fixed));
-    // relativní cesta ve složce (antoni/002_spek.jpg) slouží ke spárování se sloupcem Obrázek
-    for (const im of images) fd.append("images", im, (im as File & { webkitRelativePath?: string }).webkitRelativePath || im.name);
-    const res = await importAction(fd);
+    // obrázky po dávkách pod limit požadavku: každá dávka = stejný import (podle klíče aktualizuje), uloží obrázky své dávky;
+    // varování „obrázek nenalezen“ platí jen to, které hlásí všechny dávky (obrázek není v žádné)
+    const batches = images.length ? imageBatches(images) : [[]];
+    let res: Awaited<ReturnType<typeof importAction>> | null = null;
+    for (const batch of batches) {
+      const fd = new FormData();
+      fd.set("objectId", objectId);
+      fd.set("file", file);
+      fd.set("dryRun", dryRun ? "1" : "0");
+      if (mapId) fd.set("mapId", mapId);
+      if (fixed) fd.set("fixed", JSON.stringify(fixed));
+      // relativní cesta ve složce (antoni/002_spek.jpg) slouží ke spárování se sloupcem Obrázek
+      for (const im of batch) fd.append("images", im, imagePath(im));
+      const r = await importAction(fd).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+      if (!r.ok || !res?.ok) res = r;
+      else {
+        const key = (w: { row: number; column?: string | null; message: string }) => `${w.row}|${w.column ?? ""}|${w.message}`;
+        const now = new Set(r.data.warnings.map(key));
+        const prev: ImportReport = res.data;
+        res = { ok: true, data: { ...prev, warnings: prev.warnings.filter((w) => now.has(key(w))), applied: prev.applied && r.data.applied } };
+      }
+      if (!r.ok || r.data.open || r.data.errors.length) break;
+    }
     setBusy(false);
-    if (!res.ok) {
+    if (!res?.ok) {
       setReport(null);
-      setError(res.message);
+      setError(res?.message);
       return;
     }
     // dávka jiného objektu (importVia): otevřít ji — náhled řádků a Použít jsou tam
@@ -240,10 +265,7 @@ export function ImportButton({
                     aria-label={labels.images}
                     // složka i s podsložkami (Chrome, Edge, Firefox, Safari)
                     {...({ webkitdirectory: "" } as Record<string, string>)}
-                    onChange={(e) => {
-                      setImages([...(e.target.files ?? [])].filter((f) => /\.(jpe?g|png|webp|gif)$/i.test(f.name)));
-                      setReport(null);
-                    }}
+                    onChange={(e) => pickImages([...(e.target.files ?? [])])}
                   />
                   <Button size="small" onClick={() => filesInput.current?.click()}>
                     {labels.imagesFiles}
@@ -253,12 +275,9 @@ export function ImportButton({
                     type="file"
                     multiple
                     hidden
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept="image/jpeg,image/png,image/webp,image/gif,.zip,application/zip"
                     aria-label={labels.imagesFiles}
-                    onChange={(e) => {
-                      setImages([...(e.target.files ?? [])]);
-                      setReport(null);
-                    }}
+                    onChange={(e) => pickImages([...(e.target.files ?? [])])}
                   />
                   {images.length > 0 && <Text>{labels.imagesCount.replace("{n}", String(images.length))}</Text>}
                 </div>
