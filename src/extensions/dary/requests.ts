@@ -215,7 +215,8 @@ export const importBatch = defineObject({
   defaultSort: { field: "loadedAt", dir: "desc" },
   actions: [
     { id: "load", label: "@XDAR:Load", upload: ".csv,.xlsx,.xls,.txt" },
-    { id: "apply", label: "@XDAR:ApplyImport", when: { field: "applied", equals: false } },
+    // hromadně ze seznamu dávek: víc souborů naráz (dávky se použijí od nejstarší)
+    { id: "apply", label: "@XDAR:ApplyImport", when: { field: "applied", equals: false }, bulk: true },
   ],
 });
 
@@ -495,6 +496,11 @@ async function applyBatch(ctx: EventContext, batch: RecordData): Promise<ActionO
     data,
     todo.map((l) => JSON.parse(String(l.values)) as RecordData),
   );
+  // žádost mohla mezitím vzniknout z jiné dávky (stejná žádost ve dvou souborech): pak ji jen aktualizovat
+  const extIds = todo.filter((l) => l.status === "new" && l.externalId).map((l) => String(l.externalId));
+  const existing = new Map(
+    (extIds.length ? await data.find("xdar.webRequest", { externalId: { in: extIds } }, { take: 10000 }) : []).map((w) => [String(w.externalId), String(w.id)]),
+  );
   const cache = new Map<string, RecordData>();
   const touched = new Set<string>();
   const stats = { created: 0, updated: 0, donorsNew: 0, donorsUpdated: 0, skipped: 0 };
@@ -526,7 +532,12 @@ async function applyBatch(ctx: EventContext, batch: RecordData): Promise<ActionO
     touched.add(String(req.id));
     const fields = { ...values, rowHash: rowHash(values), source: String(batch.fileName ?? "").slice(0, 200), customerId, requestId: req.id, message: issues.join("; ").slice(0, 500) || null };
     let id: string;
-    if (l.status === "new") {
+    const already = l.status === "new" && l.externalId ? existing.get(String(l.externalId)) : undefined;
+    if (already) {
+      id = already;
+      await data.update("xdar.webRequest", id, fields);
+      stats.updated++;
+    } else if (l.status === "new") {
       id = String((await data.create("xdar.webRequest", fields)).id);
       stats.created++;
     } else {
