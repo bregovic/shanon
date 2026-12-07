@@ -152,8 +152,10 @@ function writeFormatted(path: string, text: string): string {
 if (process.argv.includes("--check")) {
   const tmp = join(mkdtempSync(join(tmpdir(), "shanon-")), "schema.prisma");
   const expected = writeFormatted(tmp, generate());
+  // konce řádků neporovnávat: git na Windows (core.autocrlf) vrací soubor s CRLF
+  const lf = (s: string) => s.replace(/\r\n/g, "\n");
   const current = readFileSync(target, "utf8");
-  if (current !== expected) {
+  if (lf(current) !== lf(expected)) {
     console.error("prisma/schema.prisma neodpovídá definicím objektů — spusťte npm run schema:gen");
     process.exit(1);
   }
