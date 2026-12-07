@@ -233,7 +233,9 @@ export async function sellOnOrder(data: DataApi, input: SaleInput, opts: { cash:
   const { reg, lines } = await quote(data, { ...input, payment: "invoice" });
   if (lines.some((l) => "scale" in l && l.scale)) throw new UserError("@POS:WeighedNotOnInvoice");
   const method = !opts.cash && opts.paymentMethodId ? await data.get("bank.paymentMethod", String(opts.paymentMethodId)).catch(() => null) : null;
-  const description = [String(reg.name), opts.cash ? null : method?.name ? String(method.name) : null].filter(Boolean).join(" · ").slice(0, 255);
+  // popis objednávky = prodané zboží (tiskne se na objednávce a faktuře); pokladna a způsob platby jen u zálohy
+  const description = [...new Set(lines.map((l) => String(l.description)))].join(", ").slice(0, 255);
+  const advDescription = [String(reg.name), opts.cash ? null : method?.name ? String(method.name) : null].filter(Boolean).join(" · ").slice(0, 255);
   const created = await data.create("ar.order", { customerId: customer.id, pricesInclTax: true, description });
   const orderId = String(created.id);
   for (const l of lines)
@@ -242,7 +244,7 @@ export async function sellOnOrder(data: DataApi, input: SaleInput, opts: { cash:
   const order = (await data.get("ar.order", orderId))!;
   const gross = toCents(order.amountGross ?? 0);
   if (gross <= BigInt(0)) throw new UserError("@POS:EmptySale");
-  const created2 = await data.create("ar.advance", { customerId: customer.id, orderId, currencyId: order.currencyId ?? null, description, amount: order.amountGross });
+  const created2 = await data.create("ar.advance", { customerId: customer.id, orderId, currencyId: order.currencyId ?? null, description: advDescription, amount: order.amountGross });
   const advanceId = String(created2.id);
   if (opts.cash) {
     const date = today();

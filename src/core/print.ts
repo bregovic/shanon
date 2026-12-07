@@ -124,7 +124,13 @@ export function applyColorMode(layout: PrintLayout, mode: PrintColorMode | strin
   };
   return {
     ...layout,
-    elements: layout.elements.map((e) => (e.style ? { ...e, style: { ...e.style, color: conv(e.style.color, false), fill: conv(e.style.fill, true) } } : e)),
+    elements: layout.elements.map((e) => {
+      if (!e.style) return e;
+      // černobíle: text a záhlaví tabulek černě (bílý text na barevné výplni by bez výplně zmizel); čáry a rámečky podle jasu
+      const textual = e.type !== "line" && e.type !== "rect";
+      const color = mode === "black" && textual && e.style.color ? "#000000" : conv(e.style.color, false);
+      return { ...e, style: { ...e.style, color, fill: conv(e.style.fill, true) } };
+    }),
   };
 }
 

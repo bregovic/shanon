@@ -48,6 +48,7 @@ const BIC: Record<string, string> = {
   "2700": "BACXCZPPXXX",
   "3030": "AIRACZPPXXX",
   "5500": "RZBCCZPPXXX",
+  "5800": "JTBPCZPPXXX",
   "6210": "BREXCZPPXXX",
 };
 /** Název banky podle kódu (na faktuře u čísla účtu). */
@@ -1331,6 +1332,7 @@ async function agreementDataset(data: DataApi, companyId: string | null, id: str
   } catch {
     form = {};
   }
+  const sched = await scheduleLines(data, agr, item, String(cur?.code ?? "CZK"));
   return {
     company,
     doc: {
@@ -1350,6 +1352,8 @@ async function agreementDataset(data: DataApi, companyId: string | null, id: str
       signedAt: agr.signedAt ? String(agr.signedAt).slice(0, 10) : "",
       formText: agr.formText ?? "",
       terms: termsWithHeading(String(agr.terms ?? "")),
+      firstDue: String(sched.lines[0]?.dueDate ?? "").slice(0, 10),
+      installments: String(sched.lines.length),
     },
     // QR platby první / další splátky (dokud smlouva čeká na platbu)
     qr: company.iban && toCents(String(agr.amount ?? 0)) > BigInt(0) && agr.status === "awaiting" ? await paymentQr(data, { iban: company.iban, amount: String(agr.amount), currency: String(cur?.code ?? "CZK"), vs: String(agr.vs ?? ""), date: null, message: `Smlouva ${agr.agreementNum}` }) : "",
@@ -1364,7 +1368,7 @@ async function agreementDataset(data: DataApi, companyId: string | null, id: str
       contactAddress: fmt(contact),
     },
     form,
-    lines: await scheduleLines(data, agr, item, subj, String(cur?.code ?? "CZK")),
+    ...sched,
   };
 }
 
@@ -1372,39 +1376,42 @@ async function agreementDataset(data: DataApi, companyId: string | null, id: str
  * Řádky splátkového kalendáře smlouvy: splátka (n/počet, období, DUZP, splatnost, k úhradě, základ a DPH) a u odběratele
  * s IČO pod ní rozpis po částech kódu DPH tarifu (dělený kód: zdaněná část a část mimo předmět) — `kind` = installment / detail.
  */
-async function scheduleLines(data: DataApi, agr: RecordData, item: RecordData | null, subj: RecordData | null, currency: string) {
+async function scheduleLines(data: DataApi, agr: RecordData, item: RecordData | null, currency: string) {
   const rows = await scheduleRows(data, "ar.agreementLine", agr);
-  if (!rows.length) return [];
+  if (!rows.length) return { lines: [] as RecordData[], partLines: [] as RecordData[] };
   const group = await partnerTaxGroup(data, "ar.customer", "ar.group", agr.customerId);
   const ig = item?.groupId ? await data.get("inv.itemGroup", String(item.groupId)).catch(() => null) : null;
   const codeId = await taxCodeFor(data, group, item?.itemTaxGroupId ?? ig?.itemTaxGroupId, "sales");
   const code = codeId ? await data.get("tax.taxCode", codeId) : null;
   const parts = code ? await taxParts(data, String(code.id)) : null;
-  const org = !!subj?.regNo;
   const subject = String(item?.name ?? agr.description ?? "");
-  return rows.flatMap((r) => {
+  const lines: RecordData[] = [];
+  const partLines: RecordData[] = [];
+  for (const r of rows) {
     const split = splitTax(code, parts, toCents(r.amount), true);
     const net = split.reduce((a, p) => a + p.net, BigInt(0));
     const tax = split.reduce((a, p) => a + p.tax, BigInt(0));
-    // rozpis po částech jen u děleného kódu (víc částí); jinak základ a DPH přímo v řádku splátky
-    const details = org && split.length > 1
-      ? split.map((p) => ({ kind: "detail", n: "", subject: `    ${String(p.code.name ?? p.code.code ?? "")}`, rate: String(Number(p.code.rate ?? 0)), base: fromCents(p.net), vat: fromCents(p.tax), amount: fromCents(p.net + p.tax), currency }))
-      : [];
     const main = {
       kind: "installment",
       n: `${r.lineNum}/${rows.length}`,
       subject,
       period: `${dmyText(r.periodFrom)} – ${dmyText(r.periodTo)}`,
-      // DUZP, základ a DPH jen u odběratele s IČO (fyzická osoba daňový rozpis nepotřebuje)
-      taxDate: org ? r.periodFrom : "",
+      taxDate: r.periodFrom,
       dueDate: r.dueDate,
       amount: r.amount,
-      base: org && !details.length ? fromCents(net) : "",
-      vat: org && !details.length ? fromCents(tax) : "",
+      base: fromCents(net),
+      vat: fromCents(tax),
       currency,
     };
-    return [main, ...details];
-  });
+    lines.push(main);
+    // po částech (šablona s řádky „po částech“, např. pro organizace): u děleného kódu rozpis sazeb pod splátkou
+    if (split.length > 1) {
+      partLines.push({ ...main, base: "", vat: "" });
+      for (const p of split)
+        partLines.push({ kind: "detail", n: "", subject: `    ${p.text ? p.text.replace("{line}", subject) : String(p.code.name ?? p.code.code ?? "")}`, rate: String(Number(p.code.rate ?? 0)), base: fromCents(p.net), vat: fromCents(p.tax), amount: fromCents(p.net + p.tax), currency });
+    } else partLines.push(main);
+  }
+  return { lines, partLines };
 }
 
 /** Splátkový kalendář smlouvy (výchozí jednoduchý): hlavička jako smlouva, tabulka splátek, platební údaje. */
@@ -1414,42 +1421,39 @@ function scheduleLayout(): PrintLayout {
     paper: "a4",
     fontSize: 9,
     elements: [
-      { id: "band", type: "rect", x: 0, y: 0, w: 210, h: 3, style: { fill: ACCENT, color: ACCENT } },
-      { id: "logo", type: "image", x: 15, y: 11, w: 55, h: 20, field: "company.logo" },
-      T("title", 105, 12, 90, 5, "SPLÁTKOVÝ KALENDÁŘ", { size: 8, bold: true, align: "right", color: MUTED }),
-      T("num", 105, 17, 90, 10, "{doc.number}", { size: 18, bold: true, align: "right", color: INK }),
-      T("vs", 105, 27, 90, 5, "VS {doc.vs}   Platný od {doc.startDate:date}", { size: 9, align: "right", color: INK }),
-      H("supH", 15, 37, 85, "POSKYTOVATEL"),
-      T("supN", 15, 42, 85, 5, "{company.name}", { size: 10, bold: true, color: INK }),
-      T("supA", 15, 47, 85, 9, "{company.address}", { size: 9, color: INK }),
-      T("supV", 15, 56, 85, 9, "IČO {company.regNo}   DIČ {company.vatId}\nÚčet {company.bankAccount}", { size: 9, color: INK }),
-      { id: "custBox", type: "rect", x: 106, y: 35, w: 89, h: 31, style: { fill: PANEL, color: PANEL } },
-      H("custH", 110, 37, 82, "ODBĚRATEL"),
-      T("custN", 110, 42, 82, 5, "{partner.name}", { size: 10, bold: true, color: INK }),
-      T("custA", 110, 47, 82, 9, "{partner.address}", { size: 9, color: INK }),
-      { ...T("custI", 110, 56, 82, 5, "IČO {partner.regNo}", { size: 9, color: INK }), showIf: "partner.regNo" },
-      T("subj", 15, 72, 180, 5, "Předmět plnění: {doc.tariff}", { size: 9.5, bold: true, color: INK }),
+      { id: "logo", type: "image", x: 15, y: 12, w: 55, h: 20, field: "company.logo" },
+      T("title", 95, 13, 100, 9, "SPLÁTKOVÝ KALENDÁŘ", { size: 17, bold: true, align: "right", color: INK }),
+      T("num", 95, 23, 100, 5, "Smlouva {doc.number}   VS {doc.vs}", { size: 9, align: "right", color: MUTED }),
+      T("valid", 95, 28, 100, 5, "Platný od: {doc.startDate:date}", { size: 9, align: "right", color: MUTED }),
+      H("supH", 15, 42, 85, "POSKYTOVATEL"),
+      T("supN", 15, 47, 85, 5, "{company.name}", { size: 10, bold: true, color: INK }),
+      T("supA", 15, 52, 85, 9, "{company.address}", { size: 9, color: INK }),
+      T("supV", 15, 61, 85, 9, "IČO: {company.regNo} · DIČ: {company.vatId}\nBankovní účet: {company.bankAccount}", { size: 9, color: INK }),
+      T("supR", 15, 71, 85, 7, "{company.registration}", { size: 7, color: MUTED }),
+      H("custH", 110, 42, 85, "ODBĚRATEL"),
+      T("custN", 110, 47, 85, 5, "{partner.name}", { size: 10, bold: true, color: INK }),
+      T("custA", 110, 52, 85, 9, "{partner.address}", { size: 9, color: INK }),
+      { ...T("custI", 110, 61, 85, 9, "IČO: {partner.regNo}\nDIČ: {partner.vatId}", { size: 9, color: INK }), showIf: "partner.regNo" },
+      T("subjH", 15, 83, 18, 5, "Předmět:", { size: 10, bold: true, color: INK }),
+      T("subj", 33, 83, 162, 5, "{doc.tariff}", { size: 10, color: INK }),
+      { id: "headLine", type: "line", x: 15, y: 92, w: 180, h: 0, style: { color: INK } },
       {
         id: "lines",
         type: "table",
         x: 15,
-        y: 80,
+        y: 93,
         w: 180,
         h: 40,
-        style: { fill: ACCENT, color: "#ffffff", size: 8.5, rowPad: 1.2 },
+        style: { color: INK, size: 9, rowPad: 2.2 },
         columns: [
-          { field: "n", label: "Splátka", width: 16 },
-          { field: "subject", label: "Předmět plnění", width: 50 },
-          { field: "period", label: "Období", width: 38 },
-          { field: "dueDate", label: "Splatnost", width: 20, align: "right", format: "date" },
-          { field: "base", label: "Základ", width: 18, align: "right", format: "money", hideEmpty: true },
-          { field: "vat", label: "DPH", width: 16, align: "right", format: "money", hideEmpty: true },
-          { field: "amount", label: "K úhradě", width: 22, align: "right", format: "money" },
+          { field: "n", label: "SPLÁTKA", width: 20 },
+          { field: "subject", label: "PŘEDMĚT PLNĚNÍ", width: 95 },
+          { field: "dueDate", label: "SPLATNOST", width: 30, align: "right", format: "date" },
+          { field: "amount", label: "K ÚHRADĚ", width: 35, align: "right", format: "money" },
         ],
       },
-      { ...T("pay", 15, 124, 180, 10, "Platby převodem na účet {company.bankAccount}, variabilní symbol {doc.vs}.", { size: 9, color: INK }), showIf: "company.bankAccount" },
-      { id: "footLine", type: "line", x: 15, y: 280, w: 180, h: 1, style: { color: "#d1d5db" } },
-      T("foot", 15, 282, 180, 5, "{company.name} · {company.registration}", { size: 7, color: MUTED }),
+      T("sum", 15, 138, 180, 5, "První splátka splatná: {doc.firstDue:date} · počet splátek: {doc.installments}", { size: 8, color: MUTED }),
+      { ...T("pay", 15, 145, 180, 5, "Splátky hraďte převodem na účet {company.bankAccount} s variabilním symbolem {doc.vs}.", { size: 9, color: INK }), showIf: "company.bankAccount" },
     ],
   };
 }
