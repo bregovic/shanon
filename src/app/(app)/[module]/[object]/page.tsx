@@ -9,7 +9,7 @@ import { getRecord, listRecords, objectActions } from "@/server/data";
 import { getT } from "@/server/i18n";
 import { fieldsMeta, formGroups, hiddenFields, uiLabels } from "@/server/ui";
 import { can } from "@/core/security";
-import { directPrintObjectIds, printableObjectIds } from "@/server/print";
+import { directPrintObjectIds, findPrintable, printableObjectIds } from "@/server/print";
 import { hasApprovalWorkflow } from "@/server/workflow-bar";
 
 type Params = { module: string; object: string };
@@ -118,6 +118,7 @@ export default async function ObjectListPage({ params, searchParams }: { params:
       bulkDownloads={objectActions(s.ctx, def.id).filter((a) => a.bulk && a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label) }))}
       printDirect={directPrintObjectIds().has(def.id)}
       printHref={s.ctx.modules.has("prt") && printableObjectIds().has(def.id) ? `/print/${def.id}/batch` : undefined}
+      printExtras={(findPrintable(def.id)?.extraTemplates ?? []).map((x) => ({ code: x.code, label: t(x.name) }))}
       printLabel={t("@PRT:Print")}
       printDialog={{ title: t("@PRT:Print"), print: t("@PRT:Print"), pdf: t("@PRT:Pdf"), email: t("@INT:SendByEmail"), newWindow: t("@PRT:OpenNewWindow"), close: t("@PRT:Close") }}
       emailAction={can(s.ctx.perms, def.id, "write") && objectActions(s.ctx, def.id).some((a) => a.id === "email" && (!a.module || s.ctx.modules.has(a.module)))}

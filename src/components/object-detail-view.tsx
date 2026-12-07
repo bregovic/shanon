@@ -6,7 +6,7 @@
  */
 import { toast } from "./toast";
 import { useUnsavedGuard } from "./unsaved-guard";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -20,13 +20,14 @@ import {
   DialogTitle,
   makeStyles,
   Menu,
-  MenuButton,
   MenuItem,
   MenuList,
   MenuPopover,
   MenuTrigger,
   MessageBar,
   MessageBarBody,
+  Tab,
+  TabList,
   tokens,
   ToolbarDivider,
   Text,
@@ -41,7 +42,7 @@ import { printHref } from "@/lib/station-print";
 import { WorkflowBar, type WorkflowBarLabels } from "./workflow-bar";
 import type { WorkflowBarData } from "@/server/workflow-bar";
 import type { ActionIcon as ActionIconName } from "@/core/object";
-import { Add24Regular, ArrowClockwise24Regular, ArrowDownload24Regular, Code24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Eye24Regular, MoreHorizontal24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
+import { Add24Regular, ArrowClockwise24Regular, ArrowDownload24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
 import { PostingPreviewDrawer } from "./posting-preview";
 import type { LineDims } from "./dims-dialog";
 import { ChevronDown20Regular, ChevronUp20Regular } from "@fluentui/react-icons";
@@ -161,6 +162,13 @@ const useStyles = makeStyles({
     padding: "20px 24px",
   },
   linesHead: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" },
+  // lišta akcí se záložkami pod hlavní lištou
+  pane: {
+    backgroundColor: tokens.colorNeutralBackground1,
+    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    padding: "0 16px 4px",
+  },
+  paneButtons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px", minHeight: "32px", paddingTop: "2px" },
   linesTitle: { fontSize: tokens.fontSizeBase500, fontWeight: tokens.fontWeightSemibold, marginRight: "auto" },
 });
 
@@ -590,6 +598,28 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   // standard: Shift+S / Ctrl+S uložit, Shift+D smazat, Esc zpět na seznam
   // (když je otevřený šuplík řádku, zkratky patří jemu)
   const drawerOpen = () => !!document.querySelector(".fui-DrawerBody");
+  // vybraná záložka lišty akcí — pamatuje se po objektech (localStorage)
+  const [paneChosen, setPaneTab] = useState<string | null>(null);
+  const paneStored = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return localStorage.getItem(`pane:${p.objectId}`) ?? "";
+      } catch {
+        return "";
+      }
+    },
+    () => "",
+  );
+  const paneTab = paneChosen ?? paneStored;
+  const choosePaneTab = (k: string) => {
+    setPaneTab(k);
+    try {
+      localStorage.setItem(`pane:${p.objectId}`, k);
+    } catch {
+      /* bez localStorage */
+    }
+  };
   useShortcuts(
     {
       save: !p.readOnly ? () => !drawerOpen() && save() : undefined,
@@ -614,105 +644,6 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             {p.labels.actions.save}
           </Button>
         )}
-        {/* zpracování: tlačítka přímo v liště (Zaúčtovat, Potvrdit…) */}
-        {p.actions
-          .filter((a) => (a.group ?? "process") === "process")
-          .map((a) =>
-            a.upload ? (
-              <UploadButton key={a.id} label={a.label} accept={a.upload} disabled={busy || !!a.disabled} onFile={(f) => upload(a.id, f)} />
-            ) : a.download ? (
-              <Button key={a.id} icon={<ArrowDownload24Regular />} disabled={busy || a.disabled} onClick={() => download(a.id)}>
-                {a.label}
-              </Button>
-            ) : (
-              <Button key={a.id} icon={actionIcon(a)} disabled={busy || a.disabled} onClick={() => act(a.id)}>
-                {a.label}
-              </Button>
-            ),
-          )}
-        {/* skupiny: Tisk, Zobrazit, Další — pevné místo, položky mimo svůj stav jen neaktivní */}
-        {(() => {
-          const item = (a: (typeof p.actions)[number]) => (
-            <MenuItem
-              key={a.id}
-              icon={actionIcon(a)}
-              disabled={busy || a.disabled}
-              onClick={() => (a.download ? download(a.id) : act(a.id))}
-            >
-              {a.label}
-            </MenuItem>
-          );
-          const printItems = [
-            ...(p.printHref
-              ? [
-                  <MenuItem key="print" icon={<Print24Regular />} onClick={() => (p.printDirect ? void printHref(p.printHref!, () => printInFrame(p.printHref!)) : (setPrintTpl(null), setPrinting(true)))}>
-                    {p.labels.actions.print}
-                  </MenuItem>,
-                  <MenuItem key="pdf" icon={<DocumentPdf24Regular />} onClick={() => window.open(p.printHref!.replace(/^\/print\//, "/api/pdf/"), "_blank")}>
-                    PDF
-                  </MenuItem>,
-                  ...(p.printExtras ?? []).map((x) => (
-                    <MenuItem key={`tpl-${x.code}`} icon={<Print24Regular />} onClick={() => (setPrintTpl(x.code), setPrinting(true))}>
-                      {x.label}
-                    </MenuItem>
-                  )),
-                ]
-              : []),
-            ...p.actions.filter((a) => a.group === "print").map(item),
-          ];
-          const inquiryItems = [
-            ...(p.postingPreview && p.id
-              ? [
-                  <MenuItem key="posting" icon={<DocumentSearch24Regular />} onClick={() => setPosting(true)}>
-                    {p.labels.posting.preview}
-                  </MenuItem>,
-                ]
-              : []),
-            ...(p.related ?? []).map((r) => (
-              <MenuItem key={r.href} icon={<Open24Regular />} disabled={!r.count} onClick={() => router.push(r.href)}>
-                {`${r.label} (${r.count})`}
-              </MenuItem>
-            )),
-            ...p.actions.filter((a) => a.group === "inquiry").map(item),
-          ];
-          const moreItems = [
-            ...(collapsible
-              ? [
-                  <MenuItem key="header" icon={headerOpen ? <ChevronUp20Regular /> : <ChevronDown20Regular />} onClick={() => setHeaderOpen((x) => !x)}>
-                    {headerOpen ? p.labels.header.hide : p.labels.header.show}
-                  </MenuItem>,
-                ]
-              : []),
-            ...(p.canDuplicate && p.id
-              ? [
-                  <MenuItem key="dup" icon={<Copy24Regular />} disabled={busy} onClick={duplicate}>
-                    {p.labels.actions.duplicate}
-                  </MenuItem>,
-                ]
-              : []),
-            ...p.actions.filter((a) => a.group === "more").map(item),
-          ];
-          const group = (key: string, label: string, icon: React.ReactElement, items: React.ReactElement[]) =>
-            items.length ? (
-              <Menu key={key}>
-                <MenuTrigger disableButtonEnhancement>
-                  <MenuButton icon={icon}>{label}</MenuButton>
-                </MenuTrigger>
-                <MenuPopover>
-                  <MenuList>{items}</MenuList>
-                </MenuPopover>
-              </Menu>
-            ) : null;
-          return (
-            <>
-              {group("print", p.labels.groups.print, <Print24Regular />, printItems)}
-              {group("inquiry", p.labels.groups.inquiry, <Eye24Regular />, inquiryItems)}
-              {group("more", p.labels.groups.more, <MoreHorizontal24Regular />, moreItems)}
-              {/* vývoj (agent): jen kroky, které ve stavu záznamu jdou */}
-              {group("dev", p.labels.groups.dev, <Code24Regular />, p.actions.filter((a) => a.group === "dev" && !a.disabled).map(item))}
-            </>
-          );
-        })()}
         {p.id && (
           <>
             <ToolbarDivider />
@@ -730,6 +661,73 @@ export function ObjectDetailView(p: ObjectDetailProps) {
         )}
         {p.helpHref && <Button appearance="subtle" icon={<QuestionCircle24Regular />} title={p.helpLabel} aria-label={p.helpLabel} onClick={() => router.push(p.helpHref!)} />}
       </ActionBar>
+      {(() => {
+        // lišta akcí se záložkami (Action pane D365): Zpracování / Tisk / Zobrazit / Další; tlačítka vybrané záložky pod ní
+        type Entry = { key: string; label: string; icon?: React.ReactElement; disabled?: boolean; onClick?: () => void; node?: React.ReactElement };
+        const fromAction = (a: (typeof p.actions)[number]): Entry =>
+          a.upload
+            ? { key: a.id, label: a.label, node: <UploadButton key={a.id} label={a.label} accept={a.upload} disabled={busy || !!a.disabled} onFile={(f) => upload(a.id, f)} /> }
+            : { key: a.id, label: a.label, icon: a.download ? <ArrowDownload24Regular /> : actionIcon(a), disabled: busy || !!a.disabled, onClick: () => (a.download ? download(a.id) : act(a.id)) };
+        const tabs: { key: string; label: string; entries: Entry[] }[] = [
+          { key: "process", label: p.labels.groups.process, entries: p.actions.filter((a) => (a.group ?? "process") === "process").map(fromAction) },
+          {
+            key: "print",
+            label: p.labels.groups.print,
+            entries: [
+              ...(p.printHref
+                ? [
+                    { key: "print", label: p.labels.actions.print, icon: <Print24Regular />, onClick: () => (p.printDirect ? void printHref(p.printHref!, () => printInFrame(p.printHref!)) : (setPrintTpl(null), setPrinting(true))) },
+                    ...(p.printExtras ?? []).map((x) => ({ key: `tpl-${x.code}`, label: x.label, icon: <Print24Regular />, onClick: () => (setPrintTpl(x.code), setPrinting(true)) })),
+                    { key: "pdf", label: "PDF", icon: <DocumentPdf24Regular />, onClick: () => window.open(p.printHref!.replace(/^\/print\//, "/api/pdf/"), "_blank") },
+                  ]
+                : []),
+              ...p.actions.filter((a) => a.group === "print").map(fromAction),
+            ],
+          },
+          {
+            key: "inquiry",
+            label: p.labels.groups.inquiry,
+            entries: [
+              ...(p.postingPreview && p.id ? [{ key: "posting", label: p.labels.posting.preview, icon: <DocumentSearch24Regular />, onClick: () => setPosting(true) }] : []),
+              ...(p.related ?? []).map((r) => ({ key: r.href, label: `${r.label} (${r.count})`, icon: <Open24Regular />, disabled: !r.count, onClick: () => router.push(r.href) })),
+              ...p.actions.filter((a) => a.group === "inquiry").map(fromAction),
+            ],
+          },
+          {
+            key: "more",
+            label: p.labels.groups.more,
+            entries: [
+              ...(collapsible ? [{ key: "header", label: headerOpen ? p.labels.header.hide : p.labels.header.show, icon: headerOpen ? <ChevronUp20Regular /> : <ChevronDown20Regular />, onClick: () => setHeaderOpen((x) => !x) }] : []),
+              ...(p.canDuplicate && p.id ? [{ key: "dup", label: p.labels.actions.duplicate, icon: <Copy24Regular />, disabled: busy, onClick: duplicate }] : []),
+              ...p.actions.filter((a) => a.group === "more").map(fromAction),
+            ],
+          },
+          // vývoj (agent): jen kroky, které ve stavu záznamu jdou
+          { key: "dev", label: p.labels.groups.dev, entries: p.actions.filter((a) => a.group === "dev" && !a.disabled).map(fromAction) },
+        ].filter((t) => t.entries.length);
+        if (!tabs.length) return null;
+        const current = tabs.find((t) => t.key === paneTab) ?? tabs[0];
+        return (
+          <div className={s.pane}>
+            <TabList size="small" selectedValue={current.key} onTabSelect={(_, d) => choosePaneTab(String(d.value))}>
+              {tabs.map((t) => (
+                <Tab key={t.key} value={t.key}>
+                  {t.label}
+                </Tab>
+              ))}
+            </TabList>
+            <div className={s.paneButtons}>
+              {current.entries.map((e) =>
+                e.node ?? (
+                  <Button key={e.key} size="small" appearance="subtle" icon={e.icon} disabled={e.disabled} onClick={e.onClick}>
+                    {e.label}
+                  </Button>
+                ),
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       <PageContent>
         {p.workflow && p.id && <WorkflowBar data={p.workflow.data} labels={p.workflow.labels} objectId={p.objectId} recordId={p.id} lang={p.lang} />}

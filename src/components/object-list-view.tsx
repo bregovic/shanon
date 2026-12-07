@@ -19,6 +19,12 @@ import {
   MessageBar,
   MessageBarActions,
   MessageBarBody,
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
   ToolbarDivider,
 } from "@fluentui/react-components";
 import { actionIcon } from "./action-icon";
@@ -80,6 +86,8 @@ export interface ObjectListProps {
   bulkActions?: { id: string; label: string; icon?: ActionIconName; input?: { name: string; label: string; kind: "date" | "text" } }[];
   /** hromadný tisk vybraných dokladů (tisknutelný objekt): adresa `/print/<objekt>/batch` */
   printHref?: string;
+  /** další sestavy dokladu (jako v detailu: splátkový kalendář…) — Tisk je pak nabídka */
+  printExtras?: { code: string; label: string }[];
   /** hromadné stažení souborů vybraných (ZIP): `/api/download/<objekt>/bulk/<akce>?ids=` */
   bulkDownloads?: { id: string; label: string }[];
   /** Tisk rovnou do tiskárny, bez náhledu (účtenka — `PrintableDef.directPrint`) */
@@ -195,6 +203,7 @@ export function ObjectListView(p: ObjectListProps) {
   const [bulkBusy, setBulkBusy] = useState(false);
   // tiskový dialog: vybrané záznamy (null = zavřený)
   const [printing, setPrinting] = useState<string[] | null>(null);
+  const [printTpl, setPrintTpl] = useState<string | null>(null);
   // akce se zadáním hodnoty: nejdřív dialog
   const [ask, setAsk] = useState<{ id: string; label: string; input: { name: string; label: string; kind: "date" | "text" }; value: string | null } | null>(null);
   const bulk = async (actionId: string, input?: Record<string, string>) => {
@@ -278,22 +287,55 @@ export function ObjectListView(p: ObjectListProps) {
             {a.label}
           </Button>
         ))}
-        {p.printHref && (
-          <Button
-            icon={<Print24Regular />}
-            disabled={!selected.length || selected.length > 100}
-            onClick={() => {
-              const ids = selected.map((x) => String(x.id));
+        {p.printHref &&
+          (() => {
+            const off = !selected.length || selected.length > 100;
+            const ids = () => selected.map((x) => String(x.id));
+            const printDefault = () => {
               if (p.printDirect) {
-                const href = `${p.printHref}?ids=${ids.join(",")}`;
+                const href = `${p.printHref}?ids=${ids().join(",")}`;
                 void printHref(href, () => printInFrame(href));
+              } else {
+                setPrintTpl(null);
+                setPrinting(ids());
               }
-              else setPrinting(ids);
-            }}
-          >
-            {p.printLabel}
-          </Button>
-        )}
+            };
+            // stejné sestavy jako v detailu: výchozí tisk, další sestavy (splátkový kalendář…), PDF
+            if (!p.printExtras?.length)
+              return (
+                <Button icon={<Print24Regular />} disabled={off} onClick={printDefault}>
+                  {p.printLabel}
+                </Button>
+              );
+            return (
+              <Menu>
+                <MenuTrigger disableButtonEnhancement>
+                  <MenuButton icon={<Print24Regular />} disabled={off}>
+                    {p.printLabel}
+                  </MenuButton>
+                </MenuTrigger>
+                <MenuPopover>
+                  <MenuList>
+                    <MenuItem icon={<Print24Regular />} onClick={printDefault}>
+                      {p.printLabel}
+                    </MenuItem>
+                    {p.printExtras.map((x) => (
+                      <MenuItem
+                        key={x.code}
+                        icon={<Print24Regular />}
+                        onClick={() => {
+                          setPrintTpl(x.code);
+                          setPrinting(ids());
+                        }}
+                      >
+                        {x.label}
+                      </MenuItem>
+                    ))}
+                  </MenuList>
+                </MenuPopover>
+              </Menu>
+            );
+          })()}
         {/* Odeslat e-mailem jeden vybraný doklad (i účtenka, která se tiskne rovnou bez tiskového dialogu) */}
         {p.emailAction && p.printDialog && (
           <Button
@@ -415,8 +457,8 @@ export function ObjectListView(p: ObjectListProps) {
         <PrintDialog
           open
           onClose={() => setPrinting(null)}
-          src={`${p.printHref}?ids=${printing.join(",")}`}
-          pdfHref={`${p.printHref.replace(/^\/print\//, "/api/pdf/")}?ids=${printing.join(",")}`}
+          src={`${p.printHref}?ids=${printing.join(",")}${printTpl ? `&template=${encodeURIComponent(printTpl)}` : ""}`}
+          pdfHref={`${p.printHref.replace(/^\/print\//, "/api/pdf/")}?ids=${printing.join(",")}${printTpl ? `&template=${encodeURIComponent(printTpl)}` : ""}`}
           email={p.emailAction && printing.length === 1 ? { objectId: p.objectId, id: printing[0] } : null}
           labels={p.printDialog}
         />
