@@ -523,6 +523,7 @@ model SysCompany {
   faAssetVendor_company            FaAssetVendor[]            @relation("FaAssetVendor_company")
   faWorkReport_company             FaWorkReport[]             @relation("FaWorkReport_company")
   xdarParameters_company           XdarParameters[]           @relation("XdarParameters_company")
+  xdarSigner_company               XdarSigner[]               @relation("XdarSigner_company")
   xdarRule_company                 XdarRule[]                 @relation("XdarRule_company")
   xdarPayment_company              XdarPayment[]              @relation("XdarPayment_company")
   xdarRequest_company              XdarRequest[]              @relation("XdarRequest_company")
@@ -1084,6 +1085,7 @@ model GabSubject {
   cashVoucher_subject          CashVoucher[]          @relation("CashVoucher_subject")
   intDocument_subject          IntDocument[]          @relation("IntDocument_subject")
   hrEmployee_subject           HrEmployee[]           @relation("HrEmployee_subject")
+  xdarSigner_subject           XdarSigner[]           @relation("XdarSigner_subject")
 
   @@index([tenantId, companyId])
   @@map("gab_subject")
@@ -7371,16 +7373,43 @@ model XdarParameters {
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy          String?  @map("updated_by") @db.Uuid
 
-  company          SysCompany   @relation("XdarParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
-  purposeDimension GlDimension? @relation("XdarParameters_purposeDimension", fields: [purposeDimensionId], references: [id], onDelete: Restrict)
-  incomingAccount  GlAccount?   @relation("XdarParameters_incomingAccount", fields: [incomingAccountId], references: [id], onDelete: Restrict)
-  customerGroup    ArGroup?     @relation("XdarParameters_customerGroup", fields: [customerGroupId], references: [id], onDelete: Restrict)
+  company               SysCompany   @relation("XdarParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+  purposeDimension      GlDimension? @relation("XdarParameters_purposeDimension", fields: [purposeDimensionId], references: [id], onDelete: Restrict)
+  incomingAccount       GlAccount?   @relation("XdarParameters_incomingAccount", fields: [incomingAccountId], references: [id], onDelete: Restrict)
+  customerGroup         ArGroup?     @relation("XdarParameters_customerGroup", fields: [customerGroupId], references: [id], onDelete: Restrict)
+  xdarSigner_parameters XdarSigner[] @relation("XdarSigner_parameters")
 
   @@index([tenantId, companyId])
   @@index([purposeDimensionId])
   @@index([incomingAccountId])
   @@index([customerGroupId])
   @@map("xdar_parameters")
+}
+
+/// xdar.signer — generováno z definice objektu
+model XdarSigner {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  parametersId String   @map("parameters_id") @db.Uuid
+  sortOrder    Int?     @map("sort_order")
+  subjectId    String   @map("subject_id") @db.Uuid
+  role         String?  @db.VarChar(120)
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  company    SysCompany     @relation("XdarSigner_company", fields: [companyId], references: [id], onDelete: Restrict)
+  parameters XdarParameters @relation("XdarSigner_parameters", fields: [parametersId], references: [id], onDelete: Restrict)
+  subject    GabSubject     @relation("XdarSigner_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([parametersId])
+  @@index([subjectId])
+  @@map("xdar_signer")
 }
 
 /// xdar.rule — generováno z definice objektu

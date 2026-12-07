@@ -21,6 +21,8 @@ import { confirmationPrintable } from "./confirm";
 const Account = (label: string) => refEdt("gl.account", label);
 const RecId = (id: string, label: string) => defineEdt({ id, kind: "string", label, maxLength: 36 });
 
+const SignerRole = defineEdt({ id: "XDarSignerRole", kind: "string", label: "@XDAR:SignerRole", maxLength: 120 });
+
 const parameters = defineObject({
   id: "xdar.parameters",
   table: "xdar_parameters",
@@ -40,7 +42,7 @@ const parameters = defineObject({
     // potvrzení o daru
     issuePlace: { edt: defineEdt({ id: "XDarIssuePlace", kind: "string", label: "@XDAR:IssuePlace", maxLength: 60 }), help: "@XDAR:IssuePlaceHelp" },
     signerName: { edt: defineEdt({ id: "XDarSignerName", kind: "string", label: "@XDAR:SignerName", maxLength: 120 }) },
-    signerRole: { edt: defineEdt({ id: "XDarSignerRole", kind: "string", label: "@XDAR:SignerRole", maxLength: 120 }) },
+    signerRole: { edt: SignerRole },
     confirmationText: { edt: defineEdt({ id: "XDarConfirmText", kind: "text", label: "@XDAR:ConfirmationText" }), help: "@XDAR:ConfirmationTextHelp" },
     /** potvrzení se posílá elektronicky bez podpisu: pod podpisem věta o platnosti bez podpisu místo „podpis a razítko“ */
     electronic: { edt: Edts.NoYes, label: "@XDAR:Electronic", help: "@XDAR:ElectronicHelp" },
@@ -49,8 +51,29 @@ const parameters = defineObject({
   list: ["purposeDimensionId", "incomingAccountId", "postUnsorted", "customerGroupId", "nameCase"],
   form: [
     { label: "@SYS:General", fields: ["purposeDimensionId", "incomingAccountId", "postUnsorted", "customerGroupId", "nameCase"] },
-    { label: "@XDAR:Confirmation", fields: ["issuePlace", "signerName", "signerRole", "electronic", "confirmationText"] },
+    { label: "@XDAR:Confirmation", fields: ["issuePlace", "electronic", "confirmationText"] },
   ],
+  // podepisující potvrzení o daru: osoby z adresáře s funkcí (za fond často jednají dva členové správní rady)
+  lines: [{ object: "xdar.signer", field: "parametersId", label: "@XDAR:Signers", inline: true, columns: ["sortOrder", "subjectId", "role"] }],
+});
+
+/** Podepisující potvrzení o daru (Parametry darů): osoba z adresáře a funkce, pořadí zleva. */
+const signer = defineObject({
+  id: "xdar.signer",
+  table: "xdar_signer",
+  label: "@XDAR:Signer",
+  labelPlural: "@XDAR:Signers",
+  scope: "company",
+  fields: {
+    parametersId: { edt: refEdt("xdar.parameters", "@XDAR:Parameters"), mandatory: true },
+    sortOrder: { edt: Edts.SortOrder },
+    subjectId: { edt: refEdt("gab.subject", "@XDAR:SignerPerson"), mandatory: true },
+    role: { edt: SignerRole },
+  },
+  titleField: "role",
+  list: ["sortOrder", "subjectId", "role"],
+  form: [{ label: "@SYS:General", fields: ["sortOrder", "subjectId", "role"] }],
+  defaultSort: { field: "sortOrder", dir: "asc" },
 });
 
 const rule = defineObject({
@@ -159,7 +182,7 @@ export default defineExtension({
     icon: "Gift",
     dependsOn: ["gl", "bank", "ar", "prt"],
     enums: [DarSource, DarDirection, DarPartnerType, DarNameCase, DarStatus, RequestKind, RequestStatus, ImportLineStatus],
-    objects: [parameters, rule, payment, request, requestPayment, webRequest, donorKey, importBatch, importLine],
+    objects: [parameters, signer, rule, payment, request, requestPayment, webRequest, donorKey, importBatch, importLine],
     printables: [confirmationPrintable],
     numberSeqs: [{ code: "XDARREQ", name: "@XDAR:Requests", format: "ZD{YY}{#####}", usedFor: "xdar.request" }],
     menu: [
@@ -323,6 +346,9 @@ export default defineExtension({
       IssuePlaceHelp: "Tiskne se jako „V … dne …“, např. Praze. Prázdné = obec sídla organizace („Praha, 7. 12. 2026“).",
       SignerName: "Podepisující osoba",
       SignerRole: "Funkce podepisující osoby",
+      Signer: "Podepisující",
+      Signers: "Podepisující potvrzení",
+      SignerPerson: "Osoba (adresář)",
       MailSubject: "Potvrzení o daru {num} – {company}",
       MailBody: "Dobrý den,\n\nděkujeme za Váš dar. V příloze zasíláme potvrzení o přijetí daru {num} na {amount} {currency}.",
       DonorKey: "VS dárce",
@@ -533,6 +559,9 @@ export default defineExtension({
       IssuePlaceHelp: "Printed as “In … on …”. Empty = town of the organization's seat.",
       SignerName: "Signatory",
       SignerRole: "Signatory position",
+      Signer: "Signatory",
+      Signers: "Signatories of the confirmation",
+      SignerPerson: "Person (address book)",
       MailSubject: "Donation confirmation {num} – {company}",
       MailBody: "Hello,\n\nthank you for your donation. Please find attached confirmation {num} of the donation of {amount} {currency}.",
       DonorKey: "Donor variable symbol",

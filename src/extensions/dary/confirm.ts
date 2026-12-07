@@ -4,7 +4,7 @@
  * a nápis Náhled). Text potvrzení, místo a podepisující osoba jsou v Parametrech darů.
  */
 import type { DataApi, RecordData } from "@/core/module";
-import type { PrintLayout, PrintableDef } from "@/core/print";
+import type { PrintElement, PrintLayout, PrintableDef } from "@/core/print";
 import { COMPANY_FIELDS, companyData } from "@/modules/prt/printables";
 import { donorSnapshot } from "./donors";
 
@@ -45,11 +45,25 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
     .replaceAll("{to}", day(to))
     .replaceAll("{year}", String(r.year ?? ""));
   const place = String(params?.issuePlace ?? "").trim();
+  // podepisující: seznam v Parametrech darů (osoba z adresáře + funkce, podle pořadí), jinak dřívější jedno jméno
+  const signRows = params ? (await data.find("xdar.signer", { parametersId: params.id }, { take: 10 })).sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0)) : [];
+  const people = signRows.length ? await data.find("gab.subject", { id: { in: signRows.map((x) => String(x.subjectId)) } }, { take: 10 }) : [];
+  const nameOf = new Map(people.map((p) => [String(p.id), String(p.name ?? "")]));
+  const signers = signRows.length
+    ? signRows.map((x) => ({ name: nameOf.get(String(x.subjectId)) ?? "", role: String(x.role ?? "") }))
+    : params?.signerName ? [{ name: String(params.signerName), role: String(params.signerRole ?? "") }] : [];
+  // číslo potvrzení = variabilní symbol dárce (nejčastější VS připojených plateb, jinak VS z karty dárce), bez VS číslo žádosti
+  const vsCount = new Map<string, number>();
+  for (const l of links) if (l.vs) vsCount.set(String(l.vs), (vsCount.get(String(l.vs)) ?? 0) + 1);
+  let vs = [...vsCount].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+  if (!vs && r.customerId) vs = String((await data.find("xdar.donorKey", { customerId: r.customerId }, { take: 1 }))[0]?.vs ?? "");
   const orgCity = String(company.city ?? "").split(/\s[–-]\s/)[0].trim();
   return {
     company,
     doc: {
       number: String(r.requestNum ?? ""),
+      vs,
+      confNum: vs || String(r.requestNum ?? ""),
       issueDate,
       periodFrom: r.periodFrom ?? "",
       periodTo: to,
@@ -61,8 +75,12 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
       // část obce za pomlčkou (Praha – Bubeneč) se vynechá; bez sídla jen „Dne …“
       placeDate: place ? `V ${place} dne ${day(issueDate)}` : orgCity ? `${orgCity}, ${day(issueDate)}` : `Dne ${day(issueDate)}`,
       signNote: params?.electronic ? "Potvrzení je vystaveno elektronicky a je platné bez podpisu." : "podpis a razítko obdarovaného",
-      signer: String(params?.signerName ?? ""),
-      signerRole: String(params?.signerRole ?? ""),
+      signer: signers[0]?.name ?? "",
+      signerRole: signers[0]?.role ?? "",
+      signer2: signers[1]?.name ?? "",
+      signer2Role: signers[1]?.role ?? "",
+      signer3: signers[2]?.name ?? "",
+      signer3Role: signers[2]?.role ?? "",
       draft: issued ? "" : "NÁHLED – potvrzení zatím není vystavené",
       count: String(links.length),
     },
@@ -87,7 +105,7 @@ function confirmationLayout(): PrintLayout {
       { id: "band", type: "rect", x: 0, y: 0, w: 210, h: 3, style: { fill: ACCENT, color: ACCENT } },
       { id: "logo", type: "image", x: 15, y: 11, w: 55, h: 20, field: "company.logo" },
       T("title", 85, 12, 110, 6, "POTVRZENÍ O PŘIJETÍ DARU", { size: 9, bold: true, align: "right", color: MUTED }),
-      T("num", 85, 18, 110, 10, "{doc.number}", { size: 18, bold: true, align: "right", color: INK }),
+      T("num", 85, 18, 110, 10, "{doc.confNum}", { size: 18, bold: true, align: "right", color: INK }),
       { ...T("draft", 15, 33, 180, 6, "{doc.draft}", { size: 10, bold: true, align: "center", color: "#b42318" }), showIf: "doc.draft" },
       // obdarovaný
       H("orgH", 15, 41, 85, "OBDAROVANÝ"),
@@ -122,10 +140,17 @@ function confirmationLayout(): PrintLayout {
       T("tot", 143, 116, 49, 9, "{doc.amount:money} Kč", { size: 15, bold: true, color: "#ffffff", align: "right" }),
       // místo, datum, podpis
       T("place", 15, 160, 100, 6, "{doc.placeDate}", { size: 10, color: INK }),
-      { id: "signLine", type: "line", x: 125, y: 182, w: 70, h: 1, style: { color: "#9ca3af" } },
-      T("signer", 125, 184, 70, 5, "{doc.signer}", { size: 10, bold: true, align: "center", color: INK }),
-      T("signerRole", 125, 189, 70, 5, "{doc.signerRole}", { size: 9, align: "center", color: MUTED }),
-      T("stamp", 125, 194, 70, 8, "{doc.signNote}", { size: 7.5, align: "center", color: MUTED }),
+      T("for", 15, 167, 180, 6, "Za {company.name}:", { size: 10, color: INK }),
+      // až tři podepisující vedle sebe (Parametry darů), další se ukážou jen vyplnění
+      ...[["", 15], ["2", 77], ["3", 139]].flatMap(([n, x]) => {
+        const show = (e: PrintElement): PrintElement => (n ? { ...e, showIf: `doc.signer${n}` } : e);
+        return [
+          show({ id: `signLine${n}`, type: "line" as const, x: Number(x), y: 186, w: 56, h: 1, style: { color: "#9ca3af" } }),
+          show(T(`signer${n}`, Number(x), 188, 56, 5, `{doc.signer${n}}`, { size: 10, bold: true, align: "center", color: INK })),
+          show(T(`signer${n}Role`, Number(x), 193, 56, 5, `{doc.signer${n}Role}`, { size: 9, align: "center", color: MUTED })),
+        ];
+      }),
+      T("stamp", 15, 202, 180, 6, "{doc.signNote}", { size: 7.5, color: MUTED }),
       { id: "footLine", type: "line", x: 15, y: 280, w: 180, h: 1, style: { color: "#d1d5db" } },
       T("foot", 15, 282, 180, 5, "{company.email}   {company.phone}   {company.web}", { size: 7.5, color: MUTED, align: "right" }),
     ],
@@ -140,6 +165,12 @@ export const confirmationPrintable: PrintableDef = {
   fields: [
     ...COMPANY_FIELDS,
     { path: "doc.number", label: "@XDAR:RequestNum" },
+    { path: "doc.vs", label: "@XDAR:Vs" },
+    { path: "doc.confNum", label: "@XDAR:Vs" },
+    { path: "doc.signer2", label: "@XDAR:Signer" },
+    { path: "doc.signer2Role", label: "@XDAR:SignerRole" },
+    { path: "doc.signer3", label: "@XDAR:Signer" },
+    { path: "doc.signer3Role", label: "@XDAR:SignerRole" },
     { path: "doc.issueDate", label: "@XDAR:IssueDate", format: "date" },
     { path: "doc.periodFrom", label: "@XDAR:PeriodFrom", format: "date" },
     { path: "doc.periodTo", label: "@XDAR:PeriodTo", format: "date" },
