@@ -865,6 +865,10 @@ export default defineModule({
       ImageInvalid: "Soubor není obrázek (JPG, PNG, WebP, GIF).",
       ImageNotFound: "Obrázek „{path}“ nebyl mezi nahranými soubory.",
       ImportImages: "Obrázky ke sloupci Obrázek (složka nebo soubory)",
+      ImagePromptSheet: "Zadání obrázků",
+      ImagePromptFile: "Soubor",
+      ImagePrompt:
+        "Vytvoř ilustrační obrázky k záznamům ({object}) z tabulky níže.\n\n1. Ke každému řádku tabulky vytvoř jeden obrázek, který výstižně ilustruje záznam podle názvu a popisu.\n2. Všechny obrázky ve stejném stylu: čtverec 1024 × 1024 px, PNG, světlé neutrální pozadí, čistá moderní ilustrace, bez textu, písmen, čísel, log a vodoznaků, bez rozpoznatelných skutečných osob.\n3. Soubor pojmenuj přesně podle sloupce „{file}“ (velikost písmen nevadí), nic k názvu nepřidávej.\n4. Všechny obrázky zabal do jednoho ZIP archivu bez podsložek a dej mi ho ke stažení.\n5. Tento sešit neupravuj — první list už názvy souborů obsahuje.\n\nPotom: rozbalte ZIP do složky, v Shanonu dejte Import, vyberte tento sešit a ke sloupci Obrázek tu složku.",
       ImportImagesCount: "{n} obrázků připraveno",
       ImportImagesFiles: "nebo vybrat soubory",
       ImportWarnings: "Uloží se, ale zkontrolujte ({n}):",
@@ -1537,6 +1541,10 @@ export default defineModule({
       ImageInvalid: "The file is not an image (JPG, PNG, WebP, GIF).",
       ImageNotFound: "Image “{path}” was not among the uploaded files.",
       ImportImages: "Images for the Image column (folder or files)",
+      ImagePromptSheet: "Image brief",
+      ImagePromptFile: "File",
+      ImagePrompt:
+        "Create illustration images for the records ({object}) in the table below.\n\n1. Create one image per table row that aptly illustrates the record by its name and description.\n2. All images in the same style: 1024 × 1024 px square, PNG, light neutral background, clean modern illustration, no text, letters, numbers, logos or watermarks, no recognisable real people.\n3. Name each file exactly as in the “{file}” column (case does not matter), add nothing to the name.\n4. Pack all images into one ZIP archive without subfolders and give it to me to download.\n5. Do not edit this workbook — the first sheet already contains the file names.\n\nThen: unzip into a folder, in Shanon choose Import, select this workbook and that folder for the Image column.",
       ImportImagesCount: "{n} images ready",
       ImportImagesFiles: "or select files",
       ImportWarnings: "Will be saved, but check ({n}):",

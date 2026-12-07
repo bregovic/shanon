@@ -855,25 +855,32 @@ async function storeImage(s: Session, objectId: string, recordId: string, field:
   await s.save(objectId, recordId, { [field]: ref.id }, { system: true });
 }
 
-/** Šablona CSV: hlavička z popisků polí, která lze importovat. */
-export function importTemplate(
+/** Tabulka šablony importu: hlavička z popisků polí, která lze importovat, a řádky záznamů v tvaru pro import. */
+export function importTemplateTable(
   def: ObjectDef,
   lang: Lang,
   hidden: string[] = [],
   rows?: RecordData[],
   /** svázané záznamy (`importLines`): sloupce a záznamy k řádkům (víc svázaných = víc řádků) */
   lines?: { cols: LineColumn[]; data?: Map<string, RecordData[][]> },
-): string {
-  // tajné údaje nikdy; obrázek jen v prázdné šabloně (s daty zůstane prázdný = beze změny)
-  const cols = Object.entries(def.fields).filter(([n, f]) => (!f.readOnly || (f.image && !rows)) && !f.secret && !hidden.includes(n));
+): { head: string[]; body: string[][]; fields: string[]; records: RecordData[] } {
+  // tajné údaje nikdy; obrázek v šabloně s daty prázdný = beze změny (vyplněný název souboru = nahraje se ze složky)
+  const cols = Object.entries(def.fields).filter(([n, f]) => (!f.readOnly || f.image) && !f.secret && !hidden.includes(n));
   const lcols = (lines?.cols ?? []).filter((c) => !c.field.readOnly);
-  const cell = (s: string) => (/[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const head = [...cols.map(([, f]) => cell(fieldLabel(f, lang))), ...lcols.map((c) => cell(c.header))].join(";");
+  const head = [...cols.map(([, f]) => fieldLabel(f, lang)), ...lcols.map((c) => c.header)];
   const expanded = lcols.length && lines?.data ? expandImportLines(rows ?? [], lines.data) : (rows ?? []).map((parent) => ({ parent, lines: [] as (RecordData | null)[] }));
-  const body = expanded.map(({ parent: r, lines: l }) =>
-    [...cols.map(([n, f]) => cell(templateCell(f, r, n, lang))), ...lcols.map((c) => cell(l[c.idx] ? templateCell(c.field, l[c.idx]!, c.name, lang) : ""))].join(";"),
-  );
-  return "\uFEFF" + [head, ...body].join("\r\n") + "\r\n";
+  const body = expanded.map(({ parent: r, lines: l }) => [
+    ...cols.map(([n, f]) => (f.image ? "" : templateCell(f, r, n, lang))),
+    ...lcols.map((c) => (l[c.idx] ? templateCell(c.field, l[c.idx]!, c.name, lang) : "")),
+  ]);
+  return { head, body, fields: [...cols.map(([n]) => n), ...lcols.map(() => "")], records: expanded.map((e) => e.parent) };
+}
+
+/** Šablona CSV: hlavička z popisků polí, která lze importovat. */
+export function importTemplate(...args: Parameters<typeof importTemplateTable>): string {
+  const { head, body } = importTemplateTable(...args);
+  const cell = (s: string) => (/[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  return "﻿" + [head, ...body].map((r) => r.map(cell).join(";")).join("\r\n") + "\r\n";
 }
 
 /** Definice objektu i s poli zapnutých rozšíření (import, šablona, export) — hodnoty rozšíření jsou v `ext`. */
