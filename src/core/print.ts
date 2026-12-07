@@ -85,7 +85,10 @@ export interface PrintElement {
     /** text teče přes stránky (odstavce, nadpisy „1. NÁZEV“ tučně) a prvky pod ním se posunou – znění smlouvy */
     flow?: boolean;
     /** prvek začne na nové stránce (a s ním prvky pod ním) */
-    pageBreak?: boolean };
+    pageBreak?: boolean;
+    /** prvek pod tabulkou ukotvený dole (podpisy nad patičkou): drží navrženou pozici, i když se zbytek posouvá s tabulkou,
+     *  a ustoupí (celá ukotvená skupina) jen tomu, co by překryl */
+    anchor?: "bottom" };
 }
 
 export interface PrintLayout {

@@ -241,12 +241,21 @@ function drawJob(doc: Doc, layout: PrintLayout, data: PrintData, locale: string)
     const endY = drawTable(doc, table, rows, locale, fs, table.y * MM, flow ? Infinity : bottomLimit, newPage) / MM;
     // zbytek pod tabulkou; když se nevejde, na novou stránku
     const bottom = table.y + table.h;
-    const restH = Math.max(0, ...rest.map((e) => e.y - bottom + e.h));
+    // ukotvené dole (podpisy) drží svou pozici, ostatní se posouvají s tabulkou; na roli ukotvení nemá smysl
+    const anchored = flow ? [] : rest.filter((e) => e.style?.anchor === "bottom");
+    const moving = rest.filter((e) => !anchored.includes(e));
+    const restH = Math.max(0, ...moving.map((e) => e.y - bottom + e.h));
+    const aTop = Math.min(...anchored.map((e) => e.y));
+    const aEnd = Math.max(0, ...anchored.map((e) => e.y + e.h));
+    // posun ukotvené skupiny: jen o kolik by do ní zasáhla tabulka nebo posunutý zbytek
+    const aShift = (b: number) => (anchored.length ? Math.max(0, Math.max(b, b + restH) + 2 - aTop) : 0);
     // prvky pod tabulkou zůstanou na navržené pozici (dolní část stránky), posunou se jen při přetečení
     // role (účtenka): souhrn hned pod tabulkou, bez navržené mezery
     let base = flow ? endY + 2 : Math.max(endY + 2, bottom);
-    if (!flow && base + restH > pageH - MARGIN / 2) base = newPage() / MM;
-    for (const el of rest) drawElement(doc, el, data, locale, fs, base - bottom);
+    const limit = pageH - MARGIN / 2;
+    if (!flow && (base + restH > limit || aEnd + aShift(base) > limit)) base = newPage() / MM;
+    for (const el of moving) drawElement(doc, el, data, locale, fs, base - bottom);
+    for (const el of anchored) drawElement(doc, el, data, locale, fs, aShift(base));
     for (const el of foot) drawElement(doc, el, data, locale, fs);
   }
 }
