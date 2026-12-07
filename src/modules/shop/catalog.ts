@@ -416,7 +416,19 @@ export async function placeOrder(data: DataApi, shop: RecordData, input: OrderIn
 
   const b = input.buyer;
   const currencyId = await shopCurrency(data);
+  // prodejní objednávka (ceny s DPH) napřed: její číslo z řady objednávek je i číslem objednávky z e-shopu
+  const o = await data.create("ar.order", {
+    customerId: shop.customerId,
+    orderDate: today(),
+    currencyId,
+    pricesInclTax: true,
+    ...(shop.warehouseId ? { warehouseId: shop.warehouseId } : {}),
+  });
+  const num = String(o.orderNum);
+  await data.update("ar.order", String(o.id), { description: clip(`${num} · ${clip(b.name, 120)}${b.companyName ? ` (${clip(b.companyName, 120)})` : ""}`, 255) });
   const so = await data.create("shop.order", {
+    orderNum: num,
+    arOrderId: o.id,
     status: "new",
     orderedAt: new Date().toISOString(),
     buyerName: clip(b.name, 120),
@@ -441,17 +453,7 @@ export async function placeOrder(data: DataApi, shop: RecordData, input: OrderIn
     token,
     ipHash,
   });
-  const num = String(so.orderNum);
-  // prodejní objednávka (ceny s DPH) s řádky položek a dopravou
-  const o = await data.create("ar.order", {
-    customerId: shop.customerId,
-    externalRef: num,
-    orderDate: today(),
-    currencyId,
-    pricesInclTax: true,
-    ...(shop.warehouseId ? { warehouseId: shop.warehouseId } : {}),
-    description: clip(`${num} · ${so.buyerName}${so.companyName ? ` (${so.companyName})` : ""}`, 255),
-  });
+  // řádky položek a doprava
   for (const l of q.lines) {
     const ol = await data.create("ar.orderLine", { orderId: o.id, itemId: l.itemId, description: l.name, qty: l.qty, unitPrice: l.price });
     // řádek vychystání: objednáno, nejvýše (rezerva váženého zboží)

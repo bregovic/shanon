@@ -99,7 +99,7 @@ describe("e-shop", () => {
     // 2 × 90 + doprava 99 = 279 — součet objednávky sedí na košík (ceny s DPH)
     expect([so.status, so.amountGross]).toEqual(["awaitingPayment", "279.00"]);
     const o = (await getRecord(S, "ar.order", String(so.arOrderId), client))!;
-    expect([o.status, o.pricesInclTax, o.amountGross, o.externalRef]).toEqual(["confirmed", true, "279.00", r.orderNum]);
+    expect([o.status, o.pricesInclTax, o.amountGross, o.orderNum, o.externalRef ?? null]).toEqual(["confirmed", true, "279.00", r.orderNum, null]);
     const adv = (await getRecord(S, "ar.advance", String(so.advanceId), client))!;
     expect(adv.amount).toBe("279.00");
     const v = (await api((a) => orderView(a, "a".repeat(32))))!;

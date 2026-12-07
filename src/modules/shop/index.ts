@@ -255,7 +255,6 @@ export const order = defineObject({
     { label: "@SHOP:Buyer", fields: ["buyerName", "email", "phone", "companyName", "regNo", "vatId", "note"] },
     { label: "@SHOP:Address", fields: ["street", "city", "zip", "country"] },
   ],
-  numberSeq: { field: "orderNum", seq: "SHOPORD" },
   defaultSort: { field: "orderedAt", dir: "desc" },
   lines: [{ object: "shop.pick", field: "shopOrderId", label: "@SHOP:PickLines", owned: false }],
   related: [
@@ -309,7 +308,6 @@ export default defineModule({
     { label: "@SHOP:Module", items: [{ object: "shop.order" }, { object: "inv.item", href: "/inv/item?filter.eshop=true", label: "@SHOP:Products", module: "inv" }, { object: "inv.category", label: "@SHOP:Categories" }] },
     { label: "@SYS:Setup", items: [{ object: "shop.shop" }, { object: "shop.delivery" }, { object: "shop.page" }, { object: "bank.paymentMethod", href: "/bank/paymentMethod?filter.eshop=true", label: "@SHOP:PaymentMethods", module: "bank" }] },
   ],
-  numberSeqs: [{ code: "SHOPORD", name: "@SHOP:Orders", format: "E{YY}{#####}", usedFor: "shop.order" }],
   setup: shopSetup,
   labels: {
     cs: {
