@@ -2,7 +2,34 @@
  * Tisk dokladů podle šablon (Tiskové sestavy): data dokladu, výběr šablony,
  * katalog polí pro návrhář. Oprávnění: tisk = právo číst doklad.
  */
+import sharp from "sharp";
 import { storageFor } from "./storage";
+
+/**
+ * Podpis z fotky / skenu pro tisk: ořízne prázdný okraj, světlé pozadí (papír) zprůhlední a zmenší
+ * (fotka z telefonu má megabajty, do PDF stačí 900 px). Nejde-li to, použije se obrázek, jak je.
+ */
+export async function cleanSignature(bytes: Uint8Array | Buffer): Promise<string> {
+  try {
+    const { data, info } = await sharp(bytes)
+      .rotate()
+      .trim({ threshold: 40 })
+      .resize({ width: 900, height: 400, fit: "inside", withoutEnlargement: true })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 4) {
+      // papír = světlé a bez barvy; inkoust (modrý / černý) zůstane, jeho světlé okraje se plynule prolnou
+      const light = Math.min(data[i], data[i + 1], data[i + 2]);
+      if (light > 228) data[i + 3] = 0;
+      else if (light > 195) data[i + 3] = Math.round(((228 - light) / 33) * data[i + 3]);
+    }
+    const png = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+    return `data:image/png;base64,${png.toString("base64")}`;
+  } catch {
+    return `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
+  }
+}
 import { UserError, type RecordData } from "@/core/module";
 import { can } from "@/core/security";
 import { layoutForPaper, type PaperKind, type PrintLayout, type PrintableDef, type PrintSignatures } from "@/core/print";
@@ -82,7 +109,7 @@ export async function printJob(ctx: Ctx, docType: string, recordId: string, temp
         for (const [key, who] of Object.entries(sigs)) {
           const ref = refs.find((r) => r.objectId === who.objectId && r.recordId === who.recordId);
           const bytes = ref?.storageKey ? await storageFor(ref.storage).get(s.tx, ctx.tenantId, ref.storageKey) : null;
-          if (bytes && ref) sig[key] = `data:${ref.mime ?? "image/png"};base64,${Buffer.from(bytes).toString("base64")}`;
+          if (bytes && ref) sig[key] = await cleanSignature(bytes);
         }
         data.sig = sig;
       }
