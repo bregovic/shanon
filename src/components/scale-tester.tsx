@@ -9,6 +9,7 @@ import { Badge, Button, Dropdown, Field, Input, makeStyles, MessageBar, MessageB
   MessageBarTitle, Option, ProgressBar, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, Text, tokens } from "@fluentui/react-components";
 import { PlugConnected24Regular, Search24Regular, Send24Regular } from "@fluentui/react-icons";
 import { saveRecordAction } from "@/app/actions";
+import { usbApi, type WebUsbPort } from "@/lib/webusb-serial";
 import { connectScalePort, parseScale, serialExchange, type ReadablePort, type ScaleProtocol, type SerialSettings } from "@/lib/scale";
 import { toast } from "./toast";
 import { encodeStatusQuery, encodeStatusRequest, encodeUnitPrice, parseDialog06 } from "@/lib/dialog06";
@@ -100,6 +101,14 @@ const useStyles = makeStyles({
   scroll: { overflowX: "auto" },
 });
 
+/** Diagnostika cesty: Web Serial / WebUSB, VID:PID a typ čipu (jen WebUSB). */
+function pathText(port: ReadablePort): string {
+  const i = port.getInfo?.() ?? {};
+  const ids = `${(i.usbVendorId ?? 0).toString(16).padStart(4, "0")}:${(i.usbProductId ?? 0).toString(16).padStart(4, "0")}`;
+  const chip = (port as unknown as Partial<WebUsbPort>).chip;
+  return chip ? `WebUSB, ${ids}, PL2303 ${chip}` : `Web Serial, ${ids}`;
+}
+
 export function ScaleTester({ connections, L }: { connections: { id: string; code: string; name: string; version: number }[]; L: Record<string, string> }) {
   const st = useStyles();
   const [port, setPort] = useState<ReadablePort | null>(null);
@@ -119,7 +128,7 @@ export function ScaleTester({ connections, L }: { connections: { id: string; cod
   // podpora sériového portu jen v prohlížeči (na serveru null → nic, bez nesouladu při hydrataci)
   const supported = useSyncExternalStore(
     () => () => undefined,
-    () => "serial" in navigator,
+    () => "serial" in navigator || !!usbApi(),
     () => null,
   );
 
@@ -340,7 +349,13 @@ export function ScaleTester({ connections, L }: { connections: { id: string; cod
         <Button appearance={port ? "secondary" : "primary"} icon={<PlugConnected24Regular />} disabled={busy} onClick={async () => setPort(await connectScalePort())}>
           {port ? L.Reconnect : L.Connect}
         </Button>
+        {usbApi() && (
+          <Button disabled={busy} icon={<PlugConnected24Regular />} onClick={async () => setPort(await connectScalePort("usb"))}>
+            {L.ConnectUsb}
+          </Button>
+        )}
         {port && <Badge color="success">{L.Connected}</Badge>}
+        {port && <Badge appearance="tint">{`${L.Path}: ${pathText(port)}`}</Badge>}
         {hits.some((h) => h.probe === "Dialog 06" && h.bytes.includes(0x06)) &&
           (busy && live !== null ? (
             <Button onClick={() => (stopLive.current = true)}>{L.WeighStop}</Button>

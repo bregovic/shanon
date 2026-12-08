@@ -11,7 +11,8 @@ import { Badge, Button, Spinner, makeStyles, tokens } from "@fluentui/react-comp
 import { Scales24Regular } from "@fluentui/react-icons";
 import { ScaleDriver, WebSerialTransport, type ScaleState, type ScaleWeighing } from "@/lib/scale-driver";
 import { SimScaleTransport } from "@/lib/scale-sim";
-import { connectScalePort, scalePort } from "@/lib/scale";
+import { connectScalePort, scalePort, usbFallbackOffered } from "@/lib/scale";
+import { usbApi } from "@/lib/webusb-serial";
 
 const useStyles = makeStyles({
   // kompaktní panel nahoře ve sloupci Nákup (ne samostatný sloupec)
@@ -113,10 +114,18 @@ export function useVerifiedScale(cfg: VerifiedScaleConfig | null) {
     d.confirmMode = !!cfg.confirm;
     const off = d.subscribe(setState);
     void d.connect();
+    // WebUSB: návrat z pozadí / zasunutí kabelu = hned znovu připojit (jinak za ≤ 5 s samo)
+    const retry = () => {
+      if (document.visibilityState !== "hidden" && d.snapshot.phase === "disconnected") void d.connect();
+    };
+    document.addEventListener("visibilitychange", retry);
+    usbApi()?.addEventListener?.("connect", retry);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- driver vzniká s napojením (vnější zdroj)
     setDriver(d);
     return () => {
       off();
+      document.removeEventListener("visibilitychange", retry);
+      usbApi()?.removeEventListener?.("connect", retry);
       void d.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nový driver jen při změně nastavení napojení
@@ -304,9 +313,16 @@ export function ScalePanel({
       </div>
       <div className={st.actions}>
         {phase === "disconnected" ? (
-          <Button appearance="primary" className={st.addBtn} onClick={() => void connectScalePort().then(() => driver.connect())}>
-            {L.ScaleConnect}
-          </Button>
+          <>
+            <Button appearance="primary" className={st.addBtn} onClick={() => void connectScalePort(usbFallbackOffered() ? "usb" : undefined).then(() => driver.connect())}>
+              {usbFallbackOffered() ? L.ScaleConnectUsb : L.ScaleConnect}
+            </Button>
+            {!usbFallbackOffered() && !!usbApi() && (
+              <Button className={st.addBtn} onClick={() => void connectScalePort("usb").then(() => driver.connect())}>
+                {L.ScaleConnectUsb}
+              </Button>
+            )}
+          </>
         ) : phase === "error" && problem === "noResponse" ? (
           <Button appearance="primary" className={st.addBtn} onClick={() => void driver.retry()}>
             {L.ScaleRetry}

@@ -9,6 +9,8 @@
  *
  * Hmotnost se bere jen ustálená a kladná; tárování a nulování dělá váha sama.
  */
+import { grantedUsbScalePort, requestUsbScalePort, usbApi } from "./webusb-serial";
+
 export type ScaleProtocol = "toledo8217" | "casEcr" | "continuous";
 
 export interface ScaleConfig {
@@ -137,9 +139,36 @@ function remembered(): string | null {
   }
 }
 
-/** Zapamatovaný port váhy (bez dotazu), null = připojit tlačítkem. */
+const VIA_KEY = "pos.port.scale.via";
+export type ScaleVia = "serial" | "usb";
+/** Zvolená cesta připojení váhy na tomto zařízení (Web Serial / WebUSB). */
+export function scaleVia(): ScaleVia | null {
+  try {
+    const v = localStorage.getItem(VIA_KEY);
+    return v === "serial" || v === "usb" ? v : null;
+  } catch {
+    return null;
+  }
+}
+function rememberVia(v: ScaleVia) {
+  try {
+    localStorage.setItem(VIA_KEY, v);
+  } catch {
+    /* bez úložiště jen pro tuto relaci */
+  }
+}
+/** Nabídnout připojení přes USB (Android): Web Serial v prohlížeči chybí, nebo je WebUSB jediná cesta. */
+export const usbFallbackOffered = () => !serialApi() && !!usbApi();
+
+/** Zapamatovaný port váhy (bez dotazu), null = připojit tlačítkem. Web Serial má přednost, WebUSB jen když port nenajde. */
 export async function scalePort(): Promise<ReadablePort | null> {
-  const ports = (await serialApi()?.getPorts()) ?? [];
+  const found = await serialScalePort();
+  if (found) return found;
+  return (await grantedUsbScalePort().catch(() => null)) as ReadablePort | null;
+}
+
+async function serialScalePort(): Promise<ReadablePort | null> {
+  const ports = (await serialApi()?.getPorts().catch(() => [])) ?? [];
   const want = remembered();
   const hit = want ? ports.find((p) => infoKey(p) === want) : undefined;
   if (hit) return hit;
@@ -155,10 +184,16 @@ export async function scalePort(): Promise<ReadablePort | null> {
   return null;
 }
 
-/** Výběr portu váhy (dialog prohlížeče) a zapamatování. */
-export async function connectScalePort(): Promise<ReadablePort | null> {
+/** Výběr portu váhy (dialog prohlížeče) a zapamatování. `via: "usb"` = rovnou WebUSB (tlačítko „Připojit přes USB“). */
+export async function connectScalePort(via?: ScaleVia): Promise<ReadablePort | null> {
+  if (via === "usb" || !serialApi()) {
+    const u = (await requestUsbScalePort().catch(() => null)) as ReadablePort | null;
+    if (u) rememberVia("usb");
+    return u;
+  }
   const p = (await serialApi()?.requestPort().catch(() => null)) ?? null;
   if (p) {
+    rememberVia("serial");
     try {
       localStorage.setItem(KEY, infoKey(p));
     } catch {
