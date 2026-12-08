@@ -1,5 +1,5 @@
 /**
- * CRM Attio (napojení druhu „crm“, ovladač `attio`): jen čtení přes REST API v2.
+ * CRM Attio (napojení druhu API, ovladač `attio`, směr IN): jen čtení přes REST API v2.
  * Bez databáze — volá ho test napojení (`drivers.ts`) a dávka stažení kontaktů (`src/server/crm-pull.ts`).
  */
 import { UserError, type RecordData } from "@/core/module";

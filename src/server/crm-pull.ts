@@ -1,6 +1,6 @@
 /**
  * Stažení kontaktů z CRM do adresáře (dávka `int.crmPull`, mimo transakci — volá síť).
- * Napojení druhu „crm“ firmy určuje objekt, klíčový atribut (HX App ID), jen záznamy s klíčem a atribut času změny;
+ * Napojení druhu API s ovladačem Attio a směrem IN (nebo IN/OUT) určuje objekt, klíčový atribut (HX App ID), jen záznamy s klíčem a atribut času změny;
  * `crmSyncedAt` = kurzor (začátek posledního úspěšného běhu). Do CRM se nic nezapisuje.
  *
  * Podmínky (`int.crmFilter`) se přidají k filtru na serveru CRM. Mapování atributů (`crmMapId` → Mapování importu
@@ -21,7 +21,7 @@ import { applyImportMap, cellValue, mapColumns, type ImportMapRule } from "./imp
 const BATCH = 200;
 
 export async function pullCrmContacts(ctx: Ctx, client?: PrismaClient): Promise<string> {
-  const conns = await inTenant(ctx, (s) => s.sys().api().find("int.connection", { kind: "crm", active: true }, { take: 10 }), client);
+  const conns = await inTenant(ctx, (s) => s.sys().api().find("int.connection", { kind: "api", driver: "attio", active: true, direction: { in: ["in", "both"] } }, { take: 10 }), client);
   const t = (label: string, params?: Record<string, string>) => inTenant(ctx, async (s) => s.sys().eventCtx("int.connection").t(label, params), client);
   if (!conns.length) return t("@INT:CrmNoConnection");
   const out: string[] = [];

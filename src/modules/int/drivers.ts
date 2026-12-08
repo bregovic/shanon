@@ -619,7 +619,7 @@ export const intHandlers: Record<string, ObjectHandlers> = {
       }
       if (d.kind === "eet" && !d.unitId) e.unitId = "@SYS:Required";
       if (d.kind === "eet" && !d.posId) e.posId = "@SYS:Required";
-      if (d.kind === "api") {
+      if (d.driver === "rest") {
         const scopes = String(d.scopes ?? "")
           .split(/[,\s]+/)
           .filter(Boolean);
@@ -650,7 +650,7 @@ export const intHandlers: Record<string, ObjectHandlers> = {
     downloads: {
       /** nový klíč API: v databázi jen otisk, uživatel ho dostane jednou jako soubor */
       async token(ctx, conn) {
-        if (conn.kind !== "api") throw new UserError("@INT:ApiOnly");
+        if (conn.driver !== "rest") throw new UserError("@INT:ApiOnly");
         const { token, hash, prefix } = newToken(ctx.tenantId);
         await ctx.data.update("int.connection", String(conn.id), {
           tokenHash: hash,
@@ -755,7 +755,7 @@ export const intHandlers: Record<string, ObjectHandlers> = {
         // váha visí na sériovém portu počítače pokladny — zkouší se v prohlížeči (Zkouška váhy s tímto napojením)
         if (conn.kind === "scale") return { href: `/int/scale-test?conn=${conn.id}` };
         // CRM: ověření klíče (název pracovního prostoru)
-        if (conn.kind === "crm") {
+        if (conn.driver === "attio") {
           const token = revealSecret(conn.apiKey);
           if (!token) throw new UserError("@INT:CrmNoKey");
           try {

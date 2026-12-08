@@ -8,11 +8,11 @@ summary: Stažení osob z Attia do adresáře – jen s App ID a jen změněné.
 
 ## Co umí
 
-Napojení druhu **CRM** (ovladač Attio) stahuje osoby z Attia do adresáře firmy. Do Attia se nic nezapisuje.
+Napojení druhu **API** s ovladačem **Attio** a směrem **IN** stahuje osoby z Attia do adresáře firmy. Do Attia se zatím nic nezapisuje (směr OUT je připravený pro zápis).
 
 ## Nastavení
 
-1. Integrace → Napojení → Nový: druh **CRM**, ovladač **Attio**, vložit **API klíč** z Attia (stačí právo čtení záznamů).
+1. Integrace → Napojení → Nový: název např. **ATTIO**, druh **API**, ovladač **Attio**, směr **IN**, vložit **API klíč** z Attia (stačí právo čtení záznamů).
 2. Parametry (výchozí hodnoty sedí na Attio kliniky):
    - **Objekt v CRM** `people` – lidé,
    - **Klíčový atribut** `hx_app_id` – uloží se na kartu adresáře jako *Klíč v CRM*,

@@ -17,6 +17,7 @@ import { UserError, type RecordData } from "@/core/module";
 import { fillLabel, resolveLabel } from "@/core/labels";
 import { labelTable, registry } from "@/registry";
 import { apiContext } from "@/server/api";
+import { directionAllows } from "@/modules/int/driver-kinds";
 import { getRecord, listRecords, runAction, saveRecord } from "@/server/data";
 import { listDocuRefs, readFile } from "@/server/docuref";
 
@@ -27,8 +28,11 @@ const txt = (ref: string, params?: Record<string, string>) => fillLabel(resolveL
 async function handle(req: Request, path: string[], method: "GET" | "POST" | "PATCH") {
   const auth = await apiContext(req.headers.get("authorization"));
   if (!auth) return json({ error: "Neplatný nebo neaktivní klíč API." }, 401);
-  const { ctx, scopes } = auth;
+  const { ctx, scopes, direction } = auth;
   const [objectId, id, action] = path;
+  // směr napojení: čtení = data ze Shanonu (OUT), zápis a akce = data do Shanonu (IN); informace o klíči vždy
+  if (objectId && !directionAllows(direction, method === "GET" ? "out" : "in"))
+    return json({ error: txt("@INT:ApiDirectionDenied", { direction: direction === "in" ? "IN" : "OUT" }) }, 403);
   try {
     if (!objectId) return json({ scopes, companyId: ctx.companyId, objects: [...registry.objects.values()].filter((o) => scopes.some((s) => s === o.id || o.id.startsWith(`${s}.`))).map((o) => ({ id: o.id, fields: Object.keys(o.fields) })) });
     if (objectId === "files" && id && method === "GET") {

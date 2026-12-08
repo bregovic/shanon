@@ -11,7 +11,15 @@ export const DRIVERS: Record<string, string[]> = {
   printer: ["browser", "escposSerial", "escposUsb", "escposNet", "escposSdp"],
   payment: ["manual", "sumup", "simulator", "comgate", "gatewaySim"],
   scale: ["scaleSerial", "scaleSim"],
-  api: ["rest"],
+  api: ["rest", "attio"],
   service: ["ares", "cnb", "ecb", "vies", "dphreg"],
-  crm: ["attio"],
 };
+
+/** Směr napojení API: IN = data do Shanonu, OUT = ze Shanonu, both = oba. Starší napojení bez směru = oba. */
+export type ApiDirection = "in" | "out" | "both";
+
+/** Smí napojení s tímto směrem data do Shanonu (zápis), resp. ze Shanonu (čtení)? */
+export function directionAllows(direction: unknown, flow: "in" | "out"): boolean {
+  const d = direction === "in" || direction === "out" ? direction : "both";
+  return d === "both" || d === flow;
+}

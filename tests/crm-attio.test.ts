@@ -1,3 +1,4 @@
+import { DRIVERS, directionAllows } from "@/modules/int/driver-kinds";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attioPerson, attioQuery } from "@/modules/int/attio";
 
@@ -65,5 +66,18 @@ describe("CRM mapování atributů na adresář", () => {
       ],
     );
     expect(rows).toEqual([{ recordId: "r1", key: "7", email: "jan@x.cz", values: { name: "Jan Novák", email: "jan@x.cz", docLanguage: "en", country: "CZ" } }]);
+  });
+});
+
+describe("Směr napojení API", () => {
+  it("IN = jen zápis, OUT = jen čtení, IN/OUT i prázdné = obojí; Attio je ovladač druhu API", () => {
+    expect(directionAllows("in", "in")).toBe(true);
+    expect(directionAllows("in", "out")).toBe(false);
+    expect(directionAllows("out", "out")).toBe(true);
+    expect(directionAllows("out", "in")).toBe(false);
+    expect(directionAllows("both", "in") && directionAllows("both", "out")).toBe(true);
+    expect(directionAllows(null, "in") && directionAllows(undefined, "out")).toBe(true);
+    expect(DRIVERS.api).toEqual(["rest", "attio"]);
+    expect(DRIVERS.crm).toBeUndefined();
   });
 });

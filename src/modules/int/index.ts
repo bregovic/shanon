@@ -29,7 +29,17 @@ export const ConnKind = defineEnum({
     { value: "mail", label: "@INT:KindMail" },
     { value: "scale", label: "@INT:KindScale" },
     { value: "isds", label: "@INT:KindIsds" },
-    { value: "crm", label: "@INT:KindCrm" },
+  ],
+});
+
+/** Směr napojení API vůči Shanonu: IN = data do Shanonu, OUT = ze Shanonu, IN/OUT = oba. */
+export const ApiDirection = defineEnum({
+  id: "IntApiDirection",
+  label: "@INT:Direction",
+  values: [
+    { value: "in", label: "@INT:DirIn" },
+    { value: "out", label: "@INT:DirOut" },
+    { value: "both", label: "@INT:DirBoth" },
   ],
 });
 
@@ -254,10 +264,11 @@ const COMGATE = { field: "driver", in: ["comgate"] };
 const SERIAL = { field: "driver", in: ["escposSerial", "escposUsb", "escposNet", "escposSdp"] };
 const SDP = { field: "driver", in: ["escposSdp"] };
 const API = { field: "kind", in: ["api"] };
+const REST = { field: "driver", in: ["rest"] };
 const OCR = { field: "kind", in: ["ocr"] };
 const ISDS = { field: "kind", in: ["isds"] };
 const MAIL = { field: "kind", in: ["mail"] };
-const CRM = { field: "kind", in: ["crm"] };
+const CRM = { field: "driver", in: ["attio"] };
 const SMTP = { field: "driver", in: ["smtp"] };
 const Email = Str("MailAddress", "@INT:FromEmail", 254, EMAIL_PATTERN, "@SYS:InvalidEmail");
 
@@ -326,9 +337,11 @@ export const connection = defineObject({
     affiliateKey: { edt: Secret("SumupAffKey", "@INT:AffiliateKey"), secret: true, visibleWhen: SUMUP },
     pairingCode: { edt: Str("SumupPairing", "@INT:PairingCode", 20), visibleWhen: SUMUP },
     readerId: { edt: Str("SumupReader", "@INT:ReaderId", 60), readOnly: true, visibleWhen: SUMUP },
-    // REST API: rozsah (moduly / objekty) a otisk klíče
-    scopes: { edt: Str("ApiScopes", "@INT:Scopes", 400), visibleWhen: API },
-    tokenPrefix: { edt: Str("ApiTokenPrefix", "@INT:TokenPrefix", 40), readOnly: true, visibleWhen: API },
+    // API: směr (IN do Shanonu / OUT ze Shanonu / oba); REST API Shanonu: IN = zápis, OUT = čtení
+    direction: { edt: enumEdt(ApiDirection), default: "both", help: "@INT:DirectionHelp", visibleWhen: API },
+    // REST API Shanonu: rozsah (moduly / objekty) a otisk klíče
+    scopes: { edt: Str("ApiScopes", "@INT:Scopes", 400), visibleWhen: REST },
+    tokenPrefix: { edt: Str("ApiTokenPrefix", "@INT:TokenPrefix", 40), readOnly: true, visibleWhen: REST },
     tokenHash: { edt: Str("ApiTokenHash", "@INT:TokenPrefix", 64), readOnly: true },
     // CRM (Attio): objekt, klíčový atribut (HX App ID), jen záznamy s klíčem, atribut času změny, kurzor posledního stažení
     crmObject: { edt: Str("CrmObject", "@INT:CrmObject", 60), default: "people", help: "@INT:CrmObjectHelp", visibleWhen: CRM },
@@ -367,7 +380,7 @@ export const connection = defineObject({
     { label: "@INT:ComgateSettings", fields: ["merchantCode", "apiKey", "testMode", "payMethods", "posQr", "pushUrl"], visibleWhen: COMGATE },
     { label: "@INT:GatewaySimSettings", fields: ["posQr"], visibleWhen: { field: "driver", in: ["gatewaySim"] } },
     { label: "@INT:ScaleSettings", fields: ["scaleProtocol", "scaleSerial", "scaleConfirm", "scaleAutoAddSec", "scaleBeep", "baudRate", "dataBits", "parity", "stopBits"], visibleWhen: { field: "driver", in: ["scaleSerial", "scaleSim"] } },
-    { label: "@INT:ApiSettings", fields: ["scopes", "tokenPrefix"], visibleWhen: API },
+    { label: "@INT:ApiSettings", fields: ["direction", "scopes", "tokenPrefix"], visibleWhen: API },
     { label: "@INT:OcrSettings", fields: ["apiKey", "model", "dailyLimit"], visibleWhen: OCR },
     { label: "@INT:IsdsSettings", fields: ["isdsLogin", "isdsPassword"], visibleWhen: ISDS },
     { label: "@INT:CrmSettings", fields: ["apiKey", "crmObject", "crmKeyAttr", "crmOnlyWithKey", "crmChangedAttr", "crmCreate", "crmSyncedAt", "crmMapId"], visibleWhen: CRM },
@@ -384,7 +397,7 @@ export const connection = defineObject({
   actions: [
     { id: "uploadCert", label: "@INT:UploadCert", upload: ".p12,.pfx", when: { field: "kind", equals: "eet" } },
     { id: "pair", label: "@INT:Pair", when: { field: "driver", equals: "sumup" } },
-    { id: "token", label: "@INT:NewToken", download: true, downloadNeedsWrite: true, group: "process", when: { field: "kind", equals: "api" } },
+    { id: "token", label: "@INT:NewToken", download: true, downloadNeedsWrite: true, group: "process", when: { field: "driver", equals: "rest" } },
     { id: "test", label: "@INT:Test" },
     { id: "sdpReset", label: "@INT:SdpReset", when: { field: "driver", equals: "escposSdp" } },
   ],
@@ -935,7 +948,7 @@ export default defineModule({
   icon: "PlugConnected",
   // úkoly k dokladům (doplnit údaje, zkontrolovat) jsou pracovní položky Workflow
   dependsOn: ["sys", "wf"],
-  enums: [CrmOp, RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, LineKind, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
+  enums: [ApiDirection, CrmOp, RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, LineKind, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
   objects: [connection, crmFilter, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest, portalRegistration],
   numberSeqs: [{ code: "INTDOC", name: "@INT:Documents", format: "DOK{YY}{#####}", usedFor: "int.document" }],
   setup: intSetup,
@@ -1050,7 +1063,12 @@ export default defineModule({
       KindMail: "Pošta (e-mail)",
       KindScale: "Pokladní váha",
       KindIsds: "Datová schránka",
-      KindCrm: "CRM",
+      Direction: "Směr",
+      DirectionHelp: "IN = data do Shanonu, OUT = data ze Shanonu, IN/OUT = oba směry. REST API Shanonu: IN = jen zápis, OUT = jen čtení. Attio: IN = stahování kontaktů (zápis do Attia zatím není).",
+      DirIn: "IN",
+      DirOut: "OUT",
+      DirBoth: "IN/OUT",
+      ApiDirectionDenied: "Napojení má směr {direction}, tato operace není povolená.",
       DrvAttio: "Attio",
       CrmSettings: "Nastavení CRM",
       CrmMap: "Mapování atributů",
@@ -1874,7 +1892,7 @@ export default defineModule({
       NewToken: "Vygenerovat klíč",
       ScopesRequired: "Vyplňte rozsah: moduly nebo objekty oddělené čárkou, např. qa.",
       ScopeUnknown: "Neznámý modul nebo objekt: {scope}.",
-      ApiOnly: "Klíč jde vygenerovat jen u napojení druhu API.",
+      ApiOnly: "Klíč jde vygenerovat jen u napojení s ovladačem REST API Shanonu.",
       TokenFileHeader: "Klíč k REST API Shanonu — uložte bezpečně, znovu se nezobrazí. Starý klíč tímto přestal platit.",
     },
     en: {
@@ -1978,7 +1996,12 @@ export default defineModule({
       KindMail: "Mail (e-mail)",
       KindScale: "Checkout scale",
       KindIsds: "Data box",
-      KindCrm: "CRM",
+      Direction: "Direction",
+      DirectionHelp: "IN = data into Shanon, OUT = data out of Shanon, IN/OUT = both. Shanon REST API: IN = write only, OUT = read only. Attio: IN = contacts download (writing to Attio not available yet).",
+      DirIn: "IN",
+      DirOut: "OUT",
+      DirBoth: "IN/OUT",
+      ApiDirectionDenied: "The connection has direction {direction}, this operation is not allowed.",
       DrvAttio: "Attio",
       CrmSettings: "CRM settings",
       CrmMap: "Attribute mapping",
@@ -2802,7 +2825,7 @@ export default defineModule({
       NewToken: "Generate key",
       ScopesRequired: "Fill in the scope: modules or objects, comma separated, e.g. qa.",
       ScopeUnknown: "Unknown module or object: {scope}.",
-      ApiOnly: "A key can only be generated for an API connection.",
+      ApiOnly: "A key can only be generated for a Shanon REST API connection.",
       TokenFileHeader: "Shanon REST API key — store it safely, it is not shown again. The previous key no longer works.",
     },
   },
