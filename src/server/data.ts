@@ -361,7 +361,15 @@ export class Session {
       for (const [k, f] of Object.entries(def.fields)) {
         if (k in extra || !(k in row)) continue;
         const v = row[k];
-        input[k] = v === undefined || v === "" ? null : f.edt.kind === "date" && typeof v === "string" ? v.slice(0, 10) : v;
+        // druh pole se mezi prostředími může lišit (PROD starší verze): datum → datum a čas i naopak
+        input[k] =
+          v === undefined || v === ""
+            ? null
+            : f.edt.kind === "date" && typeof v === "string"
+              ? v.slice(0, 10)
+              : f.edt.kind === "datetime" && typeof v === "string" && !Number.isNaN(Date.parse(v))
+                ? new Date(v).toISOString()
+                : v;
       }
       const values = toDb(def, input);
       const before = have.get(ids[n]);
