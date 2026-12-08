@@ -18,6 +18,8 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   "pos.receipt:email": async () => (await import("./mail")).receiptMailSend,
   // s rozesílacím seznamem každému adresátovi zvlášť (řádky Adresáti)
   "int.mail:send": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./mail-list")).sendMailRecord(ctx, id, client),
+  // nahlášená nesrovnalost: odpověď zákazníkovi e-mailem a dokončení úkolu
+  "int.docFeedback:resolve": async () => (await import("./doc-feedback")).resolveFeedback,
   // pozvánka z kalendáře: .ics e-mailem každému pozvanému
   "gab.event:invite": async () => (await import("./calendar")).sendEventInvite,
   // zpráva vývoje (noční běh) superuživatelům organizace

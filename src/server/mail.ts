@@ -13,6 +13,7 @@ import { writeLog } from "@/modules/int/drivers";
 import { deliverMail, parseAddresses } from "@/modules/int/mail";
 import { addFile, readFile } from "./docuref";
 import { logMail, type MailLogInfo } from "./mail-log";
+import { feedbackMailBlock, feedbackUrl, newFeedbackKey } from "./doc-feedback";
 import { handlersFor, inTenant, type Ctx } from "./data";
 import { printJob } from "./print";
 import { documentMailHtml, mailPlainText } from "./mail-templates";
@@ -219,12 +220,17 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
       const name = String(org?.tradeName || org?.legalName || company?.name || "");
       const addr = org ? [[org.street, [org.houseNo, org.orientNo].filter(Boolean).join("/")].filter(Boolean).join(" "), [org.zipCode, org.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "";
       const t = s.sys().eventCtx("int.mail").t;
-      const html = documentMailHtml({ company: name, text: String(m.body ?? ""), contacts: [addr, org?.phone as string, org?.email as string, org?.web as string].filter(Boolean) as string[], note: t("@INT:MailFooterNote", { company: name }) });
+      // doklad s připomínkami (`ObjectDef.mailFeedback`): blok s tlačítkem Nahlásit nesrovnalost, klíč jen v e-mailu
+      const fb = m.sourceObject && m.sourceId && registry.objects.get(String(m.sourceObject))?.mailFeedback ? newFeedbackKey() : null;
+      const bodyText = fb ? `${String(m.body ?? "")}
+
+${feedbackMailBlock(t, feedbackUrl(ctx.tenantId, fb.token))}` : String(m.body ?? "");
+      const html = documentMailHtml({ company: name, text: bodyText, contacts: [addr, org?.phone as string, org?.email as string, org?.web as string].filter(Boolean) as string[], note: t("@INT:MailFooterNote", { company: name }) });
       // testovací prostředí: zprávu dostane přihlášený uživatel
       const me = conn.driver === "mailTest" ? await s.tx.sysUser.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { email: true } }) : null;
       // kopie odeslaných dokladů (Organizace): skrytě na e-mail pro kopie, jinak e-mail organizace
       const copyTo = org?.docCopy ? String(org.docCopyEmail || org.email || "").trim() : "";
-      return { m, conn, to, cc, refs: refs.map((r) => r.id), html, fromName: name, replyTo: (org?.email as string) || null, testTo: me?.email ?? null, testNote: t("@INT:MailTestFor", { to: to.join(", ") }), bcc: copyTo && !to.includes(copyTo) ? [copyTo] : [] };
+      return { m, conn, to, cc, refs: refs.map((r) => r.id), html, text: bodyText, feedbackHash: fb?.hash ?? null, fromName: name, replyTo: (org?.email as string) || null, testTo: me?.email ?? null, testNote: t("@INT:MailTestFor", { to: to.join(", ") }), bcc: copyTo && !to.includes(copyTo) ? [copyTo] : [] };
     },
     client,
   );
@@ -237,7 +243,7 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
   try {
     // napojení bez vlastního jména odesílatele: název firmy
     const c = { ...conn, fromName: conn.fromName || prep.fromName };
-    const messageId = await deliverMail(c, { to: prep.to, cc: prep.cc, subject: String(m.subject), text: mailPlainText(String(m.body ?? "")), html: prep.html, attachments }, { testTo: prep.testTo, replyTo: prep.replyTo, testNote: prep.testNote, bcc: prep.bcc });
+    const messageId = await deliverMail(c, { to: prep.to, cc: prep.cc, subject: String(m.subject), text: mailPlainText(prep.text), html: prep.html, attachments }, { testTo: prep.testTo, replyTo: prep.replyTo, testNote: prep.testNote, bcc: prep.bcc });
     const test = conn.driver === "mailTest";
     await inTenant(
       ctx,
@@ -245,7 +251,7 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
         const api = s.sys().api();
         const t = s.sys().eventCtx("int.mail").t;
         const now = new Date().toISOString();
-        await api.update("int.mail", id, { status: "sent", sentAt: now, messageId: messageId.slice(0, 250), connectionId: conn.id, error: null });
+        await api.update("int.mail", id, { status: "sent", sentAt: now, messageId: messageId.slice(0, 250), connectionId: conn.id, error: null, sentBy: ctx.human ? ctx.userId : null, feedbackKey: prep.feedbackHash });
         await writeLog(api, conn, "mail.send", "ok", {
           reference: String(m.reference ?? m.subject).slice(0, 250),
           externalId: messageId.slice(0, 250),

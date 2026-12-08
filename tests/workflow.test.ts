@@ -130,7 +130,7 @@ describe("workflow — pracovní položky", () => {
     const T = (await provisionTenant(client, { code: `t-wfo-${run}`, name: "WfO", adminEmail: `wfo-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "int"], company: { code: "U", name: "Uzeniny Test" } })).ctx;
     expect(T.modules.has("wf")).toBe(true); // Integrace závisí na Workflow
     // výchozí nastavení: typy účastníků a dvě workflow
-    expect((await listRecords(T, "wf.definition", {}, client)).rows.map((d) => d.code)).toEqual(["WF-DOKLADY", "WF-PRIJATE"]);
+    expect((await listRecords(T, "wf.definition", {}, client)).rows.map((d) => d.code)).toEqual(["WF-DOKLADY", "WF-NESROVNALOST", "WF-PRIJATE"]);
     const owners = (await listRecords(T, "wf.participantType", {}, client)).rows;
     expect(owners.map((p) => p.code)).toEqual(["ACCOUNTANT", "OWNER"]);
     const ownerUser = await client.sysUser.create({ data: { tenantId: T.tenantId, email: `wfown-${run}@test.local`, name: "Olga Vlastník", passwordHash: "x" } });

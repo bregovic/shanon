@@ -171,7 +171,7 @@ export const getSession = cache(async (): Promise<AppSession | null> => {
   const users = everyone.filter((u) => u.role === "admin" || u.companies.length).map((u) => ({ id: u.id, name: u.name, role: u.role }));
 
   return {
-    ctx: { tenantId: tenant.id, userId: user.id, companyId, role: user.role, perms, modules, extensions, lang: (user.lang as Lang) ?? DEFAULT_LANG, dims, userName: user.name, users, tenantUsers },
+    ctx: { tenantId: tenant.id, userId: user.id, companyId, role: user.role, perms, modules, extensions, lang: (user.lang as Lang) ?? DEFAULT_LANG, dims, userName: user.name, users, tenantUsers, human: true },
     lang: (user.lang as Lang) ?? DEFAULT_LANG,
     user: { id: user.id, name: user.name, email: user.email, role: user.role },
     tenant: { id: tenant.id, name: tenant.name },

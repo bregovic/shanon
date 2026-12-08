@@ -38,6 +38,7 @@ export const config = {
   // portal, api/portal: dodavatelský portál (veřejný odkaz s tajným klíčem, limity v src/server/supplier-portal.ts)
   // eshop, api/eshop: veřejný e-shop (src/server/eshop.ts); api/pay: oznámení platební brány
   // rsvp/, api/rsvp/: odpověď na pozvánku z kalendáře (klíč účastníka, src/server/event-rsvp.ts)
+  // doklad/, api/doklad/: nahlásit nesrovnalost na dokladu z e-mailu (klíč e-mailu, src/server/doc-feedback.ts)
   // p/, api/p/: aplikace Portál (vlastní přihlášení, src/server/portal-auth.ts); manifesty a ikony aplikací
-  matcher: ["/((?!login|_next/|icon.png|logo|api/health|api/demo/|api/files|api/v1|api/station|stanice|api/portal|portal/|api/eshop|eshop/|api/pay/|pay-sim/|rsvp/|api/rsvp/|api/pay-sim/|p/|api/p/|manifest.webmanifest|pos-sw.js|portal-app.webmanifest|icons/).*)"],
+  matcher: ["/((?!login|_next/|icon.png|logo|api/health|api/demo/|api/files|api/v1|api/station|stanice|api/portal|portal/|api/eshop|eshop/|api/pay/|pay-sim/|rsvp/|api/rsvp/|doklad/|api/doklad/|api/pay-sim/|p/|api/p/|manifest.webmanifest|pos-sw.js|portal-app.webmanifest|icons/).*)"],
 };

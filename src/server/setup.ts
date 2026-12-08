@@ -13,6 +13,24 @@ import type { DataApi } from "@/core/module";
 import { labelTable, modules } from "@/registry";
 
 /** Vrací počty založených záznamů podle objektu. */
+/** Moduly v pořadí registru, ale každý až za svými závislostmi (stabilní topologické řazení). */
+export function byDependencies<M extends { id: string; dependsOn: string[] }>(list: M[]): M[] {
+  const byId = new Map(list.map((m) => [m.id, m]));
+  const out: M[] = [];
+  const seen = new Set<string>();
+  const visit = (m: M) => {
+    if (seen.has(m.id)) return;
+    seen.add(m.id);
+    for (const d of m.dependsOn) {
+      const dep = byId.get(d);
+      if (dep) visit(dep);
+    }
+    out.push(m);
+  };
+  list.forEach(visit);
+  return out;
+}
+
 export async function setupCompany(api: DataApi, enabled: Set<string>, lang: Lang = "cs"): Promise<Record<string, number>> {
   const created: Record<string, number> = {};
   const counting: DataApi = {
@@ -23,8 +41,8 @@ export async function setupCompany(api: DataApi, enabled: Set<string>, lang: Lan
       return r;
     },
   };
-  // pořadí registru = pořadí závislostí (sys, gab, gl, tax…)
-  for (const m of modules) {
+  // pořadí závislostí: modul až po modulech, na kterých závisí (registr je seřazený pro menu — int je před wf)
+  for (const m of byDependencies(modules)) {
     if (!enabled.has(m.id)) continue;
     for (const s of m.numberSeqs ?? []) {
       // Použití jen pokud ho ještě nemá jiná řada (tenant si mohl určit vlastní)

@@ -1,7 +1,7 @@
 ---
 title: Odesílání dokladů e-mailem
 module: int
-objects: int.mail, int.connection, org.entity, gab.contactPurpose, sys.mailLog
+objects: int.mail, int.connection, org.entity, gab.contactPurpose, sys.mailLog, int.docFeedback
 order: 20
 summary: Pošta dokladů (Systémová pošta Shanonu nebo vlastní SMTP), šablona e-mailu v Organizaci, odeslání faktury, zálohy a účtenky s PDF, příznak odeslání, testovací prostředí.
 ---
@@ -92,3 +92,18 @@ ve firemní karanténě.
 
 Superuživatel vidí poštu celé organizace, ostatní jen poštu aktuální firmy. Text zpráv se neukládá (pozvánky
 obsahují odkaz na nastavení hesla). Záznamy starší než rok se mažou.
+
+## Nahlášené nesrovnalosti
+
+E-mail s vydanou fakturou nebo zálohou nese pod textem tlačítko **Nahlásit nesrovnalost**. Zákazník se dostane na
+stránku bez přihlášení: vidí číslo dokladu, data, VS, částku a kam a kdy doklad přišel. Napíše, co nesedí, a odešle.
+Odkaz platí 90 dní, k jednomu e-mailu jde poslat nejvýš 5 připomínek.
+
+- Připomínka se uloží do [Nahlášených nesrovnalostí](/int/docFeedback) (Integrace → Pošta) a zákazník dostane
+  e-mailem potvrzení.
+- Úkol vznikne podle workflow **WF-NESROVNALOST** (Workflow → Definice): dostane ho ten, kdo doklad odeslal. Doklad
+  odeslaný automaticky (dávka, e-shop, API) dostane typ účastníka kroku, výchozí **Vlastník**. Ve workflow ho jde
+  změnit třeba na Účetní.
+- Vyřízení: do pole **Odpověď zákazníkovi** napište, co jste udělali, a stiskněte **Vyřešeno a odpovědět**. Odpověď
+  odejde e-mailem a úkol se dokončí. Opravený doklad pošlete zvlášť z dokladu. **Uzavřít bez odpovědi** (nebo
+  zamítnutí úkolu) připomínku uzavře bez e-mailu.

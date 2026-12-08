@@ -37,6 +37,7 @@ import { intHandlers, intJobs } from "@/modules/int/drivers";
 import { documentResultHandlers } from "@/modules/int/documents";
 import { deviceHandlers } from "@/modules/int/device-handlers";
 import { registrationHandlers } from "@/modules/int/registration";
+import { docFeedbackHandlers } from "@/modules/int/doc-feedback";
 import org, { orgHandlers } from "@/modules/org";
 import { aresHandlers } from "@/modules/gab/registry-lookup";
 import { contactHandlers } from "@/modules/gab/contacts";
@@ -99,7 +100,7 @@ NumberedObject.values = modules.flatMap((m) =>
   m.objects.filter((o) => o.numberSeq).map((o) => ({ value: o.id, label: o.labelPlural })),
 );
 
-export const registry = buildRegistry(modules, extensions, [sysHandlers, glHandlers, journalHandlers, journalTaxHandlers, compositeTaxHandlers, arLedger.handlers, apLedger.handlers, bankHandlers, vatReturnHandlers, vatPaymentHandlers, invHandlers, posHandlers, receiptFixHandlers, intHandlers, documentResultHandlers, deviceHandlers, registrationHandlers, orgHandlers, aresHandlers, contactHandlers, calendarHandlers, mailingListHandlers, holidayHandlers, subjectMergeHandlers, attendeeHandlers, qaHandlers, dimensionHandlers, batchHandlers, basketHandlers, cashHandlers, prtHandlers, whsHandlers, paymentHandlers, payInvoiceHandlers, isdocHandlers, portalHandlers, shopHandlers, nonPayerHandlers, wfHandlers, hrHandlers, timesheetHandlers, attendanceHandlers, faHandlers]);
+export const registry = buildRegistry(modules, extensions, [sysHandlers, glHandlers, journalHandlers, journalTaxHandlers, compositeTaxHandlers, arLedger.handlers, apLedger.handlers, bankHandlers, vatReturnHandlers, vatPaymentHandlers, invHandlers, posHandlers, receiptFixHandlers, intHandlers, documentResultHandlers, deviceHandlers, registrationHandlers, docFeedbackHandlers, orgHandlers, aresHandlers, contactHandlers, calendarHandlers, mailingListHandlers, holidayHandlers, subjectMergeHandlers, attendeeHandlers, qaHandlers, dimensionHandlers, batchHandlers, basketHandlers, cashHandlers, prtHandlers, whsHandlers, paymentHandlers, payInvoiceHandlers, isdocHandlers, portalHandlers, shopHandlers, nonPayerHandlers, wfHandlers, hrHandlers, timesheetHandlers, attendanceHandlers, faHandlers]);
 // druhy dat objektů firmy (čištění testovací firmy, přenos při go-live) — Správa systému → Druhy dat; i objekty rozšíření
 for (const [id, info] of dataKinds([...registry.objects.values()])) if (registry.objects.get(id)?.scope === "company") DATA_KINDS.set(id, info);
 DataObject.values.push(...[...DATA_KINDS.keys()].map((id) => ({ value: id, label: registry.objects.get(id)!.labelPlural })));

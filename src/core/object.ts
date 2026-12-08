@@ -299,6 +299,11 @@ export interface ObjectDef {
    * Faktura, záloha a účtenka mají vlastní šablony organizace (`src/server/mail.ts`).
    */
   mail?: { numField: string; amountField?: string; dateField?: string; subject: LabelRef; body: LabelRef; prepare?: string };
+  /**
+   * doklad odeslaný e-mailem nese tlačítko „Nahlásit nesrovnalost“: stránka bez přihlášení (`/doklad/<tenant>/<klíč>`) s těmito
+   * poli dokladu, komentář → `int.docFeedback` → workflow (úkol tomu, kdo doklad odeslal) — `src/server/doc-feedback.ts`
+   */
+  mailFeedback?: { numField: string; fields: string[] };
   /** záznam (i jeho řádky) nelze měnit ani mazat, když pole má danou hodnotu */
   lockedWhen?: { field: string; equals: unknown };
 }

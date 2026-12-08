@@ -495,6 +495,7 @@ model SysCompany {
   intParameters_company            IntParameters[]            @relation("IntParameters_company")
   intDemoRequest_company           IntDemoRequest[]           @relation("IntDemoRequest_company")
   intPortalRegistration_company    IntPortalRegistration[]    @relation("IntPortalRegistration_company")
+  intDocFeedback_company           IntDocFeedback[]           @relation("IntDocFeedback_company")
   shopShop_company                 ShopShop[]                 @relation("ShopShop_company")
   shopCategory_company             ShopCategory[]             @relation("ShopCategory_company")
   shopDelivery_company             ShopDelivery[]             @relation("ShopDelivery_company")
@@ -5668,6 +5669,8 @@ model IntMail {
   sourceId     String?   @map("source_id") @db.VarChar(36)
   sentAt       DateTime? @map("sent_at")
   messageId    String?   @map("message_id") @db.VarChar(255)
+  sentBy       String?   @map("sent_by") @db.VarChar(36)
+  feedbackKey  String?   @map("feedback_key") @db.VarChar(64)
   error        String?   @db.VarChar(255)
   ext          Json      @default("{}")
   version      Int       @default(1)
@@ -5676,11 +5679,13 @@ model IntMail {
   updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy    String?   @map("updated_by") @db.Uuid
 
-  company        SysCompany      @relation("IntMail_company", fields: [companyId], references: [id], onDelete: Restrict)
-  list           GabMailingList? @relation("IntMail_list", fields: [listId], references: [id], onDelete: Restrict)
-  parent         IntMail?        @relation("IntMail_parent", fields: [parentId], references: [id], onDelete: Restrict)
-  connection     IntConnection?  @relation("IntMail_connection", fields: [connectionId], references: [id], onDelete: Restrict)
-  intMail_parent IntMail[]       @relation("IntMail_parent")
+  company                  SysCompany       @relation("IntMail_company", fields: [companyId], references: [id], onDelete: Restrict)
+  list                     GabMailingList?  @relation("IntMail_list", fields: [listId], references: [id], onDelete: Restrict)
+  parent                   IntMail?         @relation("IntMail_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  connection               IntConnection?   @relation("IntMail_connection", fields: [connectionId], references: [id], onDelete: Restrict)
+  intMail_parent           IntMail[]        @relation("IntMail_parent")
+  intDocFeedback_mail      IntDocFeedback[] @relation("IntDocFeedback_mail")
+  intDocFeedback_replyMail IntDocFeedback[] @relation("IntDocFeedback_replyMail")
 
   @@index([tenantId, companyId])
   @@index([listId])
@@ -6064,6 +6069,41 @@ model IntPortalRegistration {
   @@index([tenantId, companyId, status])
   @@index([tenantId, companyId, email])
   @@map("int_portal_registration")
+}
+
+/// int.docFeedback — generováno z definice objektu
+model IntDocFeedback {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  docNum      String?   @map("doc_num") @db.VarChar(20)
+  refObject   String?   @map("ref_object") @db.VarChar(40)
+  refId       String?   @map("ref_id") @db.VarChar(36)
+  mailId      String?   @map("mail_id") @db.Uuid
+  sentTo      String?   @map("sent_to") @db.VarChar(254)
+  replyEmail  String?   @map("reply_email") @db.VarChar(254)
+  comment     String?
+  submittedAt DateTime? @map("submitted_at")
+  status      String?   @default("new") @db.VarChar(40)
+  resolution  String?
+  resolvedAt  DateTime? @map("resolved_at")
+  replyMailId String?   @map("reply_mail_id") @db.Uuid
+  ext         Json      @default("{}")
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  company   SysCompany @relation("IntDocFeedback_company", fields: [companyId], references: [id], onDelete: Restrict)
+  mail      IntMail?   @relation("IntDocFeedback_mail", fields: [mailId], references: [id], onDelete: Restrict)
+  replyMail IntMail?   @relation("IntDocFeedback_replyMail", fields: [replyMailId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([mailId])
+  @@index([replyMailId])
+  @@index([tenantId, companyId, refObject, refId])
+  @@map("int_doc_feedback")
 }
 
 /// shop.shop — generováno z definice objektu

@@ -347,6 +347,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     ],
     numberSeq: { field: "invoiceNum", seq: sp.invoiceSeq },
     defaultSort: { field: "invoiceDate", dir: "desc" },
+    ...(sp.side === 1 ? { mailFeedback: { numField: "invoiceNum", fields: ["invoiceDate", "dueDate", "vs", "amountGross", "currencyId"] } } : {}),
     related: [{ object: "gl.trans", field: "voucherId", label: "@GL:VoucherLines", ref: "voucherId" }, { object: "tax.trans", field: "voucherId", label: "@TAX:VatShort", ref: "voucherId" }],
     lines: [{ object: id("invoiceLine"), field: "invoiceId", label: "@TAX:Lines" }],
     // import faktur i s řádky (víc řádků = víc řádků souboru se stejnou hlavičkou); přijatá: opakovaný import
@@ -561,6 +562,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     numberSeq: { field: "advanceNum", seq: sp.advanceSeq },
     related: [{ object: "tax.trans", field: "sourceId", label: "@TAX:VatShort" }],
     defaultSort: { field: "issueDate", dir: "desc" },
+    ...(sp.side === 1 ? { mailFeedback: { numField: "advanceNum", fields: ["issueDate", "dueDate", "vs", "amount", "currencyId"] } } : {}),
     actions: [
       { id: "cancel", label: "@TAX:CancelDoc", when: { field: "status", equals: "open" } },
       { id: "markSettle", label: "@GL:MarkSettle", dialog: "markSettle", group: "process" as const },

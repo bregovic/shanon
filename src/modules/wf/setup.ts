@@ -6,6 +6,9 @@
  */
 import type { DataApi, RecordData } from "@/core/module";
 
+/** výchozí workflow zakládaná jinými moduly (nezávisle na tomto nastavení) */
+const MODULE_OWNED = ["WF-NESROVNALOST"];
+
 export const DEFAULT_PARTICIPANTS: [string, string][] = [
   ["OWNER", "Vlastník"],
   ["ACCOUNTANT", "Účetní"],
@@ -41,7 +44,8 @@ export async function wfSetup(data: DataApi) {
   await cancelOrphans(data);
   if (!(await data.find("wf.participantType", {}, { take: 1 })).length)
     for (const [code, name] of DEFAULT_PARTICIPANTS) await data.create("wf.participantType", { code, name });
-  const existing = await data.find("wf.definition", {}, { take: 1 });
+  // workflow, která si zakládají jiné moduly samy (Integrace: WF-NESROVNALOST), neznamenají, že firma už nastavení má
+  const existing = (await data.find("wf.definition", {}, { take: 10 })).filter((d) => !MODULE_OWNED.includes(String(d.code)));
   if (existing.length) {
     // doplnění z 20. 11. 2026: zamítnutí úkolu dokladu z integrace doklad odmítne (jen dosud neupravené výchozí workflow)
     const [doc] = await data.find("wf.definition", { code: "WF-DOKLADY", objectId: "int.document", rejectAction: null }, { take: 1 });

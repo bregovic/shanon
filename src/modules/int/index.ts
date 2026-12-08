@@ -12,6 +12,7 @@ import { DevicePaper, PrintJobStatus, PrinterState, PrinterUsage, PrintRuleDoc, 
 import { FORM_CS, FORM_EN, FormFieldKind, FormFieldWidth, FormMapping, form, formField } from "./forms";
 import { IMPORT_MAP_CS, IMPORT_MAP_EN, ImportMapKind, importMap, importMapLine } from "./import-maps";
 import { REG_CS, REG_EN, RegKind, RegStatus, portalRegistration } from "./registration";
+import { DocFeedbackStatus, FB_CS, FB_EN, docFeedback, docFeedbackWorkflowSetup } from "./doc-feedback";
 import { EMAIL_PATTERN, Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { defineModule, type DataApi } from "@/core/module";
 import { defineObject } from "@/core/object";
@@ -474,6 +475,10 @@ export const mail = defineObject({
     sourceId: { edt: Str("MailSourceId", "@INT:ResultObject", 36), readOnly: true },
     sentAt: { edt: Edts.DateTime, label: "@INT:SentAt", readOnly: true },
     messageId: { edt: Edts.Description, label: "@INT:ExternalId", readOnly: true },
+    /** kdo zprávu odeslal (člověk; automatické odeslání = prázdné) — řešitel nahlášené nesrovnalosti */
+    sentBy: { edt: Edts.User, label: "@INT:MailSentBy", readOnly: true },
+    /** otisk klíče odkazu „Nahlásit nesrovnalost“ (`ObjectDef.mailFeedback`), klíč sám jen v e-mailu */
+    feedbackKey: { edt: defineEdt({ id: "IntMailFeedbackKey", kind: "string", label: "@INT:MailFeedbackKey", maxLength: 64 }), readOnly: true },
     error: { edt: Edts.Description, label: "@INT:MailError", readOnly: true },
   },
   titleField: "subject",
@@ -921,6 +926,8 @@ export const parameters = defineObject({
 /** Výchozí datové služby firmy (ARES, ČNB, ECB) — veřejné, bez klíčů; pošta dokladů přes platformu. */
 async function intSetup(data: DataApi) {
   if (!(await data.find("int.parameters", {}, { take: 1 })).length) await data.create("int.parameters", { code: "INT" });
+  // nesrovnalost nahlášená zákazníkem z e-mailu s dokladem → úkol (workflow)
+  await docFeedbackWorkflowSetup(data);
   // simulátor váhy z testovacího prostředí pryč (skutečná váha má přednost)
   await retireTestScale(data);
   // pošta dokladů: Systémová pošta Shanonu (jméno odesílatele = firma, odpovědi na e-mail organizace) — jen firmě
@@ -950,15 +957,15 @@ export default defineModule({
   icon: "PlugConnected",
   // úkoly k dokladům (doplnit údaje, zkontrolovat) jsou pracovní položky Workflow
   dependsOn: ["sys", "wf"],
-  enums: [ApiDirection, CrmOp, RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, LineKind, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
-  objects: [connection, crmFilter, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest, portalRegistration],
+  enums: [ApiDirection, CrmOp, RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, LineKind, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind, DocFeedbackStatus],
+  objects: [connection, crmFilter, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest, portalRegistration, docFeedback],
   numberSeqs: [{ code: "INTDOC", name: "@INT:Documents", format: "DOK{YY}{#####}", usedFor: "int.document" }],
   setup: intSetup,
   menu: [
     { label: "@INT:Module", items: [{ object: "int.connection" }, { object: "int.log" }, { object: "int.importMap" }] },
     { label: "@INT:Devices", items: [{ object: "int.device" }, { object: "int.printRule" }, { object: "int.printJob" }, { object: "int.netPrintJob" }, { object: "int.printerModel" }] },
     { label: "@INT:Documents", items: [{ object: "int.document" }, { object: "int.portal" }, { object: "int.form" }, { object: "int.portalContact" }, { object: "int.portalRegistration" }, { object: "int.demoRequest" }] },
-    { label: "@INT:Mails", items: [{ object: "int.mail" }] },
+    { label: "@INT:Mails", items: [{ object: "int.mail" }, { object: "int.docFeedback" }] },
     { label: "@INT:Documents", kind: "functions", items: [{ href: "/int/doc-import", label: "@INT:DocImport" }] },
     { label: "@INT:Testing", kind: "functions", items: [{ href: "/int/test-env", label: "@INT:TestEnv" }] },
     { label: "@SYS:Setup", kind: "setup", items: [{ object: "int.parameters" }] },
@@ -967,6 +974,9 @@ export default defineModule({
     cs: {
       ...FORM_CS,
       ...REG_CS,
+      ...FB_CS,
+      MailSentBy: "Odeslal",
+      MailFeedbackKey: "Klíč odkazu pro připomínky",
       ...IMPORT_MAP_CS,
       Device: "Zařízení",
       Devices: "Zařízení",
@@ -1901,6 +1911,9 @@ export default defineModule({
     en: {
       ...FORM_EN,
       ...REG_EN,
+      ...FB_EN,
+      MailSentBy: "Sent by",
+      MailFeedbackKey: "Remark link key",
       ...IMPORT_MAP_EN,
       Device: "Device",
       Devices: "Devices",

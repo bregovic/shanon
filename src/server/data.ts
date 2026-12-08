@@ -64,6 +64,8 @@ export interface Ctx {
   warnings?: string[];
   /** aktivní finanční dimenze (pořadí → název) — popisky a viditelnost polí dim1…dim6 */
   dims?: { slot: number; name: string }[];
+  /** přihlášený člověk (relace z `auth.ts`); dávky, portály, e-shop a API ne — kdo „osobně“ odeslal e-mail apod. */
+  human?: boolean;
   /** uživatelé s přístupem k aktuální firmě (výběr v polích typu uživatel) */
   users?: { id: string; name: string; role?: string }[];
   /** všichni aktivní uživatelé organizace (pole typu uživatel s `FieldDef.allUsers`) */
