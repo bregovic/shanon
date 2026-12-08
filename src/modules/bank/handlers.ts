@@ -166,14 +166,17 @@ export async function autoMatch(data: DataApi, statementId: string): Promise<num
         return set({ [incoming ? "customerId" : "vendorId"]: ps[0].id, matchKind: incoming ? "customerAccount" : "vendorAccount" });
       }
       case "rules": {
-        const r = rules.find(
+        // nejdřív pravidla s podmínkou textu / protiúčtu, pak obecná (bez podmínky = vše, co nic jiného nespárovalo)
+        const dirOk = (x: RecordData) => x.direction === "any" || (x.direction === "in" ? incoming : !incoming);
+        const specific = rules.find(
           (x) =>
-            (x.direction === "any" || (x.direction === "in" ? incoming : !incoming)) &&
+            dirOk(x) &&
             // text = zpráva i název protistrany (poplatek / úrok má banka často jen v názvu, zpráva je prázdná)
             (!x.textContains || fold(`${String(line.message ?? "")} ${String(line.counterName ?? "")}`).includes(fold(x.textContains))) &&
             (!x.counterContains || fold(line.counterAccount).includes(fold(x.counterContains))) &&
             (x.textContains || x.counterContains),
         );
+        const r = specific ?? rules.find((x) => dirOk(x) && !x.textContains && !x.counterContains);
         if (!r) return "next";
         return set({ matchKind: "rule", offsetAccountId: r.offsetAccountId, postingRuleId: r.id });
       }

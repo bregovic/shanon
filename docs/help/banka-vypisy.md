@@ -45,7 +45,7 @@ Po načtení zkuste u výpisu **Automaticky spárovat**. Ve sloupci **Párován�
 
 - **Faktura / záloha odběratele či dodavatele** – podle VS (jen jednoznačná shoda),
 - **Účtenka (QR platba)** – příjem s VS a přesnou částkou účtenky z pokladny, která čeká na QR platbu; po zaúčtování výpisu je účtenka **Zaplaceno** (účtuje se proti účtu QR plateb pokladny, výchozí 261),
-- **Předkontace** – transakce bez dokladu podle pravidla v [Předkontace transakcí](/bank/postingRule): text zprávy obsahuje (např. „poplatek“), protiúčet obsahuje, směr příjem / výdaj → účet hlavní knihy. Připravené jsou bankovní poplatky (568) a úroky (662),
+- **Předkontace** – transakce bez dokladu podle pravidla v [Předkontace transakcí](/bank/postingRule): text zprávy obsahuje (např. „poplatek“), protiúčet obsahuje, směr příjem / výdaj → účet hlavní knihy. Předkontace bez textu i protiúčtu je **obecná**: dostane transakci, kterou nespároval VS, protistrana ani jiná předkontace (třeba 395 k dořešení). Připravené jsou bankovní poplatky (568) a úroky (662),
 - **Účet** – protiúčet zadaný ručně v detailu transakce,
 - **Nespárováno** – doplníte v deníku.
 
