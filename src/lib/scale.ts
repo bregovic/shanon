@@ -9,7 +9,7 @@
  *
  * Hmotnost se bere jen ustálená a kladná; tárování a nulování dělá váha sama.
  */
-import { grantedUsbScalePort, requestUsbScalePort, usbApi } from "./webusb-serial";
+import { grantedUsbScalePort, requestUsbScalePort } from "./webusb-serial";
 
 export type ScaleProtocol = "toledo8217" | "casEcr" | "continuous";
 
@@ -157,13 +157,18 @@ function rememberVia(v: ScaleVia) {
     /* bez úložiště jen pro tuto relaci */
   }
 }
-/** Nabídnout připojení přes USB (Android): Web Serial v prohlížeči chybí, nebo je WebUSB jediná cesta. */
-export const usbFallbackOffered = () => !serialApi() && !!usbApi();
+/** Cesta připojení podle ovladače napojení váhy: scaleUsb = WebUSB (Android, PL2303), scaleSerial = Web Serial. */
+export const viaOfDriver = (driver?: string | null): ScaleVia | undefined => (driver === "scaleUsb" ? "usb" : driver === "scaleSerial" ? "serial" : undefined);
 
-/** Zapamatovaný port váhy (bez dotazu), null = připojit tlačítkem. Web Serial má přednost, WebUSB jen když port nenajde. */
-export async function scalePort(): Promise<ReadablePort | null> {
-  const found = await serialScalePort();
-  if (found) return found;
+/**
+ * Zapamatovaný port váhy (bez dotazu), null = připojit tlačítkem. Cestu určuje ovladač napojení (`via`);
+ * bez ní Web Serial a WebUSB jen když port nenajde.
+ */
+export async function scalePort(via?: ScaleVia): Promise<ReadablePort | null> {
+  if (via !== "usb") {
+    const found = await serialScalePort();
+    if (found || via === "serial") return found;
+  }
   return (await grantedUsbScalePort().catch(() => null)) as ReadablePort | null;
 }
 
@@ -184,9 +189,9 @@ async function serialScalePort(): Promise<ReadablePort | null> {
   return null;
 }
 
-/** Výběr portu váhy (dialog prohlížeče) a zapamatování. `via: "usb"` = rovnou WebUSB (tlačítko „Připojit přes USB“). */
+/** Výběr portu váhy (dialog prohlížeče) a zapamatování. `via` = cesta podle ovladače napojení (usb = WebUSB). */
 export async function connectScalePort(via?: ScaleVia): Promise<ReadablePort | null> {
-  if (via === "usb" || !serialApi()) {
+  if (via === "usb" || (!via && !serialApi())) {
     const u = (await requestUsbScalePort().catch(() => null)) as ReadablePort | null;
     if (u) rememberVia("usb");
     return u;

@@ -10,7 +10,7 @@ export const DRIVERS: Record<string, string[]> = {
   eet: ["eet2", "eetSimulator"],
   printer: ["browser", "escposSerial", "escposUsb", "escposNet", "escposSdp"],
   payment: ["manual", "sumup", "simulator", "comgate", "gatewaySim"],
-  scale: ["scaleSerial", "scaleSim"],
+  scale: ["scaleSerial", "scaleUsb", "scaleSim"],
   api: ["rest", "attio"],
   service: ["ares", "cnb", "ecb", "vies", "dphreg"],
 };

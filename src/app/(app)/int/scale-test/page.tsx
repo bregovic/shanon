@@ -20,7 +20,7 @@ export default async function ScaleTestPage({ searchParams }: { searchParams: Pr
   const s = await requireSession();
   if (!s.ctx.modules.has("int") || !s.ctx.companyId || !can(s.ctx.perms, "int.connection", "write")) notFound();
   const t = await getT(s.lang, s.ctx.tenantId);
-  const conns = await inTenant(s.ctx, (sess) => sess.sys().api().find("int.connection", { kind: "scale", driver: "scaleSerial" }, { take: 50 }));
+  const conns = await inTenant(s.ctx, (sess) => sess.sys().api().find("int.connection", { kind: "scale", driver: { in: ["scaleSerial", "scaleUsb"] } }, { take: 50 }));
   return (
     <>
       <ActionBar>
@@ -29,7 +29,7 @@ export default async function ScaleTestPage({ searchParams }: { searchParams: Pr
       <PageContent>
         <ScaleTester
           connections={conns
-            .map((c) => ({ id: String(c.id), code: String(c.code), name: String(c.name), version: Number(c.version) }))
+            .map((c) => ({ id: String(c.id), code: String(c.code), name: String(c.name), version: Number(c.version), driver: String(c.driver) }))
             // napojení z tlačítka Test na kartě váhy první (předvybrané)
             .sort((a, b) => Number(b.id === conn) - Number(a.id === conn))}
           L={Object.fromEntries(KEYS.map((k) => [k, t(`@INT:ST${k}`)]))}

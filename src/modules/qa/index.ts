@@ -261,6 +261,8 @@ export const issue = defineObject({
     devDispatchedAt: { edt: Edts.DateTime, label: "@QA:DevDispatchedAt", readOnly: true },
     /** e-mail zadavateli čeká na odeslání (uat = k vyzkoušení, done = hotovo) — dávka qa.issueMail */
     mailPending: { edt: Text("QaMailPending", "@QA:MailPending", 10), readOnly: true },
+    /** kde v aplikaci funkci vyzkoušet (cesta, např. /int/scale-test) — tlačítko v e-mailu K vyzkoušení vede na TEST */
+    testPath: { edt: Text("QaTestPath", "@QA:TestPath", 300), help: "@QA:TestPathHelp" },
   },
   titleField: "issueNum",
   lockedWhen: { field: "mirrored", equals: true },
@@ -268,7 +270,7 @@ export const issue = defineObject({
   form: [
     { label: "@SYS:General", fields: ["issueNum", "type", "title", "parentId", "featureId", "scenarioId", "priority", "status", "order", "mirrored"] },
     // časy předání vývoji jsou v diskuzi jako záznamy (nic se nemaže)
-    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "releaseId", "commits", "devRequest", "createdOn"] },
+    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "releaseId", "commits", "testPath", "devRequest", "createdOn"] },
     { label: "@QA:DescriptionGroup", fields: ["description", "resolution"] },
   ],
   // operativně vývojovému agentovi (jen superuživatel, i hromadně ze seznamu); předá dávka qa.devDispatch
@@ -740,9 +742,16 @@ export default defineModule({
       MailPending: "E-mail čeká",
       IssueMailUatSubject: "K vyzkoušení: {title}",
       IssueMailDoneSubject: "Hotovo: {title}",
-      IssueMailUatIntro: "Požadavek {num} je nasazený k vyzkoušení na testovacím prostředí. Vyzkoušejte ho prosím a napište do diskuze, jestli funguje.",
+      IssueMailUatIntro: "Požadavek {num} je nasazený k vyzkoušení na testovacím prostředí (TEST). Vyzkoušejte ho prosím a napište do diskuze, jestli funguje.",
       IssueMailDoneIntro: "Požadavek {num} je hotový.",
       IssueMailOpen: "Otevřít požadavek",
+      IssueMailOpenTest: "Otevřít požadavek na TESTu",
+      IssueMailWhere: "Kde vyzkoušet",
+      IssueMailTry: "Vyzkoušet na TESTu",
+      IssueMailSteps: "Postup testování je v diskuzi požadavku. Výsledek prosím napište tamtéž.",
+      TestPath: "Kde vyzkoušet",
+      TestPathHelp: "Adresa v aplikaci, např. /int/scale-test. E-mail K vyzkoušení na ni dá tlačítko na testovacím prostředí.",
+
       IssueMailJob: "E-mail zadavateli požadavku",
       ApproveDev: "Schválit k vývoji",
       ApproveRelease: "Schválit k nasazení",
@@ -956,6 +965,13 @@ export default defineModule({
       IssueMailUatIntro: "Request {num} is deployed for testing on the test environment. Please try it and write in the discussion whether it works.",
       IssueMailDoneIntro: "Request {num} is done.",
       IssueMailOpen: "Open request",
+      IssueMailOpenTest: "Open the request on TEST",
+      IssueMailWhere: "Where to test",
+      IssueMailTry: "Try it on TEST",
+      IssueMailSteps: "The test steps are in the request discussion. Please write the result there.",
+      TestPath: "Where to test",
+      TestPathHelp: "Path in the app, e.g. /int/scale-test. The ready-to-test e-mail links to it on the test environment.",
+
       IssueMailJob: "E-mail to the request reporter",
       ApproveDev: "Approve for development",
       ApproveRelease: "Approve for release",

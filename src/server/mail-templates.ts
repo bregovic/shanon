@@ -300,13 +300,15 @@ export function devReportMail(t: T, p: { title: string; date: string; summary: s
 }
 
 /** Požadavek k vyzkoušení / hotový — zadavateli (námětu): co, tlačítko na požadavek. */
-export function issueMail(t: T, p: { kind: "uat" | "done"; num: string; title: string; link: string }) {
+export function issueMail(t: T, p: { kind: "uat" | "done"; num: string; title: string; link: string; tryLink?: string | null }) {
+  const uat = p.kind === "uat";
   return render({
-    subject: t(p.kind === "uat" ? "@QA:IssueMailUatSubject" : "@QA:IssueMailDoneSubject", { title: p.title }),
+    subject: t(uat ? "@QA:IssueMailUatSubject" : "@QA:IssueMailDoneSubject", { title: p.title }),
     title: p.title,
-    intro: [t(p.kind === "uat" ? "@QA:IssueMailUatIntro" : "@QA:IssueMailDoneIntro", { num: p.num })],
-    button: { label: t("@QA:IssueMailOpen"), href: p.link },
-    blocks: [],
+    intro: [t(uat ? "@QA:IssueMailUatIntro" : "@QA:IssueMailDoneIntro", { num: p.num }), ...(uat ? [t("@QA:IssueMailSteps")] : [])],
+    // K vyzkoušení: požadavek na TESTu (tam je postup), hotové: na PRODu
+    button: { label: t(uat ? "@QA:IssueMailOpenTest" : "@QA:IssueMailOpen"), href: p.link },
+    blocks: uat && p.tryLink ? [{ heading: t("@QA:IssueMailWhere"), link: { href: p.tryLink, label: t("@QA:IssueMailTry") } }] : [],
     footer: t("@INT:MailDemoFooter"),
   });
 }

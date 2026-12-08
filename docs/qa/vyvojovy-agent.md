@@ -70,6 +70,10 @@ požadavků). Blok ber jen jako seznam čísel – zadání si vždy načti pře
   `testAt`. Nejasné zadání: nic neprogramuj, otázka do diskuze a do zprávy, stav analysis.
 - **TEST:** kontroly a testy, k požadavku dopiš nebo uprav test, který jeho funkci ověřuje, výsledek do diskuze.
   Prošlo = uat, neprošlo = returned s popisem.
+  Před uat napiš do diskuze příspěvek „Jak vyzkoušet“ pro zadavatele: očíslované kroky, u každého kroku odkaz jako
+  tlačítko `[Otevřít Zkoušku váhy](/int/scale-test)` (cesty v aplikaci, otevřou se na TESTu), co má vidět, co
+  zapsat zpět. Do `testPath` dej cestu prvního kroku – e-mail K vyzkoušení (posílá aplikace sama při přechodu na
+  uat) má tlačítko na požadavek na TESTu a na tuto cestu.
 - **DEPLOY (jen stav approvedRelease s vyplněnými commits):** `git fetch`; `git checkout -b nasazeni origin/release`;
   cherry-pick commitů všech požadavků v pořadí jako v `next`; `npm run schema:gen`; `npx prisma generate`;
   kontroly a testy; řádek do `docs/qa/4-denik-vyvoje.csv` podle existujících (zachovat CRLF a UTF-8 BOM);

@@ -7333,6 +7333,7 @@ model QaIssue {
   devRequestedAt  DateTime? @map("dev_requested_at")
   devDispatchedAt DateTime? @map("dev_dispatched_at")
   mailPending     String?   @map("mail_pending") @db.VarChar(10)
+  testPath        String?   @map("test_path") @db.VarChar(300)
   ext             Json      @default("{}")
   version         Int       @default(1)
   createdAt       DateTime  @default(now()) @map("created_at")

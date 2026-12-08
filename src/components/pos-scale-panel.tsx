@@ -11,7 +11,7 @@ import { Badge, Button, Spinner, makeStyles, tokens } from "@fluentui/react-comp
 import { Scales24Regular } from "@fluentui/react-icons";
 import { ScaleDriver, WebSerialTransport, type ScaleState, type ScaleWeighing } from "@/lib/scale-driver";
 import { SimScaleTransport } from "@/lib/scale-sim";
-import { connectScalePort, scalePort, usbFallbackOffered } from "@/lib/scale";
+import { connectScalePort, scalePort, viaOfDriver, type ScaleVia } from "@/lib/scale";
 import { usbApi } from "@/lib/webusb-serial";
 
 const useStyles = makeStyles({
@@ -105,7 +105,7 @@ export function useVerifiedScale(cfg: VerifiedScaleConfig | null) {
     const d = new ScaleDriver(
       cfg.driver === "scaleSim"
         ? new SimScaleTransport()
-        : new WebSerialTransport(() => scalePort(), cfg.baudRate || 9600, {
+        : new WebSerialTransport(() => scalePort(viaOfDriver(cfg.driver)), cfg.baudRate || 9600, {
             dataBits: cfg.dataBits ?? 8,
             parity: cfg.parity ?? "none",
             stopBits: cfg.stopBits ?? 1,
@@ -142,11 +142,14 @@ export function ScalePanel({
   autoAddSec,
   beepOn = true,
   confirmMode = false,
+  via,
   L,
   fmtMoney,
   onAdd,
 }: {
   driver: ScaleDriver;
+  /** cesta připojení podle ovladače napojení (usb = WebUSB, Android) */
+  via?: ScaleVia;
   state: ScaleState;
   autoAddSec: number;
   /** pípnutí při přidání (napojení váhy) */
@@ -313,16 +316,10 @@ export function ScalePanel({
       </div>
       <div className={st.actions}>
         {phase === "disconnected" ? (
-          <>
-            <Button appearance="primary" className={st.addBtn} onClick={() => void connectScalePort(usbFallbackOffered() ? "usb" : undefined).then(() => driver.connect())}>
-              {usbFallbackOffered() ? L.ScaleConnectUsb : L.ScaleConnect}
-            </Button>
-            {!usbFallbackOffered() && !!usbApi() && (
-              <Button className={st.addBtn} onClick={() => void connectScalePort("usb").then(() => driver.connect())}>
-                {L.ScaleConnectUsb}
-              </Button>
-            )}
-          </>
+          // cestu (Web Serial / WebUSB) určuje ovladač napojení váhy
+          <Button appearance="primary" className={st.addBtn} onClick={() => void connectScalePort(via).then(() => driver.connect())}>
+            {L.ScaleConnect}
+          </Button>
         ) : phase === "error" && problem === "noResponse" ? (
           <Button appearance="primary" className={st.addBtn} onClick={() => void driver.retry()}>
             {L.ScaleRetry}

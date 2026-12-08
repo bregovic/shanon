@@ -43,6 +43,17 @@ export function toEditorHtml(text: string, imageTitle = ""): string {
   return text.endsWith("\n") ? `${html}<br>` : html;
 }
 
+/**
+ * Text příspěvku k zobrazení: jako `toEditorHtml` + odkazy `[popis](/cesta)` nebo `[popis](https://…)` jako tlačítka
+ * (postup testování: „Otevřít Zkoušku váhy“). Jen cesty v aplikaci a http(s), nic jiného.
+ */
+export function toPostHtml(text: string): string {
+  return toEditorHtml(text).replace(/(?<!!)\[([^\]\n]{1,120})\]\(((?:\/|https?:\/\/)[^\s)"<>]*)\)/g, (_, label: string, href: string) => {
+    const external = /^https?:/.test(href);
+    return `<a data-btn href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
+  });
+}
+
 /** HTML editoru → text (Chrome občas zabalí řádek do <div>; vložené HTML se převádí na prostý text) */
 export function toEditorText(root: HTMLElement): string {
   let out = "";

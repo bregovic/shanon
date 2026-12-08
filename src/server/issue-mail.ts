@@ -9,7 +9,7 @@ import { prisma } from "./db";
 import { inTenant, type Ctx } from "./data";
 import { getT } from "./i18n";
 import { issueMail } from "./mail-templates";
-import { publicUrl, sendSystemMail, systemMailConfigured } from "./system-mail";
+import { envUrls, publicUrl, sendSystemMail, systemMailConfigured } from "./system-mail";
 import { objectHref } from "@/lib/meta";
 
 export async function sendIssueMails(ctx: Ctx, client: PrismaClient = prisma): Promise<string> {
@@ -34,7 +34,7 @@ export async function sendIssueMails(ctx: Ctx, client: PrismaClient = prisma): P
         const reporter = String(r.reportedBy ?? "").trim();
         const authors = fbs.filter((f) => f.issueId === r.id).map((f) => String(f.authorUserId ?? ""));
         const to = users.filter((u) => authors.includes(u.id) || (reporter && (u.name === reporter || u.email === reporter))).map((u) => u.email);
-        return { id: String(r.id), num: String(r.issueNum), title: String(r.title ?? ""), kind: r.mailPending === "done" ? ("done" as const) : ("uat" as const), to: [...new Set(to.filter(Boolean))] };
+        return { id: String(r.id), num: String(r.issueNum), title: String(r.title ?? ""), testPath: String(r.testPath ?? "").trim(), kind: r.mailPending === "done" ? ("done" as const) : ("uat" as const), to: [...new Set(to.filter(Boolean))] };
       });
     },
     client,
@@ -44,7 +44,10 @@ export async function sendIssueMails(ctx: Ctx, client: PrismaClient = prisma): P
   const out: string[] = [];
   for (const w of work) {
     if (!w.to.length) continue;
-    const mail = issueMail(t, { kind: w.kind, num: w.num, title: w.title, link: `${publicUrl()}${objectHref("qa.issue", w.id)}` });
+    // K vyzkoušení = na TESTu (požadavek tam má stejné id, kopie z PRODu); bez adresy TESTu toto prostředí
+    const base = w.kind === "uat" ? envUrls().test || publicUrl() : publicUrl();
+    const path = w.testPath.startsWith("/") ? w.testPath : w.testPath ? `/${w.testPath}` : "";
+    const mail = issueMail(t, { kind: w.kind, num: w.num, title: w.title, link: `${base}${objectHref("qa.issue", w.id)}`, tryLink: path ? `${base}${path}` : null });
     for (const to of w.to) {
       const ok = await sendSystemMail({ to, ...mail }).catch(() => false);
       out.push(`${w.num} → ${to}${ok ? "" : " (!)"}`);

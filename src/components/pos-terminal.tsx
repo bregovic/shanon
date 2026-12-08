@@ -119,7 +119,7 @@ import {
   type CodePage,
 } from "@/lib/escpos";
 import type { ReceiptPrint } from "@/modules/pos/sale";
-import { connectScalePort, readScale, readScaleSim, scalePort, type ScaleConfig, type ScaleReading } from "@/lib/scale";
+import { connectScalePort, readScale, readScaleSim, scalePort, viaOfDriver, type ScaleConfig, type ScaleReading } from "@/lib/scale";
 import type { ScaleWeighing } from "@/lib/scale-driver";
 import type { ScaleLine } from "@/modules/pos/scale-line";
 import { ScalePanel, scalePending, useVerifiedScale, type VerifiedScaleConfig } from "./pos-scale-panel";
@@ -528,7 +528,7 @@ export function PosTerminal(p: {
   const [scaleState, setScaleState] = useState<{ busy: boolean; reading: ScaleReading | null; error?: string } | null>(null);
   const scaleLoop = useRef(0);
   useEffect(() => {
-    if (p.scale && !scaleSim) void scalePort().then((port) => setScaleReady(!!port));
+    if (p.scale && !scaleSim) void scalePort(viaOfDriver(p.scale.driver)).then((port) => setScaleReady(!!port));
   }, [p.scale, scaleSim]);
   /** zadané množství přepočtené na jednotku položky */
   const qtyOf = (w: { item: PosItem; value: string } | null) => {
@@ -981,15 +981,16 @@ export function PosTerminal(p: {
   };
   const printReceipt = (r: ReceiptPrint) => (serialPrinter ? escpos(r) : browserPrint(r));
   const connectScale = async () => {
-    if (!serialSupported()) return setError(L.PrinterUnsupported);
-    setScaleReady(!!(await connectScalePort()));
+    const via = viaOfDriver(p.scale?.driver);
+    if (via !== "usb" && !serialSupported()) return setError(L.PrinterUnsupported);
+    setScaleReady(!!(await connectScalePort(via)));
   };
   /** Zvážit: čte váhu, dokud není hmotnost ustálená (nejvýš ~10 s); ustálenou zapíše do dialogu. */
   const weighNow = async () => {
     if (!p.scale) return;
     const loop = ++scaleLoop.current;
     setScaleState({ busy: true, reading: null });
-    const port = scaleSim ? null : await scalePort();
+    const port = scaleSim ? null : await scalePort(viaOfDriver(p.scale.driver));
     if (!scaleSim && !port) return setScaleState({ busy: false, reading: null, error: L.ScaleNotConnected });
     for (let i = 0; i < 20; i++) {
       if (scaleLoop.current !== loop) return;
@@ -1766,7 +1767,7 @@ export function PosTerminal(p: {
 
           <aside className={mergeClasses(st.cart, !mobileCart && st.mobileHide)} aria-label={L.Cart}>
             {/* Váha (Dialog 06): kompaktně nahoře v Nákupu */}
-            {verified && vDriver && vState && <ScalePanel driver={vDriver} state={vState} autoAddSec={p.verifiedScale?.autoAddSec ?? 0} beepOn={p.verifiedScale?.beep !== false} confirmMode={!!p.verifiedScale?.confirm} L={L} fmtMoney={(v) => fmt(v)} onAdd={addWeighed} />}
+            {verified && vDriver && vState && <ScalePanel driver={vDriver} state={vState} autoAddSec={p.verifiedScale?.autoAddSec ?? 0} beepOn={p.verifiedScale?.beep !== false} confirmMode={!!p.verifiedScale?.confirm} via={viaOfDriver(p.verifiedScale?.driver)} L={L} fmtMoney={(v) => fmt(v)} onAdd={addWeighed} />}
             <div className={st.baskets}>
               <Button size="small" shape="circular" appearance={active ? "secondary" : "primary"} onClick={() => void openFree()}>
                 {L.FreeSale}

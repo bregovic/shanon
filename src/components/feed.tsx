@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, MessageBar, MessageBarBody, Spinner, Text, makeStyles, tokens } from "@fluentui/react-components";
 import { ImageTextEditor } from "./image-text-editor";
-import { toEditorHtml } from "@/lib/image-text";
+import { toPostHtml } from "@/lib/image-text";
 import { pasteImageAction, runRecordAction, saveRecordAction } from "@/app/actions";
 
 type Row = Record<string, unknown>;
@@ -49,6 +49,18 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase300,
     "& [data-img]": { display: "inline-block", maxWidth: "100%", margin: "4px 0", cursor: "zoom-in", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium },
     "& [data-img] img": { display: "block", width: "100%", height: "auto" },
+    // odkaz v příspěvku = tlačítko (kroky testování: kde co vyzkoušet)
+    "& a[data-btn]": {
+      display: "inline-block",
+      margin: "2px 0",
+      padding: "4px 12px",
+      borderRadius: tokens.borderRadiusMedium,
+      border: `1px solid ${tokens.colorBrandStroke1}`,
+      color: tokens.colorBrandForeground1,
+      backgroundColor: tokens.colorNeutralBackground1,
+      textDecoration: "none",
+      fontWeight: tokens.fontWeightSemibold,
+    },
   },
   event: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, paddingLeft: "14px", borderLeft: `3px solid ${tokens.colorNeutralStroke2}` },
   actions: { display: "flex", gap: "8px", justifyContent: "flex-end", alignItems: "center" },
@@ -143,8 +155,8 @@ export function Feed({
             </div>
             <div
               className={s.body}
-              // text je escapovaný (toEditorHtml), obrázky jen z /api/files
-              dangerouslySetInnerHTML={{ __html: toEditorHtml(String(r[spec.text] ?? "")) }}
+              // text je escapovaný (toPostHtml), obrázky jen z /api/files, odkazy jen /… a http(s)
+              dangerouslySetInnerHTML={{ __html: toPostHtml(String(r[spec.text] ?? "")) }}
               onClick={(e) => {
                 const img = (e.target as HTMLElement).closest<HTMLElement>("[data-img]");
                 if (img) window.open(`/api/files/${img.dataset.img}`, "_blank", "noopener");

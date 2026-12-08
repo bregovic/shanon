@@ -10,7 +10,7 @@ import { ArrowClockwise24Regular, ArrowUndo16Regular, Checkmark16Regular, Checkm
 import { pickBoardAction, pickCompleteAction, pickSetAction } from "@/app/actions";
 import type { PickBoard, PickRow } from "@/modules/shop/picking";
 import type { PickingLabels } from "@/server/ui";
-import { connectScalePort, readScale, readScaleSim, scalePort, type ScaleConfig, type ScaleReading } from "@/lib/scale";
+import { connectScalePort, readScale, readScaleSim, scalePort, viaOfDriver, type ScaleConfig, type ScaleReading } from "@/lib/scale";
 import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
 
 const useStyles = makeStyles({
@@ -87,7 +87,7 @@ export function PickingBoard({
     const my = ++loop.current;
     setWeighing("read");
     const sim = scale.driver === "scaleSim";
-    const port = sim ? null : await scalePort();
+    const port = sim ? null : await scalePort(viaOfDriver(scale.driver));
     if (!sim && !port) {
       setWeighing(null);
       return setWeighDlg((d) => (d ? { ...d, reading: L.connectScale } : d));
@@ -183,7 +183,7 @@ export function PickingBoard({
         <Crumbs items={crumbs} />
         <Spacer />
         {scale && scale.driver !== "scaleSim" && (
-          <Button icon={<PlugConnected24Regular />} onClick={() => void connectScalePort()}>
+          <Button icon={<PlugConnected24Regular />} onClick={() => void connectScalePort(viaOfDriver(scale.driver))}>
             {L.connectScale}
           </Button>
         )}
