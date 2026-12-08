@@ -99,11 +99,12 @@ export async function checkSubjectVat(data: DataApi, subjectId: string): Promise
 }
 
 /** Dávka: ověří subjekty s českým DIČ (nejdéle neověřené první), po stovkách. */
-export async function checkAllSubjectsVat(data: DataApi, limit = 500): Promise<{ checked: number; unreliable: number }> {
+export async function checkAllSubjectsVat(data: DataApi, limit = 500): Promise<{ checked: number; unreliable: number; skipped: string[] }> {
   const all = (await data.find("gab.subject", {}, { take: 20000 })).filter((s) => czDic(s.vatId) && (!s.country || s.country === "CZ"));
   all.sort((a, b) => String(a.vatCheckedAt ?? "").localeCompare(String(b.vatCheckedAt ?? "")));
   const todo = all.slice(0, limit);
   let unreliable = 0;
+  const skipped: string[] = [];
   for (let i = 0; i < todo.length; i += 100) {
     const chunk = todo.slice(i, i + 100);
     const map = await withService(data, "dphreg", "dphreg.batch", () => vatRegistryStatus(chunk.map((s) => czDic(s.vatId)!)), (m) => `${m.size} DIČ`);
@@ -115,8 +116,14 @@ export async function checkAllSubjectsVat(data: DataApi, limit = 500): Promise<{
         if (s.vatReliability !== "unreliable")
           await notify(data, { kind: "warning", title: "@GAB:NotifyUnreliable", params: { name: String(s.name ?? ""), dic: String(s.vatId ?? "") }, href: `/gab/subject?focus=${s.id}`, key: `vat:${s.id}`, dedupeHours: 24 * 30 });
       }
-      await applyVatStatus(data, s, st);
+      // jeden subjekt s vadnými údaji (neprojde kontrolou při uložení) nesmí zastavit ověření ostatních
+      try {
+        await applyVatStatus(data, s, st);
+      } catch (e) {
+        if (!(e instanceof UserError)) throw e;
+        skipped.push(`${String(s.name ?? s.id)} (${Object.keys(e.fields ?? {}).join(", ") || e.label})`);
+      }
     }
   }
-  return { checked: todo.length, unreliable };
+  return { checked: todo.length - skipped.length, unreliable, skipped };
 }

@@ -276,7 +276,8 @@ export default defineModule({
       default: { recurrence: "days", every: 1, at: "06:30" },
       async run(ctx) {
         const r = await checkAllSubjectsVat(ctx.data);
-        return ctx.t("@GAB:VatChecked", { checked: String(r.checked), unreliable: String(r.unreliable) });
+        const msg = ctx.t("@GAB:VatChecked", { checked: String(r.checked), unreliable: String(r.unreliable) });
+        return r.skipped.length ? `${msg} ${ctx.t("@GAB:VatSkipped", { n: String(r.skipped.length), list: r.skipped.join("; ") })}` : msg;
       },
     },
     // organizátorům: potvrdit termín opakované akce, poslat pozvánky (kalendář „Připomenout N dní předem“)
@@ -329,6 +330,7 @@ export default defineModule({
       AccountRequired: "Vyplňte číslo účtu nebo IBAN.",
       JobVatCheck: "Ověření spolehlivosti plátců DPH",
       VatChecked: "Ověřeno {checked} subjektů, nespolehlivých {unreliable}.",
+      VatSkipped: "Neuloženo {n} subjektů s chybnými údaji – opravte je v adresáři: {list}",
       Vendors: "Dodavatelé",
       Employees: "Zaměstnanci",
       Customers: "Odběratelé",
@@ -587,6 +589,7 @@ export default defineModule({
       AccountRequired: "Enter an account number or IBAN.",
       JobVatCheck: "VAT payer reliability check",
       VatChecked: "Checked {checked} subjects, unreliable {unreliable}.",
+      VatSkipped: "{n} subjects with invalid data not saved – fix them in the address book: {list}",
       Vendors: "Vendors",
       Employees: "Employees",
       Customers: "Customers",

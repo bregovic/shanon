@@ -89,9 +89,13 @@ export async function executeJob(ctx: EventContext, job: RecordData, now = new D
   return recordRun(ctx, job, started, status, message, now);
 }
 
-const errorText = (ctx: EventContext, e: unknown) => {
+/** text chyby dávky; u chyby polí i která pole (jinak jen „Opravte zvýrazněná pole“ bez vodítka) */
+export const errorText = (ctx: Pick<EventContext, "t">, e: unknown) => {
   const ref = (e as { label?: string }).label;
-  return ref ? ctx.t(ref, (e as { params?: Record<string, string> }).params) : e instanceof Error ? e.message : String(e);
+  if (!ref) return e instanceof Error ? e.message : String(e);
+  const fields = Object.entries((e as { fields?: Record<string, string> }).fields ?? {});
+  const text = ctx.t(ref, (e as { params?: Record<string, string> }).params);
+  return fields.length ? `${text} ${fields.map(([k, v]) => `${k}: ${ctx.t(v)}`).join("; ")}` : text;
 };
 
 /** Zápis běhu do historie a další termín úlohy. */
