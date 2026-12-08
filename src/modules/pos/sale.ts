@@ -775,9 +775,9 @@ export async function receiptPrint(data: DataApi, companyId: string | null, rece
   };
 }
 
-/** QR kód účtenky, která čeká na QR platbu (zaplacená ho už netiskne). */
+/** QR kód účtenky placené QR platbou — i zaplacené (opakovaný tisk, kopie pro zákazníka); storno bez QR. */
 async function receiptQr(data: DataApi, r: RecordData, reg: RecordData | null): Promise<Pick<ReceiptPrint, "qr" | "vs">> {
-  if (r.paymentMethod !== "qr" || r.payStatus !== "awaiting" || !reg) return { qr: null, vs: (r.vs as string) ?? null };
+  if (r.paymentMethod !== "qr" || !reg || toCents(r.amountPaid) <= zero) return { qr: null, vs: (r.vs as string) ?? null };
   const acc = await qrBankAccount(data, reg);
   const vs = (r.vs as string) ?? null;
   if (!acc) return { qr: null, vs };

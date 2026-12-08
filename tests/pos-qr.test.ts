@@ -80,8 +80,8 @@ describe("QR platba v pokladně", () => {
     // 221: +242 z uzávěrky, výpis +442 a úhrada účtenky −242; 261 jen ruční řádek −200
     expect(await bal("221000")).toBe("442.00");
     expect(await bal("261000")).toBe("-200.00");
-    // zaplacená účtenka už QR netiskne
-    expect((await api((a) => receiptPrint(a, P.companyId, String(r.id)))).qr).toBeNull();
+    // zaplacená účtenka QR tiskne dál (opakovaný tisk, NAM26-0015)
+    expect((await api((a) => receiptPrint(a, P.companyId, String(r.id)))).qr).toContain(`X-VS:${rec.vs}`);
     // druhá platba stejné účtenky se nespáruje (už nečeká)
     const st2 = await saveRecord(P, "bank.statement", null, { bankAccountId: bank.id, statementNum: "2", date: "2026-11-21", openingBalance: "-0" }, undefined, client);
     await saveRecord(P, "bank.statementLine", null, { statementId: st2.id, lineNum: 1, date: "2026-11-21", amount: "242", vs: rec.vs }, undefined, client);

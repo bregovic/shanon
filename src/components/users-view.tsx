@@ -9,7 +9,6 @@ import { useRouter } from "next/navigation";
 import {
   Badge,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogBody,
@@ -42,6 +41,7 @@ import { Add24Regular, Delete24Regular, Dismiss24Regular, Edit24Regular } from "
 import { deleteUserAction, saveUserAction, sendUserMailAction, type UserCompanyInput, type UserInput } from "@/app/actions";
 import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
 import { useShortcuts } from "./shortcuts";
+import { toast } from "./toast";
 
 interface User {
   id: string;
@@ -89,6 +89,9 @@ type Labels = Record<
   | "deleteConfirm"
   | "sendInvite"
   | "sendInviteHint"
+  | "inviteConfirm"
+  | "inviteYes"
+  | "inviteNo"
   | "inviteAgain"
   | "resetPassword"
   | "resetConfirm"
@@ -165,19 +168,29 @@ export function UsersView({
       companies: [...edit.companies.filter((x) => x.companyId !== companyId), ...(a ? [a] : [])],
     });
 
-  const save = () =>
+  /** pozvánka e-mailem se vždy potvrzuje dialogem (nový uživatel bez hesla / poslat znovu) */
+  const [confirmInvite, setConfirmInvite] = useState<"new" | "again" | null>(null);
+  const needsInvite = !!edit && !edit.id && !edit.password;
+  const save = () => {
+    if (needsInvite) setConfirmInvite("new");
+    else doSave();
+  };
+  const doSave = () =>
     start(async () => {
       if (!edit) return;
-      const res = await saveUserAction(edit);
+      setConfirmInvite(null);
+      const res = await saveUserAction({ ...edit, sendInvite: !edit.id && !edit.password });
       if (!res.ok) {
         setErrors(res.errors ?? {});
         setMessage(res.message);
         return;
       }
       // nový uživatel s pozvánkou: říct, jestli e-mail odešel
-      if (!edit.id && edit.sendInvite && !edit.password)
-        setInfo(res.data?.mailed ? { intent: "success", text: labels.inviteSent.replace("{email}", edit.email.trim()) } : { intent: "warning", text: res.data?.mailError ?? labels.mailNotConfigured });
-      else setInfo(undefined);
+      if (!edit.id && !edit.password) {
+        const text = res.data?.mailed ? labels.inviteSent.replace("{email}", edit.email.trim()) : (res.data?.mailError ?? labels.mailNotConfigured);
+        setInfo({ intent: res.data?.mailed ? "success" : "warning", text });
+        toast(text, res.data?.mailed ? "success" : "warning");
+      } else setInfo(undefined);
       setEdit(null);
       router.refresh();
     });
@@ -186,9 +199,12 @@ export function UsersView({
     start(async () => {
       if (!edit?.id) return;
       setConfirmReset(false);
+      setConfirmInvite(null);
       const res = await sendUserMailAction(edit.id, kind);
       if (!res.ok) return setMessage(res.message);
-      setInfo(res.data.mailed ? { intent: "success", text: (kind === "invite" ? labels.inviteSent : labels.resetSent).replace("{email}", edit.email) } : { intent: "warning", text: labels.mailNotConfigured });
+      const text = res.data.mailed ? (kind === "invite" ? labels.inviteSent : labels.resetSent).replace("{email}", edit.email) : labels.mailNotConfigured;
+      setInfo({ intent: res.data.mailed ? "success" : "warning", text });
+      toast(text, res.data.mailed ? "success" : "warning");
       setEdit(null);
       router.refresh();
     });
@@ -339,11 +355,9 @@ export function UsersView({
                   </Dropdown>
                 </Field>
                 <Switch label={labels.active} checked={edit.active} onChange={(_, d) => setEdit({ ...edit, active: d.checked })} />
-                {!edit.id && <Checkbox label={labels.sendInvite} checked={!!edit.sendInvite} onChange={(_, d) => setEdit({ ...edit, sendInvite: !!d.checked })} />}
                 <Field
                   label={edit.id ? labels.password : labels.newPassword}
-                  required={!edit.id && !edit.sendInvite}
-                  hint={!edit.id && edit.sendInvite ? labels.sendInviteHint : labels.passwordHelp}
+                  hint={!edit.id ? labels.sendInviteHint : labels.passwordHelp}
                   validationMessage={errors.password}
                 >
                   <Input type="password" autoComplete="new-password" value={edit.password ?? ""} onChange={(_, d) => setEdit({ ...edit, password: d.value })} />
@@ -441,7 +455,7 @@ export function UsersView({
               {edit.id && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {users.find((u) => u.id === edit.id)?.invited && (
-                    <Button disabled={busy} onClick={() => sendMail("invite")}>
+                    <Button disabled={busy} onClick={() => setConfirmInvite("again")}>
                       {labels.inviteAgain}
                     </Button>
                   )}
@@ -461,6 +475,20 @@ export function UsersView({
           </>
         )}
       </Drawer>
+      <Dialog open={!!confirmInvite} onOpenChange={(_, d) => !d.open && setConfirmInvite(null)}>
+        <DialogSurface>
+          <DialogBody>
+            <DialogTitle>{labels.sendInvite}</DialogTitle>
+            <DialogContent>{labels.inviteConfirm.replace("{name}", edit ? `${edit.firstName} ${edit.lastName}`.trim() : "").replace("{email}", edit?.email.trim() ?? "")}</DialogContent>
+            <DialogActions>
+              <Button onClick={() => setConfirmInvite(null)}>{labels.inviteNo}</Button>
+              <Button appearance="primary" disabled={busy} onClick={() => (confirmInvite === "again" ? sendMail("invite") : doSave())}>
+                {labels.inviteYes}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
       <Dialog open={confirmReset} onOpenChange={(_, d) => !d.open && setConfirmReset(false)}>
         <DialogSurface>
           <DialogBody>
