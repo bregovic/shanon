@@ -29,6 +29,7 @@ export const ConnKind = defineEnum({
     { value: "mail", label: "@INT:KindMail" },
     { value: "scale", label: "@INT:KindScale" },
     { value: "isds", label: "@INT:KindIsds" },
+    { value: "crm", label: "@INT:KindCrm" },
   ],
 });
 
@@ -88,6 +89,7 @@ export const Driver = defineEnum({
     { value: "mailTest", label: "@INT:DrvMailTest" },
     { value: "isds", label: "@INT:DrvIsds" },
     { value: "isdsTest", label: "@INT:DrvIsdsTest" },
+    { value: "attio", label: "@INT:DrvAttio" },
   ],
 });
 
@@ -237,6 +239,7 @@ const API = { field: "kind", in: ["api"] };
 const OCR = { field: "kind", in: ["ocr"] };
 const ISDS = { field: "kind", in: ["isds"] };
 const MAIL = { field: "kind", in: ["mail"] };
+const CRM = { field: "kind", in: ["crm"] };
 const SMTP = { field: "driver", in: ["smtp"] };
 const Email = Str("MailAddress", "@INT:FromEmail", 254, EMAIL_PATTERN, "@SYS:InvalidEmail");
 
@@ -294,7 +297,7 @@ export const connection = defineObject({
     autoPrint: { edt: Edts.NoYes, label: "@INT:AutoPrint", visibleWhen: PRINTER },
     // platební terminál SumUp (Cloud API, čtečka Solo)
     merchantCode: { edt: Str("SumupMerchant", "@INT:MerchantCode", 20), visibleWhen: { field: "driver", in: ["sumup", "comgate"] } },
-    apiKey: { edt: Secret("SumupApiKey", "@INT:ApiKey"), secret: true, visibleWhen: { field: "driver", in: ["sumup", "openai", "comgate"] } },
+    apiKey: { edt: Secret("SumupApiKey", "@INT:ApiKey"), secret: true, visibleWhen: { field: "driver", in: ["sumup", "openai", "comgate", "attio"] } },
     // platební brána Comgate: testovací platby, povolené metody (ALL, GOOGLEPAY_REDIRECT + CARD_ALL…), QR na pokladně
     testMode: { edt: Edts.NoYes, label: "@INT:TestMode", visibleWhen: COMGATE },
     payMethods: { edt: Str("ComgateMethods", "@INT:PayMethods", 200), visibleWhen: COMGATE },
@@ -309,6 +312,13 @@ export const connection = defineObject({
     scopes: { edt: Str("ApiScopes", "@INT:Scopes", 400), visibleWhen: API },
     tokenPrefix: { edt: Str("ApiTokenPrefix", "@INT:TokenPrefix", 40), readOnly: true, visibleWhen: API },
     tokenHash: { edt: Str("ApiTokenHash", "@INT:TokenPrefix", 64), readOnly: true },
+    // CRM (Attio): objekt, klíčový atribut (HX App ID), jen záznamy s klíčem, atribut času změny, kurzor posledního stažení
+    crmObject: { edt: Str("CrmObject", "@INT:CrmObject", 60), default: "people", help: "@INT:CrmObjectHelp", visibleWhen: CRM },
+    crmKeyAttr: { edt: Str("CrmKeyAttr", "@INT:CrmKeyAttr", 60), default: "hx_app_id", help: "@INT:CrmKeyAttrHelp", visibleWhen: CRM },
+    crmOnlyWithKey: { edt: Edts.NoYes, label: "@INT:CrmOnlyWithKey", default: true, help: "@INT:CrmOnlyWithKeyHelp", visibleWhen: CRM },
+    crmChangedAttr: { edt: Str("CrmChangedAttr", "@INT:CrmChangedAttr", 60), default: "last_change", help: "@INT:CrmChangedAttrHelp", visibleWhen: CRM },
+    crmCreate: { edt: Edts.NoYes, label: "@INT:CrmCreate", default: true, help: "@INT:CrmCreateHelp", visibleWhen: CRM },
+    crmSyncedAt: { edt: Edts.DateTime, label: "@INT:CrmSyncedAt", help: "@INT:CrmSyncedAtHelp", visibleWhen: CRM },
     // vytěžování dokladů
     model: { edt: Str("OcrModel", "@INT:Model", 60), visibleWhen: OCR },
     dailyLimit: { edt: Edts.Int, label: "@INT:DailyLimit", default: 50, visibleWhen: OCR },
@@ -340,6 +350,7 @@ export const connection = defineObject({
     { label: "@INT:ApiSettings", fields: ["scopes", "tokenPrefix"], visibleWhen: API },
     { label: "@INT:OcrSettings", fields: ["apiKey", "model", "dailyLimit"], visibleWhen: OCR },
     { label: "@INT:IsdsSettings", fields: ["isdsLogin", "isdsPassword"], visibleWhen: ISDS },
+    { label: "@INT:CrmSettings", fields: ["apiKey", "crmObject", "crmKeyAttr", "crmOnlyWithKey", "crmChangedAttr", "crmCreate", "crmSyncedAt"], visibleWhen: CRM },
     { label: "@INT:MailSettings", fields: ["smtpHost", "smtpPort", "smtpSecurity", "smtpUser", "smtpPassword", "fromEmail", "fromName", "replyTo", "bccSelf", "signature"], visibleWhen: MAIL },
     { label: "@INT:State", fields: ["lastCheckAt", "lastResult"] },
   ],
@@ -998,6 +1009,27 @@ export default defineModule({
       KindMail: "Pošta (e-mail)",
       KindScale: "Pokladní váha",
       KindIsds: "Datová schránka",
+      KindCrm: "CRM",
+      DrvAttio: "Attio",
+      CrmSettings: "Nastavení CRM",
+      CrmObject: "Objekt v CRM",
+      CrmObjectHelp: "Odkud se stahuje (u Attia people = lidé).",
+      CrmKeyAttr: "Klíčový atribut",
+      CrmKeyAttrHelp: "Atribut s číslem osoby (u Attia hx_app_id). Uloží se do Klíče v CRM na kartě adresáře.",
+      CrmOnlyWithKey: "Jen záznamy s klíčem",
+      CrmOnlyWithKeyHelp: "Stahovat jen osoby, které mají klíčový atribut vyplněný.",
+      CrmChangedAttr: "Atribut změny",
+      CrmChangedAttrHelp: "Atribut s časem poslední úpravy (u Attia last_change). Podle něj se stahují jen změněné záznamy; prázdné = vždy všechny.",
+      CrmCreate: "Zakládat nové",
+      CrmCreateHelp: "Osobu, která v adresáři není, založit jako odběratele. Vypnuto = jen aktualizovat existující.",
+      CrmSyncedAt: "Změny od",
+      CrmSyncedAtHelp: "Čas, od kterého další stažení bere změny. Nastaví ho každé stažení; vymazání = příště vše.",
+      JobCrmPull: "Stažení kontaktů z CRM",
+      CrmPulled: "Staženo {count}: nové {created}, upravené {updated}, beze změny {same}, přeskočené {skipped}.",
+      CrmNoConnection: "Firma nemá aktivní napojení CRM.",
+      CrmTestOk: "Attio odpovídá (pracovní prostor {workspace}).",
+      CrmFailed: "CRM nedostupné: {reason}",
+      CrmNoKey: "Napojení CRM nemá API klíč.",
       DrvIsds: "Datová schránka (ostrá)",
       DrvIsdsTest: "Datová schránka – veřejný test (czebox)",
       IsdsSettings: "Datová schránka",
@@ -1884,6 +1916,27 @@ export default defineModule({
       KindMail: "Mail (e-mail)",
       KindScale: "Checkout scale",
       KindIsds: "Data box",
+      KindCrm: "CRM",
+      DrvAttio: "Attio",
+      CrmSettings: "CRM settings",
+      CrmObject: "CRM object",
+      CrmObjectHelp: "Where to download from (Attio: people).",
+      CrmKeyAttr: "Key attribute",
+      CrmKeyAttrHelp: "Attribute with the person number (Attio: hx_app_id). Stored as CRM key on the address book record.",
+      CrmOnlyWithKey: "Only records with key",
+      CrmOnlyWithKeyHelp: "Download only people with the key attribute filled in.",
+      CrmChangedAttr: "Change attribute",
+      CrmChangedAttrHelp: "Attribute with the time of the last edit (Attio: last_change). Only changed records are downloaded; empty = always all.",
+      CrmCreate: "Create new",
+      CrmCreateHelp: "Create a person missing in the address book as a customer. Off = only update existing ones.",
+      CrmSyncedAt: "Changes since",
+      CrmSyncedAtHelp: "Time from which the next download takes changes. Every download sets it; clear it to get everything next time.",
+      JobCrmPull: "CRM contacts download",
+      CrmPulled: "Downloaded {count}: new {created}, updated {updated}, unchanged {same}, skipped {skipped}.",
+      CrmNoConnection: "The company has no active CRM connection.",
+      CrmTestOk: "Attio responds (workspace {workspace}).",
+      CrmFailed: "CRM unavailable: {reason}",
+      CrmNoKey: "The CRM connection has no API key.",
       DrvIsds: "Data box (live)",
       DrvIsdsTest: "Data box – public test (czebox)",
       IsdsSettings: "Data box",

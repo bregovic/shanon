@@ -9,6 +9,7 @@ import { isdsOwnBox } from "./isds";
 import { DRIVERS } from "./driver-kinds";
 import { checkDocument, docOriginator, listDocumentFull, TARGETS, createDocPartner } from "./documents";
 import { testOpenAi } from "./ocr";
+import { attioWorkspace } from "./attio";
 import { randomUUID } from "node:crypto";
 import {
   UserError,
@@ -753,6 +754,22 @@ export const intHandlers: Record<string, ObjectHandlers> = {
           return setCheck(ctx.data, conn, ctx.t("@INT:TestOk"));
         // váha visí na sériovém portu počítače pokladny — zkouší se v prohlížeči (Zkouška váhy s tímto napojením)
         if (conn.kind === "scale") return { href: `/int/scale-test?conn=${conn.id}` };
+        // CRM: ověření klíče (název pracovního prostoru)
+        if (conn.kind === "crm") {
+          const token = revealSecret(conn.apiKey);
+          if (!token) throw new UserError("@INT:CrmNoKey");
+          try {
+            const workspace = await attioWorkspace(token);
+            const msg = ctx.t("@INT:CrmTestOk", { workspace });
+            await writeLog(ctx.data, conn, "crm.test", "ok", { message: msg });
+            return setCheck(ctx.data, conn, msg);
+          } catch (e) {
+            const msg = e instanceof UserError ? ctx.t(e.label, e.params) : String(e);
+            await writeLog(ctx.data, conn, "crm.test", "error", { message: msg });
+            await setCheck(ctx.data, conn, msg);
+            throw e;
+          }
+        }
         // datová schránka: ověření přihlášení (bez odeslání zprávy)
         if (conn.kind === "isds") {
           try {
@@ -875,6 +892,8 @@ export const intHandlers: Record<string, ObjectHandlers> = {
 export const intJobs: JobDef[] = [
   // vytěžení nových dokladů (síť → mimo transakci, src/server/doc-import.ts)
   { id: "int.processDocuments", label: "@INT:JobDocuments", outside: true, default: { recurrence: "minutes", every: 15 }, run: async () => undefined },
+  // stažení kontaktů z CRM (Attio) do adresáře — jen firmám s napojením CRM (`src/server/crm-pull.ts`); výchozí vypnutá, zapíná se ve firmě
+  { id: "int.crmPull", label: "@INT:JobCrmPull", outside: true, default: { recurrence: "days", every: 1, at: "05:30", active: false }, run: async () => undefined },
   {
     id: "int.eetResend",
     label: "@INT:JobEetResend",

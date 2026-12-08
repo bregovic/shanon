@@ -13,4 +13,5 @@ export const DRIVERS: Record<string, string[]> = {
   scale: ["scaleSerial", "scaleSim"],
   api: ["rest"],
   service: ["ares", "cnb", "ecb", "vies", "dphreg"],
+  crm: ["attio"],
 };
