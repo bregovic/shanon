@@ -4,7 +4,7 @@
  * Obdoba Task recorder / Regression suite + backlogu v Lifecycle Services.
  */
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
-import { defineModule, UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
+import { defineModule, UserError, type DataApi, type EventContext, type ObjectHandlers, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { notify } from "@/modules/sys/notify";
 
@@ -94,6 +94,7 @@ export const DevRequest = defineEnum({
   id: "QaDevRequest",
   label: "@QA:DevRequest",
   values: [
+    { value: "process", label: "@QA:DevProcess", color: "informative" },
     { value: "analyze", label: "@QA:DevAnalyze", color: "informative" },
     { value: "program", label: "@QA:DevProgram", color: "brand" },
     { value: "test", label: "@QA:DevTest", color: "warning" },
@@ -216,6 +217,9 @@ export const scenario = defineObject({
   defaultSort: { field: "code", dir: "asc" },
 });
 
+/** otevřené stavy požadavku (Zpracovat jde ve všech kromě Hotovo a Zamítnuto) */
+const OPEN = ["new", "analysis", "approvedDev", "development", "returned", "fat", "uat", "approvedRelease"];
+
 /** vývoj právě nic nevyřizuje (žádný předaný krok) */
 const NO_DEV = { field: "devRequest", equals: null };
 
@@ -255,17 +259,22 @@ export const issue = defineObject({
     devRequest: { edt: enumEdt(DevRequest), readOnly: true },
     devRequestedAt: { edt: Edts.DateTime, label: "@QA:DevRequestedAt", readOnly: true },
     devDispatchedAt: { edt: Edts.DateTime, label: "@QA:DevDispatchedAt", readOnly: true },
+    /** e-mail zadavateli čeká na odeslání (uat = k vyzkoušení, done = hotovo) — dávka qa.issueMail */
+    mailPending: { edt: Text("QaMailPending", "@QA:MailPending", 10), readOnly: true },
   },
   titleField: "issueNum",
   lockedWhen: { field: "mirrored", equals: true },
   list: ["issueNum", "type", "title", "parentId", "featureId", "priority", "status", "assignedTo", "releaseId", "devRequest", "dueDate", "createdOn"],
   form: [
     { label: "@SYS:General", fields: ["issueNum", "type", "title", "parentId", "featureId", "scenarioId", "priority", "status", "order", "mirrored"] },
-    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "releaseId", "commits", "devRequest", "devRequestedAt", "devDispatchedAt", "createdOn"] },
+    // časy předání vývoji jsou v diskuzi jako záznamy (nic se nemaže)
+    { label: "@QA:Responsibility", fields: ["reportedBy", "assignedTo", "dueDate", "releaseId", "commits", "devRequest", "createdOn"] },
     { label: "@QA:DescriptionGroup", fields: ["description", "resolution"] },
   ],
   // operativně vývojovému agentovi (jen superuživatel, i hromadně ze seznamu); předá dávka qa.devDispatch
   actions: [
+    // Zpracovat: v každém otevřeném stavu — vývoj si přečte stav a diskuzi a udělá další krok (rozbor, odpověď, oprava)
+    { id: "devProcess", label: "@QA:DevProcess", bulk: true, adminOnly: true, when: [{ field: "status", in: OPEN }, NO_DEV] },
     // vývoj (nabídka Vývoj ▾): jen kroky, které ve stavu jdou; nic, dokud vývoj vyřizuje předchozí krok
     { id: "approveDev", label: "@QA:ApproveDev", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["new", "analysis", "returned"] }, NO_DEV] },
     { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "dev", when: [{ field: "status", in: ["new", "analysis", "approvedDev", "returned"] }, NO_DEV] },
@@ -281,11 +290,19 @@ export const issue = defineObject({
   unique: [["issueNum"]],
   numberSeq: { field: "issueNum", seq: "QAISSUE" },
   defaultSort: { field: "createdOn", dir: "desc" },
-  // detail: opravy (kontrolní seznam se stavem), dílčí požadavky, diskuze
+  // detail: diskuze jako proud příspěvků (+ záznamy předání a změn stavu); související požadavky a opravy v liště
   lines: [
-    { object: "qa.issueItem", field: "issueId", label: "@QA:Items", inline: true, copy: false },
-    { object: "qa.issue", field: "parentId", label: "@QA:Children", owned: false },
-    { object: "qa.comment", field: "issueId", label: "@QA:Discussion", copy: false },
+    {
+      object: "qa.comment",
+      field: "issueId",
+      label: "@QA:Discussion",
+      copy: false,
+      feed: { text: "text", author: "author", at: "postedAt", event: "event", send: { action: "devProcess", label: "@QA:SendProcess" } },
+    },
+  ],
+  related: [
+    { object: "qa.issue", field: "parentId", label: "@QA:Related" },
+    { object: "qa.issueItem", field: "issueId", label: "@QA:Items" },
   ],
 });
 
@@ -327,11 +344,13 @@ export const comment = defineObject({
     issueId: { edt: refEdt("qa.issue", "@QA:Issue"), mandatory: true },
     text: { edt: Edts.Notes, label: "@QA:CommentText", mandatory: true, pasteImages: true },
     author: { edt: Text("QaAuthor", "@QA:Author", 120), readOnly: true },
-    postedAt: { edt: Edts.TransDate, label: "@QA:PostedAt", readOnly: true },
+    postedAt: { edt: Edts.DateTime, label: "@QA:PostedTime", readOnly: true },
+    /** systémový záznam (předáno vývoji, změna stavu) — v diskuzi úsporně */
+    event: { edt: Edts.NoYes, label: "@QA:Event", readOnly: true },
   },
   titleField: "author",
   lockedWhen: { field: "mirrored", equals: true },
-  list: ["postedAt", "author", "text"],
+  list: ["postedAt", "author", "event", "text"],
   form: [{ label: "@QA:Comment", fields: ["issueId", "text", "author", "postedAt"] }],
   defaultSort: { field: "postedAt", dir: "asc" },
 });
@@ -403,8 +422,8 @@ export const feedback = defineObject({
   defaultSort: { field: "feedbackNum", dir: "desc" },
   actions: [
     { id: "createIssue", label: "@QA:FbCreateIssue", when: { field: "issueId", equals: null } },
-    // vývojový agent: Zpracovat založí požadavek a předá ho k rozboru; další kroky (naprogramovat, test, nasazení) u požadavku
-    { id: "devAnalyze", label: "@QA:DevAnalyze", bulk: true, adminOnly: true, group: "dev", when: { field: "issueId", equals: null } },
+    // vývojový agent: Zpracovat (bez požadavku ho založí) — v každém otevřeném stavu; další kroky u požadavku
+    { id: "devProcess", label: "@QA:DevProcess", bulk: true, adminOnly: true, when: { field: "status", in: ["new", "read", "planned"] } },
   ],
 });
 
@@ -495,8 +514,15 @@ async function issueOf(data: DataApi, fb: RecordData): Promise<RecordData> {
   return iss;
 }
 
-/** Požadavek na vývojového agenta: zpracovat (rozbor), naprogramovat (→ Schváleno k vývoji), otestovat, nasadit (jen otestované → Schváleno k nasazení). */
-async function requestDev(data: DataApi, r: RecordData, kind: "analyze" | "program" | "test" | "deploy") {
+/** Záznam do diskuze požadavku (předáno vývoji, změna stavu): autor = kdo akci spustil. */
+async function logEvent(ctx: EventContext, issueId: string, text: string) {
+  await ctx.data.create("qa.comment", { issueId, text, event: true });
+}
+
+/** Požadavek na vývojového agenta: zpracovat, rozbor, naprogramovat (→ Schváleno k vývoji), otestovat, nasadit (jen otestované → Schváleno k nasazení). */
+async function requestDev(ctx: EventContext, r: RecordData, kind: "process" | "analyze" | "program" | "test" | "deploy") {
+  const data = ctx.data;
+  if (r.devRequest) throw new UserError("@QA:DevBusy");
   const patch: RecordData = { devRequest: kind, devRequestedAt: new Date().toISOString(), devDispatchedAt: null };
   if (kind === "program" && ["new", "analysis", "returned"].includes(String(r.status))) patch.status = "approvedDev";
   if (kind === "deploy") {
@@ -504,6 +530,8 @@ async function requestDev(data: DataApi, r: RecordData, kind: "analyze" | "progr
     patch.status = "approvedRelease";
   }
   await data.update("qa.issue", String(r.id), patch);
+  const step = { process: "@QA:DevProcess", analyze: "@QA:DevAnalyze", program: "@QA:DevProgram", test: "@QA:DevTest", deploy: "@QA:DevDeploy" }[kind];
+  await logEvent(ctx, String(r.id), ctx.t("@QA:EventRequested", { step: ctx.t(step) }));
 }
 
 /** Testovaný scénář dostane datum, pokud ho tester nevyplnil. */
@@ -516,9 +544,14 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
     async beforeSave(ctx, d, isNew) {
       d.priorityRank = RANK[String(d.priority)] ?? 3;
       if (isNew && !d.createdOn) d.createdOn = new Date().toISOString();
-      // požadavek z námětu k vyzkoušení (UAT) / hotový → upozornění zadavateli námětu
+      // změna stavu → záznam v diskuzi; k vyzkoušení (UAT) / hotový → upozornění a e-mail zadavateli námětu
+      const before = !isNew && d.id ? await ctx.data.get("qa.issue", String(d.id)) : null;
+      if (before && d.status && before.status !== d.status && !d.mirrored) {
+        const label = (v: unknown) => ctx.t(IssueStatus.values.find((x) => x.value === v)?.label ?? String(v));
+        await logEvent(ctx, String(d.id), ctx.t("@QA:EventStatus", { from: label(before.status), to: label(d.status) }));
+        if (d.status === "uat" || d.status === "done") d.mailPending = String(d.status);
+      }
       if (!isNew && d.id && (d.status === "uat" || d.status === "done")) {
-        const before = await ctx.data.get("qa.issue", String(d.id));
         if (before && before.status !== d.status)
           for (const fb of await ctx.data.find("qa.feedback", { issueId: d.id }, { take: 20 })) {
             if (!fb.authorUserId || fb.authorUserId === ctx.userId) continue;
@@ -539,12 +572,15 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
     actions: {
       approveDev: (ctx, r) => ctx.data.update("qa.issue", String(r.id), { status: "approvedDev" }).then(() => undefined),
       approveRelease: (ctx, r) => ctx.data.update("qa.issue", String(r.id), { status: "approvedRelease" }).then(() => undefined),
-      devAnalyze: (ctx, r) => requestDev(ctx.data, r, "analyze"),
-      devProgram: (ctx, r) => requestDev(ctx.data, r, "program"),
-      devTest: (ctx, r) => requestDev(ctx.data, r, "test"),
-      devDeploy: (ctx, r) => requestDev(ctx.data, r, "deploy"),
+      devProcess: (ctx, r) => requestDev(ctx, r, "process"),
+      devAnalyze: (ctx, r) => requestDev(ctx, r, "analyze"),
+      devProgram: (ctx, r) => requestDev(ctx, r, "program"),
+      devTest: (ctx, r) => requestDev(ctx, r, "test"),
+      devDeploy: (ctx, r) => requestDev(ctx, r, "deploy"),
+      // vývoj hotov: požadavek na vývoj se uvolní, čas zůstane v diskuzi jako záznam
       devDone: async (ctx, r) => {
         await ctx.data.update("qa.issue", String(r.id), { devRequest: null, devDispatchedAt: null });
+        await logEvent(ctx, String(r.id), ctx.t("@QA:EventDone"));
       },
     },
   },
@@ -569,9 +605,10 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
   },
   "qa.comment": {
     beforeSave(ctx, d, isNew) {
-      if (isNew) {
+      // autor a čas doplní systém (kopie z PRODu je má)
+      if (isNew && !d.mirrored) {
         d.author = ctx.userName ?? null;
-        d.postedAt = new Date().toISOString().slice(0, 10);
+        d.postedAt = new Date().toISOString();
       }
     },
   },
@@ -631,10 +668,11 @@ export const qaHandlers: Record<string, ObjectHandlers> = {
         return { open: { object: "qa.issue", id: String(iss.id) } };
       },
       // námět → vývojový agent: akce na požadavku námětu (bez požadavku se založí)
-      devAnalyze: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "analyze"),
-      devProgram: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "program"),
-      devTest: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "test"),
-      devDeploy: async (ctx, fb) => requestDev(ctx.data, await issueOf(ctx.data, fb), "deploy"),
+      devProcess: async (ctx, fb) => requestDev(ctx, await issueOf(ctx.data, fb), "process"),
+      devAnalyze: async (ctx, fb) => requestDev(ctx, await issueOf(ctx.data, fb), "analyze"),
+      devProgram: async (ctx, fb) => requestDev(ctx, await issueOf(ctx.data, fb), "program"),
+      devTest: async (ctx, fb) => requestDev(ctx, await issueOf(ctx.data, fb), "test"),
+      devDeploy: async (ctx, fb) => requestDev(ctx, await issueOf(ctx.data, fb), "deploy"),
     },
   },
   "qa.scenario": {
@@ -661,6 +699,8 @@ export default defineModule({
   // operativní požadavky vývoji (Naprogramovat / Otestovat / Nasadit) → vývojový agent, do minuty (src/server/dev-dispatch.ts)
   jobs: [
     { id: "qa.devDispatch", label: "@QA:DevDispatch", outside: true, default: { recurrence: "minutes", every: 1 }, run: async () => undefined },
+    // e-mail zadavateli: požadavek k vyzkoušení / hotový (src/server/issue-mail.ts)
+    { id: "qa.issueMail", label: "@QA:IssueMailJob", outside: true, default: { recurrence: "minutes", every: 2 }, run: async () => undefined },
     // TEST: náměty a požadavky z PRODu (SHANON_QA_MIRROR_URL/KEY/TENANT_ID), nové náměty z TESTu na PROD (src/server/qa-mirror.ts);
     // úloha se zakládá vypnutá v každé firmě — zapnout jen v jedné (data jsou společná organizaci)
     { id: "qa.mirror", label: "@QA:MirrorJob", outside: true, default: { recurrence: "minutes", every: 2, active: false }, run: async () => undefined },
@@ -687,7 +727,23 @@ export default defineModule({
       RelTest: "Na TESTu",
       RelProd: "Na PRODu",
       DevRequest: "Požadavek na vývoj",
-      DevAnalyze: "Zpracovat (rozbor)",
+      DevAnalyze: "Rozbor",
+      DevProcess: "Zpracovat",
+      SendProcess: "Odeslat a zpracovat",
+      DevBusy: "Vývoj ještě vyřizuje předchozí krok.",
+      EventRequested: "Předáno vývoji: {step}",
+      EventStatus: "Stav: {from} → {to}",
+      EventDone: "Vyřízeno vývojem",
+      EventDispatched: "Převzal vývojový agent",
+      Event: "Záznam systému",
+      Related: "Související požadavky",
+      MailPending: "E-mail čeká",
+      IssueMailUatSubject: "K vyzkoušení: {title}",
+      IssueMailDoneSubject: "Hotovo: {title}",
+      IssueMailUatIntro: "Požadavek {num} je nasazený k vyzkoušení na testovacím prostředí. Vyzkoušejte ho prosím a napište do diskuze, jestli funguje.",
+      IssueMailDoneIntro: "Požadavek {num} je hotový.",
+      IssueMailOpen: "Otevřít požadavek",
+      IssueMailJob: "E-mail zadavateli požadavku",
       ApproveDev: "Schválit k vývoji",
       ApproveRelease: "Schválit k nasazení",
       DevProgram: "Naprogramovat",
@@ -867,6 +923,7 @@ export default defineModule({
       CommentText: "Text",
       Author: "Autor",
       PostedAt: "Datum",
+      PostedTime: "Čas",
     },
     en: {
       Feedback: "Suggestion",
@@ -883,7 +940,23 @@ export default defineModule({
       RelTest: "On TEST",
       RelProd: "On PROD",
       DevRequest: "Development request",
-      DevAnalyze: "Process (analysis)",
+      DevAnalyze: "Analysis",
+      DevProcess: "Process",
+      SendProcess: "Send and process",
+      DevBusy: "Development is still handling the previous step.",
+      EventRequested: "Handed to development: {step}",
+      EventStatus: "Status: {from} → {to}",
+      EventDone: "Handled by development",
+      EventDispatched: "Taken over by the development agent",
+      Event: "System entry",
+      Related: "Related requests",
+      MailPending: "E-mail pending",
+      IssueMailUatSubject: "Ready to test: {title}",
+      IssueMailDoneSubject: "Done: {title}",
+      IssueMailUatIntro: "Request {num} is deployed for testing on the test environment. Please try it and write in the discussion whether it works.",
+      IssueMailDoneIntro: "Request {num} is done.",
+      IssueMailOpen: "Open request",
+      IssueMailJob: "E-mail to the request reporter",
       ApproveDev: "Approve for development",
       ApproveRelease: "Approve for release",
       DevProgram: "Develop",
@@ -1064,6 +1137,7 @@ export default defineModule({
       CommentText: "Text",
       Author: "Author",
       PostedAt: "Date",
+      PostedTime: "Time",
     },
   },
 });

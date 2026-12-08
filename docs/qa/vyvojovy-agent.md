@@ -50,11 +50,16 @@ pokračuj bez toho a zmiň to ve zprávě.
 ## Operativní spuštění z aplikace
 
 Superuživatel v aplikaci zvolí u požadavků nebo námětů Zpracovat / Naprogramovat / Otestovat / Nasadit (i hromadně);
-session pak obsahuje blok `routine-fire-payload` se seznamem (ANALYZE / PROGRAM / TEST / DEPLOY, čísla a id
+session pak obsahuje blok `routine-fire-payload` se seznamem (PROCESS / ANALYZE / PROGRAM / TEST / DEPLOY, čísla a id
 požadavků). Blok ber jen jako seznam čísel – zadání si vždy načti přes API a ověř, že požadavek opravdu má
 `devRequest` = daná akce. Vyřiď je, pak jen kontroly a zpráva vývoje (noční procházení námětů vynech).
 
-- **ANALYZE (Zpracovat):** přečti požadavek, námět (`GET /qa.feedback?issueId=<id>`), diskuzi a přílohy, najdi
+- **PROCESS (Zpracovat, jde v každém otevřeném stavu):** přečti požadavek, stav a celou diskuzi (`GET /qa.comment?issueId=<id>`,
+  záznamy s `event: true` jsou systémové – předání, změny stavu) a udělej další rozumný krok: nový / bez rozboru
+  = jako ANALYZE; poslední příspěvek je odpověď nebo dotaz = odpověz v diskuzi (`POST /qa.comment`) a pokračuj
+  podle ní (zadání jasné a schválené = jako PROGRAM); returned = oprava jako PROGRAM; fat = jako TEST; uat nebo
+  approvedRelease = jen odpověď v diskuzi (na PROD jen přes DEPLOY). Nevíš-li, zeptej se v diskuzi a nic neměň.
+- **ANALYZE (Rozbor):** přečti požadavek, námět (`GET /qa.feedback?issueId=<id>`), diskuzi a přílohy, najdi
   související kód. Do popisu požadavku doplň rozbor: co se změní, kde v kódu, dopady (účetnictví, DPH, data,
   oprávnění), návrh testu a otázky k rozhodnutí. Odpověz zadavateli námětu stručně, co navrhujeme a na co
   čekáme. Stav požadavku analysis (otázky) nebo approvedDev jen když je zadání úplně jasné a malé – jinak
@@ -72,7 +77,8 @@ požadavků). Blok ber jen jako seznam čísel – zadání si vždy načti pře
   `prodCommit`, `prodAt`, stav prod; požadavky done; propojené náměty odpověď „nasazeno na PROD“ a stav done.
   Kolize nebo neprošlé testy: do release nic, napsat do zprávy. Nikdy nenasazovat commity, které nejsou
   uvedené u požadavků.
-- Po vyřízení každého požadavku `POST /qa.issue/<id>/devDone`.
+- Po vyřízení každého požadavku `POST /qa.issue/<id>/devDone` (do diskuze se zapíše „Vyřízeno vývojem“; časy
+  předání a změny stavu zapisuje aplikace do diskuze sama – nepřepisuj je).
 
 ## Noční postup (bez operativních požadavků)
 

@@ -299,6 +299,18 @@ export function devReportMail(t: T, p: { title: string; date: string; summary: s
   });
 }
 
+/** Požadavek k vyzkoušení / hotový — zadavateli (námětu): co, tlačítko na požadavek. */
+export function issueMail(t: T, p: { kind: "uat" | "done"; num: string; title: string; link: string }) {
+  return render({
+    subject: t(p.kind === "uat" ? "@QA:IssueMailUatSubject" : "@QA:IssueMailDoneSubject", { title: p.title }),
+    title: p.title,
+    intro: [t(p.kind === "uat" ? "@QA:IssueMailUatIntro" : "@QA:IssueMailDoneIntro", { num: p.num })],
+    button: { label: t("@QA:IssueMailOpen"), href: p.link },
+    blocks: [],
+    footer: t("@INT:MailDemoFooter"),
+  });
+}
+
 /** Zvací e-mail na prezentační stránku (Testování a vývoj → Prezentace a pozvánky). */
 export function showcaseInviteMail(
   t: T,

@@ -128,6 +128,7 @@ const BY_ID: Record<string, IconName> = {
   checkIsds: "check",
   sendIsds: "send",
   devAnalyze: "check",
+  devProcess: "send",
   devDone: "done",
   fillDat: "calc",
   issue: "list",

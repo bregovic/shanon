@@ -591,7 +591,11 @@ describe("diskuze u požadavků", () => {
     const iss = await saveRecord(Q, "qa.issue", null, { title: "Kasa: kategorie", status: "development" }, undefined, client);
     expect(iss.assignedTo).toBe("Claude (vývoj)");
     const c = await saveRecord({ ...Q, userName: "Václav" }, "qa.comment", null, { issueId: iss.id, text: "Na tabletu je tlačítko moc malé." }, undefined, client);
-    expect([c.author, c.postedAt]).toEqual(["Václav", new Date().toISOString().slice(0, 10)]);
+    expect([c.author, new Date(String(c.postedAt)).toISOString().slice(0, 10)]).toEqual(["Václav", new Date().toISOString().slice(0, 10)]);
+    // změna stavu = záznam systému v diskuzi
+    await saveRecord({ ...Q, userName: "Václav" }, "qa.issue", String(iss.id), { status: "fat" }, undefined, client);
+    const events = (await listRecords(Q, "qa.comment", { filter: { issueId: iss.id, event: true } }, client)).rows;
+    expect(events.map((e) => e.text)).toEqual(["Stav: Vývoj → FAT"]);
   });
 });
 

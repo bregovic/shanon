@@ -21,4 +21,12 @@ describe("podmínka akce", () => {
     expect(allowed({ status: "approvedRelease" })).toEqual(["devDeploy"]);
     expect(allowed({ status: "uat", devRequest: "test" })).toEqual([]);
   });
+
+  it("Zpracovat: v každém otevřeném stavu, ne u hotového / zamítnutého ani během vyřizování", () => {
+    const process = issue.actions!.find((a) => a.id === "devProcess")!;
+    for (const status of ["new", "analysis", "approvedDev", "development", "returned", "fat", "uat", "approvedRelease"]) expect(actionAllowed(process.when, { status })).toBe(true);
+    expect(actionAllowed(process.when, { status: "done" })).toBe(false);
+    expect(actionAllowed(process.when, { status: "rejected" })).toBe(false);
+    expect(actionAllowed(process.when, { status: "new", devRequest: "process" })).toBe(false);
+  });
 });

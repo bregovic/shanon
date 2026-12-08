@@ -9,7 +9,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "./db";
 import { inTenant, type Ctx } from "./data";
 
-const KINDS = ["analyze", "program", "test", "deploy"] as const;
+const KINDS = ["process", "analyze", "program", "test", "deploy"] as const;
 
 export function devAgentConfigured(tenantId: string): boolean {
   return !!process.env.SHANON_DEV_FIRE_URL && !!process.env.SHANON_DEV_FIRE_TOKEN && process.env.SHANON_DEV_TENANT_ID === tenantId;
@@ -57,7 +57,7 @@ export async function dispatchDevRequests(ctx: Ctx, client: PrismaClient = prism
       ctx,
       async (s) => {
         const api = s.sys().api();
-        for (const r of claimed) await api.create("qa.comment", { issueId: r.id, text: `Předáno vývoji (${String(r.devRequest)}): ${url}`.trim() });
+        for (const r of claimed) await api.create("qa.comment", { issueId: r.id, event: true, text: `${s.sys().eventCtx("qa.comment").t("@QA:EventDispatched")} ${url}`.trim() });
       },
       client,
     );

@@ -146,6 +146,14 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
               // hromadné akce nad vybranými řádky (deník z vybraných řádků výpisu…)
               bulkActions: can(s.ctx.perms, ld.id, "write") ? (ld.actions ?? []).filter((a) => a.bulk && !a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label), icon: a.icon })) : [],
               sortField: ld.defaultSort?.field,
+              feed: l.feed
+                ? {
+                    ...l.feed,
+                    parentObject: def.id,
+                    send: l.feed.send ? { action: l.feed.send.action, label: t(l.feed.send.label) } : undefined,
+                    labels: { send: t("@SYS:FeedSend"), placeholder: t("@SYS:FeedPlaceholder"), empty: t("@SYS:FeedEmpty"), imageTip: t("@SYS:PasteImageTip") },
+                  }
+                : undefined,
               editable: (l.owned !== false || (!!l.via && !!key)) && !ld.systemOnly && !locked && can(s.ctx.perms, ld.id, "write"),
               deletable: !!l.deletable && can(s.ctx.perms, ld.id, "delete"),
               settle: l.settle ? { menu: t("@GL:SettleFunctions"), settle: t("@GL:SettleOpen"), clear: t("@GL:SettleClear") } : undefined,

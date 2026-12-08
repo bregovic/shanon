@@ -1146,7 +1146,10 @@ export async function pasteImageAction(form: FormData): Promise<ActionResult<str
     const id = String(form.get("id"));
     const field = String(form.get("field"));
     const def = registry.objects.get(objectId);
-    if (!def?.fields[field]?.pasteImages) throw new UserError("@SYS:NoAccess");
+    // nový příspěvek diskuze (`lines[].feed`): snímek patří záznamu, pod kterým se diskutuje
+    const line = form.get("line") ? String(form.get("line")) : null;
+    const feedOk = !!line && !!def?.lines?.some((l) => l.object === line && l.feed?.text === field && registry.objects.get(line)?.fields[field]?.pasteImages);
+    if (!def?.fields[field]?.pasteImages && !feedOk) throw new UserError("@SYS:NoAccess");
     const file = form.get("file");
     if (!(file instanceof File) || !file.size) throw new UserError("@SYS:Required");
     const data = Buffer.from(await file.arrayBuffer());

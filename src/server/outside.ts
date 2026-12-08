@@ -40,6 +40,7 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
 const JOBS: Record<string, () => Promise<(ctx: Ctx, client?: PrismaClient) => Promise<string>>> = {
   "int.processDocuments": async () => (await import("./doc-import")).processPendingDocuments,
   "qa.devDispatch": async () => (await import("./dev-dispatch")).dispatchDevRequests,
+  "qa.issueMail": async () => (await import("./issue-mail")).sendIssueMails,
   "qa.mirror": async () => (await import("./qa-mirror")).mirrorQa,
   "int.crmPull": async () => (await import("./crm-pull")).pullCrmContacts,
 };

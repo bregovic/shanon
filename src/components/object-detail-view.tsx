@@ -64,6 +64,7 @@ import { useShortcuts } from "./shortcuts";
 import { goBack } from "@/lib/nav-back";
 import { triggersPreview, usePreview } from "./use-preview";
 import { SmartGrid } from "./smart-grid";
+import { Feed, type FeedSpec } from "./feed";
 
 type Row = Record<string, unknown>;
 
@@ -95,6 +96,8 @@ export interface LineSpec {
   /** hromadné akce nad vybranými řádky */
   bulkActions?: { id: string; label: string; icon?: ActionIconName }[];
   sortField?: string;
+  /** diskuze jako proud příspěvků (`lines[].feed`) */
+  feed?: FeedSpec;
   initial: { rows: Row[]; total: number; totals?: Record<string, string> };
 }
 
@@ -206,7 +209,12 @@ function SettleButton({ label, lineId, lang, onSaved }: { label: { menu: string;
   );
 }
 
-function Lines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels }) {
+function Lines({ spec, parentId, lang, labels, parentActions }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels; parentActions?: ObjectDetailProps["actions"] }) {
+  if (spec.feed) return <Feed spec={spec.feed} lineObject={spec.objectId} lineField={spec.field} label={spec.label} parentId={parentId} rows={spec.initial.rows} editable={spec.editable} lang={lang} sendEnabled={!!spec.feed.send && !!parentActions?.some((a) => a.id === spec.feed!.send!.action && !a.disabled)} />;
+  return <GridLines spec={spec} parentId={parentId} lang={lang} labels={labels} />;
+}
+
+function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels }) {
   const s = useStyles();
   const [selected, setSelected] = useState<Row[]>([]);
   const [confirmLines, setConfirmLines] = useState(false);
@@ -787,7 +795,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
         {!p.id && p.autoCreate && p.newLinesHint && <Text style={{ color: tokens.colorNeutralForeground3 }}>{p.newLinesHint}</Text>}
         {p.id &&
           p.lines.map((l) => (
-            <Lines key={`${l.objectId}:${l.field}:${linesKey}`} spec={l} parentId={l.parentKey ?? p.id!} lang={p.lang} labels={p.labels} />
+            <Lines key={`${l.objectId}:${l.field}:${linesKey}`} spec={l} parentId={l.parentKey ?? p.id!} lang={p.lang} labels={p.labels} parentActions={p.actions} />
           ))}
       </PageContent>
 

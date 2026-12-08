@@ -7332,6 +7332,7 @@ model QaIssue {
   devRequest      String?   @map("dev_request") @db.VarChar(40)
   devRequestedAt  DateTime? @map("dev_requested_at")
   devDispatchedAt DateTime? @map("dev_dispatched_at")
+  mailPending     String?   @map("mail_pending") @db.VarChar(10)
   ext             Json      @default("{}")
   version         Int       @default(1)
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -7393,7 +7394,8 @@ model QaComment {
   issueId   String    @map("issue_id") @db.Uuid
   text      String
   author    String?   @db.VarChar(120)
-  postedAt  DateTime? @map("posted_at") @db.Date
+  postedAt  DateTime? @map("posted_at")
+  event     Boolean   @default(false)
   ext       Json      @default("{}")
   version   Int       @default(1)
   createdAt DateTime  @default(now()) @map("created_at")

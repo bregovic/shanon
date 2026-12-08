@@ -242,6 +242,12 @@ export interface ObjectDef {
      * `account` / `offsetAccount` = pole účtu (relevantní dimenze), `offsetType` = je-li protiúčet
      */
     dims?: { main: string; offset: string; account: string; offsetAccount: string; offsetType?: string };
+    /**
+     * diskuze (jako v DevOps): řádky jako proud příspěvků — autor, čas, text se snímky; nový příspěvek ve velkém poli.
+     * `event` = pole příznaku systémového záznamu (předání, změna stavu) — zobrazí se úsporně;
+     * `send` = druhé tlačítko „Odeslat a …“: po uložení příspěvku spustí akci záznamu (Zpracovat)
+     */
+    feed?: { text: string; author: string; at: string; event?: string; send?: { action: string; label: LabelRef } };
   }[];
   /**
    * související doklady (faktury a zálohy objednávky): tlačítko v horní liště
