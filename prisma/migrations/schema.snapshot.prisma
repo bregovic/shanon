@@ -370,6 +370,7 @@ model SysCompany {
   sysNotification_company          SysNotification[]          @relation("SysNotification_company")
   sysNotificationRead_company      SysNotificationRead[]      @relation("SysNotificationRead_company")
   sysLastValue_company             SysLastValue[]             @relation("SysLastValue_company")
+  sysMailLog_mailCompany           SysMailLog[]               @relation("SysMailLog_mailCompany")
   prtTemplate_company              PrtTemplate[]              @relation("PrtTemplate_company")
   prtParameters_company            PrtParameters[]            @relation("PrtParameters_company")
   orgEntity_company                OrgEntity[]                @relation("OrgEntity_company")
@@ -979,6 +980,41 @@ model SysDataPolicy {
   @@unique([tenantId, objectId])
   @@index([tenantId])
   @@map("sys_data_policy")
+}
+
+/// sys.mailLog — generováno z definice objektu
+model SysMailLog {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  sentAt        DateTime? @map("sent_at")
+  mailCompanyId String?   @map("mail_company_id") @db.Uuid
+  channel       String?   @db.VarChar(40)
+  kind          String?   @db.VarChar(40)
+  mailTo        String?   @map("mail_to") @db.VarChar(500)
+  actualTo      String?   @map("actual_to") @db.VarChar(500)
+  subject       String?   @db.VarChar(250)
+  status        String?   @db.VarChar(40)
+  error         String?   @db.VarChar(255)
+  delivery      String?   @db.VarChar(40)
+  deliveryAt    DateTime? @map("delivery_at")
+  providerId    String?   @map("provider_id") @db.VarChar(250)
+  userId        String?   @map("user_id") @db.VarChar(36)
+  sourceObject  String?   @map("source_object") @db.VarChar(40)
+  sourceId      String?   @map("source_id") @db.VarChar(36)
+  ext           Json      @default("{}")
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  createdBy     String?   @map("created_by") @db.Uuid
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?   @map("updated_by") @db.Uuid
+
+  mailCompany SysCompany? @relation("SysMailLog_mailCompany", fields: [mailCompanyId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@index([mailCompanyId])
+  @@index([tenantId, sentAt])
+  @@index([tenantId, delivery, sentAt])
+  @@map("sys_mail_log")
 }
 
 /// prt.template — generováno z definice objektu

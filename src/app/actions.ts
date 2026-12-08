@@ -547,7 +547,7 @@ export async function migrationAction(form: FormData): Promise<ActionResult<Migr
       dryRun: form.get("dryRun") === "1",
       lang: s.lang,
       images: imagesFromUploads(uploads),
-      invite: (userId) => sendPasswordLink(s.ctx.tenantId, userId, "invite", { name: s.user.name, email: s.user.email }, s.tenant.name),
+      invite: (userId) => sendPasswordLink(s.ctx.tenantId, userId, "invite", { name: s.user.name, email: s.user.email, userId: s.ctx.userId, companyId: s.ctx.companyId }, s.tenant.name),
     });
     if (report.applied) revalidatePath("/", "layout");
     return { ok: true, data: report };
@@ -1323,7 +1323,7 @@ export async function saveUserAction(input: UserInput): Promise<ActionResult<{ m
   if (invite && created) {
     // uživatel je uložený i když pozvánka neodejde — jde poslat znovu z jeho karty
     try {
-      mailed = await sendPasswordLink(s.ctx.tenantId, created, "invite", { name: s.user.name, email: s.user.email }, s.tenant.name);
+      mailed = await sendPasswordLink(s.ctx.tenantId, created, "invite", { name: s.user.name, email: s.user.email, userId: s.ctx.userId, companyId: s.ctx.companyId }, s.tenant.name);
     } catch (e) {
       mailed = false;
       mailError = e instanceof UserError ? (await userError(e, s.lang, s.ctx.tenantId)).message : String(e);
@@ -1352,7 +1352,7 @@ export async function sendUserMailAction(id: string, kind: "invite" | "reset"): 
       await prisma.sysSession.deleteMany({ where: { userId: user.id } });
       clearLoginLock(user.email);
     }
-    const mailed = await sendPasswordLink(s.ctx.tenantId, user.id, kind, { name: s.user.name, email: s.user.email }, s.tenant.name);
+    const mailed = await sendPasswordLink(s.ctx.tenantId, user.id, kind, { name: s.user.name, email: s.user.email, userId: s.ctx.userId, companyId: s.ctx.companyId }, s.tenant.name);
     revalidatePath("/system/users");
     return { ok: true, data: { mailed } };
   } catch (e) {

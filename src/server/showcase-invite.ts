@@ -88,7 +88,7 @@ export async function sendShowcaseInvites(s: AppSession, input: { recipients: st
   const out: InviteResult[] = [];
   for (const email of emails) {
     try {
-      await sendSystemMail({ to: email, ...mail });
+      await sendSystemMail({ to: email, ...mail, log: { tenantId: s.ctx.tenantId, companyId: s.ctx.companyId, userId: s.ctx.userId, kind: "showcase" } });
       out.push({ email, ok: true });
     } catch (e) {
       out.push({ email, ok: false, error: e instanceof UserError ? t(e.label, e.params) : e instanceof Error ? e.message : String(e) });

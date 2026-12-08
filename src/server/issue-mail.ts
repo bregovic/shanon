@@ -49,7 +49,7 @@ export async function sendIssueMails(ctx: Ctx, client: PrismaClient = prisma): P
     const path = w.testPath.startsWith("/") ? w.testPath : w.testPath ? `/${w.testPath}` : "";
     const mail = issueMail(t, { kind: w.kind, num: w.num, title: w.title, link: `${base}${objectHref("qa.issue", w.id)}`, tryLink: path ? `${base}${path}` : null });
     for (const to of w.to) {
-      const ok = await sendSystemMail({ to, ...mail }).catch(() => false);
+      const ok = await sendSystemMail({ to, ...mail, log: { tenantId: ctx.tenantId, companyId: ctx.companyId, kind: "issue", sourceObject: "qa.issue", sourceId: w.id } }).catch(() => false);
       out.push(`${w.num} → ${to}${ok ? "" : " (!)"}`);
     }
   }

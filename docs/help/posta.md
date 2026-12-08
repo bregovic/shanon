@@ -1,7 +1,7 @@
 ---
 title: Odesílání dokladů e-mailem
 module: int
-objects: int.mail, int.connection, org.entity, gab.contactPurpose
+objects: int.mail, int.connection, org.entity, gab.contactPurpose, sys.mailLog
 order: 20
 summary: Pošta dokladů (Systémová pošta Shanonu nebo vlastní SMTP), šablona e-mailu v Organizaci, odeslání faktury, zálohy a účtenky s PDF, příznak odeslání, testovací prostředí.
 ---
@@ -73,3 +73,22 @@ u napojení pošty (Integrace → Napojení) — pak má přednost i před TEST-
 - U zálohy po přijetí platby se posílá daňový doklad k platbě.
 - Odeslaný e-mail už nejde měnit; pro opravu pošlete nový.
 - Nepovede-li se odeslání (adresa, server), koncept zůstane s chybou – opravte a pošlete znovu.
+
+## Protokol pošty
+
+[Protokol pošty](/sys/mailLog) (Správa systému → Údržba) zapisuje **každou odchozí zprávu**: pozvánky uživatelů,
+obnovu hesla, přístupy do Portálu, e-maily k požadavkům i doklady firmy. U zprávy je komu, předmět, kdo ji odeslal
+a výsledek:
+
+- **Odesláno** – zprávu převzal poštovní server Shanonu. Sloupec **Doručení** se během 15 minut doplní podle
+  serveru příjemce: Doručeno, Zpožděno, Odmítnuto (neexistující schránka, plná schránka) nebo Označeno jako spam.
+- **Jen testovací kopie** – testovací server poslal zprávu přihlášenému uživateli místo adresáta (sloupec Skutečně
+  odesláno na).
+- **Neodesláno** – odeslání selhalo, důvod je ve sloupci Chyba.
+
+Když zpráva neodejde nebo ji server příjemce odmítne, dostane ten, kdo ji odeslal, upozornění (zvoneček).
+„Doručeno“ znamená, že zprávu převzal server příjemce. Pokud ji adresát přesto nevidí, je nejspíš ve spamu nebo
+ve firemní karanténě.
+
+Superuživatel vidí poštu celé organizace, ostatní jen poštu aktuální firmy. Text zpráv se neukládá (pozvánky
+obsahují odkaz na nastavení hesla). Záznamy starší než rok se mažou.

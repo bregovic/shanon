@@ -182,7 +182,11 @@ const datRelated = (def: ObjectDef) =>
 export const dataCompany = (ctx: Ctx, def: ObjectDef): string | null => (def.scope === "company" ? (ctx.shared?.[def.id] ?? ctx.companyId) : null);
 
 const scopeWhere = (ctx: Ctx, def: ObjectDef): RecordData =>
-  def.scope === "company" ? { tenantId: ctx.tenantId, companyId: dataCompany(ctx, def) } : { tenantId: ctx.tenantId };
+  def.scope === "company"
+    ? { tenantId: ctx.tenantId, companyId: dataCompany(ctx, def) }
+    : def.companyField && !ctx.perms.admin
+      ? { tenantId: ctx.tenantId, [def.companyField]: ctx.companyId ?? "-" }
+      : { tenantId: ctx.tenantId };
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 

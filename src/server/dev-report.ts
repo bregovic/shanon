@@ -28,7 +28,7 @@ export async function sendDevReport(ctx: Ctx, id: string, client: PrismaClient =
     questions: String(r.questions ?? ""),
     link: `${publicUrl()}${objectHref("qa.devReport", id)}`,
   });
-  for (const email of to) await sendSystemMail({ to: email, ...mail });
+  for (const email of to) await sendSystemMail({ to: email, ...mail, log: { tenantId: ctx.tenantId, companyId: ctx.companyId, userId: ctx.userId, kind: "devReport", sourceObject: "qa.devReport", sourceId: id } });
   await inTenant(ctx, (s) => s.sys().save("qa.devReport", id, { sentAt: new Date().toISOString() }, { system: true }), client);
   return { message: `${t("@QA:SentAt")}: ${to.length}` };
 }

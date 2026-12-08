@@ -219,7 +219,7 @@ async function sendLink(tenantId: string, tenantCode: string, kind: PortalKind, 
       ? portalLinkMail(t, { link, minutes: LINK_MIN, companies: companies.map((c) => c.companyName) })
       : portalInviteMail(t, { kind, name: companies[0]?.name ?? "", login, link, days: INVITE_DAYS, companies: companies.map((c) => c.companyName), inviter: inviter ?? "", appUrl: `${publicUrl()}${await appHome(tenantId, tenantCode, client)}` });
   try {
-    await sendSystemMail({ to, ...mail });
+    await sendSystemMail({ to, ...mail, log: { tenantId, companyId: companies[0]?.companyId ?? null, kind: purpose === "invite" ? "portalInvite" : "portalLogin", sourceObject: kind === "employee" ? "hr.employee" : "int.portalContact", sourceId: companies[0]?.refId ?? null } });
   } catch (err) {
     console.error("systémová pošta portálu", err);
     throw new UserError("@SYS:MailFailed", { error: String((err as Error).message ?? err).slice(0, 200) });

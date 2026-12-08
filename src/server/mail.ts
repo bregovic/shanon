@@ -12,6 +12,7 @@ import { ADMIN } from "@/core/security";
 import { writeLog } from "@/modules/int/drivers";
 import { deliverMail, parseAddresses } from "@/modules/int/mail";
 import { addFile, readFile } from "./docuref";
+import { logMail, type MailLogInfo } from "./mail-log";
 import { handlersFor, inTenant, type Ctx } from "./data";
 import { printJob } from "./print";
 import { documentMailHtml, mailPlainText } from "./mail-templates";
@@ -185,6 +186,16 @@ export interface SentMail {
 export const advanceMailDraft = (ctx: Ctx, id: string, client?: PrismaClient) =>
   draftFor(ctx, id, { objectId: "ar.advance", numField: "advanceNum", amountField: "amount", dueField: "dueDate", subject: "@INT:MailAdvanceSubject", body: "@INT:MailAdvanceBody" }, client);
 
+/** Odeslaná pošta: firemní zpráva patří firmě, zdroj = doklad (jinak koncept e-mailu). */
+const mailLogInfo = (ctx: Ctx, m: RecordData, id: string): MailLogInfo => ({
+  tenantId: ctx.tenantId,
+  companyId: ctx.companyId,
+  userId: ctx.userId,
+  kind: "document",
+  sourceObject: m.sourceObject ? String(m.sourceObject) : "int.mail",
+  sourceId: m.sourceId ? String(m.sourceId) : id,
+});
+
 /** Odeslat koncept napojením pošty (z e-mailu, jinak první aktivní). */
 export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Promise<SentMail> {
   const prep = await inTenant(
@@ -249,6 +260,7 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
       },
       client,
     );
+    await logMail(mailLogInfo(ctx, m, id), { channel: "company", to: [...prep.to, ...prep.cc], subject: String(m.subject), status: test ? "test" : "sent", actualTo: test && prep.testTo ? [prep.testTo] : null, providerId: messageId }, client);
     return { to: prep.to, test, testTo: test ? prep.testTo : null };
   } catch (e) {
     const reason = e instanceof UserError ? null : e instanceof Error ? e.message : String(e);
@@ -263,6 +275,7 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
       },
       client,
     );
+    await logMail(mailLogInfo(ctx, m, id), { channel: "company", to: [...prep.to, ...prep.cc], subject: String(m.subject), status: "failed", error: e instanceof UserError ? e.label : reason }, client);
     if (e instanceof UserError) throw e;
     throw new UserError("@INT:MailFailed", { reason: reason ?? "" });
   }

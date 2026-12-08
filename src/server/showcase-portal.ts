@@ -118,7 +118,7 @@ export async function showcaseRequest(
   );
   const link = `${publicUrl()}/portal/${encodeURIComponent(tenant)}/${encodeURIComponent(token)}/demo?t=${secret}`;
   const mail = demoConfirmMail(t, { name, company: ares ? String(ares.name ?? ico) : t("@INT:DemoSampleCompany"), link, hours: CONFIRM_HOURS });
-  const sent = await sendSystemMail({ to: email, ...mail }).catch((e) => {
+  const sent = await sendSystemMail({ to: email, ...mail, log: { tenantId: l.ctx.tenantId, companyId: l.ctx.companyId, kind: "demo" } }).catch((e) => {
     console.error("žádost o demo – potvrzovací e-mail", e);
     return false;
   });
@@ -219,7 +219,7 @@ export async function confirmDemo(tenant: string, token: string, secret: string,
   const company = out.companyName || String(r.companyName ?? r.regNo);
   const days = Math.max(1, Math.round((new Date(out.until ?? Date.now()).getTime() - Date.now()) / 86_400_000));
   const mail = demoInviteMail(t, { name: String(r.name), email: String(r.email), company, link: out.link, days, testUrl: test });
-  const sent = await sendSystemMail({ to: String(r.email), ...mail }).catch(() => false);
+  const sent = await sendSystemMail({ to: String(r.email), ...mail, log: { tenantId: l.ctx.tenantId, companyId: l.ctx.companyId, kind: "demo" } }).catch(() => false);
   await inTenant(
     l.ctx,
     async (s) => {

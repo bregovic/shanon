@@ -14,6 +14,7 @@
  */
 import { UserError } from "@/core/module";
 import nodemailer from "nodemailer";
+import type { MailLogInfo } from "./mail-log";
 
 export interface SystemMail {
   to: string;
@@ -21,6 +22,8 @@ export interface SystemMail {
   text: string;
   html: string;
   replyTo?: string;
+  /** zápis do Odeslané pošty (organizace, firma, kdo, druh zprávy) */
+  log?: MailLogInfo;
 }
 
 /** „Jméno <adresa>“ odesílatele z prostředí; bez nastavení null */
@@ -60,15 +63,32 @@ export function publicUrl(): string {
   return `http://localhost:${process.env.PORT || 3000}`;
 }
 
-/** Odeslat; vrací false, když systémová pošta není nastavená (zpráva jen do logu). Chyba odeslání = výjimka. */
+/** Odeslat; vrací false, když systémová pošta není nastavená (zpráva jen do logu). Chyba odeslání = výjimka. Vše do Odeslané pošty. */
 export async function sendSystemMail(m: SystemMail): Promise<boolean> {
+  const entry = { channel: "system" as const, to: [m.to], subject: m.subject };
+  // protokol až za běhu: system-mail importuje modul pošty (int/mail.ts) a protokol vede přes data.ts zpět na registr
+  const { logMail } = await import("./mail-log");
+  let id: string | null;
+  try {
+    id = await deliverSystemMail(m);
+  } catch (e) {
+    const error = e instanceof UserError ? e.label : e instanceof Error ? e.message : String(e);
+    await logMail(m.log, { ...entry, status: e instanceof UserError && e.label === "@SYS:MailNotConfigured" ? "notConfigured" : "failed", error });
+    throw e;
+  }
+  await logMail(m.log, { ...entry, status: id === null ? "notConfigured" : "sent", providerId: id });
+  return id !== null;
+}
+
+/** Vlastní odeslání: id zprávy u poskytovatele, null = pošta není nastavená (zpráva jen do logu). */
+async function deliverSystemMail(m: SystemMail): Promise<string | null> {
   const key = process.env.RESEND_API_KEY;
   const sender = from();
   if (!m.to) throw new UserError("@SYS:MailNotConfigured");
   if (!sender || (!key && !process.env.SHANON_SMTP_HOST)) {
     if (isProduction()) throw new UserError("@SYS:MailNotConfigured");
     console.log(`[system-mail] (neodesláno, pošta není nastavená) → ${m.to}: ${m.subject}\n${m.text}`);
-    return false;
+    return null;
   }
   if (key) {
     const res = await fetch("https://api.resend.com/emails", {
@@ -78,7 +98,8 @@ export async function sendSystemMail(m: SystemMail): Promise<boolean> {
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    return true;
+    const j = (await res.json().catch(() => ({}))) as { id?: string };
+    return String(j.id ?? `resend-${Date.now()}`);
   }
   const port = Number(process.env.SHANON_SMTP_PORT || 587);
   const t = nodemailer.createTransport({
@@ -91,8 +112,8 @@ export async function sendSystemMail(m: SystemMail): Promise<boolean> {
     greetingTimeout: 10_000,
     socketTimeout: 20_000,
   });
-  await t.sendMail({ from: sender, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html });
-  return true;
+  const info = await t.sendMail({ from: sender, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html });
+  return String(info.messageId ?? `smtp-${Date.now()}`);
 }
 
 export interface PlatformMail {

@@ -188,11 +188,18 @@ let busy = false;
 /** Spustí plánovač v procesu serveru (jednou za minutu, běhy se nepřekrývají). */
 export function startScheduler(intervalMs = 60_000) {
   if (timer) return;
+  let mailCheckAt = 0;
   const tick = async () => {
     if (busy) return;
     busy = true;
     try {
       await runDueJobs();
+      // Protokol pošty: stav doručení u poskytovatele a mazání záznamů starších než rok (každých 15 minut)
+      if (Date.now() - mailCheckAt >= 15 * 60_000) {
+        mailCheckAt = Date.now();
+        const { refreshMailDelivery } = await import("./mail-log");
+        await refreshMailDelivery().catch((e) => console.error("[mail-log]", e));
+      }
     } catch (e) {
       console.error("[batch]", e);
     } finally {

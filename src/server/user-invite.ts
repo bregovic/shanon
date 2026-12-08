@@ -43,7 +43,7 @@ export async function sendPasswordLink(
   tenantId: string,
   userId: string,
   kind: "invite" | "reset",
-  inviter: { name: string; email: string },
+  inviter: { name: string; email: string; userId?: string | null; companyId?: string | null },
   companyName: string,
 ): Promise<boolean> {
   const user = await prisma.sysUser.findFirst({ where: { id: userId, tenantId } });
@@ -70,7 +70,12 @@ export async function sendPasswordLink(
       ? inviteMail(t, { name, email: user.email, company: companies[0] ?? companyName, others: companies.slice(1), inviter: inviter.name, link, days })
       : resetMail(t, { name, email: user.email, inviter: inviter.name, link, days });
   try {
-    return await sendSystemMail({ to: user.email, replyTo: inviter.email, ...mail });
+    return await sendSystemMail({
+      to: user.email,
+      replyTo: inviter.email,
+      ...mail,
+      log: { tenantId, companyId: inviter.companyId ?? null, userId: inviter.userId ?? null, kind: kind === "invite" ? "userInvite" : "passwordReset", sourceObject: "sys.user", sourceId: user.id },
+    });
   } catch (e) {
     console.error("systémová pošta", e);
     throw new UserError("@SYS:MailFailed", { error: String((e as Error).message ?? e).slice(0, 200) });
@@ -158,7 +163,7 @@ export async function requestLoginHelp(email: string, message: string, ip: strin
   const mail = loginHelpMail(t, { email: key, message: message.trim().slice(0, 2000), account, when });
   const support = supportEmail();
   if (!support) throw new UserError("@SYS:MailNotConfigured");
-  await sendSystemMail({ to: support, replyTo: key, ...mail });
+  await sendSystemMail({ to: support, replyTo: key, ...mail, log: user ? { tenantId: user.tenantId, kind: "loginHelp", sourceObject: "sys.user", sourceId: user.id } : undefined });
 }
 
 export { systemMailConfigured };

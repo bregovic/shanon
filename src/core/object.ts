@@ -195,6 +195,11 @@ export interface ObjectDef {
   datLayer?: boolean;
   /** výběr tohoto objektu v odkazech (combobox) jen záznamy s těmito hodnotami – např. tiskárny jen připojené */
   lookupWhere?: Record<string, unknown>;
+  /**
+   * objekt organizace (`scope: "tenant"`), jehož záznamy patří firmě podle tohoto pole: superuživatel vidí vše,
+   * ostatní jen záznamy aktuální firmy (prázdná firma = jen superuživatel) — Odeslaná pošta
+   */
+  companyField?: string;
   /** tlačítko v liště seznamu otevře dialog bez výběru záznamu (stationDiag = diagnostika počítače, u kterého uživatel sedí) */
   listDialog?: { kind: "stationDiag"; label: LabelRef };
   /**
