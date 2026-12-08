@@ -169,7 +169,8 @@ export async function autoMatch(data: DataApi, statementId: string): Promise<num
         const r = rules.find(
           (x) =>
             (x.direction === "any" || (x.direction === "in" ? incoming : !incoming)) &&
-            (!x.textContains || fold(line.message).includes(fold(x.textContains))) &&
+            // text = zpráva i název protistrany (poplatek / úrok má banka často jen v názvu, zpráva je prázdná)
+            (!x.textContains || fold(`${String(line.message ?? "")} ${String(line.counterName ?? "")}`).includes(fold(x.textContains))) &&
             (!x.counterContains || fold(line.counterAccount).includes(fold(x.counterContains))) &&
             (x.textContains || x.counterContains),
         );
