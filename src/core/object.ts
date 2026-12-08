@@ -84,6 +84,8 @@ export interface FieldDef {
    * a vloží do textu odkaz `![snímek](/api/files/<id>)`; pod polem náhledy. Jen u uloženého záznamu.
    */
   pasteImages?: boolean;
+  /** výběr modulů a objektů v dialogu (rozsah klíče API): hodnota = id oddělená čárkou; `exclude` = moduly mimo nabídku */
+  objectPicker?: { exclude?: string[] };
   /** výčet: nabídka podle hodnoty jiného pole (ovladač podle druhu napojení); hodnota bez záznamu = celá nabídka */
   optionsBy?: { field: string; values: Record<string, string[]> };
   /**

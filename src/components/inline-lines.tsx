@@ -695,8 +695,8 @@ export function InlineLines({
               errors={{}}
               readOnly={readOnly}
               openLabel={labels.open}
-              onChange={(name, value, title) =>
-                update(current.key, { values: { ...current.values, [name]: value }, titles: title !== undefined ? { ...current.titles, [name]: title } : current.titles, dirty: true, error: undefined })
+              onChange={(name, value, title, also) =>
+                update(current.key, { values: { ...current.values, [name]: value, ...also }, titles: title !== undefined ? { ...current.titles, [name]: title } : current.titles, dirty: true, error: undefined })
               }
             />
           )}

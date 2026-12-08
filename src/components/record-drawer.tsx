@@ -188,16 +188,17 @@ function Editor({ objectId, id: openedId, title, groups, defaults, defaultTitles
             columns={1}
             openLabel={labels.open}
             record={{ objectId, id, labels: labels.image }}
-            onChange={(name, value, t) => {
+            onChange={(name, value, t, also) => {
               dirtyRef.current = true;
               pv.touch(name);
+              for (const k of Object.keys(also ?? {})) pv.touch(k);
               setState((s) => ({
                 ...s,
-                values: { ...s.values, [name]: value },
+                values: { ...s.values, [name]: value, ...also },
                 titles: t !== undefined ? { ...s.titles, [name]: t } : s.titles,
                 errors: { ...s.errors, [name]: "" },
               }));
-              if (triggersPreview(allFields.find((f) => f.name === name)?.kind)) pv.run({ ...state.values, [name]: value }, applyPreview);
+              if (triggersPreview(allFields.find((f) => f.name === name)?.kind)) pv.run({ ...state.values, [name]: value, ...also }, applyPreview);
             }}
           />
         )}

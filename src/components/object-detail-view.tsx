@@ -762,11 +762,15 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             // nový doklad s řádky: klik na předběžné číslo uloží hlavičku a otevře řádky
             // jen předběžné číslo z řady (pole jen pro čtení) — ručně psaný kód (skupina položek) zůstane polem
             fieldAction={!p.id && p.titleField && p.lines.length === 0 && p.newLinesHint && allFields.find((f) => f.name === p.titleField)?.readOnly ? { name: p.titleField, hint: p.labels.header.saveOpen, onClick: () => save() } : undefined}
-            onChange={(name, value, t) => {
-              const next = { ...values, [name]: value };
+            onChange={(name, value, t, also) => {
+              const next = { ...values, [name]: value, ...also };
               dirtyRef.current = true;
               changed.current.add(name);
               pv.touch(name);
+              for (const k of Object.keys(also ?? {})) {
+                changed.current.add(k);
+                pv.touch(k);
+              }
               setValues(next);
               if (triggersPreview(allFields.find((f) => f.name === name)?.kind)) pv.run(next, applyPreview);
               if (t !== undefined) setTitles((x) => ({ ...x, [name]: t }));

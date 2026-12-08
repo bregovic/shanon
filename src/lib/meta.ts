@@ -38,6 +38,11 @@ export interface FieldMeta {
   image?: boolean;
   pasteImages?: boolean;
   optionsBy?: { field: string; values: Record<string, string[]> };
+  /** výběr modulů a objektů v dialogu (`FieldDef.objectPicker`): hodnota = id oddělená čárkou */
+  objectPicker?: {
+    modules: { id: string; label: string; objects: { id: string; label: string }[] }[];
+    texts: { choose: string; title: string; search: string; whole: string; none: string; apply: string; cancel: string; selected: string };
+  };
   visibleWhen?: { field: string; in: unknown[] };
   /** mřížka řádků: sdílený sloupec vzájemně se vylučujících polí */
   gridColumn?: string;

@@ -340,7 +340,7 @@ export const connection = defineObject({
     // API: směr (IN do Shanonu / OUT ze Shanonu / oba); REST API Shanonu: IN = zápis, OUT = čtení
     direction: { edt: enumEdt(ApiDirection), default: "both", help: "@INT:DirectionHelp", visibleWhen: API },
     // REST API Shanonu: rozsah (moduly / objekty) a otisk klíče
-    scopes: { edt: Str("ApiScopes", "@INT:Scopes", 400), visibleWhen: REST },
+    scopes: { edt: Str("ApiScopes", "@INT:Scopes", 400), objectPicker: { exclude: ["sys", "int"] }, visibleWhen: REST },
     tokenPrefix: { edt: Str("ApiTokenPrefix", "@INT:TokenPrefix", 40), readOnly: true, visibleWhen: REST },
     tokenHash: { edt: Str("ApiTokenHash", "@INT:TokenPrefix", 64), readOnly: true },
     // CRM (Attio): objekt, klíčový atribut (HX App ID), jen záznamy s klíčem, atribut času změny, kurzor posledního stažení
@@ -1885,7 +1885,7 @@ export default defineModule({
       Paired: "Čtečka spárována.",
       NoConnection: "Napojení nenalezeno nebo není aktivní.",
       KindApi: "API (REST)",
-      DrvRest: "REST API Shanonu",
+      DrvRest: "REST API",
       ApiSettings: "API",
       Scopes: "Rozsah",
       TokenPrefix: "Klíč",
@@ -2818,7 +2818,7 @@ export default defineModule({
       Paired: "Reader paired.",
       NoConnection: "Connection not found or not active.",
       KindApi: "API (REST)",
-      DrvRest: "Shanon REST API",
+      DrvRest: "REST API",
       ApiSettings: "API",
       Scopes: "Scope",
       TokenPrefix: "Key",

@@ -1,5 +1,6 @@
 "use client";
 import { DateInput } from "./date-input";
+import { ObjectPickerField } from "./object-picker";
 import { ImageTextEditor } from "./image-text-editor";
 
 /**
@@ -78,7 +79,8 @@ export function RecordForm({
   titles: Record<string, string>;
   errors: Record<string, string>;
   readOnly: boolean;
-  onChange: (name: string, value: unknown, title?: string) => void;
+  /** `also` = pole změněná spolu s tímto (ovladač, který k novému druhu nepatří → první povolený) */
+  onChange: (name: string, value: unknown, title?: string, also?: Values) => void;
   /** 1 = šuplík (jeden sloupec), 2 = celá stránka */
   columns?: 1 | 2 | 4;
   /** popisek tlačítka pro proskok na odkazovaný záznam */
@@ -89,6 +91,17 @@ export function RecordForm({
   fieldAction?: { name: string; hint: string; onClick: () => void };
 }) {
   const s = useStyles();
+  const all = groups.flatMap((g) => g.fields);
+  // změna pole, podle kterého se řídí nabídka jiného (`optionsBy`): hodnota, která do nové nabídky nepatří, se nahradí první povolenou
+  const change = (name: string, value: unknown, title?: string) => {
+    const also: Values = {};
+    for (const d of all) {
+      if (d.optionsBy?.field !== name) continue;
+      const allowed = d.optionsBy.values[String(value ?? "")];
+      if (allowed && !allowed.includes(String(values[d.name] ?? ""))) also[d.name] = allowed[0] ?? null;
+    }
+    onChange(name, value, title, Object.keys(also).length ? also : undefined);
+  };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       {groups.filter((g) => shown(g.visibleWhen, values) && g.fields.some((f) => shown(f.visibleWhen, values))).map((g) => (
@@ -103,6 +116,8 @@ export function RecordForm({
                   <PasteImagesField f={f} value={values[f.name]} error={errors[f.name]} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
                 ) : f.share && values[f.name] ? (
                   <ShareField f={f} value={String(values[f.name])} record={record?.id ? { objectId: record.objectId, id: record.id } : null} />
+                ) : f.objectPicker ? (
+                  <ObjectPickerField f={f} value={values[f.name]} error={errors[f.name]} disabled={readOnly || !!f.readOnly} onChange={change} />
                 ) : fieldAction?.name === f.name && values[f.name] ? (
                   <Field label={f.label} hint={fieldAction.hint}>
                     <Button appearance="transparent" style={{ justifyContent: "flex-start", padding: "0 2px", fontWeight: 600, color: tokens.colorBrandForegroundLink }} onClick={fieldAction.onClick}>
@@ -117,7 +132,7 @@ export function RecordForm({
                   title={titles[f.name]}
                   error={errors[f.name]}
                   disabled={readOnly || f.readOnly}
-                  onChange={onChange}
+                  onChange={change}
                   openLabel={openLabel}
                   linkId={f.linkIdField ? String(values[f.linkIdField] ?? "") : undefined}
                   linkObject={f.linkObjectField ? String(values[f.linkObjectField] ?? "") : undefined}

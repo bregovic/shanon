@@ -13,6 +13,27 @@ import { can } from "@/core/security";
 
 export { objectHref, displayValue, type FieldMeta } from "@/lib/meta";
 
+/** nabídka výběru modulů a objektů: moduly podle názvu, objekty modulu podle názvu */
+function objectPickerMeta(exclude: string[], t: T): NonNullable<FieldMeta["objectPicker"]> {
+  const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, "cs");
+  return {
+    modules: [...registry.modules.values()]
+      .filter((m) => !exclude.includes(m.id) && m.objects.length)
+      .map((m) => ({ id: m.id, label: t(m.label), objects: m.objects.map((o) => ({ id: o.id, label: t(o.labelPlural) })).sort(byLabel) }))
+      .sort(byLabel),
+    texts: {
+      choose: t("@SYS:PickChoose"),
+      title: t("@SYS:PickTitle"),
+      search: t("@SYS:PickSearch"),
+      whole: t("@SYS:PickWhole"),
+      none: t("@SYS:PickNone"),
+      apply: t("@SYS:Apply"),
+      cancel: t("@SYS:Cancel"),
+      selected: t("@SYS:PickSelected"),
+    },
+  };
+}
+
 function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"], all?: Ctx["tenantUsers"]): FieldMeta {
   const e = f.edt;
   // pole typu uživatel = výběr z uživatelů firmy (stejné zobrazení jako výčet)
@@ -56,6 +77,7 @@ function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"]
     image: f.image,
     pasteImages: f.pasteImages,
     optionsBy: f.optionsBy,
+    objectPicker: f.objectPicker ? objectPickerMeta(f.objectPicker.exclude ?? [], t) : undefined,
     visibleWhen: f.visibleWhen,
     gridColumn: f.gridColumn,
     lookupFilter: f.lookupFilter,
