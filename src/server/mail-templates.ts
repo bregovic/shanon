@@ -294,7 +294,7 @@ export function devReportMail(t: T, p: { title: string; date: string; summary: s
     title: p.title,
     intro: paras(p.summary).slice(0, 60),
     button: { label: t("@QA:DevMailOpen"), href: p.link },
-    blocks: p.questions.trim() ? [{ heading: t("@QA:DevMailQuestions"), items: paras(p.questions) }] : [],
+    blocks: p.questions.trim() ? [{ heading: t("@QA:DevMailQuestions"), items: paras(p.questions), text: t("@QA:DevMailAnswer") }] : [],
     footer: t("@INT:MailDemoFooter"),
   });
 }

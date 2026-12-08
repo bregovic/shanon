@@ -9,7 +9,7 @@ import { isdsOwnBox } from "./isds";
 import { DRIVERS } from "./driver-kinds";
 import { checkDocument, docOriginator, listDocumentFull, TARGETS, createDocPartner } from "./documents";
 import { testOpenAi } from "./ocr";
-import { attioWorkspace } from "./attio";
+import { attioQuery, attioWorkspace } from "./attio";
 import { randomUUID } from "node:crypto";
 import {
   UserError,
@@ -760,7 +760,10 @@ export const intHandlers: Record<string, ObjectHandlers> = {
           if (!token) throw new UserError("@INT:CrmNoKey");
           try {
             const workspace = await attioWorkspace(token);
-            const msg = ctx.t("@INT:CrmTestOk", { workspace });
+            // zkouška podmínek: první stránka dotazu (chybný atribut nebo podmínka = chyba z CRM)
+            const conditions = (await ctx.data.find("int.crmFilter", { connectionId: String(conn.id) }, { take: 100 })).map((c) => ({ attribute: String(c.attribute), op: String(c.op), value: c.value == null ? null : String(c.value) }));
+            const sample = await attioQuery(token, { object: String(conn.crmObject || "people"), keyAttr: conn.crmKeyAttr ? String(conn.crmKeyAttr) : null, onlyWithKey: conn.crmOnlyWithKey !== false, conditions, limit: 50 });
+            const msg = `${ctx.t("@INT:CrmTestOk", { workspace })} ${ctx.t("@INT:CrmTestCount", { count: String(sample.length), limit: "50" })}`;
             await writeLog(ctx.data, conn, "crm.test", "ok", { message: msg });
             return setCheck(ctx.data, conn, msg);
           } catch (e) {

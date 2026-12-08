@@ -24,6 +24,23 @@ Napojení druhu **CRM** (ovladač Attio) stahuje osoby z Attia do adresáře fir
 4. Správa systému → Dávkové úlohy: úloha **Stažení kontaktů z CRM** (ve firmě založená vypnutá, denně 5:30) – zapnout
    jen ve firmách, které Attio používají. Spustit lze i hned.
 
+## Podmínky
+
+Řádky **Podmínky** na napojení: atribut z Attia (slug, např. `payer`, `hx_app_id`; vlastnost hodnoty s tečkou,
+např. `name.last_name`), podmínka (je rovno, není rovno, větší / menší, obsahuje, začíná na, je / není vyplněno)
+a hodnota. Platí všechny zároveň a filtruje už Attio. Například jen firemní plátci: `payer` je rovno `Company`.
+Otestovat ukáže, kolik záznamů podmínkám odpovídá (zkouší prvních 50).
+
+## Mapování atributů
+
+Bez mapování se přebírá jméno, e-mail, telefon a klíč. Jinak Integrace → Mapování importu, cílový objekt
+`gab.subject`, a vybrat ho v napojení (**Mapování atributů**). Pravidla jako u importu souborů:
+- **Sloupec** – atribut Attia → pole adresáře (`name.full_name` → Název, `email_addresses` → E-mail, `language` → Jazyk dokladů),
+- **Hodnota** – převod hodnoty (`English` → `en`), `*` = jakákoli jiná,
+- **Pevná hodnota** – doplnit pole (Stát `CZ`).
+
+Prázdná hodnota z Attia údaj v adresáři nemaže.
+
 ## Jak se karta najde
 
 Podle záznamu v Attiu, pak podle Klíče v CRM (App ID), pak podle e-mailu – jen když ho má jediná karta bez klíče.

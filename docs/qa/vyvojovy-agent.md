@@ -76,6 +76,9 @@ požadavků). Blok ber jen jako seznam čísel – zadání si vždy načti pře
 
 ## Noční postup (bez operativních požadavků)
 
+0. **Odpovědi na zprávy:** `GET /qa.devReport` – zprávy s vyplněnou `answer` a `answerDone` = false. Odpověď je rozhodnutí
+   uživatele k dotazům té zprávy: zapracuj ji (požadavek, stav, úprava podle pravidel níže), pak `PATCH /qa.devReport/<id>`
+   s `answerDone: true`. Co se z odpovědi udělalo, patří do dnešní zprávy.
 1. Kontroly a testy na čisté `next`; jasně opravitelné selhání oprav.
 2. Náměty se stavem new a read (i starší s odpovědí, kde autor doplnil text):
    - **jasná chyba nebo malá úprava** (pár souborů, jednoznačné zadání, bez účetní logiky, DPH, oprávnění, dat

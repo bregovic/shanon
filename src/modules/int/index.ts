@@ -33,6 +33,24 @@ export const ConnKind = defineEnum({
   ],
 });
 
+/** Podmínka stažení z CRM (řádek napojení) → filtr Attia. */
+export const CrmOp = defineEnum({
+  id: "IntCrmOp",
+  label: "@INT:CrmOp",
+  values: [
+    { value: "eq", label: "@INT:CrmOpEq" },
+    { value: "ne", label: "@INT:CrmOpNe" },
+    { value: "gt", label: "@INT:CrmOpGt" },
+    { value: "gte", label: "@INT:CrmOpGte" },
+    { value: "lt", label: "@INT:CrmOpLt" },
+    { value: "lte", label: "@INT:CrmOpLte" },
+    { value: "contains", label: "@INT:CrmOpContains" },
+    { value: "startsWith", label: "@INT:CrmOpStartsWith" },
+    { value: "filled", label: "@INT:CrmOpFilled" },
+    { value: "empty", label: "@INT:CrmOpEmpty" },
+  ],
+});
+
 /** Protokol pokladní váhy (src/lib/scale.ts) — musí odpovídat nastavení na váze. */
 export const ScaleProtocol = defineEnum({
   id: "IntScaleProtocol",
@@ -319,6 +337,8 @@ export const connection = defineObject({
     crmChangedAttr: { edt: Str("CrmChangedAttr", "@INT:CrmChangedAttr", 60), default: "last_change", help: "@INT:CrmChangedAttrHelp", visibleWhen: CRM },
     crmCreate: { edt: Edts.NoYes, label: "@INT:CrmCreate", default: true, help: "@INT:CrmCreateHelp", visibleWhen: CRM },
     crmSyncedAt: { edt: Edts.DateTime, label: "@INT:CrmSyncedAt", help: "@INT:CrmSyncedAtHelp", visibleWhen: CRM },
+    /** atributy CRM → pole adresáře (Mapování importu s cílovým objektem gab.subject); prázdné = jméno, e-mail, telefon */
+    crmMapId: { edt: refEdt("int.importMap", "@INT:CrmMap"), help: "@INT:CrmMapHelp", visibleWhen: CRM },
     // vytěžování dokladů
     model: { edt: Str("OcrModel", "@INT:Model", 60), visibleWhen: OCR },
     dailyLimit: { edt: Edts.Int, label: "@INT:DailyLimit", default: 50, visibleWhen: OCR },
@@ -350,7 +370,7 @@ export const connection = defineObject({
     { label: "@INT:ApiSettings", fields: ["scopes", "tokenPrefix"], visibleWhen: API },
     { label: "@INT:OcrSettings", fields: ["apiKey", "model", "dailyLimit"], visibleWhen: OCR },
     { label: "@INT:IsdsSettings", fields: ["isdsLogin", "isdsPassword"], visibleWhen: ISDS },
-    { label: "@INT:CrmSettings", fields: ["apiKey", "crmObject", "crmKeyAttr", "crmOnlyWithKey", "crmChangedAttr", "crmCreate", "crmSyncedAt"], visibleWhen: CRM },
+    { label: "@INT:CrmSettings", fields: ["apiKey", "crmObject", "crmKeyAttr", "crmOnlyWithKey", "crmChangedAttr", "crmCreate", "crmSyncedAt", "crmMapId"], visibleWhen: CRM },
     { label: "@INT:MailSettings", fields: ["smtpHost", "smtpPort", "smtpSecurity", "smtpUser", "smtpPassword", "fromEmail", "fromName", "replyTo", "bccSelf", "signature"], visibleWhen: MAIL },
     { label: "@INT:State", fields: ["lastCheckAt", "lastResult"] },
   ],
@@ -359,6 +379,7 @@ export const connection = defineObject({
   lines: [
     { object: "int.log", field: "connectionId", label: "@INT:Log", owned: false },
     { object: "int.netPrintJob", field: "connectionId", label: "@INT:NetPrintJobs", owned: false, deletable: true },
+    { object: "int.crmFilter", field: "connectionId", label: "@INT:CrmFilters", inline: true },
   ],
   actions: [
     { id: "uploadCert", label: "@INT:UploadCert", upload: ".p12,.pfx", when: { field: "kind", equals: "eet" } },
@@ -367,6 +388,26 @@ export const connection = defineObject({
     { id: "test", label: "@INT:Test" },
     { id: "sdpReset", label: "@INT:SdpReset", when: { field: "driver", equals: "escposSdp" } },
   ],
+});
+
+/** Podmínka stažení z CRM: atribut, podmínka, hodnota — všechny platí zároveň (filtr na serveru CRM). */
+export const crmFilter = defineObject({
+  id: "int.crmFilter",
+  table: "int_crm_filter",
+  label: "@INT:CrmFilter",
+  labelPlural: "@INT:CrmFilters",
+  scope: "company",
+  dataKind: "setup",
+  fields: {
+    connectionId: { edt: refEdt("int.connection", "@INT:Connection"), mandatory: true },
+    attribute: { edt: Str("CrmAttr", "@INT:CrmAttr", 100), mandatory: true, help: "@INT:CrmAttrHelp" },
+    op: { edt: enumEdt(CrmOp), mandatory: true, default: "eq" },
+    value: { edt: Str("CrmValue", "@INT:CrmValue", 200) },
+  },
+  titleField: "attribute",
+  list: ["attribute", "op", "value"],
+  form: [{ label: "@SYS:General", fields: ["connectionId", "attribute", "op", "value"] }],
+  defaultSort: { field: "createdAt", dir: "asc" },
 });
 
 export const log = defineObject({
@@ -894,8 +935,8 @@ export default defineModule({
   icon: "PlugConnected",
   // úkoly k dokladům (doplnit údaje, zkontrolovat) jsou pracovní položky Workflow
   dependsOn: ["sys", "wf"],
-  enums: [RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, LineKind, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
-  objects: [connection, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest, portalRegistration],
+  enums: [CrmOp, RegKind, RegStatus, DemoRequestStatus, PortalPurpose, PortalBackground, PortalCorners, PortalLogoBadge, PortalLogoSize, PortalAlign, FormFieldKind, FormMapping, FormFieldWidth, DocPaymentState, ConnKind, Driver, EetEnv, PaperWidth, CodePage, LogStatus, DocStatus, DocTarget, OcrDocType, LineKind, OcrConfidence, SmtpSecurity, MailStatus, DocSource, UploadStatus, ScaleProtocol, SerialParity, PrintJobStatus, PrinterState, PrinterUsage, DevicePaper, PrintRuleDoc, ImportMapKind],
+  objects: [connection, crmFilter, log, portal, portalUpload, portalContact, form, formField, document, documentLine, mail, device, devicePrinter, printRule, printJob, printerModel, netPrintJob, importMap, importMapLine, parameters, demoRequest, portalRegistration],
   numberSeqs: [{ code: "INTDOC", name: "@INT:Documents", format: "DOK{YY}{#####}", usedFor: "int.document" }],
   setup: intSetup,
   menu: [
@@ -1012,6 +1053,25 @@ export default defineModule({
       KindCrm: "CRM",
       DrvAttio: "Attio",
       CrmSettings: "Nastavení CRM",
+      CrmMap: "Mapování atributů",
+      CrmMapHelp: "Mapování importu s cílovým objektem gab.subject: Sloupec = atribut CRM (např. hx_app_id, name.full_name, primary_location.locality) → pole adresáře; Hodnota a Pevná hodnota jako u importu. Prázdné = jméno, e-mail, telefon, klíč.",
+      CrmFilters: "Podmínky",
+      CrmFilter: "Podmínka",
+      CrmAttr: "Atribut",
+      CrmAttrHelp: "Atribut v CRM (u Attia slug, např. payer, hx_app_id, stage). Všechny podmínky musí platit zároveň.",
+      CrmValue: "Hodnota",
+      CrmOp: "Podmínka",
+      CrmOpEq: "je rovno",
+      CrmOpNe: "není rovno",
+      CrmOpGt: "větší než",
+      CrmOpGte: "větší nebo rovno",
+      CrmOpLt: "menší než",
+      CrmOpLte: "menší nebo rovno",
+      CrmOpContains: "obsahuje",
+      CrmOpStartsWith: "začíná na",
+      CrmOpFilled: "je vyplněno",
+      CrmOpEmpty: "není vyplněno",
+      CrmTestCount: "Podmínkám odpovídá aspoň {count} záznamů (zkouška prvních {limit}).",
       CrmObject: "Objekt v CRM",
       CrmObjectHelp: "Odkud se stahuje (u Attia people = lidé).",
       CrmKeyAttr: "Klíčový atribut",
@@ -1919,6 +1979,25 @@ export default defineModule({
       KindCrm: "CRM",
       DrvAttio: "Attio",
       CrmSettings: "CRM settings",
+      CrmMap: "Attribute mapping",
+      CrmMapHelp: "Import mapping with target object gab.subject: Column = CRM attribute (e.g. hx_app_id, name.full_name, primary_location.locality) → address book field; Value and Fixed value as in import. Empty = name, e-mail, phone, key.",
+      CrmFilters: "Conditions",
+      CrmFilter: "Condition",
+      CrmAttr: "Attribute",
+      CrmAttrHelp: "CRM attribute (Attio slug, e.g. payer, hx_app_id, stage). All conditions must hold.",
+      CrmValue: "Value",
+      CrmOp: "Condition",
+      CrmOpEq: "equals",
+      CrmOpNe: "does not equal",
+      CrmOpGt: "greater than",
+      CrmOpGte: "greater or equal",
+      CrmOpLt: "less than",
+      CrmOpLte: "less or equal",
+      CrmOpContains: "contains",
+      CrmOpStartsWith: "starts with",
+      CrmOpFilled: "is filled",
+      CrmOpEmpty: "is empty",
+      CrmTestCount: "At least {count} records match the conditions (tested the first {limit}).",
       CrmObject: "CRM object",
       CrmObjectHelp: "Where to download from (Attio: people).",
       CrmKeyAttr: "Key attribute",

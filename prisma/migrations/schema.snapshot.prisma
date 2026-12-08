@@ -473,6 +473,7 @@ model SysCompany {
   whsParameters_company            WhsParameters[]            @relation("WhsParameters_company")
   whsItemCost_company              WhsItemCost[]              @relation("WhsItemCost_company")
   intConnection_company            IntConnection[]            @relation("IntConnection_company")
+  intCrmFilter_company             IntCrmFilter[]             @relation("IntCrmFilter_company")
   intLog_company                   IntLog[]                   @relation("IntLog_company")
   intPortal_company                IntPortal[]                @relation("IntPortal_company")
   intPortalUpload_company          IntPortalUpload[]          @relation("IntPortalUpload_company")
@@ -5211,6 +5212,7 @@ model IntConnection {
   crmChangedAttr  String?   @default("last_change") @map("crm_changed_attr") @db.VarChar(60)
   crmCreate       Boolean   @default(true) @map("crm_create")
   crmSyncedAt     DateTime? @map("crm_synced_at")
+  crmMapId        String?   @map("crm_map_id") @db.Uuid
   model           String?   @db.VarChar(60)
   dailyLimit      Int?      @default(50) @map("daily_limit")
   smtpHost        String?   @map("smtp_host") @db.VarChar(200)
@@ -5234,8 +5236,10 @@ model IntConnection {
 
   company                   SysCompany       @relation("IntConnection_company", fields: [companyId], references: [id], onDelete: Restrict)
   register                  PosRegister?     @relation("IntConnection_register", fields: [registerId], references: [id], onDelete: Restrict)
+  crmMap                    IntImportMap?    @relation("IntConnection_crmMap", fields: [crmMapId], references: [id], onDelete: Restrict)
   posRegister_scaleConn     PosRegister[]    @relation("PosRegister_scaleConn")
   posRegister_printerConn   PosRegister[]    @relation("PosRegister_printerConn")
+  intCrmFilter_connection   IntCrmFilter[]   @relation("IntCrmFilter_connection")
   intLog_connection         IntLog[]         @relation("IntLog_connection")
   intDocument_connection    IntDocument[]    @relation("IntDocument_connection")
   intMail_connection        IntMail[]        @relation("IntMail_connection")
@@ -5244,7 +5248,32 @@ model IntConnection {
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
   @@index([registerId])
+  @@index([crmMapId])
   @@map("int_connection")
+}
+
+/// int.crmFilter — generováno z definice objektu
+model IntCrmFilter {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  connectionId String   @map("connection_id") @db.Uuid
+  attribute    String   @db.VarChar(100)
+  op           String   @default("eq") @db.VarChar(40)
+  value        String?  @db.VarChar(200)
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  company    SysCompany    @relation("IntCrmFilter_company", fields: [companyId], references: [id], onDelete: Restrict)
+  connection IntConnection @relation("IntCrmFilter_connection", fields: [connectionId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([connectionId])
+  @@map("int_crm_filter")
 }
 
 /// int.log — generováno z definice objektu
@@ -5850,6 +5879,7 @@ model IntImportMap {
   updatedBy String?  @map("updated_by") @db.Uuid
 
   company              SysCompany         @relation("IntImportMap_company", fields: [companyId], references: [id], onDelete: Restrict)
+  intConnection_crmMap IntConnection[]    @relation("IntConnection_crmMap")
   intImportMapLine_map IntImportMapLine[] @relation("IntImportMapLine_map")
 
   @@unique([tenantId, companyId, code])
@@ -7473,19 +7503,21 @@ model QaRelease {
 
 /// qa.devReport — generováno z definice objektu
 model QaDevReport {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  tenantId  String    @map("tenant_id") @db.Uuid
-  runDate   DateTime  @default(now()) @map("run_date") @db.Date
-  title     String    @db.VarChar(255)
-  summary   String?
-  questions String?
-  sentAt    DateTime? @map("sent_at")
-  ext       Json      @default("{}")
-  version   Int       @default(1)
-  createdAt DateTime  @default(now()) @map("created_at")
-  createdBy String?   @map("created_by") @db.Uuid
-  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy String?   @map("updated_by") @db.Uuid
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  runDate    DateTime  @default(now()) @map("run_date") @db.Date
+  title      String    @db.VarChar(255)
+  summary    String?
+  questions  String?
+  answer     String?
+  answerDone Boolean   @default(false) @map("answer_done")
+  sentAt     DateTime? @map("sent_at")
+  ext        Json      @default("{}")
+  version    Int       @default(1)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?   @map("updated_by") @db.Uuid
 
   @@index([tenantId])
   @@map("qa_dev_report")

@@ -44,27 +44,82 @@ export async function attioWorkspace(token: string): Promise<string> {
  */
 export async function attioQuery(
   token: string,
-  opts: { object: string; keyAttr?: string | null; onlyWithKey?: boolean; changedAttr?: string | null; since?: Date | null },
+  opts: { object: string; keyAttr?: string | null; onlyWithKey?: boolean; changedAttr?: string | null; since?: Date | null; conditions?: CrmCondition[]; limit?: number },
 ): Promise<AttioRecord[]> {
-  const parts: RecordData[] = [];
+  const parts: RecordData[] = (opts.conditions ?? []).map(attioCondition);
   // číselný klíč (HX App ID): „vyplněno“ = ≥ 0
   if (opts.onlyWithKey && opts.keyAttr) parts.push({ [opts.keyAttr]: { $gte: 0 } });
   if (opts.since && opts.changedAttr) parts.push({ [opts.changedAttr]: { $gte: opts.since.toISOString() } });
   const filter = parts.length === 0 ? null : parts.length === 1 ? parts[0] : { $and: parts };
   const out: AttioRecord[] = [];
+  const size = Math.min(opts.limit ?? PAGE, PAGE);
   for (let page = 0; page < MAX_PAGES; page++) {
     const r = (await call(token, `/objects/${encodeURIComponent(opts.object)}/records/query`, {
       method: "POST",
       body: JSON.stringify({
-        limit: PAGE,
-        offset: page * PAGE,
+        limit: size,
+        offset: page * size,
         sorts: [{ attribute: opts.changedAttr && opts.since ? opts.changedAttr : "created_at", direction: "asc" }],
         ...(filter ? { filter } : {}),
       }),
     })) as { data?: AttioRecord[] };
     const batch = Array.isArray(r.data) ? r.data : [];
     out.push(...batch);
-    if (batch.length < PAGE) break;
+    if (batch.length < size || (opts.limit && out.length >= opts.limit)) break;
+  }
+  return out;
+}
+
+/** podmínka napojení (řádek `int.crmFilter`) */
+export type CrmCondition = { attribute: string; op: string; value?: string | null };
+
+/** hodnota podmínky: číslo a true/false jako typ, jinak text */
+function typed(v: string | null | undefined): unknown {
+  const s = String(v ?? "").trim();
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  if (s === "true" || s === "false") return s === "true";
+  return s;
+}
+
+/** podmínka → filtr Attia (atribut s tečkou = vlastnost hodnoty: name.last_name, primary_location.locality) */
+export function attioCondition(c: CrmCondition): RecordData {
+  const [attr, prop] = c.attribute.trim().split(".", 2);
+  const v = typed(c.value);
+  const wrap = (cond: unknown): RecordData => ({ [attr]: prop ? { [prop]: cond } : cond });
+  switch (c.op) {
+    case "ne":
+      return { $not: wrap({ $eq: v }) };
+    case "gt":
+    case "gte":
+    case "lt":
+    case "lte":
+      return wrap({ [`$${c.op}`]: v });
+    case "contains":
+      return wrap({ $contains: String(v) });
+    case "startsWith":
+      return wrap({ $starts_with: String(v) });
+    case "filled":
+      return wrap({ $not_empty: true });
+    case "empty":
+      return { $not: wrap({ $not_empty: true }) };
+    default:
+      return wrap({ $eq: v });
+  }
+}
+
+/**
+ * Záznam → plochá tabulka pro mapování: atribut = text první hodnoty (volba / stav = název, odkaz = id záznamu),
+ * atribut.vlastnost = jednotlivé vlastnosti hodnoty (name.first_name, primary_location.locality).
+ */
+export function attioFlat(rec: AttioRecord): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [slug, arr] of Object.entries(rec.values ?? {})) {
+    const e = arr?.[0];
+    if (!e) continue;
+    const titled = (e.option as { title?: string } | undefined)?.title ?? (e.status as { title?: string } | undefined)?.title;
+    const main = titled ?? e.value ?? e.full_name ?? e.email_address ?? e.phone_number ?? e.domain ?? e.target_record_id ?? e.line_1;
+    if (main != null && typeof main !== "object") out[slug] = String(main);
+    for (const [k, v] of Object.entries(e)) if (v != null && typeof v !== "object" && !k.startsWith("active_") && k !== "attribute_type") out[`${slug}.${k}`] = String(v);
   }
   return out;
 }

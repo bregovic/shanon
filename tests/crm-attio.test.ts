@@ -33,3 +33,37 @@ describe("CRM Attio", () => {
     expect(bodies[0].sorts).toEqual([{ attribute: "last_change", direction: "asc" }]);
   });
 });
+
+describe("CRM podmínky a mapování", () => {
+  it("podmínky → filtr Attia", async () => {
+    const { attioCondition } = await import("@/modules/int/attio");
+    expect(attioCondition({ attribute: "payer", op: "eq", value: "Company" })).toEqual({ payer: { $eq: "Company" } });
+    expect(attioCondition({ attribute: "hx_app_id", op: "gte", value: "1000" })).toEqual({ hx_app_id: { $gte: 1000 } });
+    expect(attioCondition({ attribute: "name.last_name", op: "startsWith", value: "Nov" })).toEqual({ name: { last_name: { $starts_with: "Nov" } } });
+    expect(attioCondition({ attribute: "ico", op: "empty" })).toEqual({ $not: { ico: { $not_empty: true } } });
+  });
+
+  it("plochý záznam pro mapování", async () => {
+    const { attioFlat } = await import("@/modules/int/attio");
+    const f = attioFlat({ id: { record_id: "r" }, values: { name: [{ full_name: "Jan Novák", first_name: "Jan" }], payer: [{ option: { title: "Company" } }], hx_app_id: [{ value: 7 }] } });
+    expect(f).toMatchObject({ name: "Jan Novák", "name.first_name": "Jan", payer: "Company", hx_app_id: "7" });
+  });
+});
+
+describe("CRM mapování atributů na adresář", () => {
+  it("Sloupec, Hodnota a Pevná hodnota jako u importu", async () => {
+    const { crmPeople } = await import("@/server/crm-pull");
+    const rows = crmPeople(
+      [{ id: { record_id: "r1" }, values: { name: [{ full_name: "Jan Novák" }], email_addresses: [{ email_address: "JAN@x.cz" }], hx_app_id: [{ value: 7 }], language: [{ option: { title: "English" } }] } }],
+      "hx_app_id",
+      [
+        { kind: "column", source: "name.full_name", field: "name", target: null },
+        { kind: "column", source: "email_addresses", field: "email", target: null },
+        { kind: "column", source: "language", field: "docLanguage", target: null },
+        { kind: "value", source: "English", field: "docLanguage", target: "en" },
+        { kind: "fixed", source: null, field: "country", target: "CZ" },
+      ],
+    );
+    expect(rows).toEqual([{ recordId: "r1", key: "7", email: "jan@x.cz", values: { name: "Jan Novák", email: "jan@x.cz", docLanguage: "en", country: "CZ" } }]);
+  });
+});

@@ -3,16 +3,20 @@
  * Napojení druhu „crm“ firmy určuje objekt, klíčový atribut (HX App ID), jen záznamy s klíčem a atribut času změny;
  * `crmSyncedAt` = kurzor (začátek posledního úspěšného běhu). Do CRM se nic nezapisuje.
  *
+ * Podmínky (`int.crmFilter`) se přidají k filtru na serveru CRM. Mapování atributů (`crmMapId` → Mapování importu
+ * s cílem gab.subject) převede atributy na pole adresáře stejně jako import souboru; bez něj jméno, e-mail, telefon.
+ *
  * Párování na kartu adresáře (`gab.subject`): záznam CRM (`crmRecordId`) → klíč (`crmKey`) → jediná karta se stejným
  * e-mailem, která ještě klíč nemá. Víc kandidátů = přeskočit (nehádat). Nová osoba se založí jako odběratel (`crmCreate`).
  */
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type RecordData } from "@/core/module";
-import { attioPerson, attioQuery, type CrmPerson } from "@/modules/int/attio";
+import { attioFlat, attioPerson, attioQuery, type AttioRecord } from "@/modules/int/attio";
 import { writeLog } from "@/modules/int/drivers";
 import { revealSecret } from "./secrets";
-import { inTenant, type Ctx } from "./data";
+import { getObject, inTenant, type Ctx } from "./data";
+import { applyImportMap, cellValue, mapColumns, type ImportMapRule } from "./import";
 
 const BATCH = 200;
 
@@ -36,8 +40,18 @@ async function pullOne(ctx: Ctx, conn: RecordData, client?: PrismaClient): Promi
   const changedAttr = conn.crmChangedAttr ? String(conn.crmChangedAttr) : null;
   const since = conn.crmSyncedAt ? new Date(String(conn.crmSyncedAt)) : null;
   const started = new Date();
-  const records = await attioQuery(token, { object: String(conn.crmObject || "people"), keyAttr, onlyWithKey: conn.crmOnlyWithKey !== false, changedAttr, since });
-  const people = records.map((r) => attioPerson(r, keyAttr)).filter((p): p is CrmPerson => !!p && (conn.crmOnlyWithKey === false || !!p.key));
+  const { conditions, rules } = await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const conditions = (await api.find("int.crmFilter", { connectionId: String(conn.id) }, { take: 100 })).map((c) => ({ attribute: String(c.attribute), op: String(c.op), value: c.value == null ? null : String(c.value) }));
+      const rules = conn.crmMapId ? (await api.find("int.importMapLine", { mapId: String(conn.crmMapId) }, { take: 500 })).map((r) => ({ kind: String(r.kind), source: r.source == null ? null : String(r.source), field: String(r.field), target: r.target == null ? null : String(r.target) })) : [];
+      return { conditions, rules };
+    },
+    client,
+  );
+  const records = await attioQuery(token, { object: String(conn.crmObject || "people"), keyAttr, onlyWithKey: conn.crmOnlyWithKey !== false, changedAttr, since, conditions });
+  const people = crmPeople(records, keyAttr, rules).filter((p) => conn.crmOnlyWithKey === false || !!p.key);
 
   const n = { created: 0, updated: 0, same: 0, skipped: 0 };
   for (let i = 0; i < people.length; i += BATCH) {
@@ -77,14 +91,13 @@ async function pullOne(ctx: Ctx, conn: RecordData, client?: PrismaClient): Promi
               n.skipped++;
               continue;
             }
-            await api.create("gab.subject", { name: p.name, type: "person", email: p.email, phone: p.phone, crmKey: p.key, crmRecordId: p.recordId, isCustomer: true });
+            await api.create("gab.subject", { type: "person", ...p.values, crmKey: p.key, crmRecordId: p.recordId, isCustomer: true });
             n.created++;
             continue;
           }
           const patch: RecordData = {};
-          if (p.name && p.name !== hit.name) patch.name = p.name;
-          if (p.email && p.email !== String(hit.email ?? "").toLowerCase()) patch.email = p.email;
-          if (p.phone && p.phone !== hit.phone) patch.phone = p.phone;
+          // prázdná hodnota z CRM údaj v adresáři nemaže
+          for (const [f, v] of Object.entries(p.values)) if (v != null && v !== "" && String(v) !== String(hit[f] ?? "")) patch[f] = v;
           if (p.key && p.key !== hit.crmKey) patch.crmKey = p.key;
           if (p.recordId !== hit.crmRecordId) patch.crmRecordId = p.recordId;
           if (Object.keys(patch).length) {
@@ -110,4 +123,40 @@ async function pullOne(ctx: Ctx, conn: RecordData, client?: PrismaClient): Promi
     client,
   );
   return msg;
+}
+
+/** osoba z CRM: id záznamu, klíč, e-mail pro párování a hodnoty polí adresáře */
+type CrmRow = { recordId: string; key: string | null; email: string | null; values: RecordData };
+
+/** záznamy → hodnoty polí adresáře: mapováním atributů (jako import), bez něj jméno, e-mail, telefon */
+export function crmPeople(records: AttioRecord[], keyAttr: string | null, rules: ImportMapRule[]): CrmRow[] {
+  const ids = records.map((r) => r.id?.record_id ?? "");
+  if (!rules.length)
+    return records
+      .map((r) => attioPerson(r, keyAttr))
+      .filter((p) => !!p)
+      .map((p) => ({ recordId: p!.recordId, key: p!.key, email: p!.email, values: { name: p!.name, email: p!.email, phone: p!.phone } }));
+  const def = getObject("gab.subject");
+  const flat = records.map(attioFlat);
+  const headers = [...new Set(flat.flatMap((f) => Object.keys(f)))];
+  const table = applyImportMap("gab.subject", { headers, rows: flat.map((f) => headers.map((h) => f[h] ?? "")) }, rules, "cs");
+  // jen pole z pravidel (atribut, který se náhodou jmenuje jako pole, se sám nepřevezme)
+  const wanted = new Set(rules.map((r) => mapColumns(def, [r.field], "cs")[0].field).filter(Boolean));
+  const cols = table.headers.map((h, i) => [h, i] as const).filter(([h]) => wanted.has(h));
+  return flat
+    .map((f, k) => {
+      const values: RecordData = {};
+      for (const [field, i] of cols) {
+        const fd = def.fields[field];
+        const raw = String(table.rows[k][i] ?? "").trim();
+        if (!fd || !raw) continue;
+        const [v, err] = cellValue(fd, raw, "cs");
+        if (!err) values[field] = field === "email" ? String(v).toLowerCase() : v;
+      }
+      if (!values.name) values.name = f["name.full_name"] || f["name"] || f["email_addresses"] || ids[k];
+      const key = (values.crmKey as string | undefined) ?? (keyAttr ? (f[keyAttr] ?? null) : null);
+      delete values.crmKey;
+      return { recordId: ids[k], key: key ? String(key) : null, email: values.email ? String(values.email) : null, values };
+    })
+    .filter((p) => !!p.recordId);
 }
