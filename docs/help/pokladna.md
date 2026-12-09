@@ -53,7 +53,7 @@ summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a 
 Na pokladně ([Pokladny](/pos/register), skupina **Zobrazení**):
 
 - **Zobrazení zboží** – *Dlaždice s obrázky* (výchozí), *Dlaždice bez obrázků* (víc zboží na obrazovce),
-  *Seznam* (řádek = název a cena).
+  *Seznam* (řádek = název a cena; na širší obrazovce ve 2–3 sloupcích).
 - **Velikost tlačítek** – *Malá*, *Střední*, *Velká*: velikost dlaždic nebo řádků zboží a tlačítek placení.
 
 Změna se projeví po novém načtení kasy.
