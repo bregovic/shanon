@@ -316,7 +316,12 @@ const useStyles = makeStyles({
   },
   tileLarge: { minHeight: "140px", padding: "12px 14px", fontSize: tokens.fontSizeBase500, "@media (max-width: 600px)": { minHeight: "110px", fontSize: tokens.fontSizeBase400 } },
   tileImgLarge: { height: "130px", "@media (max-width: 600px)": { height: "90px" } },
-  tilesList: { gridTemplateColumns: "1fr", gap: "4px", "@media (max-width: 600px)": { gridTemplateColumns: "1fr", gap: "4px" } },
+  // seznam: sloupce podle šířky obrazovky (sloupec aspoň 300 px, nejvýš 3 sloupce), na mobilu jeden
+  tilesList: {
+    gridTemplateColumns: "repeat(auto-fill, minmax(max(300px, calc((100% - 16px) / 3)), 1fr))",
+    gap: "4px 8px",
+    "@media (max-width: 600px)": { gridTemplateColumns: "1fr", gap: "4px" },
+  },
   tileRow: {
     flexDirection: "row",
     alignItems: "center",
