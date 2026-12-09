@@ -24,7 +24,7 @@ import { registry } from "@/registry";
 import { clearLoginLock, isAnyAdmin, login, logout, requireSession, setCompany } from "@/server/auth";
 import { countAllRecords, deleteRecord, getObject, getRecord, inTenant, listRecords, objectActions, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
 import { prisma, withTenant } from "@/server/db";
-import { addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setDocuRefType, setImage, type DocuRefItem } from "@/server/docuref";
+import { MAX_FILE_BYTES, addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setDocuRefType, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
 import { applyImportMap, decodeText, detectImportMap, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
 import { runMigration, type MigrationReport } from "@/server/migration";
@@ -1152,6 +1152,55 @@ export async function uploadImageAction(form: FormData): Promise<ActionResult<st
   }
 }
 
+/**
+ * Soubor záznamu (`FieldDef.file`): nahrání / odebrání. Vrací id souboru a údaje souboru zapsané do polí záznamu
+ * (název, druh, velikost…), aby je formulář ukázal hned.
+ */
+export async function uploadFileFieldAction(form: FormData): Promise<ActionResult<{ id: string | null; values: Record<string, unknown> }>> {
+  const s = await requireSession();
+  const objectId = String(form.get("objectId"));
+  const id = String(form.get("id"));
+  const field = String(form.get("field"));
+  const file = form.get("file");
+  try {
+    const def = registry.objects.get(objectId);
+    const map = def?.fields[field]?.file;
+    if (!map || def.fields[field].readOnly) throw new UserError("@SYS:InvalidValue");
+    const data = file instanceof File && file.size ? { name: file.name, type: file.type, data: Buffer.from(await file.arrayBuffer()) } : null;
+    const res = await setImage(s.ctx, objectId, id, field, data);
+    const rec = (await getRecord(s.ctx, objectId, id)) as Record<string, unknown>;
+    const names = [map.name, map.mime, map.size, map.at, map.by].filter((n): n is string => !!n);
+    revalidatePath(objectHref(objectId));
+    return { ok: true, data: { id: res, values: Object.fromEntries(names.map((n) => [n, rec?.[n] ?? null])) } };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/**
+ * Přetažení souboru na seznam (`ObjectDef.fileDrop`): nový záznam s názvem souboru (a vybranou složkou stromu)
+ * a souborem v poli souboru. Velikost se kontroluje předem, aby nevznikl záznam bez souboru.
+ */
+export async function dropFileAction(form: FormData): Promise<ActionResult<string>> {
+  const s = await requireSession();
+  const objectId = String(form.get("objectId"));
+  const folderId = String(form.get("folderId") ?? "");
+  const file = form.get("file");
+  try {
+    const def = registry.objects.get(objectId);
+    if (!def?.fileDrop || !(file instanceof File)) throw new UserError("@SYS:InvalidValue");
+    if (!file.size) throw new UserError("@SYS:Required");
+    if (file.size > MAX_FILE_BYTES) throw new UserError("@SYS:FileTooLarge", { max: "10 MB" });
+    const name = (file.name.replace(/\.[^.]{1,8}$/, "") || file.name).slice(0, 120);
+    const rec = await saveRecord(s.ctx, objectId, null, { [def.fileDrop.nameField]: name, ...(def.tree && folderId ? { [def.tree.field]: folderId } : {}) });
+    await setImage(s.ctx, objectId, String(rec.id), def.fileDrop.field, { name: file.name, type: file.type, data: Buffer.from(await file.arrayBuffer()) });
+    revalidatePath(objectHref(objectId));
+    return { ok: true, data: String(rec.id) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
 /** Snímek obrazovky vložený do textu (`FieldDef.pasteImages`): příloha záznamu, vrací id souboru pro odkaz v textu. */
 export async function pasteImageAction(form: FormData): Promise<ActionResult<string>> {
   const s = await requireSession();
@@ -1459,6 +1508,18 @@ export async function addNoteAction(objectId: string, recordId: string, name: st
   try {
     await addNote(s.ctx, objectId, recordId, name, note);
     return { ok: true, data: undefined };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Typy příloh organizace aktuální firmy (výběr druhu přílohy v Přílohách): kód → název. */
+export async function docuRefTypesAction(): Promise<ActionResult<Record<string, string>>> {
+  const s = await requireSession();
+  try {
+    if (!s.ctx.companyId || !s.ctx.modules.has("org") || !can(s.ctx.perms, "org.attachmentType", "read")) return { ok: true, data: {} };
+    const r = await listRecords(s.ctx, "org.attachmentType", { lang: s.lang, pageSize: 500, filters: { blocked: "ne" }, sort: "sortOrder", dir: "asc" });
+    return { ok: true, data: Object.fromEntries(r.rows.map((x) => [String(x.code), String(x.name)])) };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

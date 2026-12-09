@@ -27,7 +27,7 @@ function skipped(def: ObjectDef): Set<string> {
   const keep = new Set(keyFieldsToChange(def));
   for (const key of def.unique ?? []) for (const f of key) if (def.fields[f]?.edt.kind !== "ref" && !keep.has(f)) out.add(f);
   if (def.numberSeq) out.add(def.numberSeq.field);
-  for (const [n, f] of Object.entries(def.fields)) if (f.readOnly || f.image || f.secret) out.add(n);
+  for (const [n, f] of Object.entries(def.fields)) if (f.readOnly || f.image || f.file || f.secret) out.add(n);
   return out;
 }
 

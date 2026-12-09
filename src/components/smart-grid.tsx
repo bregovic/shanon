@@ -85,6 +85,8 @@ interface Props {
   initialSort?: { sort?: string; dir?: "asc" | "desc" };
   /** změna čísla zruší filtry (zůstanou jen `baseFilters`) */
   clearKey?: number;
+  /** filtr jednoho sloupce zvenku (strom složek vedle seznamu); změna `key` ho použije, prázdná hodnota zruší */
+  filterSet?: { key: number; field: string; value: string };
   /** filtry, které ke stránce patří (z menu) — Zrušit filtry je ponechá */
   baseFilters?: Record<string, string>;
   /** změna čísla vynutí nové načtení (po uložení/smazání) */
@@ -347,6 +349,7 @@ export function SmartGrid({
   initialFilters,
   initialSort,
   clearKey = 0,
+  filterSet,
   baseFilters,
   reloadKey = 0,
   storageKey,
@@ -435,6 +438,22 @@ export function SmartGrid({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setView((v) => ({ ...v, filters: JSON.parse(baseKey) }));
   }, [clearKey, baseKey]);
+
+  // filtr ze stromu složek
+  const setKey = filterSet?.key ?? 0;
+  useEffect(() => {
+    if (!setKey || !filterSet) return;
+    const { field, value } = filterSet;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setView((v) => {
+      const filters = { ...v.filters };
+      if (value) filters[field] = value;
+      else delete filters[field];
+      return { ...v, filters };
+    });
+    // jen při novém výběru ve stromu
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setKey]);
 
   const selectedRows = useMemo(() => rows.filter((r) => selected.has(String(r.id))), [rows, selected]);
   useEffect(() => onSelectionChange?.(selectedRows), [selectedRows, onSelectionChange]);

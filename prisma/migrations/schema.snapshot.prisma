@@ -375,6 +375,8 @@ model SysCompany {
   prtParameters_company            PrtParameters[]            @relation("PrtParameters_company")
   orgEntity_company                OrgEntity[]                @relation("OrgEntity_company")
   orgSite_company                  OrgSite[]                  @relation("OrgSite_company")
+  orgAttachmentType_company        OrgAttachmentType[]        @relation("OrgAttachmentType_company")
+  orgAttachmentTypeField_company   OrgAttachmentTypeField[]   @relation("OrgAttachmentTypeField_company")
   gabSubject_company               GabSubject[]               @relation("GabSubject_company")
   gabBankAccount_company           GabBankAccount[]           @relation("GabBankAccount_company")
   gabAddress_company               GabAddress[]               @relation("GabAddress_company")
@@ -529,6 +531,10 @@ model SysCompany {
   faDepreciationLine_company       FaDepreciationLine[]       @relation("FaDepreciationLine_company")
   faAssetVendor_company            FaAssetVendor[]            @relation("FaAssetVendor_company")
   faWorkReport_company             FaWorkReport[]             @relation("FaWorkReport_company")
+  dmsFolderLevel_company           DmsFolderLevel[]           @relation("DmsFolderLevel_company")
+  dmsFolder_company                DmsFolder[]                @relation("DmsFolder_company")
+  dmsDocument_company              DmsDocument[]              @relation("DmsDocument_company")
+  dmsDocumentValue_company         DmsDocumentValue[]         @relation("DmsDocumentValue_company")
   xdarParameters_company           XdarParameters[]           @relation("XdarParameters_company")
   xdarSigner_company               XdarSigner[]               @relation("XdarSigner_company")
   xdarRule_company                 XdarRule[]                 @relation("XdarRule_company")
@@ -1151,6 +1157,62 @@ model OrgSite {
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
   @@map("org_site")
+}
+
+/// org.attachmentType — generováno z definice objektu
+model OrgAttachmentType {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  code        String   @db.VarChar(20)
+  name        String   @db.VarChar(120)
+  description String?  @db.VarChar(255)
+  sortOrder   Int?     @map("sort_order")
+  blocked     Boolean  @default(false)
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company                     SysCompany               @relation("OrgAttachmentType_company", fields: [companyId], references: [id], onDelete: Restrict)
+  orgAttachmentTypeField_type OrgAttachmentTypeField[] @relation("OrgAttachmentTypeField_type")
+  dmsFolder_type              DmsFolder[]              @relation("DmsFolder_type")
+  dmsDocument_type            DmsDocument[]            @relation("DmsDocument_type")
+  dmsDocumentValue_type       DmsDocumentValue[]       @relation("DmsDocumentValue_type")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("org_attachment_type")
+}
+
+/// org.attachmentTypeField — generováno z definice objektu
+model OrgAttachmentTypeField {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  typeId    String   @map("type_id") @db.Uuid
+  sortOrder Int?     @map("sort_order")
+  code      String   @db.VarChar(20)
+  name      String   @db.VarChar(120)
+  kind      String   @default("text") @db.VarChar(40)
+  mandatory Boolean  @default(false)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company                SysCompany         @relation("OrgAttachmentTypeField_company", fields: [companyId], references: [id], onDelete: Restrict)
+  type                   OrgAttachmentType  @relation("OrgAttachmentTypeField_type", fields: [typeId], references: [id], onDelete: Restrict)
+  dmsDocumentValue_field DmsDocumentValue[] @relation("DmsDocumentValue_field")
+
+  @@unique([tenantId, companyId, typeId, code])
+  @@index([tenantId, companyId])
+  @@index([typeId])
+  @@map("org_attachment_type_field")
 }
 
 /// gab.subject — generováno z definice objektu
@@ -7334,6 +7396,140 @@ model FaWorkReport {
   @@index([tenantId, companyId, assetId, date])
   @@index([tenantId, companyId, vendorId])
   @@map("fa_work_report")
+}
+
+/// dms.folderLevel — generováno z definice objektu
+model DmsFolderLevel {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  position  Int
+  name      String   @db.VarChar(120)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("DmsFolderLevel_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, position])
+  @@index([tenantId, companyId])
+  @@map("dms_folder_level")
+}
+
+/// dms.folder — generováno z definice objektu
+model DmsFolder {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  parentId        String?  @map("parent_id") @db.Uuid
+  code            String   @db.VarChar(20)
+  path            String?  @db.VarChar(200)
+  name            String   @db.VarChar(120)
+  level           Int?
+  levelName       String?  @map("level_name") @db.VarChar(120)
+  typeId          String?  @map("type_id") @db.Uuid
+  sortOrder       Int?     @map("sort_order")
+  description     String?  @db.VarChar(255)
+  sourceObject    String?  @map("source_object") @db.VarChar(40)
+  sourceCondition String?  @map("source_condition") @db.VarChar(500)
+  blocked         Boolean  @default(false)
+  ext             Json     @default("{}")
+  version         Int      @default(1)
+  createdAt       DateTime @default(now()) @map("created_at")
+  createdBy       String?  @map("created_by") @db.Uuid
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy       String?  @map("updated_by") @db.Uuid
+
+  company            SysCompany         @relation("DmsFolder_company", fields: [companyId], references: [id], onDelete: Restrict)
+  parent             DmsFolder?         @relation("DmsFolder_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  type               OrgAttachmentType? @relation("DmsFolder_type", fields: [typeId], references: [id], onDelete: Restrict)
+  dmsFolder_parent   DmsFolder[]        @relation("DmsFolder_parent")
+  dmsDocument_folder DmsDocument[]      @relation("DmsDocument_folder")
+
+  @@unique([tenantId, companyId, path])
+  @@index([tenantId, companyId])
+  @@index([parentId])
+  @@index([typeId])
+  @@index([tenantId, companyId, parentId])
+  @@map("dms_folder")
+}
+
+/// dms.document — generováno z definice objektu
+model DmsDocument {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  docNum       String?   @map("doc_num") @db.VarChar(20)
+  name         String    @db.VarChar(120)
+  folderId     String?   @map("folder_id") @db.Uuid
+  typeId       String?   @map("type_id") @db.Uuid
+  docDate      DateTime? @map("doc_date") @db.Date
+  description  String?
+  fileId       String?   @map("file_id") @db.VarChar(36)
+  sourceFileId String?   @map("source_file_id") @db.VarChar(36)
+  linked       Boolean   @default(false)
+  fileName     String?   @map("file_name") @db.VarChar(255)
+  mime         String?   @db.VarChar(120)
+  size         Int?
+  addedAt      DateTime? @map("added_at")
+  addedBy      String?   @map("added_by") @db.VarChar(36)
+  sourceObject String?   @map("source_object") @db.VarChar(40)
+  sourceId     String?   @map("source_id") @db.VarChar(36)
+  sourceTitle  String?   @map("source_title") @db.VarChar(200)
+  metaText     String?   @map("meta_text") @db.VarChar(2000)
+  ext          Json      @default("{}")
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?   @map("updated_by") @db.Uuid
+
+  company                   SysCompany         @relation("DmsDocument_company", fields: [companyId], references: [id], onDelete: Restrict)
+  folder                    DmsFolder?         @relation("DmsDocument_folder", fields: [folderId], references: [id], onDelete: Restrict)
+  type                      OrgAttachmentType? @relation("DmsDocument_type", fields: [typeId], references: [id], onDelete: Restrict)
+  dmsDocumentValue_document DmsDocumentValue[] @relation("DmsDocumentValue_document")
+
+  @@index([tenantId, companyId])
+  @@index([folderId])
+  @@index([typeId])
+  @@index([tenantId, companyId, folderId])
+  @@index([tenantId, companyId, sourceFileId])
+  @@index([tenantId, companyId, sourceObject, sourceId])
+  @@index([tenantId, companyId, addedAt])
+  @@map("dms_document")
+}
+
+/// dms.documentValue — generováno z definice objektu
+model DmsDocumentValue {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  typeId     String?  @map("type_id") @db.Uuid
+  fieldId    String   @map("field_id") @db.Uuid
+  value      String?  @db.VarChar(255)
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company  SysCompany             @relation("DmsDocumentValue_company", fields: [companyId], references: [id], onDelete: Restrict)
+  document DmsDocument            @relation("DmsDocumentValue_document", fields: [documentId], references: [id], onDelete: Restrict)
+  type     OrgAttachmentType?     @relation("DmsDocumentValue_type", fields: [typeId], references: [id], onDelete: Restrict)
+  field    OrgAttachmentTypeField @relation("DmsDocumentValue_field", fields: [fieldId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, documentId, fieldId])
+  @@index([tenantId, companyId])
+  @@index([documentId])
+  @@index([typeId])
+  @@index([fieldId])
+  @@index([tenantId, companyId, fieldId, value])
+  @@map("dms_document_value")
 }
 
 /// qa.feature — generováno z definice objektu

@@ -4,7 +4,7 @@
  * Seznam záznamů objektu: lišta akcí + SmartGrid + šuplík.
  * Objekty s řádky (deník, doklad) se místo šuplíku otevírají na celé stránce.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -26,15 +26,17 @@ import {
   MenuPopover,
   MenuTrigger,
   ToolbarDivider,
+  tokens,
 } from "@fluentui/react-components";
 import { actionIcon } from "./action-icon";
 import { PrintDialog, type PrintDialogLabels } from "./print-dialog";
 import { printInFrame } from "@/lib/print-frame";
 import { printHref } from "@/lib/station-print";
 import type { ActionIcon as ActionIconName } from "@/core/object";
-import { Add24Regular, Clock24Regular, ArrowClockwise24Regular, ArrowMinimize24Regular, ArrowDownload24Regular, Copy24Regular, Delete24Regular, Dismiss16Regular, Edit24Regular, Filter16Regular, Mail24Regular, Print24Regular, QuestionCircle24Regular, StarAdd16Regular, Stethoscope24Regular } from "@fluentui/react-icons";
+import { Add24Regular, ArrowUpload24Regular, Clock24Regular, ArrowClockwise24Regular, ArrowMinimize24Regular, ArrowDownload24Regular, Copy24Regular, Delete24Regular, Dismiss16Regular, Edit24Regular, Filter16Regular, Mail24Regular, Print24Regular, QuestionCircle24Regular, StarAdd16Regular, Stethoscope24Regular } from "@fluentui/react-icons";
 import { DateInput } from "./date-input";
-import { bulkRecordAction, deleteRecordsAction, duplicateRecordAction, mergeRecordsAction, runRecordAction } from "@/app/actions";
+import { bulkRecordAction, deleteRecordsAction, dropFileAction, duplicateRecordAction, mergeRecordsAction, runRecordAction } from "@/app/actions";
+import { FolderTree, type TreeNode } from "./folder-tree";
 import { toast } from "./toast";
 import { objectHref, type FieldMeta } from "@/lib/meta";
 import type { UiLabels } from "@/server/ui";
@@ -102,6 +104,10 @@ export interface ObjectListProps {
   /** návod k agendě (Nápověda) */
   helpHref?: string;
   helpLabel?: string;
+  /** strom složek vedle seznamu (`ObjectDef.tree`) */
+  tree?: { field: string; nodes: TreeNode[]; allLabel: string };
+  /** nahrání souborů = nové záznamy (`ObjectDef.fileDrop`) */
+  fileDrop?: { uploadLabel: string; dropLabel: string; doneLabel: string };
   lang: string;
   labels: UiLabels;
 }
@@ -134,6 +140,36 @@ export function ObjectListView(p: ObjectListProps) {
     }
   };
   const [saveView, setSaveView] = useState<{ name: string; folder: string } | null>(null);
+  // strom složek: vybraná složka filtruje seznam na složku a podsložky
+  const [folder, setFolder] = useState<string | null>(null);
+  const [filterSet, setFilterSet] = useState<{ key: number; field: string; value: string } | undefined>();
+  const pickFolder = (n: TreeNode | null) => {
+    if (!p.tree) return;
+    setFolder(n?.id ?? null);
+    setFilterSet((x) => ({ key: (x?.key ?? 0) + 1, field: p.tree!.field, value: n ? `${n.path}, ${n.path}.*` : "" }));
+  };
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dropOver, setDropOver] = useState(false);
+  const uploadFiles = async (folderId: string | null, files: File[]) => {
+    if (!p.fileDrop || !files.length) return;
+    setUploading(true);
+    const errors: string[] = [];
+    let ok = 0;
+    for (const f of files) {
+      const fd = new FormData();
+      fd.set("objectId", p.objectId);
+      if (folderId) fd.set("folderId", folderId);
+      fd.set("file", f);
+      const r = await dropFileAction(fd);
+      if (r.ok) ok++;
+      else errors.push(`${f.name}: ${r.message}`);
+    }
+    setUploading(false);
+    setError(errors.length ? errors.join(" · ") : undefined);
+    if (ok) toast(p.fileDrop.doneLabel.replace("{n}", String(ok)), "success");
+    setReload((n) => n + 1);
+  };
   const fav = useFavorites();
   // filtry z menu (bez uloženého pohledu) patří ke stránce — „Filtrováno“ ukazuje jen ty navíc
   const baseFilters = useMemo(() => (p.viewName ? {} : (p.initialFilters ?? {})), [p.viewName, p.initialFilters]);
@@ -351,6 +387,24 @@ export function ObjectListView(p: ObjectListProps) {
             {p.printDialog.email}
           </Button>
         )}
+        {p.fileDrop && p.canCreate && (
+          <>
+            <Button icon={<ArrowUpload24Regular />} disabled={uploading} onClick={() => fileInput.current?.click()}>
+              {p.fileDrop.uploadLabel}
+            </Button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = [...(e.target.files ?? [])];
+                e.target.value = "";
+                void uploadFiles(folder, files);
+              }}
+            />
+          </>
+        )}
         <ToolbarDivider />
         <DocuRefButton
           objectId={p.objectId}
@@ -433,24 +487,52 @@ export function ObjectListView(p: ObjectListProps) {
             </MessageBarActions>
           </MessageBar>
         )}
-        <SmartGrid
-          objectId={p.objectId}
-          columns={p.columns}
-          lang={p.lang}
-          labels={p.labels.grid}
-          initial={p.initial}
-          reloadKey={reload}
-          storageKey={p.objectId}
-          onOpen={open}
-          titleField={p.titleField}
-          focusId={p.focusId}
-          initialFilters={p.initialFilters}
-          initialSort={p.initialSort}
-          clearKey={clearKey}
-          baseFilters={baseFilters}
-          onSelectionChange={setSelected}
-          onViewChange={setView}
-        />
+        <div style={p.tree ? { display: "flex", gap: 12, flexWrap: "wrap" } : undefined}>
+          {p.tree && <FolderTree nodes={p.tree.nodes} selected={folder} onSelect={pickFolder} onDropFiles={p.fileDrop && p.canCreate ? (id, files) => void uploadFiles(id, files) : undefined} allLabel={p.tree.allLabel} />}
+          <div
+            style={{ flex: 1, minWidth: 0, position: "relative", outline: dropOver ? `2px dashed ${tokens.colorBrandStroke1}` : undefined }}
+            {...(p.fileDrop && p.canCreate
+              ? {
+                  onDragOver: (e: React.DragEvent) => {
+                    if (!e.dataTransfer.types.includes("Files")) return;
+                    e.preventDefault();
+                    setDropOver(true);
+                  },
+                  onDragLeave: () => setDropOver(false),
+                  onDrop: (e: React.DragEvent) => {
+                    e.preventDefault();
+                    setDropOver(false);
+                    void uploadFiles(folder, [...e.dataTransfer.files]);
+                  },
+                }
+              : {})}
+          >
+            {dropOver && p.fileDrop && (
+              <MessageBar intent="info" style={{ marginBottom: 8 }}>
+                <MessageBarBody>{p.fileDrop.dropLabel}</MessageBarBody>
+              </MessageBar>
+            )}
+            <SmartGrid
+              objectId={p.objectId}
+              columns={p.columns}
+              lang={p.lang}
+              labels={p.labels.grid}
+              initial={p.initial}
+              reloadKey={reload}
+              storageKey={p.objectId}
+              onOpen={open}
+              titleField={p.titleField}
+              focusId={p.focusId}
+              initialFilters={p.initialFilters}
+              initialSort={p.initialSort}
+              clearKey={clearKey}
+              filterSet={filterSet}
+              baseFilters={baseFilters}
+              onSelectionChange={setSelected}
+              onViewChange={setView}
+            />
+          </div>
+        </div>
       </PageContent>
 
       {p.printHref && p.printDialog && printing && (

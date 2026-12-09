@@ -609,7 +609,7 @@ export async function importRecords(
               for (const c of mapped) {
                 const f = def.fields[c.field!];
                 const raw = (cells[c.i] ?? "").trim();
-                if (raw && f.edt.kind !== "ref" && !f.image) v[c.field!] = cellValue(f, raw, opts.lang)[0];
+                if (raw && f.edt.kind !== "ref" && !f.image && !f.file) v[c.field!] = cellValue(f, raw, opts.lang)[0];
                 else if (raw && f.edt.kind === "ref") v[c.field!] = raw;
               }
               return { ...v, ...fixed };
@@ -865,7 +865,7 @@ export function importTemplateTable(
   lines?: { cols: LineColumn[]; data?: Map<string, RecordData[][]> },
 ): { head: string[]; body: string[][]; fields: string[]; records: RecordData[] } {
   // tajné údaje nikdy; obrázek v šabloně s daty prázdný = beze změny (vyplněný název souboru = nahraje se ze složky)
-  const cols = Object.entries(def.fields).filter(([n, f]) => (!f.readOnly || f.image) && !f.secret && !hidden.includes(n));
+  const cols = Object.entries(def.fields).filter(([n, f]) => (!f.readOnly || f.image) && !f.file && !f.secret && !hidden.includes(n));
   const lcols = (lines?.cols ?? []).filter((c) => !c.field.readOnly);
   const head = [...cols.map(([, f]) => fieldLabel(f, lang)), ...lcols.map((c) => c.header)];
   const expanded = lcols.length && lines?.data ? expandImportLines(rows ?? [], lines.data) : (rows ?? []).map((parent) => ({ parent, lines: [] as (RecordData | null)[] }));

@@ -75,6 +75,7 @@ function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"]
     ext,
     secret: f.secret,
     image: f.image,
+    file: f.file ? { nameField: f.file.name } : undefined,
     pasteImages: f.pasteImages,
     optionsBy: f.optionsBy,
     objectPicker: f.objectPicker ? objectPickerMeta(f.objectPicker.exclude ?? [], t) : undefined,
@@ -236,7 +237,7 @@ export function uiLabels(t: T) {
       open: t("@SYS:Open"),
       duplicate: t("@SYS:DuplicateRecord"),
       unsaved: { title: t("@SYS:UnsavedTitle"), text: t("@SYS:UnsavedText"), save: t("@SYS:Save"), discard: t("@SYS:UnsavedDiscard"), back: t("@SYS:Cancel") },
-      image: { upload: t("@SYS:ImageUpload"), remove: t("@SYS:ImageRemove"), drop: t("@SYS:ImageDrop"), afterSave: t("@SYS:ImageAfterSave"), pasteHint: t("@SYS:PasteHint"), pasteAfterSave: t("@SYS:PasteAfterSave"), pasteImageTip: t("@SYS:PasteImageTip") },
+      image: { upload: t("@SYS:ImageUpload"), remove: t("@SYS:ImageRemove"), drop: t("@SYS:ImageDrop"), afterSave: t("@SYS:ImageAfterSave"), pasteHint: t("@SYS:PasteHint"), pasteAfterSave: t("@SYS:PasteAfterSave"), pasteImageTip: t("@SYS:PasteImageTip"), fileDrop: t("@SYS:FileDrop"), fileAfterSave: t("@SYS:FileAfterSave"), fileOpen: t("@SYS:FileOpen"), fileNone: t("@SYS:FileNone") },
     },
     quick: { saveNext: t("@SYS:QuickSaveNext"), close: t("@SYS:Close"), day: t("@SYS:QuickDay"), empty: t("@SYS:QuickEmpty"), hint: t("@SYS:QuickHint"), total: t("@SYS:Total") },
     history: {

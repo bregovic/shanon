@@ -67,6 +67,18 @@ export default async function ObjectListPage({ params, searchParams }: { params:
       ]
     : [];
   const openInPage = !!def.lines?.length || !!def.actions?.some((a) => !a.bulk);
+  // strom složek vedle seznamu (ObjectDef.tree): všechny složky jedním dotazem
+  const treeObject = def.tree ? def.fields[def.tree.field]?.edt.refObject : undefined;
+  const tree =
+    def.tree && treeObject && can(s.ctx.perms, treeObject, "read")
+      ? {
+          field: def.tree.field,
+          allLabel: t("@SYS:TreeAll"),
+          nodes: (await listRecords(s.ctx, treeObject, { lang: s.lang, pageSize: 5000, maxPageSize: 5000, sort: registry.objects.get(treeObject)!.titleField, dir: "asc" })).rows
+            .filter((r) => !r.blocked)
+            .map((r) => ({ id: String(r.id), path: String(r[registry.objects.get(treeObject)!.titleField] ?? ""), name: String(r.name ?? ""), parentId: (r.parentId as string) ?? null })),
+        }
+      : undefined;
 
   return (
     <ObjectListView
@@ -108,6 +120,8 @@ export default async function ObjectListPage({ params, searchParams }: { params:
       listDialog={def.listDialog ? { kind: def.listDialog.kind, label: t(def.listDialog.label) } : undefined}
       helpHref={helpFor(def.id) ? `/help/${helpFor(def.id)!.id}` : undefined}
       helpLabel={t("@SYS:HelpOpen")}
+      tree={tree}
+      fileDrop={def.fileDrop ? { uploadLabel: t("@SYS:UploadFiles"), dropLabel: t("@SYS:DropFilesHere"), doneLabel: t("@SYS:UploadedFiles") } : undefined}
       bulkActions={[
         ...wfBulk,
         ...(can(s.ctx.perms, def.id, "write")

@@ -172,3 +172,15 @@ export function matchesFilter(kind: FieldKind, expr: string, cell: { text: strin
     }
   });
 }
+
+/** Podmínka „pole: výraz; další pole: výraz“ (workflow, pravidla složek DMS) → dvojice pole a výraz filtru sloupce. */
+export function parseCondition(text: unknown): [string, string][] {
+  return String(text ?? "")
+    .split(";")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const at = p.indexOf(":");
+      return (at < 0 ? [p, ""] : [p.slice(0, at).trim(), p.slice(at + 1).trim()]) as [string, string];
+    });
+}

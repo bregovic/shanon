@@ -13,6 +13,7 @@ import { Edts, defineEdt, defineEnum, enumEdt } from "@/core/edt";
 import { UserError, defineModule, type DataApi, type ObjectHandlers, type ValidationErrors } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { isPublicSlug } from "@/lib/reserved-paths";
+import { MetaKind, attachmentType, attachmentTypeField, attachmentTypeLabels, attachmentTypeSetup } from "./attachment-type";
 
 export const LegalForm = defineEnum({
   id: "OrgLegalForm",
@@ -344,16 +345,21 @@ export default defineModule({
   description: "@ORG:ModuleDesc",
   icon: "Building",
   dependsOn: ["sys"],
-  enums: [LegalForm, RegisterCourt],
-  objects: [entity, site],
+  enums: [LegalForm, RegisterCourt, MetaKind],
+  objects: [entity, site, attachmentType, attachmentTypeField],
   menu: [
     { label: "@ORG:Module", items: [{ object: "org.entity" }, { object: "org.site" }] },
+    { label: "@ORG:AttachmentSetup", kind: "setup", items: [{ object: "org.attachmentType" }, { object: "org.attachmentTypeField" }] },
     // zakládá firmu → jen superuživatel (stránky /system/… hlídá menu)
     { label: "@ORG:Functions", kind: "functions", items: [{ href: "/system/company-lookup", label: "@ORG:CompanyLookup" }, { href: "/system/migrace", label: "@ORG:Migration" }] },
   ],
-  setup: orgSetup,
+  setup: async (data) => {
+    await orgSetup(data);
+    await attachmentTypeSetup(data);
+  },
   labels: {
     cs: {
+      ...attachmentTypeLabels.cs,
       Logo: "Logo",
       LogoHelp: "Doporučeno: PNG s průhledným pozadím, na šířku v poměru asi 3 : 1, např. 900 × 300 px. Tiskne se na faktuře (55 × 20 mm), na účtence (40 × 12 mm; termotiskárna tiskne černobíle – volte kontrastní logo) a v hlavičce aplikace (výška 32 px).",
       MailTemplate: "Šablona e-mailu dokladů",
@@ -525,6 +531,7 @@ export default defineModule({
       OneEntity: "Firma už údaje organizace má — upravte stávající záznam.",
     },
     en: {
+      ...attachmentTypeLabels.en,
       Logo: "Logo",
       LogoHelp: "Recommended: PNG with a transparent background, landscape about 3 : 1, e.g. 900 × 300 px. Printed on invoices (55 × 20 mm), receipts (40 × 12 mm; thermal printers print black and white – use a high-contrast logo) and in the app header (32 px high).",
       MailTemplate: "Document e-mail template",

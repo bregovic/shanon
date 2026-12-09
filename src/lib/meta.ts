@@ -36,6 +36,8 @@ export interface FieldMeta {
   secret?: boolean;
   /** obrázek (hodnota = id souboru, /api/files/<id>) */
   image?: boolean;
+  /** soubor (`FieldDef.file`): hodnota = id souboru, `nameField` = pole s názvem souboru */
+  file?: { nameField?: string };
   pasteImages?: boolean;
   optionsBy?: { field: string; values: Record<string, string[]> };
   /** výběr modulů a objektů v dialogu (`FieldDef.objectPicker`): hodnota = id oddělená čárkou */

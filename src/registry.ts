@@ -69,10 +69,12 @@ import { hrHandlers } from "@/modules/hr/handlers";
 import { attendanceHandlers } from "@/modules/hr/attendance";
 import { timesheetHandlers } from "@/modules/hr/timesheet";
 import { payInvoiceHandlers } from "@/modules/bank/pay-invoice";
+import dms, { DmsSourceObject } from "@/modules/dms";
+import { dmsHandlers } from "@/modules/dms/handlers";
 
 export const extensions = [subjectRating, dary, fgt];
 /** moduly jádra a moduly rozšíření (vlastní tabulky rozšíření; zapínají se s rozšířením po firmách) */
-export const modules = [sys, prt, org, gab, gl, tax, inv, ar, ap, bank, cash, pos, whs, int, shop, wf, hr, fa, qa, ...extensions.flatMap((x) => extensionModule(x) ?? [])];
+export const modules = [sys, prt, org, gab, gl, tax, inv, ar, ap, bank, cash, pos, whs, int, shop, wf, hr, fa, dms, qa, ...extensions.flatMap((x) => extensionModule(x) ?? [])];
 
 // dávkové úlohy modulů (definice vedle logiky, ke které patří)
 sys.jobs = rateJobs;
@@ -85,6 +87,9 @@ tax.printables = [vatPaymentPrintable];
 PrintDocType.values = modules.flatMap((m) => (m.printables ?? []).map((p) => ({ value: p.id, label: p.label })));
 PrintRuleDoc.values = [...PrintDocType.values, { value: "*", label: "@INT:PrintAllDocs" }];
 BatchClass.values = modules.flatMap((m) => (m.jobs ?? []).map((j) => ({ value: j.id, label: j.label })));
+
+// agendy, jejichž přílohy jdou do složek DMS (vše kromě systému a DMS samotného)
+DmsSourceObject.values = modules.filter((m) => m.id !== "sys" && m.id !== "dms").flatMap((m) => m.objects.filter((o) => !o.adminOnly).map((o) => ({ value: o.id, label: o.labelPlural })));
 
 // cíle oprávnění = všechny moduly a jejich objekty (modul, pak jeho objekty)
 SecurityTarget.values = modules.flatMap((m) => [
@@ -100,7 +105,7 @@ NumberedObject.values = modules.flatMap((m) =>
   m.objects.filter((o) => o.numberSeq).map((o) => ({ value: o.id, label: o.labelPlural })),
 );
 
-export const registry = buildRegistry(modules, extensions, [sysHandlers, glHandlers, journalHandlers, journalTaxHandlers, compositeTaxHandlers, arLedger.handlers, apLedger.handlers, bankHandlers, vatReturnHandlers, vatPaymentHandlers, invHandlers, posHandlers, receiptFixHandlers, intHandlers, documentResultHandlers, deviceHandlers, registrationHandlers, docFeedbackHandlers, orgHandlers, aresHandlers, contactHandlers, calendarHandlers, mailingListHandlers, holidayHandlers, subjectMergeHandlers, attendeeHandlers, qaHandlers, dimensionHandlers, batchHandlers, basketHandlers, cashHandlers, prtHandlers, whsHandlers, paymentHandlers, payInvoiceHandlers, isdocHandlers, portalHandlers, shopHandlers, nonPayerHandlers, wfHandlers, hrHandlers, timesheetHandlers, attendanceHandlers, faHandlers]);
+export const registry = buildRegistry(modules, extensions, [sysHandlers, glHandlers, journalHandlers, journalTaxHandlers, compositeTaxHandlers, arLedger.handlers, apLedger.handlers, bankHandlers, vatReturnHandlers, vatPaymentHandlers, invHandlers, posHandlers, receiptFixHandlers, intHandlers, documentResultHandlers, deviceHandlers, registrationHandlers, docFeedbackHandlers, orgHandlers, aresHandlers, contactHandlers, calendarHandlers, mailingListHandlers, holidayHandlers, subjectMergeHandlers, attendeeHandlers, qaHandlers, dimensionHandlers, batchHandlers, basketHandlers, cashHandlers, prtHandlers, whsHandlers, paymentHandlers, payInvoiceHandlers, isdocHandlers, portalHandlers, shopHandlers, nonPayerHandlers, wfHandlers, hrHandlers, timesheetHandlers, attendanceHandlers, faHandlers, dmsHandlers]);
 // druhy dat objektů firmy (čištění testovací firmy, přenos při go-live) — Správa systému → Druhy dat; i objekty rozšíření
 for (const [id, info] of dataKinds([...registry.objects.values()])) if (registry.objects.get(id)?.scope === "company") DATA_KINDS.set(id, info);
 DataObject.values.push(...[...DATA_KINDS.keys()].map((id) => ({ value: id, label: registry.objects.get(id)!.labelPlural })));

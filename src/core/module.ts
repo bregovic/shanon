@@ -70,6 +70,11 @@ export interface ModuleDef {
   printables?: PrintableDef[];
   /** modul patří rozšíření (id rozšíření): zapíná se s ním po firmách, v seznamu modulů není */
   extension?: string;
+  /**
+   * změna příloh záznamů (nahrání, smazání, druh) v uživatelské operaci — modul si je hned zaeviduje (DMS);
+   * hromadné cesty (import, sloučení, kopie při zalistování) dožene dávka modulu
+   */
+  onFiles?: (data: DataApi, ids: string[]) => Promise<void>;
 }
 
 /**
@@ -136,6 +141,28 @@ export interface DataApi {
   userName?(userId: string): Promise<string | null>;
   /** zkopírovat soubory příloh záznamu k jinému záznamu (zalistování dokladu) */
   copyAttachments?(fromObject: string, fromId: string, toObject: string, toId: string): Promise<number>;
+  /**
+   * soubory příloh (DocuRef) záznamů aktuální firmy (objekty organizace všechny): podle id příloh nebo objektů;
+   * bez souborů v polích obrázků a podpisů (DMS)
+   */
+  files?(q: { ids?: string[]; objects?: string[] }): Promise<FileInfo[]>;
+  /** druh přílohy (kód typu přílohy organizace, prázdné = obecná) — bez kontroly práv, jen logika modulu */
+  setFileType?(id: string, docType: string | null): Promise<void>;
+  /** id záznamů, které splňují podmínku (pole → výraz filtru sloupce), jedním dotazem; prázdná podmínka = všechny */
+  matching?(objectId: string, ids: string[], pairs: [string, string][]): Promise<Set<string>>;
+}
+
+/** Soubor přílohy záznamu (DataApi.files). */
+export interface FileInfo {
+  id: string;
+  objectId: string;
+  recordId: string;
+  name: string;
+  mime: string | null;
+  size: number | null;
+  docType: string | null;
+  createdAt: Date;
+  createdBy: string | null;
 }
 
 export interface EventContext {

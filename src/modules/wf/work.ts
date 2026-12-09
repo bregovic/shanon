@@ -6,6 +6,7 @@
  * ve zvonečku. `closeWorkItems` uzavře otevřené úkoly záznamu / klíče (doklad vyřízen jinou cestou).
  * Bez zapnutého modulu Workflow ve firmě se nic nezakládá (volající to nemusí řešit).
  */
+import { parseCondition } from "@/core/filter";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import { notify } from "@/modules/sys/notify";
 import { appRegistry } from "@/core/registry-ref";
@@ -96,16 +97,7 @@ export async function cancelWorkflows(data: DataApi, objectId: string, id: strin
 }
 
 /** Podmínka workflow „pole: výraz; pole: výraz“ → dvojice (výraz ve tvaru filtru sloupce seznamu). */
-export function parseCondition(text: unknown): [string, string][] {
-  return String(text ?? "")
-    .split(";")
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((p) => {
-      const at = p.indexOf(":");
-      return (at < 0 ? [p, ""] : [p.slice(0, at).trim(), p.slice(at + 1).trim()]) as [string, string];
-    });
-}
+export { parseCondition };
 
 /** akce objektu, kterou smí spustit automatický krok (v transakci, bez souboru) */
 export function autoActionOk(objectId: string, actionId: string): boolean {

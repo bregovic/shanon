@@ -23,6 +23,7 @@ import {
   type DataApi,
   type DownloadFile,
   type EventContext,
+  type FileInfo,
   type ObjectHandlers,
   type RecordData,
   type RecordNotice,
@@ -410,7 +411,58 @@ export class Session {
       createdBy: (o, id) => s.createdBy(o, id),
       userName: (u) => s.userName(u),
       copyAttachments: (fo, fid, to, tid) => s.copyAttachments(fo, fid, to, tid),
+      files: (q) => s.files(q),
+      setFileType: (id, docType) => s.setFileType(id, docType),
+      matching: (o, ids, pairs) => s.matchingIds(o, ids, pairs),
     };
+  }
+
+  /**
+   * Soubory příloh záznamů aktuální firmy (`DataApi.files`): jedním dotazem přílohy, pak za každý objekt jeden dotaz
+   * na záznamy firmy. Vynechá soubory v polích obrázků a podpisy (logo, fotka položky).
+   */
+  async files(q: { ids?: string[]; objects?: string[] }): Promise<FileInfo[]> {
+    if ((q.ids && !q.ids.length) || (q.objects && !q.objects.length)) return [];
+    const refs = await this.tx.sysDocuRef.findMany({
+      where: { tenantId: this.ctx.tenantId, kind: "file", ...(q.ids ? { id: { in: q.ids } } : {}), ...(q.objects ? { objectId: { in: q.objects } } : {}) },
+      select: { id: true, objectId: true, recordId: true, name: true, mime: true, size: true, docType: true, createdAt: true, createdBy: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const byObject = new Map<string, typeof refs>();
+    for (const r of refs) if (r.docType !== "signature") byObject.set(r.objectId, [...(byObject.get(r.objectId) ?? []), r]);
+    const out: FileInfo[] = [];
+    for (const [objectId, list] of byObject) {
+      const def = registry.objects.get(objectId);
+      if (!def) continue;
+      const images = Object.entries(def.fields).filter(([, f]) => f.image).map(([n]) => n);
+      const rows = (await delegate(this.tx, def).findMany({
+        where: { id: { in: [...new Set(list.map((r) => r.recordId))] }, ...scopeWhere(this.ctx, def) },
+        select: { id: true, ...Object.fromEntries(images.map((n) => [n, true])) },
+      })) as RecordData[];
+      const have = new Set(rows.map((r) => String(r.id)));
+      const imageIds = new Set(rows.flatMap((r) => images.map((n) => r[n]).filter(Boolean).map(String)));
+      for (const r of list) if (have.has(r.recordId) && !imageIds.has(r.id)) out.push(r);
+    }
+    return out;
+  }
+
+  /** Druh přílohy bez kontroly práv (logika modulu: typ dokumentu v DMS se propíše k příloze). */
+  async setFileType(id: string, docType: string | null) {
+    await this.tx.sysDocuRef.updateMany({ where: { id, tenantId: this.ctx.tenantId, kind: "file" }, data: { docType: docType ? docType.slice(0, 20) : null } });
+  }
+
+  /** Které z `ids` splňují podmínku (jako `matches`, ale pro víc záznamů jedním dotazem). */
+  async matchingIds(objectId: string, ids: string[], pairs: [string, string][]): Promise<Set<string>> {
+    const def = getObject(objectId);
+    if (!ids.length) return new Set();
+    const and: RecordData[] = [];
+    for (const [k, expr] of pairs) {
+      if (!(k in def.fields)) return new Set();
+      const w = def.fields[k].edt.user ? await this.userWhere(k, expr) : fieldWhere(def, k, expr, this.ctx.lang ?? "cs");
+      if (w) and.push(w);
+    }
+    const rows = (await delegate(this.tx, def).findMany({ where: { id: { in: ids }, ...scopeWhere(this.ctx, def), ...(and.length ? { AND: and } : {}) }, select: { id: true } })) as RecordData[];
+    return new Set(rows.map((r) => String(r.id)));
   }
 
   /** kdo záznam založil — jen skutečný uživatel tenanta, jinak null (dávka, API, portál) */
@@ -1116,23 +1168,47 @@ export async function sharedMap(tx: Tx, tenantId: string, companyId: string): Pr
  * Nastaví pole s obrázkem (id souboru) bez zvýšení verze záznamu — otevřený
  * formulář tak po nahrání obrázku dál uloží bez konfliktu. Zapíše historii.
  */
-export const setImageField = (ctx: Ctx, objectId: string, id: string, field: string, value: string | null, client?: PrismaClient) =>
+export const setImageField = (ctx: Ctx, objectId: string, id: string, field: string, value: string | null, client?: PrismaClient, info?: FileFieldInfo) =>
   inTenant(
     ctx,
     async (s) => {
       const def = getObject(objectId);
-      if (!def.fields[field]?.image) throw new UserError("@SYS:InvalidValue");
+      const f = def.fields[field];
+      if ((!f?.image && !f?.file) || (f.file && f.readOnly)) throw new UserError("@SYS:InvalidValue");
       assertAccess(ctx, def, "write", false);
       const before = await s.sys().get(objectId, id);
       if (!before) throw new UserError("@SYS:NotFound");
       if (def.lockedWhen && before[def.lockedWhen.field] === def.lockedWhen.equals) throw new UserError("@SYS:Locked");
       forgetReads(s.tx, [objectId]);
-      await delegate(s.tx, def).updateMany({ where: { id, ...scopeWhere(ctx, def) }, data: { [field]: value, updatedBy: ctx.userId } });
+      const extra = fileFieldValues(f, value ? info : undefined);
+      await delegate(s.tx, def).updateMany({ where: { id, ...scopeWhere(ctx, def) }, data: { [field]: value, ...extra, updatedBy: ctx.userId } });
       await s.audit(objectId, id, "update", { [field]: before[field] ?? null }, { [field]: value });
       return before[field] as string | null;
     },
     client,
   );
+
+/** Údaje souboru pro pole záznamu podle `FieldDef.file` (název, druh, velikost, kdy a kdo). */
+export interface FileFieldInfo {
+  name: string;
+  mime: string | null;
+  size: number | null;
+  at: Date;
+  by: string | null;
+}
+
+/** Hodnoty polí záznamu z údajů souboru (`FieldDef.file`); bez souboru = vyprázdnit. */
+export function fileFieldValues(f: FieldDef, info: FileFieldInfo | undefined): RecordData {
+  const map = f.file;
+  if (!map) return {};
+  const out: RecordData = {};
+  if (map.name) out[map.name] = info ? info.name : null;
+  if (map.mime) out[map.mime] = info ? info.mime : null;
+  if (map.size) out[map.size] = info ? info.size : null;
+  if (map.at) out[map.at] = info ? info.at : null;
+  if (map.by) out[map.by] = info ? info.by : null;
+  return out;
+}
 
 /** Počet záznamů objektu v tenantovi, u objektů firmy volitelně jen v jedné firmě — pro správu modulů. */
 export const countAllRecords = (tenantId: string, objectId: string, client?: PrismaClient, companyId?: string | null) =>

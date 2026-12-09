@@ -7,6 +7,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError } from "@/core/module";
 import { can } from "@/core/security";
 import { getObject, inTenant, setImageField, type Ctx, type Session } from "./data";
+import { attachmentTypeCodes } from "@/modules/org/attachment-type";
 import { resolveLabel } from "@/core/labels";
 import { labelTable, registry } from "@/registry";
 import { defaultStorage, storageFor } from "./storage";
@@ -47,6 +48,11 @@ export function safeFileName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? "soubor";
   const cleaned = base.replace(/[\u0000-\u001f<>:"|?*]/g, "_").trim();
   return (cleaned || "soubor").slice(0, 200);
+}
+
+/** Moduly, které eviduji přílohy (`ModuleDef.onFiles`, DMS), se dozví o změně hned v téže transakci. */
+async function fileHooks(s: Session, ctx: Ctx, ids: string[]) {
+  for (const m of registry.modules.values()) if (m.onFiles && ctx.modules?.has(m.id)) await m.onFiles(s.sys().api(), ids);
 }
 
 interface Linked {
@@ -214,6 +220,7 @@ export async function addFile(
         },
       });
       await s.audit(objectId, recordId, "docuref", null, { [`docuref:${r.id}`]: name });
+      await fileHooks(s, ctx, [r.id]);
       return r.id;
     },
     client,
@@ -240,29 +247,36 @@ export async function setImage(
   objectId: string,
   recordId: string,
   field: string,
-  file: { name: string; data: Buffer } | null,
+  file: { name: string; data: Buffer; type?: string } | null,
   client?: PrismaClient,
 ): Promise<string | null> {
   await checkRecord(ctx, objectId, recordId, "write", client);
+  const f = getObject(objectId).fields[field];
   let id: string | null = null;
+  let info: { name: string; mime: string | null; size: number | null; at: Date; by: string | null } | undefined;
   if (file) {
-    const mime = imageMime(file.data);
+    // pole souboru (`FieldDef.file`) bere jakýkoli druh do 10 MB, obrázek jen obrázek do 2 MB
+    const mime = f?.file ? (imageMime(file.data) ?? (file.type || "application/octet-stream").slice(0, 120)) : imageMime(file.data);
     if (!mime) throw new UserError("@SYS:ImageInvalid");
-    if (file.data.length > IMAGE_MAX_BYTES) throw new UserError("@SYS:FileTooLarge", { max: "2 MB" });
+    if (!file.data.length) throw new UserError("@SYS:Required");
+    const max = f?.file ? MAX_FILE_BYTES : IMAGE_MAX_BYTES;
+    if (file.data.length > max) throw new UserError("@SYS:FileTooLarge", { max: f?.file ? "10 MB" : "2 MB" });
     const storage = defaultStorage();
+    const name = safeFileName(file.name);
     id = await inTenant(
       ctx,
       async (s) => {
         const key = await storage.put(s.tx, ctx.tenantId, file.data);
         const r = await s.tx.sysDocuRef.create({
-          data: { tenantId: ctx.tenantId, objectId, recordId, kind: "file", name: safeFileName(file.name), mime, size: file.data.length, storage: storage.id, storageKey: key, createdBy: ctx.userId },
+          data: { tenantId: ctx.tenantId, objectId, recordId, kind: "file", name, mime, size: file.data.length, storage: storage.id, storageKey: key, createdBy: ctx.userId },
         });
         return r.id;
       },
       client,
     );
+    info = { name, mime, size: file.data.length, at: new Date(), by: ctx.userId };
   }
-  const previous = await setImageField(ctx, objectId, recordId, field, id, client);
+  const previous = await setImageField(ctx, objectId, recordId, field, id, client, info);
   if (previous && previous !== id) await deleteDocuRef(ctx, previous, client).catch(() => undefined);
   return id;
 }
@@ -277,6 +291,7 @@ export async function deleteDocuRef(ctx: Ctx, id: string, client?: PrismaClient)
       if (ref.kind === "file" && ref.storageKey) await storageFor(ref.storage).remove(s.tx, ctx.tenantId, ref.storageKey);
       await s.tx.sysDocuRef.delete({ where: { id } });
       await s.audit(ref.objectId, ref.recordId, "docuref", { [`docuref:${ref.id}`]: ref.name }, null);
+      await fileHooks(s, ctx, [id]);
     },
     client,
   );
@@ -287,13 +302,16 @@ export async function setDocuRefType(ctx: Ctx, id: string, docType: string | nul
   const ref = await inTenant(ctx, (s) => s.tx.sysDocuRef.findFirst({ where: { id, tenantId: ctx.tenantId } }), client);
   if (!ref) throw new UserError("@SYS:NotFound");
   await checkRecord(ctx, ref.objectId, ref.recordId, "write", client);
-  const type = docType && (DOCU_TYPES as readonly string[]).includes(docType) ? docType : null;
-  if (type === "signature" && !/^image\/(png|jpe?g)$/i.test(ref.mime ?? "")) throw new UserError("@SYS:SignatureImageOnly");
+  if (docType === "signature" && !/^image\/(png|jpe?g)$/i.test(ref.mime ?? "")) throw new UserError("@SYS:SignatureImageOnly");
   await inTenant(
     ctx,
     async (s) => {
+      // druh = podpis, nebo typ přílohy organizace (Faktura, Smlouva…) aktuální firmy
+      const known = (DOCU_TYPES as readonly string[]).includes(docType ?? "") || (!!docType && (await attachmentTypeCodes(s.sys().api())).has(docType));
+      const type = docType && known ? docType : null;
       await s.tx.sysDocuRef.update({ where: { id }, data: { docType: type } });
       await s.audit(ref.objectId, ref.recordId, "docuref", { [`docuref:${ref.id}`]: ref.docType ?? "" }, { [`docuref:${ref.id}`]: type ?? "" });
+      await fileHooks(s, ctx, [id]);
     },
     client,
   );

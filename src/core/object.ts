@@ -80,6 +80,12 @@ export interface FieldDef {
    */
   image?: boolean;
   /**
+   * soubor libovolného druhu (do 10 MB): pole drží id přílohy (DocuRef); formulář nahrání tlačítkem i přetažením
+   * a odkaz Otevřít. Údaje souboru se zapíšou do polí záznamu podle mapy (název, druh, velikost, kdy a kdo nahrál)
+   * bez zvýšení verze — otevřený formulář jde dál uložit. Pole bývá `readOnly` (import, Duplikovat ho vynechají).
+   */
+  file?: { name?: string; mime?: string; size?: string; at?: string; by?: string };
+  /**
    * text se snímky obrazovky (jako v DevOps): Ctrl+V / přetažení obrázku do pole uloží obrázek jako přílohu záznamu
    * a vloží do textu odkaz `![snímek](/api/files/<id>)`; pod polem náhledy. Jen u uloženého záznamu.
    */
@@ -200,6 +206,16 @@ export interface ObjectDef {
    * ostatní jen záznamy aktuální firmy (prázdná firma = jen superuživatel) — Odeslaná pošta
    */
   companyField?: string;
+  /**
+   * strom složek vedle seznamu: odkaz `field` na objekt se stromem (pole `parentId`, titulek = cesta s tečkami
+   * `A.B.C`); výběr složky vyfiltruje seznam na složku i podsložky (`<cesta>, <cesta>.*`)
+   */
+  tree?: { field: string };
+  /**
+   * přetažení souborů na seznam / tlačítko Nahrát soubory: každý soubor = nový záznam (`nameField` = název souboru
+   * bez přípony, odkaz stromu = vybraná složka) se souborem v poli `field` (`FieldDef.file`)
+   */
+  fileDrop?: { field: string; nameField: string };
   /** tlačítko v liště seznamu otevře dialog bez výběru záznamu (stationDiag = diagnostika počítače, u kterého uživatel sedí) */
   listDialog?: { kind: "stationDiag"; label: LabelRef };
   /**

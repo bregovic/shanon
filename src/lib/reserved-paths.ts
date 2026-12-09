@@ -10,7 +10,7 @@ export const RESERVED_PATHS = new Set([
   // aplikace Portál (zaměstnanci, dodavatelé) a soubory instalovatelných aplikací
   "p", "manifest.webmanifest", "portal-app.webmanifest", "icons",
   // moduly
-  "sys", "gl", "gab", "tax", "ar", "ap", "bank", "cash", "inv", "pos", "whs", "int", "prt", "org", "qa", "shop", "wf", "hr", "fa", "xdar",
+  "sys", "gl", "gab", "tax", "ar", "ap", "bank", "cash", "inv", "pos", "whs", "int", "prt", "org", "qa", "shop", "wf", "hr", "fa", "dms", "xdar",
   "xfgt",
 ]);
 

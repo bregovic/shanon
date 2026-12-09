@@ -23,7 +23,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ArrowUpload24Regular, Attach24Regular, Delete24Regular, Dismiss24Regular, Document24Regular, DocumentPdf24Regular, Note24Regular } from "@fluentui/react-icons";
-import { addNoteAction, deleteDocuRefAction, docuRefCountAction, docuRefListAction, setDocuRefTypeAction } from "@/app/actions";
+import { addNoteAction, deleteDocuRefAction, docuRefCountAction, docuRefListAction, docuRefTypesAction, setDocuRefTypeAction } from "@/app/actions";
 import type { DocuRefItem } from "@/server/docuref";
 
 export interface DocuRefLabels {
@@ -185,6 +185,15 @@ function PanelBody({
   const [note, setNote] = useState({ name: "", text: "" });
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // typy příloh organizace (Faktura, Smlouva…) vedle obecné a podpisu
+  const [orgTypes, setOrgTypes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let alive = true;
+    docuRefTypesAction().then((r) => alive && r.ok && setOrgTypes(r.data));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const load = async () => {
     const r = await docuRefListAction(objectId, recordId);
@@ -330,7 +339,7 @@ function PanelBody({
                   {it.source && `${it.kind !== "pdf" ? " · " : ""}${labels.fromSource.replace("{doc}", it.source.title)}`}
                 </div>
                 {it.note && <div className={s.note}>{it.note}</div>}
-                {it.kind === "file" && !it.source && (canWrite || it.docType) && it.mime?.startsWith("image/") && (
+                {it.kind === "file" && !it.source && (canWrite || it.docType) && (it.mime?.startsWith("image/") || Object.keys(orgTypes).length > 0) && (
                   <Select
                     size="small"
                     aria-label={labels.docType}
@@ -339,7 +348,7 @@ function PanelBody({
                     onChange={(_, d) => setType(it.id, d.value)}
                     style={{ marginTop: 4, maxWidth: 200 }}
                   >
-                    {Object.entries(labels.docTypes).map(([k, v]) => (
+                    {[...Object.entries(labels.docTypes).filter(([k]) => k !== "signature" || it.mime?.startsWith("image/")), ...Object.entries(orgTypes)].map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
                       </option>

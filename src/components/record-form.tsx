@@ -33,7 +33,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { navigateGuarded } from "./unsaved-guard";
 import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
-import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, subjectEmailsAction, uploadImageAction } from "@/app/actions";
+import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, subjectEmailsAction, uploadFileFieldAction, uploadImageAction } from "@/app/actions";
 import { displayValue, type FieldMeta, objectHref, refLink } from "@/lib/meta";
 
 export type Values = Record<string, unknown>;
@@ -109,9 +109,11 @@ export function RecordForm({
           {g.label && <div className={s.groupTitle}>{g.label}</div>}
           <div className={s.grid} style={columns === 1 ? { gridTemplateColumns: "1fr" } : columns === 4 ? { gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "4px 16px" } : undefined}>
             {g.fields.filter((f) => shown(f.visibleWhen, values)).map((f) => (
-              <div key={f.name} data-field={f.name} className={f.kind === "text" || f.image ? s.wide : undefined}>
+              <div key={f.name} data-field={f.name} className={f.kind === "text" || f.image || f.file ? s.wide : undefined}>
                 {f.image ? (
                   <ImageField f={f} value={values[f.name] as string | null} record={record} disabled={readOnly} onChange={onChange} />
+                ) : f.file ? (
+                  <FileField f={f} value={values[f.name] as string | null} fileName={f.file.nameField ? (values[f.file.nameField] as string | null) : null} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
                 ) : f.pasteImages && f.kind === "text" ? (
                   <PasteImagesField f={f} value={values[f.name]} error={errors[f.name]} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
                 ) : f.share && values[f.name] ? (
@@ -558,6 +560,10 @@ export interface ImageLabels {
   pasteHint: string;
   pasteAfterSave: string;
   pasteImageTip: string;
+  fileDrop: string;
+  fileAfterSave: string;
+  fileOpen: string;
+  fileNone: string;
 }
 
 /**
@@ -695,6 +701,110 @@ function ImageField({
           ref={input}
           type="file"
           accept="image/jpeg,image/png,image/webp,image/gif"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0] ?? null;
+            e.target.value = "";
+            if (file) void send(file);
+          }}
+        />
+      </div>
+    </Field>
+  );
+}
+
+/**
+ * Soubor záznamu (`FieldDef.file`): název s odkazem Otevřít, nahrání tlačítkem i přetažením (jen u uloženého záznamu).
+ * Server zapíše i údaje souboru do polí záznamu (název, druh, velikost…) — formulář je převezme bez nového načtení.
+ */
+function FileField({
+  f,
+  value,
+  fileName,
+  record,
+  disabled,
+  onChange,
+}: {
+  f: FieldMeta;
+  value: string | null;
+  fileName: string | null;
+  record?: { objectId: string; id: string | null; labels: ImageLabels };
+  disabled: boolean;
+  onChange: (name: string, value: unknown) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [over, setOver] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const L = record?.labels;
+  const can = !!record?.id && !disabled;
+  const send = async (file: File | null) => {
+    if (!record?.id) return;
+    setBusy(true);
+    setError(undefined);
+    const fd = new FormData();
+    fd.set("objectId", record.objectId);
+    fd.set("id", record.id);
+    fd.set("field", f.name);
+    if (file) fd.set("file", file);
+    const r = await uploadFileFieldAction(fd);
+    setBusy(false);
+    if (!r.ok) return setError(r.message);
+    for (const [k, v] of Object.entries(r.data.values)) onChange(k, v);
+    onChange(f.name, r.data.id);
+  };
+  return (
+    <Field label={f.label} validationMessage={error} hint={f.help}>
+      <div
+        onDragOver={(e) => {
+          if (!can) return;
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          if (can && e.dataTransfer.files[0]) void send(e.dataTransfer.files[0]);
+        }}
+        style={{
+          display: "flex",
+          gap: 12,
+          alignItems: "center",
+          flexWrap: "wrap",
+          padding: 10,
+          border: `1px dashed ${over ? tokens.colorBrandStroke1 : tokens.colorNeutralStroke1}`,
+          borderRadius: tokens.borderRadiusMedium,
+          background: over ? tokens.colorBrandBackground2 : undefined,
+        }}
+      >
+        {value ? (
+          <a href={`/api/files/${value}`} target="_blank" rel="noreferrer" style={{ fontWeight: 600, color: tokens.colorBrandForegroundLink, wordBreak: "break-all" }}>
+            {fileName || L?.fileOpen}
+          </a>
+        ) : (
+          <span style={{ color: tokens.colorNeutralForeground3 }}>{L?.fileNone}</span>
+        )}
+        <span style={{ flex: 1 }} />
+        {!disabled && <span style={{ color: tokens.colorNeutralForeground3 }}>{can ? L?.fileDrop : record?.id ? "" : L?.fileAfterSave}</span>}
+        {value && (
+          <Button size="small" as="a" href={`/api/files/${value}`} target="_blank">
+            {L?.fileOpen}
+          </Button>
+        )}
+        {!disabled && (
+          <Button size="small" disabled={!can || busy} onClick={() => input.current?.click()}>
+            {L?.upload}
+          </Button>
+        )}
+        {!disabled && value && (
+          <Button size="small" appearance="subtle" disabled={!can || busy} onClick={() => send(null)}>
+            {L?.remove}
+          </Button>
+        )}
+        <input
+          ref={input}
+          type="file"
           hidden
           onChange={(e) => {
             const file = e.target.files?.[0] ?? null;
