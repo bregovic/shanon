@@ -199,9 +199,11 @@ async function assignee(s: Session, step: RecordData, objectId: string, rec: Rec
     return ((await s.get("wf.participantType", String(step.participantTypeId)))?.userId as string) || null;
   };
   const originator = () => s.originator(objectId, rec);
-  if (step.assignTo === "user") return (step.userId as string) || (await originator()) || (await participant());
-  if (step.assignTo === "participant") return (await participant()) || (await originator());
-  return (await originator()) || (await participant());
+  // nikdo neurčený (automat, neobsazený typ účastníka) → nejstarší aktivní superuživatel, ať úkol nezapadne
+  const superUser = async () => (await s.tx.sysUser.findFirst({ where: { tenantId: s.ctx.tenantId, role: "admin", active: true }, orderBy: { id: "asc" }, select: { id: true } }))?.id ?? null;
+  if (step.assignTo === "user") return (step.userId as string) || (await originator()) || (await participant()) || (await superUser());
+  if (step.assignTo === "participant") return (await participant()) || (await originator()) || (await superUser());
+  return (await originator()) || (await participant()) || (await superUser());
 }
 
 async function wait(s: Session, inst: RecordData, step: RecordData, kind: "fix" | "task" | "approval", problem: string | null) {

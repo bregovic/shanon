@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Nenápadné potvrzení (Uloženo): malá bublina vpravo nahoře, obsah neposouvá,
+ * Potvrzení (Uloženo, Odesláno na …): bublina vpravo nahoře, obsah neposouvá,
  * plynule se objeví a po chvíli zmizí. Hostitel je v AppShell, takže přežije
  * přechod na jinou stránku (nový záznam → jeho stránka po uložení).
  */
 import { makeStyles, tokens } from "@fluentui/react-components";
-import { Checkmark16Filled, Warning16Filled } from "@fluentui/react-icons";
+import { CheckmarkCircle20Filled, Warning20Filled } from "@fluentui/react-icons";
 import { useEffect, useState } from "react";
 
 const EVENT = "shanon:toast";
@@ -24,19 +24,20 @@ const useStyles = makeStyles({
     zIndex: 1000,
     display: "flex",
     alignItems: "center",
-    gap: "6px",
-    padding: "6px 12px",
-    borderRadius: tokens.borderRadiusMedium,
+    gap: "10px",
+    padding: "10px 16px",
+    borderRadius: tokens.borderRadiusLarge,
     backgroundColor: tokens.colorNeutralBackground1,
-    color: tokens.colorNeutralForeground2,
-    boxShadow: tokens.shadow8,
-    fontSize: tokens.fontSizeBase200,
+    color: tokens.colorNeutralForeground1,
+    boxShadow: tokens.shadow16,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
     pointerEvents: "none",
-    maxWidth: "460px",
+    maxWidth: "min(560px, calc(100vw - 32px))",
     transitionProperty: "opacity, transform",
     transitionTimingFunction: "ease",
   },
-  icon: { color: tokens.colorPaletteGreenForeground1 },
+  icon: { color: tokens.colorPaletteGreenForeground1, flexShrink: 0 },
   warn: { color: tokens.colorPaletteDarkOrangeForeground1, flexShrink: 0 },
 });
 
@@ -58,8 +59,8 @@ export function ToastHost() {
   useEffect(() => {
     if (!msg) return;
     const a = setTimeout(() => setShown(true), 20);
-    // varování déle (je potřeba ho přečíst)
-    const hold = msg.kind === "warning" ? 7000 : 2500;
+    // varování déle (je potřeba ho přečíst), delší potvrzení (komu odešel e-mail) úměrně délce
+    const hold = msg.kind === "warning" ? 7000 : Math.min(6000, Math.max(2500, msg.text.length * 70));
     const b = setTimeout(() => setShown(false), hold);
     const c = setTimeout(() => setMsg(null), hold + 700);
     return () => [a, b, c].forEach(clearTimeout);
@@ -68,7 +69,7 @@ export function ToastHost() {
   if (!msg) return null;
   return (
     <div className={s.box} role="status" aria-live="polite" style={{ opacity: shown ? 1 : 0, transform: shown ? "none" : "translateY(-4px)", transitionDuration: shown ? "200ms" : "600ms" }}>
-      {msg.kind === "warning" ? <Warning16Filled className={s.warn} /> : <Checkmark16Filled className={s.icon} />}
+      {msg.kind === "warning" ? <Warning20Filled className={s.warn} /> : <CheckmarkCircle20Filled className={s.icon} />}
       {msg.text}
     </div>
   );

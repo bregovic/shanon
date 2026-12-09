@@ -103,7 +103,9 @@ Odkaz platí 90 dní, k jednomu e-mailu jde poslat nejvýš 5 připomínek.
   e-mailem potvrzení.
 - Úkol vznikne podle workflow **WF-NESROVNALOST** (Workflow → Definice): dostane ho ten, kdo doklad odeslal. Doklad
   odeslaný automaticky (dávka, e-shop, API) dostane typ účastníka kroku, výchozí **Vlastník**. Ve workflow ho jde
-  změnit třeba na Účetní.
+  změnit třeba na Účetní. Když není typ účastníka obsazený, úkol dostane superuživatel. V úkolu je text připomínky,
+  záznam úkolu otevře připomínku a číslo dokladu v ní fakturu.
+- Splatnost jde opravit i u zaúčtované faktury (ostatní údaje zůstávají zamčené), saldo ji převezme.
 - Vyřízení: do pole **Odpověď zákazníkovi** napište, co jste udělali, a stiskněte **Vyřešeno a odpovědět**. Odpověď
   odejde e-mailem a úkol se dokončí. Opravený doklad pošlete zvlášť z dokladu. **Uzavřít bez odpovědi** (nebo
   zamítnutí úkolu) připomínku uzavře bez e-mailu.
