@@ -75,11 +75,34 @@ describe("dokumenty (DMS)", () => {
     const scanDoc = linked.find((x) => x.fileName === "sken.pdf")!;
     expect(scanDoc.sourceObject).toBe("ap.invoice");
     expect(scanDoc.typeId).toBe(types.find((t) => t.code === "FAKTURA")!.id);
+    // údaje z faktury: protistrana, metadata podle kódu (PARTNER, CISLO), text Údaje dokladu i ve sloupci Metadata
+    expect(scanDoc.counterparty).toContain("Dodavatel");
+    expect(String(scanDoc.sourceInfo)).toContain("DF-1");
+    expect(String(scanDoc.metaText)).toContain("DF-1");
+    const scanVals = async () => new Map((await rows("dms.documentValue", { documentId: String(scanDoc.docNum) })).map((v) => [String((v._titles as Record<string, string>).fieldId), v]));
+    let sv = await scanVals();
+    expect(sv.get("Číslo dokladu")?.value).toBe("DF-1");
+    expect(sv.get("Odběratel / dodavatel")?.value).toContain("Dodavatel");
+    expect((await rows("dms.document", { counterparty: "*dodavatel*", linked: "ano" })).length).toBe(2);
+    // ručně změněná hodnota zůstane, ostatní se po změně faktury obnoví (dávka)
+    const partnerRow = sv.get("Odběratel / dodavatel")!;
+    await saveRecord(T, "dms.documentValue", String(partnerRow.id), { value: "Pojišťovna ručně" }, Number(partnerRow.version), client);
+    const invRec = (await rows("ap.invoice", { externalNum: "DF-1" }))[0];
+    await saveRecord(T, "ap.invoice", String(inv.id), { externalNum: "DF-1B" }, Number(invRec.version), client);
+    await inTenant(T, (s) => syncFiles(s.sys().api()), client);
+    sv = await scanVals();
+    expect(sv.get("Číslo dokladu")?.value).toBe("DF-1B");
+    expect(sv.get("Odběratel / dodavatel")?.value).toBe("Pojišťovna ručně");
+    expect(String((await rows("dms.document", { fileName: "sken.pdf" }))[0].metaText)).toContain("DF-1B");
+    // pole agend jsou nastavitelná: výchozí sada pro faktury, smlouvy a pokladní doklady
+    expect((await rows("dms.sourceField")).map((x) => x.sourceObject)).toEqual(expect.arrayContaining(["ap.invoice", "ar.invoice", "ar.agreement", "cash.voucher"]));
+
     // smazat jde jen u dokladu
     await expect(deleteRecord(T, "dms.document", String(scanDoc.id), client)).rejects.toThrow();
 
     // typ oběma směry: v DMS → druh přílohy u dokladu; u dokladu → typ v DMS
-    await saveRecord(T, "dms.document", String(scanDoc.id), { typeId: types.find((t) => t.code === "SKEN")!.id }, Number(scanDoc.version), client);
+    const scanNow = (await rows("dms.document", { fileName: "sken.pdf" }))[0];
+    await saveRecord(T, "dms.document", String(scanDoc.id), { typeId: types.find((t) => t.code === "SKEN")!.id }, Number(scanNow.version), client);
     expect((await listDocuRefs(T, "ap.invoice", String(inv.id), client)).find((x) => x.id === scan)?.docType).toBe("SKEN");
     await setDocuRefType(T, scan, "FAKTURA", client);
     expect((await rows("dms.document", { fileName: "sken.pdf" }))[0].typeId).toBe(types.find((t) => t.code === "FAKTURA")!.id);

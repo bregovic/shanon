@@ -1,7 +1,7 @@
 ---
 title: Dokumenty – složky, typy příloh, metadata
 module: dms
-objects: dms.document, dms.documentValue, dms.folder, dms.folderLevel, org.attachmentType, org.attachmentTypeField
+objects: dms.document, dms.documentValue, dms.folder, dms.folderLevel, dms.sourceField, org.attachmentType, org.attachmentTypeField
 order: 45
 summary: Smlouvy, zdravotní dokumenty i skeny faktur ve složkách, typy příloh s metadaty a hledání podle nich.
 ---
@@ -26,10 +26,25 @@ Dokumenty → Nastavení → **Úrovně složek** (Kategorie, Podkategorie, Slo�
 - **Výchozí typ přílohy** – nový dokument ve složce ho dostane (bez něj typ nadřazené složky),
 - **Agenda** a **Podmínka** – přílohy záznamů té agendy se v DMS objeví samy v této složce. Výchozí nastavení
   založí *Faktury → Vystavené faktury* (vydané faktury), *Faktury → Přijaté faktury* a *Poskytnuté dary*
-  (přijaté doklady s podmínkou `docType: donation`). Pravidlo s podmínkou má přednost.
+  (přijaté doklady s podmínkou `docType: donation`), *Faktury → Účtenky a pokladní lístky* (`docType: receipt`),
+  *Smlouvy → s odběrateli / s dodavateli* a *Pokladní doklady*. Pravidlo s podmínkou má přednost.
 
 Soubor přílohy zůstává u dokladu – DMS na něj jen odkazuje, otevře ho, kdo smí číst doklad. Smazat ho jde jen
 v přílohách dokladu (dokument pak zmizí sám). Typ změněný v DMS se propíše k příloze dokladu a naopak.
+
+## Údaje z dokladů
+
+Dokumenty → Nastavení → **Pole agend pro metadata** určují, co se z dokladu přenese k jeho přílohám v DMS. Řádek =
+agenda + pole dokladu (nabídka polí podle agendy) + kam:
+
+- **Protistrana** – sloupec Protistrana v přehledu (dodavatel faktury, odběratel smlouvy, partner pokladního dokladu);
+  filtr `*pojišťovna*` najde všechny dokumenty od pojišťovny,
+- **Metadata podle kódu** – údaj typu přílohy se stejným kódem (PARTNER, CISLO, CASTKA, SPLATNOST, OD, DO…),
+- **Údaje dokladu** – jen do textu pro hledání (vidět v části Doklad a ve sloupci Metadata).
+
+Výchozí nastavení vyplní přijaté a vydané faktury, smlouvy s odběrateli a dodavateli, pokladní doklady a účtenky.
+Údaje se obnoví i po změně dokladu (dávka, nebo hned tlačítkem **Další → Obnovit údaje z dokladu**). Ručně
+přepsanou hodnotu metadat obnova nepřepíše. U vlastních dokumentů (smlouva nahraná v DMS) se Protistrana vyplní ručně.
 
 ## Vložení dokumentu
 

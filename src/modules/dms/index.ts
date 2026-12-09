@@ -24,6 +24,50 @@ const MetaText = Str("DmsMetaText", "@DMS:Metadata", 2000);
 /** Agendy, jejichž přílohy jdou do složky (hodnoty doplní registr: všechny objekty kromě systémových). */
 export const DmsSourceObject = defineEnum({ id: "DmsSourceObject", label: "@DMS:SourceObject", values: [] });
 
+/**
+ * Pole agendy (hodnoty = názvy polí všech objektů, nabídka podle zvolené agendy — `DMS_FIELDS` doplní registr).
+ * Popisek = popisek pole prvního objektu s tímto názvem.
+ */
+export const DmsSourceField = defineEnum({ id: "DmsSourceField", label: "@DMS:SourceField", values: [] });
+export const DMS_FIELDS: Record<string, string[]> = {};
+
+/** Kam jde hodnota pole dokladu: jen do údajů dokladu (hledání), do metadat podle kódu, do sloupce Protistrana. */
+export const DmsTarget = defineEnum({
+  id: "DmsTarget",
+  label: "@DMS:Target",
+  values: [
+    { value: "info", label: "@DMS:TargetInfo" },
+    { value: "meta", label: "@DMS:TargetMeta" },
+    { value: "counterparty", label: "@DMS:TargetCounterparty" },
+  ],
+});
+
+/**
+ * Zajímavá pole agend: co se z dokladu (faktura, smlouva, pokladní doklad…) přenese k jeho přílohám v DMS —
+ * protistrana (pojišťovna), číslo, částka, splatnost. Údaje se obnoví i po změně dokladu (dávka).
+ */
+export const sourceField = defineObject({
+  id: "dms.sourceField",
+  table: "dms_source_field",
+  label: "@DMS:SourceFieldRow",
+  labelPlural: "@DMS:SourceFields",
+  scope: "company",
+  shareable: true,
+  fields: {
+    sourceObject: { edt: enumEdt(DmsSourceObject), mandatory: true },
+    field: { edt: enumEdt(DmsSourceField), mandatory: true, optionsBy: { field: "sourceObject", values: DMS_FIELDS } },
+    target: { edt: enumEdt(DmsTarget), mandatory: true, default: "info" },
+    metaCode: { edt: Edts.Code, label: "@DMS:MetaCode", help: "@DMS:MetaCodeHelp", visibleWhen: { field: "target", in: ["meta"] } },
+    sortOrder: { edt: Edts.SortOrder },
+    blocked: { edt: Edts.NoYes, label: "@GL:Blocked" },
+  },
+  titleField: "field",
+  list: ["sourceObject", "sortOrder", "field", "target", "metaCode", "blocked"],
+  form: [{ label: "@SYS:General", fields: ["sourceObject", "field", "target", "metaCode", "sortOrder", "blocked"] }],
+  unique: [["sourceObject", "field", "target"]],
+  defaultSort: { field: "sourceObject", dir: "asc" },
+});
+
 /** Úrovně složek (1 = kategorie, 2 = podkategorie…); počet úrovní = nejhlubší povolená složka. */
 export const folderLevel = defineObject({
   id: "dms.folderLevel",
@@ -113,14 +157,16 @@ export const document = defineObject({
     sourceObject: { edt: enumEdt(DmsSourceObject), readOnly: true },
     sourceId: { edt: SourceId, readOnly: true },
     sourceTitle: { edt: SourceTitle, readOnly: true, linkTo: { objectField: "sourceObject", idField: "sourceId" } },
+    counterparty: { edt: Edts.Name, label: "@DMS:Counterparty" },
+    sourceInfo: { edt: MetaText, label: "@DMS:SourceInfo", readOnly: true },
     metaText: { edt: MetaText, readOnly: true },
   },
   titleField: "docNum",
-  list: ["docNum", "addedAt", "addedBy", "typeId", "fileName", "name", "folderId", "sourceObject", "sourceTitle", "docDate", "metaText"],
+  list: ["docNum", "addedAt", "addedBy", "typeId", "fileName", "name", "counterparty", "folderId", "sourceObject", "sourceTitle", "docDate", "metaText"],
   form: [
-    { label: "@DMS:Document", fields: ["docNum", "name", "folderId", "typeId", "docDate", "description"] },
+    { label: "@DMS:Document", fields: ["docNum", "name", "counterparty", "folderId", "typeId", "docDate", "description"] },
     { label: "@DMS:File", fields: ["fileId", "sourceFileId", "fileName", "mime", "size", "addedAt", "addedBy"] },
-    { label: "@DMS:Source", fields: ["sourceObject", "sourceTitle"], visibleWhen: { field: "linked", in: [true] } },
+    { label: "@DMS:Source", fields: ["sourceObject", "sourceTitle", "sourceInfo"], visibleWhen: { field: "linked", in: [true] } },
   ],
   numberSeq: { field: "docNum", seq: "DMSDOC" },
   indexes: [["folderId"], ["sourceFileId"], ["sourceObject", "sourceId"], ["addedAt"]],
@@ -128,6 +174,7 @@ export const document = defineObject({
   tree: { field: "folderId" },
   fileDrop: { field: "fileId", nameField: "name" },
   lines: [{ object: "dms.documentValue", field: "documentId", label: "@DMS:Metadata", inline: true, columns: ["fieldId", "value"], inherit: { typeId: "typeId" } }],
+  actions: [{ id: "refreshSource", label: "@DMS:RefreshSource", bulk: true, group: "more", when: { field: "linked", equals: true } }],
 });
 
 /** Hodnota metadat dokumentu (údaj typu přílohy) — v seznamu se dá hledat napříč dokumenty. */
@@ -142,6 +189,8 @@ export const documentValue = defineObject({
     typeId: { edt: refEdt("org.attachmentType", "@ORG:AttachmentType"), readOnly: true },
     fieldId: { edt: refEdt("org.attachmentTypeField", "@ORG:MetaField"), mandatory: true, lookupFilter: { typeId: "typeId" } },
     value: { edt: MetaValue },
+    /** poslední hodnota převzatá z dokladu — ručně změněnou hodnotu obnova z dokladu nepřepíše */
+    autoValue: { edt: MetaValue, label: "@DMS:AutoValue", readOnly: true },
   },
   titleField: "value",
   list: ["documentId", "typeId", "fieldId", "value"],
@@ -157,8 +206,8 @@ export default defineModule({
   description: "@DMS:ModuleDesc",
   icon: "DocumentFolder",
   dependsOn: ["org"],
-  enums: [DmsSourceObject],
-  objects: [folderLevel, folder, document, documentValue],
+  enums: [DmsSourceObject, DmsSourceField, DmsTarget],
+  objects: [folderLevel, folder, document, documentValue, sourceField],
   numberSeqs: [{ code: "DMSDOC", name: "@DMS:Documents", format: "DMS{YY}{#####}", usedFor: "dms.document" }],
   setup: dmsSetup,
   onFiles: async (data, ids) => {
@@ -177,11 +226,25 @@ export default defineModule({
   ],
   menu: [
     { label: "@DMS:Module", items: [{ object: "dms.document" }, { object: "dms.documentValue" }] },
-    { label: "@SYS:Setup", kind: "setup", items: [{ object: "dms.folder" }, { object: "dms.folderLevel" }, { object: "org.attachmentType" }] },
+    { label: "@SYS:Setup", kind: "setup", items: [{ object: "dms.folder" }, { object: "dms.folderLevel" }, { object: "dms.sourceField" }, { object: "org.attachmentType" }] },
   ],
   labels: {
     cs: {
       Module: "Dokumenty",
+      SourceField: "Pole dokladu",
+      SourceFieldRow: "Pole agendy pro metadata",
+      SourceFields: "Pole agend pro metadata",
+      Target: "Kam",
+      TargetInfo: "Údaje dokladu (hledání)",
+      TargetMeta: "Metadata podle kódu",
+      TargetCounterparty: "Protistrana",
+      MetaCode: "Kód údaje",
+      MetaCodeHelp: "Kód údaje v metadatech typu přílohy (např. PARTNER, CISLO, CASTKA). Typ bez tohoto údaje hodnotu dostane jen do údajů dokladu.",
+      Counterparty: "Protistrana",
+      SourceInfo: "Údaje dokladu",
+      AutoValue: "Hodnota z dokladu",
+      RefreshSource: "Obnovit údaje z dokladu",
+      SourceRefreshed: "Obnoveno dokumentů: {n}.",
       ModuleDesc: "Dokumenty a smlouvy ve složkách, typy a metadata, hledání; i skeny faktur a přílohy dokladů.",
       Folder: "Složka",
       Folders: "Složky",
@@ -228,6 +291,20 @@ export default defineModule({
     },
     en: {
       Module: "Documents",
+      SourceField: "Record field",
+      SourceFieldRow: "Area field for metadata",
+      SourceFields: "Area fields for metadata",
+      Target: "Target",
+      TargetInfo: "Record details (search)",
+      TargetMeta: "Metadata by code",
+      TargetCounterparty: "Counterparty",
+      MetaCode: "Detail code",
+      MetaCodeHelp: "Code of the detail in the attachment type metadata (e.g. PARTNER, CISLO, CASTKA). A type without it gets the value only in record details.",
+      Counterparty: "Counterparty",
+      SourceInfo: "Record details",
+      AutoValue: "Value from record",
+      RefreshSource: "Refresh details from record",
+      SourceRefreshed: "Documents refreshed: {n}.",
       ModuleDesc: "Documents and contracts in folders, types and metadata, search; including invoice scans and attachments of records.",
       Folder: "Folder",
       Folders: "Folders",

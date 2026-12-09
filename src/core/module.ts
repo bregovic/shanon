@@ -150,6 +150,10 @@ export interface DataApi {
   setFileType?(id: string, docType: string | null): Promise<void>;
   /** id záznamů, které splňují podmínku (pole → výraz filtru sloupce), jedním dotazem; prázdná podmínka = všechny */
   matching?(objectId: string, ids: string[], pairs: [string, string][]): Promise<Set<string>>;
+  /** hodnoty polí záznamů tak, jak je vidí uživatel (titulek odkazu, popisek výčtu, datum d.m.rrrr) — id → pole → text */
+  display?(objectId: string, ids: string[], fields: string[]): Promise<Map<string, Record<string, string>>>;
+  /** překlad labelu do jazyka operace (texty, které logika ukládá) */
+  t?(ref: string, params?: Record<string, string>): string;
 }
 
 /** Soubor přílohy záznamu (DataApi.files). */

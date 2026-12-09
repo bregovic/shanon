@@ -414,6 +414,8 @@ export class Session {
       files: (q) => s.files(q),
       setFileType: (id, docType) => s.setFileType(id, docType),
       matching: (o, ids, pairs) => s.matchingIds(o, ids, pairs),
+      display: (o, ids, fields) => s.display(o, ids, fields),
+      t: (ref, params) => fillLabel(resolveLabel(labelTable, ref, this.ctx.lang ?? "cs"), params),
     };
   }
 
@@ -449,6 +451,45 @@ export class Session {
   /** Druh přílohy bez kontroly práv (logika modulu: typ dokumentu v DMS se propíše k příloze). */
   async setFileType(id: string, docType: string | null) {
     await this.tx.sysDocuRef.updateMany({ where: { id, tenantId: this.ctx.tenantId, kind: "file" }, data: { docType: docType ? docType.slice(0, 20) : null } });
+  }
+
+  /**
+   * Hodnoty polí záznamů tak, jak je vidí uživatel (`DataApi.display`): odkaz = titulek („D0001 · Pojišťovna“), výčet =
+   * popisek, datum d.m.rrrr, ano / ne, uživatel = jméno. Jeden dotaz na záznamy + jeden na každý odkazovaný objekt.
+   */
+  async display(objectId: string, ids: string[], fields: string[]): Promise<Map<string, Record<string, string>>> {
+    const def = getObject(objectId);
+    const names = fields.filter((n) => def.fields[n] && !def.fields[n].secret && !def.fields[n].image && !def.fields[n].file);
+    const out = new Map<string, Record<string, string>>();
+    if (!ids.length || !names.length) return out;
+    const rows = (await delegate(this.tx, def).findMany({ where: { id: { in: ids }, ...scopeWhere(this.ctx, def) }, select: { id: true, ...Object.fromEntries(names.map((n) => [n, true])) } })) as RecordData[];
+    await this.attachRefTitles(def, rows);
+    const lang = this.ctx.lang ?? "cs";
+    const users = new Map((this.ctx.users ?? []).map((u) => [u.id, u.name]));
+    const pad = (n: number) => String(n).padStart(2, "0");
+    for (const r of rows) {
+      const vals: Record<string, string> = {};
+      for (const n of names) {
+        const v = r[n];
+        if (v === null || v === undefined || v === "") continue;
+        const e = def.fields[n].edt;
+        let text: string;
+        if (e.kind === "ref") text = String((r._titles as RecordData | undefined)?.[n] ?? "");
+        else if (e.kind === "enum") {
+          const ev = registry.enums.get(e.enumId!)?.values.find((x) => x.value === v);
+          text = ev ? resolveLabel(labelTable, ev.label, lang) : String(v);
+        } else if (e.kind === "date" && v instanceof Date) text = `${v.getUTCDate()}.${v.getUTCMonth() + 1}.${v.getUTCFullYear()}`;
+        else if (e.kind === "datetime" && v instanceof Date) text = `${v.getDate()}.${v.getMonth() + 1}.${v.getFullYear()} ${pad(v.getHours())}:${pad(v.getMinutes())}`;
+        else if (e.kind === "bool") {
+          if (!v) continue;
+          text = lang === "en" ? "yes" : "ano";
+        } else if (e.user) text = users.get(String(v)) ?? String(v);
+        else text = String(v);
+        if (text) vals[n] = text;
+      }
+      out.set(String(r.id), vals);
+    }
+    return out;
   }
 
   /** Které z `ids` splňují podmínku (jako `matches`, ale pro víc záznamů jedním dotazem). */

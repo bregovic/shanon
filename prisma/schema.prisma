@@ -535,6 +535,7 @@ model SysCompany {
   dmsFolder_company                DmsFolder[]                @relation("DmsFolder_company")
   dmsDocument_company              DmsDocument[]              @relation("DmsDocument_company")
   dmsDocumentValue_company         DmsDocumentValue[]         @relation("DmsDocumentValue_company")
+  dmsSourceField_company           DmsSourceField[]           @relation("DmsSourceField_company")
   xdarParameters_company           XdarParameters[]           @relation("XdarParameters_company")
   xdarSigner_company               XdarSigner[]               @relation("XdarSigner_company")
   xdarRule_company                 XdarRule[]                 @relation("XdarRule_company")
@@ -7479,6 +7480,8 @@ model DmsDocument {
   sourceObject String?   @map("source_object") @db.VarChar(40)
   sourceId     String?   @map("source_id") @db.VarChar(36)
   sourceTitle  String?   @map("source_title") @db.VarChar(200)
+  counterparty String?   @db.VarChar(120)
+  sourceInfo   String?   @map("source_info") @db.VarChar(2000)
   metaText     String?   @map("meta_text") @db.VarChar(2000)
   ext          Json      @default("{}")
   version      Int       @default(1)
@@ -7511,6 +7514,7 @@ model DmsDocumentValue {
   typeId     String?  @map("type_id") @db.Uuid
   fieldId    String   @map("field_id") @db.Uuid
   value      String?  @db.VarChar(255)
+  autoValue  String?  @map("auto_value") @db.VarChar(255)
   ext        Json     @default("{}")
   version    Int      @default(1)
   createdAt  DateTime @default(now()) @map("created_at")
@@ -7530,6 +7534,31 @@ model DmsDocumentValue {
   @@index([fieldId])
   @@index([tenantId, companyId, fieldId, value])
   @@map("dms_document_value")
+}
+
+/// dms.sourceField — generováno z definice objektu
+model DmsSourceField {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  sourceObject String   @map("source_object") @db.VarChar(40)
+  field        String   @db.VarChar(40)
+  target       String   @default("info") @db.VarChar(40)
+  metaCode     String?  @map("meta_code") @db.VarChar(20)
+  sortOrder    Int?     @map("sort_order")
+  blocked      Boolean  @default(false)
+  ext          Json     @default("{}")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String?  @map("created_by") @db.Uuid
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("DmsSourceField_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, sourceObject, field, target])
+  @@index([tenantId, companyId])
+  @@map("dms_source_field")
 }
 
 /// qa.feature — generováno z definice objektu

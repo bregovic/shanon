@@ -69,7 +69,7 @@ import { hrHandlers } from "@/modules/hr/handlers";
 import { attendanceHandlers } from "@/modules/hr/attendance";
 import { timesheetHandlers } from "@/modules/hr/timesheet";
 import { payInvoiceHandlers } from "@/modules/bank/pay-invoice";
-import dms, { DmsSourceObject } from "@/modules/dms";
+import dms, { DMS_FIELDS, DmsSourceField, DmsSourceObject } from "@/modules/dms";
 import { dmsHandlers } from "@/modules/dms/handlers";
 
 export const extensions = [subjectRating, dary, fgt];
@@ -90,6 +90,12 @@ BatchClass.values = modules.flatMap((m) => (m.jobs ?? []).map((j) => ({ value: j
 
 // agendy, jejichž přílohy jdou do složek DMS (vše kromě systému a DMS samotného)
 DmsSourceObject.values = modules.filter((m) => m.id !== "sys" && m.id !== "dms").flatMap((m) => m.objects.filter((o) => !o.adminOnly).map((o) => ({ value: o.id, label: o.labelPlural })));
+// pole agend pro metadata DMS: nabídka polí podle agendy (bez tajných údajů, obrázků a souborů)
+for (const v of DmsSourceObject.values) {
+  const o = modules.flatMap((m) => m.objects).find((x) => x.id === v.value)!;
+  DMS_FIELDS[o.id] = Object.entries(o.fields).filter(([n, f]) => !f.secret && !f.image && !f.file && f.edt.kind !== "text" && n.length <= 40).map(([n]) => n);
+  for (const n of DMS_FIELDS[o.id]) if (!DmsSourceField.values.some((x) => x.value === n)) DmsSourceField.values.push({ value: n, label: o.fields[n].label ?? o.fields[n].edt.label });
+}
 
 // cíle oprávnění = všechny moduly a jejich objekty (modul, pak jeho objekty)
 SecurityTarget.values = modules.flatMap((m) => [

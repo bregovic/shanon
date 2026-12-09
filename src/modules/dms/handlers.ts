@@ -2,49 +2,13 @@
  * Obsluha DMS: složky (cesta a úroveň ze stromu, limit úrovní), dokumenty (výchozí typ ze složky, řádky metadat
  * podle typu, typ propsaný k příloze dokladu) a hodnoty metadat (kontrola podle druhu údaje, text pro hledání).
  */
-import { parseSmartDate } from "@/core/filter";
-import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
+import { UserError, type DataApi, type ObjectHandlers } from "@/core/module";
+import { normalizeValue, refreshMetaText } from "./meta";
+import { fillFromSource } from "./sync";
 
 async function maxLevel(data: DataApi): Promise<number> {
   const levels = await data.find("dms.folderLevel", {});
   return levels.reduce((m, l) => Math.max(m, Number(l.position) || 0), 0);
-}
-
-/** „Název: hodnota · …“ z metadat dokumentu (sloupec Metadata — filtr *text* hledá ve všech údajích). */
-async function refreshMetaText(data: DataApi, documentId: string) {
-  const values = (await data.find("dms.documentValue", { documentId })).filter((v) => String(v.value ?? "").trim());
-  const fields = values.length ? new Map((await data.find("org.attachmentTypeField", { id: { in: values.map((v) => String(v.fieldId)) } })).map((f) => [String(f.id), f])) : new Map<string, RecordData>();
-  const text = values
-    .map((v) => ({ f: fields.get(String(v.fieldId)), v }))
-    .sort((a, b) => Number(a.f?.sortOrder ?? 0) - Number(b.f?.sortOrder ?? 0))
-    .map(({ f, v }) => `${f?.name ?? ""}: ${v.value}`)
-    .join(" · ")
-    .slice(0, 2000);
-  const doc = await data.get("dms.document", documentId);
-  if (doc && (doc.metaText ?? "") !== text) await data.update("dms.document", documentId, { metaText: text || null });
-}
-
-/** Hodnota podle druhu údaje: číslo s tečkou, datum d.m.rrrr, ano / ne. */
-function normalizeValue(kind: string, raw: string): string | UserError {
-  const v = raw.trim();
-  if (!v) return "";
-  if (kind === "number") {
-    const n = v.replace(/\s/g, "").replace(",", ".");
-    return /^-?\d+(\.\d+)?$/.test(n) ? n : new UserError("@DMS:ValueNumber", {}, { value: "@DMS:ValueNumber" });
-  }
-  if (kind === "date") {
-    const d = parseSmartDate(v);
-    if (!d) return new UserError("@DMS:ValueDate", {}, { value: "@DMS:ValueDate" });
-    const [y, m, day] = d.split("-");
-    return `${Number(day)}.${Number(m)}.${y}`;
-  }
-  if (kind === "bool") {
-    const l = v.toLowerCase();
-    if (["ano", "a", "yes", "y", "1", "true"].includes(l)) return "ano";
-    if (["ne", "n", "no", "0", "false"].includes(l)) return "ne";
-    return new UserError("@DMS:ValueBool", {}, { value: "@DMS:ValueBool" });
-  }
-  return v;
 }
 
 /** Výchozí typ složky; bez něj typ nejbližší nadřazené složky (Smlouvy → Nájem → Byt). */
@@ -58,6 +22,9 @@ export async function folderType(data: DataApi, folderId: string): Promise<strin
   const up = (await data.find("dms.folder", { path: { in: prefixes } })).filter((x) => x.typeId).sort((a, b) => String(b.path).length - String(a.path).length);
   return up[0] ? String(up[0].typeId) : null;
 }
+
+/** dokumenty, které se právě mažou: jejich řádky metadat se mažou s nimi, text pro hledání se nepřepočítává */
+const deleting = new Set<string>();
 
 export const dmsHandlers: Record<string, ObjectHandlers> = {
   "dms.folder": {
@@ -118,9 +85,18 @@ export const dmsHandlers: Record<string, ObjectHandlers> = {
         await ctx.data.setFileType(String(data.sourceFileId), type ? String(type.code) : null);
       }
     },
+    actions: {
+      async refreshSource(ctx, record) {
+        await fillFromSource(ctx.data, [record]);
+      },
+    },
     async beforeDelete(ctx, data) {
       // příloha dokladu se maže u dokladu (dokument pak zmizí sám)
       if (data.linked && data.sourceFileId && ctx.data.files && (await ctx.data.files({ ids: [String(data.sourceFileId)] })).length) return "@DMS:DeleteInSource";
+      deleting.add(String(data.id));
+    },
+    afterDelete(ctx, data) {
+      deleting.delete(String(data.id));
     },
   },
 
@@ -132,12 +108,17 @@ export const dmsHandlers: Record<string, ObjectHandlers> = {
       const v = normalizeValue(String(f.kind ?? "text"), String(data.value ?? ""));
       if (v instanceof UserError) return v.fields;
       data.value = v || null;
+      // hodnota z dokladu ve stejném tvaru (ručně změněnou pak obnova pozná)
+      if (data.autoValue) {
+        const a = normalizeValue(String(f.kind ?? "text"), String(data.autoValue));
+        data.autoValue = a instanceof UserError ? null : a || null;
+      }
     },
     async afterSave(ctx, data) {
       await refreshMetaText(ctx.data, String(data.documentId));
     },
     async afterDelete(ctx, data) {
-      await refreshMetaText(ctx.data, String(data.documentId));
+      if (!deleting.has(String(data.documentId))) await refreshMetaText(ctx.data, String(data.documentId));
     },
   },
 };
