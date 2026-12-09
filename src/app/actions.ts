@@ -35,6 +35,7 @@ import { sendShowcaseInvites, type InviteResult } from "@/server/showcase-invite
 import { can } from "@/core/security";
 import { fromCents, toCents } from "@/core/money";
 import { openShiftOf, quote, receiptOfClient, receiptPrint, sell, sellOnInvoice, sellOnOrder, shiftTotals, type ReceiptPrint, type SaleInput, type ScaleLine } from "@/modules/pos/sale";
+import { shiftDataset, type ShiftReport } from "@/modules/prt/printables";
 import { canDeleteReceipt, rewriteReceipt, stornoReceipt } from "@/modules/pos/receipt-fix";
 import { sendDocumentNow } from "@/server/mail";
 import { disableCompanyModules, enableCompanyModules } from "@/server/modules";
@@ -1101,6 +1102,19 @@ export async function posDrawerOpenAction(registerId: string): Promise<ActionRes
       await api.create("pos.drawerOpen", { openedAt: new Date(), registerId: reg.id, shiftId: sh?.id ?? null, userId: s.user.id });
     });
     return { ok: true, data: undefined };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Kasa → tisk uzávěrky na tiskárnu ESC/POS: data sestavy Uzávěrka směny (stejná jako šablona). */
+export async function posShiftReportAction(shiftId: string): Promise<ActionResult<ShiftReport>> {
+  const s = await requireSession();
+  try {
+    assertCan(s.ctx.perms, "pos.shift", "read");
+    if (!/^[0-9a-f-]{36}$/.test(String(shiftId))) throw new UserError("@SYS:NotFound");
+    const data = await inTenant(s.ctx, (sess) => shiftDataset(sess.sys().api(), s.ctx.companyId, String(shiftId)));
+    return { ok: true, data };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

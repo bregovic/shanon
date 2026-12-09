@@ -43,6 +43,28 @@ export const PosBoxPick = defineEnum({
   ],
 });
 
+/** Zobrazení zboží v kase: dlaždice s obrázky, dlaždice jen s textem, seznam řádků. */
+export const PosItemView = defineEnum({
+  id: "PosItemView",
+  label: "@POS:ItemView",
+  values: [
+    { value: "tiles", label: "@POS:ItemViewTiles" },
+    { value: "text", label: "@POS:ItemViewText" },
+    { value: "list", label: "@POS:ItemViewList" },
+  ],
+});
+
+/** Velikost dlaždic / řádků zboží a tlačítek kasy. */
+export const PosButtonSize = defineEnum({
+  id: "PosButtonSize",
+  label: "@POS:ButtonSize",
+  values: [
+    { value: "small", label: "@POS:SizeSmall" },
+    { value: "medium", label: "@POS:SizeMedium" },
+    { value: "large", label: "@POS:SizeLarge" },
+  ],
+});
+
 export const PaymentMethod = defineEnum({
   id: "PosPaymentMethod",
   label: "@POS:PaymentMethod",
@@ -121,13 +143,18 @@ export const register = defineObject({
     itemSetId: { edt: refEdt("pos.itemSet", "@POS:ItemSet"), help: "@POS:ItemSetHelp" },
     saleMode: { edt: enumEdt(PosSaleMode), mandatory: true, default: "receipt", help: "@POS:SaleModeHelp" },
     noCashCount: { edt: Edts.NoYes, label: "@POS:NoCashCount", help: "@POS:NoCashCountHelp" },
+    itemView: { edt: enumEdt(PosItemView), mandatory: true, default: "tiles", help: "@POS:ItemViewHelp" },
+    buttonSize: { edt: enumEdt(PosButtonSize), mandatory: true, default: "medium", help: "@POS:ButtonSizeHelp" },
+    /** po uzavření směny se uzávěrka vytiskne na tiskárnu pokladny */
+    printShiftClose: { edt: Edts.NoYes, label: "@POS:PrintShiftClose", help: "@POS:PrintShiftCloseHelp" },
   },
   titleField: "code",
   list: ["code", "name", "template", "cashAccountId", "cardAccountId", "blocked"],
   form: [
     { label: "@SYS:General", fields: ["code", "name", "template", "saleMode", "noCashCount", "boxPick", "itemSetId", "warehouseId", "receiptFooter", "promoQrUrl", "promoQrText", "pin", "blocked"] },
     { label: "@GL:Posting", fields: ["cashAccountId", "cardAccountId", "qrBankAccountId"] },
-    { label: "@POS:Devices", fields: ["scaleConnId", "stationPrinterId", "printerConnId"] },
+    { label: "@POS:Display", fields: ["itemView", "buttonSize"] },
+    { label: "@POS:Devices", fields: ["scaleConnId", "stationPrinterId", "printerConnId", "printShiftClose"] },
   ],
   unique: [["code"]],
   defaultSort: { field: "code", dir: "asc" },
@@ -464,7 +491,7 @@ export default defineModule({
   description: "@POS:ModuleDesc",
   icon: "Cart",
   dependsOn: ["inv", "gl", "tax", "prt"],
-  enums: [PosTemplate, PosSaleMode, PosBoxPick, PaymentMethod, ReceiptPayStatus, ShiftStatus, EetStatus, BasketStatus],
+  enums: [PosTemplate, PosSaleMode, PosBoxPick, PosItemView, PosButtonSize, PaymentMethod, ReceiptPayStatus, ShiftStatus, EetStatus, BasketStatus],
   objects: [register, itemSet, itemSetLine, shift, drawerOpen, receipt, receiptLine, box, basket, basketLine],
   menu: [
     { label: "@POS:Module", items: [{ href: "/kasa", label: "@POS:Terminal" }, { object: "pos.receipt" }, { object: "pos.shift" }, { object: "pos.drawerOpen" }, { object: "pos.basket" }] },
@@ -722,6 +749,23 @@ export default defineModule({
       SaleModeHelp: "Prodejní objednávky: každý prodej vytvoří objednávku odběratele se zálohou. Hotově = záloha zaplacená do pokladny, Prodejní objednávka = záloha k úhradě zvoleným způsobem.",
       NoCashCount: "Bez počáteční a konečné hotovosti",
       NoCashCountHelp: "Směna se otevírá i uzavírá bez zadání a kontroly hotovosti v pokladně.",
+      Display: "Zobrazení",
+      ItemView: "Zobrazení zboží",
+      ItemViewTiles: "Dlaždice s obrázky",
+      ItemViewText: "Dlaždice bez obrázků",
+      ItemViewList: "Seznam",
+      ItemViewHelp: "Jak kasa ukazuje nabídku zboží. Dlaždice bez obrázků a seznam se vejdou na menší obrazovku.",
+      ButtonSize: "Velikost tlačítek",
+      ButtonSizeHelp: "Velikost dlaždic a řádků zboží a tlačítek placení.",
+      SizeSmall: "Malá",
+      SizeMedium: "Střední",
+      SizeLarge: "Velká",
+      PrintShiftClose: "Tisknout uzávěrku",
+      PrintShiftCloseHelp: "Po uzavření směny se uzávěrka vytiskne na tiskárnu pokladny. Vytisknout ji jde i ručně z dialogu uzávěrky a ze záznamu směny.",
+      PrintShift: "Vytisknout",
+      ShiftState: "Stav směny (neuzavřená)",
+      HandedOver: "Předal:",
+      TakenOver: "Převzal:",
       OrderCash: "Hotově",
       OrderOnly: "Prodejní objednávka",
       OrderMethod: "Způsob platby",
@@ -1067,6 +1111,23 @@ export default defineModule({
       SaleModeHelp: "Sales orders: every sale creates a customer order with an advance. Cash = advance paid into the register, Sales order = advance to be paid by the selected method.",
       NoCashCount: "No opening and closing cash",
       NoCashCountHelp: "The shift opens and closes without entering and checking cash in the drawer.",
+      Display: "Display",
+      ItemView: "Item display",
+      ItemViewTiles: "Tiles with pictures",
+      ItemViewText: "Tiles without pictures",
+      ItemViewList: "List",
+      ItemViewHelp: "How the till shows items. Tiles without pictures and the list fit a smaller screen.",
+      ButtonSize: "Button size",
+      ButtonSizeHelp: "Size of item tiles and rows and of payment buttons.",
+      SizeSmall: "Small",
+      SizeMedium: "Medium",
+      SizeLarge: "Large",
+      PrintShiftClose: "Print shift closing",
+      PrintShiftCloseHelp: "After the shift is closed, the closing report is printed on the register printer. It can also be printed manually from the closing dialog and from the shift record.",
+      PrintShift: "Print",
+      ShiftState: "Shift status (not closed)",
+      HandedOver: "Handed over:",
+      TakenOver: "Taken over:",
       OrderCash: "Cash",
       OrderOnly: "Sales order",
       OrderMethod: "Payment method",

@@ -138,7 +138,11 @@ export default async function TerminalPage({ params }: { params: Promise<{ id: s
       boxPick={data.boxPick as "both" | "qr" | "list"}
       template={(["till", "boxes"].includes(String(reg.template)) ? reg.template : "counter") as "counter"}
       boxes={data.boxes}
-      register={{ id, code: String(reg.code), name: String(reg.name), cashRounding: { unit: Number(data.rounding.cashUnit), method: data.rounding.cashMethod }, noCashCount: !!reg.noCashCount }}
+      register={{ id, code: String(reg.code), name: String(reg.name), cashRounding: { unit: Number(data.rounding.cashUnit), method: data.rounding.cashMethod }, noCashCount: !!reg.noCashCount,
+        itemView: (["text", "list"].includes(String(reg.itemView)) ? reg.itemView : "tiles") as "tiles",
+        buttonSize: (["small", "large"].includes(String(reg.buttonSize)) ? reg.buttonSize : "medium") as "medium",
+        printShiftClose: !!reg.printShiftClose,
+      }}
       orderMode={reg.saleMode === "order" ? { methods: data.orderMethods } : null}
       shift={data.shift ? { id: String(data.shift.id), num: String(data.shift.shiftNum) } : null}
       items={data.items

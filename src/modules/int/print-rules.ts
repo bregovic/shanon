@@ -21,15 +21,19 @@ export interface PrintWho {
   recordId?: string | null;
 }
 
+/** Doklady pokladny: tisknou se na tiskárnu pokladny (účtenka, uzávěrka směny) — pravidla účtenek platí i pro ně, obecná „*“ ne. */
+const REGISTER_DOCS = new Set(["pos.receipt", "pos.shift"]);
+
 export async function resolvePrintTarget(api: DataApi, docType: string, who: PrintWho = {}): Promise<PrintTarget | null> {
-  const rules = await api.find("int.printRule", { docType: { in: docType === "pos.receipt" ? [docType] : [docType, "*"] }, active: true }, { take: 200 });
+  const ofRegister = REGISTER_DOCS.has(docType);
+  const rules = await api.find("int.printRule", { docType: { in: ofRegister ? [...new Set(["pos.receipt", docType])] : [docType, "*"] }, active: true }, { take: 200 });
   let registerId = who.registerId ?? null;
-  if (!registerId && docType === "pos.receipt" && who.recordId) {
-    const rec = await api.get("pos.receipt", who.recordId).catch(() => null);
+  if (!registerId && ofRegister && who.recordId) {
+    const rec = await api.get(docType, who.recordId).catch(() => null);
     registerId = rec?.registerId ? String(rec.registerId) : null;
   }
-  // tiskárna počítače vybraná u pokladny (Pokladna → Zařízení) platí jako pravidlo účtenek té pokladny
-  if (docType === "pos.receipt" && registerId) {
+  // tiskárna počítače vybraná u pokladny (Pokladna → Zařízení) platí jako pravidlo dokladů té pokladny
+  if (ofRegister && registerId) {
     const reg = await api.get("pos.register", registerId).catch(() => null);
     if (reg?.stationPrinterId) rules.push({ id: `reg:${registerId}`, docType, printerId: reg.stationPrinterId, registerId, autoPrint: true, active: true });
   }

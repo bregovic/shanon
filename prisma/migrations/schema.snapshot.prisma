@@ -4524,6 +4524,9 @@ model PosRegister {
   itemSetId        String?  @map("item_set_id") @db.Uuid
   saleMode         String   @default("receipt") @map("sale_mode") @db.VarChar(40)
   noCashCount      Boolean  @default(false) @map("no_cash_count")
+  itemView         String   @default("tiles") @map("item_view") @db.VarChar(40)
+  buttonSize       String   @default("medium") @map("button_size") @db.VarChar(40)
+  printShiftClose  Boolean  @default(false) @map("print_shift_close")
   ext              Json     @default("{}")
   version          Int      @default(1)
   createdAt        DateTime @default(now()) @map("created_at")

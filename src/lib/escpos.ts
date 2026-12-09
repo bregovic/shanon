@@ -15,6 +15,8 @@ const REPLACE: Record<string, string> = { "×": "x", "–": "-", "—": "-", " 
 
 import { isScalePort } from "./scale";
 
+import type { ShiftReport } from "@/modules/prt/printables";
+
 export type CodePage = "cp852" | "ascii";
 
 export function encodeText(s: string, cp: CodePage): number[] {
@@ -153,6 +155,43 @@ export function receiptEscPos(
     if (r.promo.text) for (let i = 0; i < r.promo.text.length; i += opts.width) p.line(r.promo.text.slice(i, i + opts.width));
     p.qr(r.promo.url, 5).raw(0x0a).align("left");
   }
+  p.cut();
+  return Uint8Array.from(p.bytes);
+}
+
+/** Uzávěrka / průběžný stav směny na roli (stejná data jako šablona Uzávěrka směny). */
+export function shiftEscPos(
+  r: ShiftReport,
+  L: Record<string, string>,
+  fmt: (v: string | number) => string,
+  opts: { width: 48 | 32; codePage: CodePage; locale: string },
+): Uint8Array {
+  const p = new EscPos(opts.width, opts.codePage);
+  const d = r.doc;
+  p.align("center").bold(true).line(r.company.name.slice(0, opts.width)).bold(false);
+  p.line([r.company.regNo && `IČO ${r.company.regNo}`, r.company.vatId && `DIČ ${r.company.vatId}`].filter(Boolean).join("  "));
+  p.sep().bold(true).big(true).line(d.closed ? L.ShiftSummary : L.ShiftState).big(false).bold(false);
+  p.line(`${L.Shift} ${d.number}`).line(d.register.slice(0, opts.width));
+  const day = d.openDate ? new Date(String(d.openDate)).toLocaleDateString(opts.locale) : "";
+  p.line(`${day} · ${d.printed}`.slice(0, opts.width));
+  p.align("left").sep();
+  p.pair(L.ReceiptCount, d.receiptCount);
+  p.bold(true).pair(L.SalesGross, fmt(d.gross)).bold(false);
+  if (Number(d.cash)) p.pair(`  ${L.Cash}`, fmt(d.cash));
+  if (Number(d.card)) p.pair(`  ${L.Card}`, fmt(d.card));
+  if (Number(d.qr)) p.pair(`  ${L.QrPayment}`, fmt(d.qr));
+  if (Number(d.rounding)) p.pair(L.Rounding, fmt(d.rounding));
+  if (d.vatPayer && r.vat.length) {
+    p.sep().line(L.VatRecap);
+    for (const v of r.vat) p.pair(`${v.rate} % ${L.Base} ${fmt(v.base)}`, `${L.Vat} ${fmt(v.tax)}`);
+  }
+  if (d.openingCash) {
+    p.sep().pair(L.OpeningCash, fmt(d.openingCash));
+    p.bold(true).pair(L.ExpectedCash, fmt(d.expectedCash)).bold(false);
+  }
+  if (d.drawerOpens) p.pair(L.DrawerOpenCount, d.drawerOpens);
+  p.raw(0x0a, 0x0a).line(`${L.HandedOver} ${".".repeat(Math.max(4, opts.width - L.HandedOver.length - 1))}`);
+  p.raw(0x0a).line(`${L.TakenOver} ${".".repeat(Math.max(4, opts.width - L.TakenOver.length - 1))}`);
   p.cut();
   return Uint8Array.from(p.bytes);
 }

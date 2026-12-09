@@ -38,6 +38,26 @@ summary: Otevření směny, prodej na dotykové kase, odložené nákupy, PIN a 
 1. **Uzávěrka** – zkontrolujte souhrn (účtenky, hotovost, karty, DPH) a spočítejte hotovost v pokladně.
 2. Potvrzením se směna uzavře a do účetnictví jde **jeden doklad za směnu** (tržby, DPH, hotovost / karty).
 
+### Tisk uzávěrky
+
+- V dialogu Uzávěrky tlačítko **Vytisknout** vytiskne průběžný stav směny (nadpis „Stav směny (neuzavřená)“).
+- Se zapnutým **Tisknout uzávěrku** (Pokladna → Zařízení) se po uzavření směny vytiskne uzávěrka sama.
+- Tiskne se na tiskárnu pokladny, stejně jako účtenka (ESC/POS, tisková stanice, nebo z prohlížeče na šířku role).
+  Obsahuje počet účtenek, tržbu po způsobech platby, rekapitulaci DPH, počáteční hotovost a hotovost v zásuvce
+  a místo pro podpis předání.
+- Uzavřenou směnu jde vytisknout znovu ze záznamu směny ([Směny](/pos/shift), **Tisk ▾**). Vzhled se mění
+  v [Tiskových šablonách](/prt/template) (sestava Uzávěrka směny, jde i na A4).
+
+## Zobrazení kasy
+
+Na pokladně ([Pokladny](/pos/register), skupina **Zobrazení**):
+
+- **Zobrazení zboží** – *Dlaždice s obrázky* (výchozí), *Dlaždice bez obrázků* (víc zboží na obrazovce),
+  *Seznam* (řádek = název a cena).
+- **Velikost tlačítek** – *Malá*, *Střední*, *Velká*: velikost dlaždic nebo řádků zboží a tlačítek placení.
+
+Změna se projeví po novém načtení kasy.
+
 ## Na co si dát pozor
 
 - Ceny a DPH počítá vždy server podle položek – kasa ukazuje jen orientační součet.

@@ -68,6 +68,7 @@ import {
   posOrderAction,
   posMailAction,
   posShiftSummaryAction,
+  posShiftReportAction,
   posLockAction,
   posDrawerOpenAction,
   posShiftReceiptsAction,
@@ -110,6 +111,7 @@ import {
   grantedPort,
   grantedUsbPrinter,
   receiptEscPos,
+  shiftEscPos,
   requestPort,
   requestUsbPrinter,
   serialSupported,
@@ -293,6 +295,42 @@ const useStyles = makeStyles({
     ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
     ":active": { backgroundColor: tokens.colorBrandBackground2 },
   },
+  // Pokladna → Zobrazení: velikost dlaždic (střední = výchozí výše) a seznam
+  tilesSmall: {
+    gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
+    gap: "6px",
+    "@media (max-width: 600px)": { gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: "6px" },
+  },
+  tileSmall: {
+    minHeight: "64px",
+    padding: "6px 8px",
+    gap: "4px",
+    fontSize: tokens.fontSizeBase300,
+    "@media (max-width: 600px)": { minHeight: "56px", padding: "6px 8px", fontSize: tokens.fontSizeBase200 },
+  },
+  tileImgSmall: { height: "56px", "@media (max-width: 600px)": { height: "44px" } },
+  tilesLarge: {
+    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+    gap: "12px",
+    "@media (max-width: 600px)": { gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: "10px" },
+  },
+  tileLarge: { minHeight: "140px", padding: "12px 14px", fontSize: tokens.fontSizeBase500, "@media (max-width: 600px)": { minHeight: "110px", fontSize: tokens.fontSizeBase400 } },
+  tileImgLarge: { height: "130px", "@media (max-width: 600px)": { height: "90px" } },
+  tilesList: { gridTemplateColumns: "1fr", gap: "4px", "@media (max-width: 600px)": { gridTemplateColumns: "1fr", gap: "4px" } },
+  tileRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: "12px",
+    minHeight: "52px",
+    padding: "6px 12px",
+    boxShadow: "none",
+    "@media (max-width: 600px)": { minHeight: "48px", padding: "6px 10px" },
+  },
+  tileRowSmall: { minHeight: "40px", padding: "4px 10px", fontSize: tokens.fontSizeBase300, "@media (max-width: 600px)": { minHeight: "40px", padding: "4px 10px" } },
+  tileRowLarge: { minHeight: "68px", padding: "10px 14px", fontSize: tokens.fontSizeBase500, "@media (max-width: 600px)": { minHeight: "60px" } },
+  tileRowName: { flex: 1, minWidth: 0 },
+  payBtnSmall: { minHeight: "48px", fontSize: tokens.fontSizeBase400 },
+  payBtnLarge: { minHeight: "80px", fontSize: tokens.fontSizeBase600 },
   tileWeighed: { border: `1px dashed ${tokens.colorBrandStroke2}` },
   tileWeighing: { border: `2px solid ${tokens.colorBrandStroke1}`, backgroundColor: tokens.colorBrandBackground2 },
   regular: { color: tokens.colorNeutralForeground3, fontWeight: tokens.fontWeightRegular },
@@ -421,7 +459,7 @@ const PRINT_CSS = `@page { margin: 0; }
 }`;
 
 export function PosTerminal(p: {
-  register: { id: string; code: string; name: string; cashRounding: { unit: number; method: "nearest" | "up" | "down" }; noCashCount?: boolean };
+  register: { id: string; code: string; name: string; cashRounding: { unit: number; method: "nearest" | "up" | "down" }; noCashCount?: boolean; itemView?: "tiles" | "text" | "list"; buttonSize?: "small" | "medium" | "large"; printShiftClose?: boolean };
   /** pokladna v režimu prodejních objednávek: Hotově / Prodejní objednávka (způsob platby) — obojí vytvoří objednávku */
   orderMode?: { methods: { id: string; name: string }[] } | null;
   shift: { id: string; num: string } | null;
@@ -472,6 +510,11 @@ export function PosTerminal(p: {
   const fmt = (v: string | number) => money.format(Number(v));
 
   const [shift, setShift] = useState(p.shift);
+  // Pokladna → Zobrazení
+  const itemView = p.register.itemView ?? "tiles";
+  const listView = itemView === "list";
+  const size = p.register.buttonSize ?? "medium";
+  const payCls = mergeClasses(st.payBtn, size === "small" && st.payBtnSmall, size === "large" && st.payBtnLarge);
   // záložka: "top" nejčastější, "all" vše, jinak id hlavní kategorie / skupiny; sub = podkategorie
   const [group, setGroup] = useState(p.itemSet?.ids.length ? "set" : p.top.length ? "top" : "all");
   const [sub, setSub] = useState<string | null>(null);
@@ -932,24 +975,28 @@ export function PosTerminal(p: {
   const escpos = (r: ReceiptPrint | null, drawerOnly = false) => escposRun(r, drawerOnly).catch((e) => setError(`${L.PrinterNetError} ${String((e as Error)?.message ?? e)}`));
   const escposRun = async (r: ReceiptPrint | null, drawerOnly = false) => {
     const pr = p.printer!;
-    const width0 = pr.paperWidth === "58" ? 32 : 48;
-    if (sdpPrinter) {
-      const data =
+    await escposSend(
+      (width) =>
         drawerOnly || !r
-          ? Uint8Array.from(new EscPos(width0, pr.codePage).drawer().bytes)
-          : await withLogo(receiptEscPos(r, L, fmt, { width: width0, codePage: pr.codePage, drawer: pr.openDrawer && r.payment === "cash", locale }), r.company.logoId, pr.paperWidth);
+          ? Uint8Array.from(new EscPos(width, pr.codePage).drawer().bytes)
+          : withLogo(receiptEscPos(r, L, fmt, { width, codePage: pr.codePage, drawer: pr.openDrawer && r.payment === "cash", locale }), r.company.logoId, pr.paperWidth),
+      r?.receiptNum ?? "",
+    );
+  };
+  /** data ESC/POS na tiskárnu pokladny: fronta Shanonu (SDP), Epson v síti, nebo sériový port / USB */
+  const escposSend = async (build: (width: 48 | 32) => Uint8Array | Promise<Uint8Array>, reference: string) => {
+    const pr = p.printer!;
+    const width = pr.paperWidth === "58" ? 32 : 48;
+    if (sdpPrinter) {
+      const data = await build(width);
       let bin = "";
       for (const b of data) bin += String.fromCharCode(b);
-      const q = await safe(posSdpQueueAction({ registerId: p.register.id }, btoa(bin), r?.receiptNum ?? ""));
+      const q = await safe(posSdpQueueAction({ registerId: p.register.id }, btoa(bin), reference));
       if (!q.ok) setError(q.message);
       return;
     }
     if (netPrinter) {
-      const data =
-        drawerOnly || !r
-          ? Uint8Array.from(new EscPos(width0, pr.codePage).drawer().bytes)
-          : await withLogo(receiptEscPos(r, L, fmt, { width: width0, codePage: pr.codePage, drawer: pr.openDrawer && r.payment === "cash", locale }), r.company.logoId, pr.paperWidth);
-      const res = await eposPrint(pr.host!, data);
+      const res = await eposPrint(pr.host!, await build(width));
       setPortReady(res.ok || res.code !== "network");
       if (!res.ok) netFail(res.code, res.detail);
       return;
@@ -960,12 +1007,19 @@ export function PosTerminal(p: {
       setPortReady(false);
       return;
     }
-    const width = pr.paperWidth === "58" ? 32 : 48;
-    const bytes =
-      drawerOnly || !r
-        ? Uint8Array.from(new EscPos(width, pr.codePage).drawer().bytes)
-        : await withLogo(receiptEscPos(r, L, fmt, { width, codePage: pr.codePage, drawer: pr.openDrawer && r.payment === "cash", locale }), r.company.logoId, pr.paperWidth);
+    const bytes = await build(width);
     await (usbDev ? writeToUsb(usbDev, bytes) : writeToPort(port!, bytes, pr.baudRate || 9600)).catch((e) => setError(String(e)));
+  };
+  /** uzávěrka / stav směny na tiskárnu pokladny: ESC/POS z dat sestavy, jinak tisková stanice nebo prohlížeč (šablona Uzávěrka směny) */
+  const printShift = async (shiftId: string) => {
+    if (serialPrinter) {
+      const r = await safe(posShiftReportAction(shiftId));
+      if (!r.ok) return setError(r.message);
+      const pr = p.printer!;
+      return escposSend((width) => shiftEscPos(r.data, L, fmt, { width, codePage: pr.codePage, locale }), r.data.doc.number).catch((e) => setError(`${L.PrinterNetError} ${String((e as Error)?.message ?? e)}`));
+    }
+    if (p.printer?.driver === "station" && (await printViaStation("pos.shift", [shiftId]))) return;
+    return printInFrame(`/print/pos.shift/${shiftId}`);
   };
   // tisk z prohlížeče: stejná tisková stránka jako ze seznamu účtenek (šablona, papír) — skrytým rámem
   // tisková stanice: účtenka do fronty stanice (bez dialogu); bez ní / jinak skrytým rámem
@@ -1475,12 +1529,14 @@ export function PosTerminal(p: {
 
   const closeShift = async () => {
     if (offlineQ.length) return setError(L.OfflineCloseBlocked.replace("{n}", String(offlineQ.length)));
+    const closedId = shift?.id ?? null;
     setBusy(true);
     const res = await safe(posCloseShiftAction(p.register.id));
     setBusy(false);
     if (!res.ok) return setError(res.message);
     setSummary(null);
     setShift(null);
+    if (closedId && p.register.printShiftClose) void printShift(closedId);
   };
 
   return (
@@ -1728,17 +1784,24 @@ export function PosTerminal(p: {
             )}
             {q.trim() && <Text className={st.searchInfo}>{L.SearchResults.replace("{n}", String(visible.length))}</Text>}
             {!p.items.length && <p className={st.empty}>{L.NoItems}</p>}
-            <div className={st.tiles}>
+            <div className={mergeClasses(st.tiles, listView ? st.tilesList : size === "small" ? st.tilesSmall : size === "large" ? st.tilesLarge : undefined)}>
               {visible.map((i, idx) => (
                 <button
                   key={i.id}
                   type="button"
                   // vážené zboží: čárkované ohraničení; právě vážené: plná linka
-                  className={mergeClasses(st.tile, i.weighed && st.tileWeighed, verified && vState?.product?.id === i.id && st.tileWeighing)}
+                  className={mergeClasses(
+                    st.tile,
+                    listView ? st.tileRow : size === "small" ? st.tileSmall : size === "large" ? st.tileLarge : undefined,
+                    listView && size === "small" && st.tileRowSmall,
+                    listView && size === "large" && st.tileRowLarge,
+                    i.weighed && st.tileWeighed,
+                    verified && vState?.product?.id === i.id && st.tileWeighing,
+                  )}
                   {...pressHandlers(() => pick(i), () => pickQty(i))}
                   onContextMenu={(e) => e.preventDefault()}
                 >
-                  {i.image && (
+                  {i.image && itemView === "tiles" && (
                     // eslint-disable-next-line @next/next/no-img-element -- soubor za přihlášením, prohlížeč ho cachuje
                     <img
                       src={`/api/files/${i.image}?w=320`}
@@ -1746,14 +1809,14 @@ export function PosTerminal(p: {
                       // první obrazovka hned, zbytek při posunu; objeví se až načtený (bez postupného vykreslování)
                       loading={idx < 24 ? "eager" : "lazy"}
                       decoding="async"
-                      className={st.tileImg}
+                      className={mergeClasses(st.tileImg, size === "small" && st.tileImgSmall, size === "large" && st.tileImgLarge)}
                       ref={(el) => {
                         if (el?.complete) el.style.opacity = "1";
                       }}
                       onLoad={(e) => (e.currentTarget.style.opacity = "1")}
                     />
                   )}
-                  <span className={st.tileName}>{i.name}</span>
+                  <span className={mergeClasses(st.tileName, listView && st.tileRowName)}>{i.name}</span>
                   <span className={st.tilePrice}>
                     {i.weighed && <Scales24Regular fontSize={16} />}
                     {i.regular && <s className={st.regular}>{fmt(i.regular)}</s>}
@@ -1877,7 +1940,7 @@ export function PosTerminal(p: {
                       </Button>
                     ))}
                   </div>
-                  <Button appearance="primary" className={st.payBtn} style={{ width: "100%" }} icon={<Box20Regular />} disabled={busy || !active} onClick={() => void boxDone()}>
+                  <Button appearance="primary" className={payCls} style={{ width: "100%" }} icon={<Box20Regular />} disabled={busy || !active} onClick={() => void boxDone()}>
                     {L.BoxDone}
                   </Button>
                 </>
@@ -1886,10 +1949,10 @@ export function PosTerminal(p: {
                 <>
                   {/* režim objednávek: obě tlačítka vytvoří prodejní objednávku se zálohou */}
                   <div className={st.pay}>
-                    <Button appearance="primary" className={st.payBtn} icon={<Money24Regular />} disabled={!lines.length || busy || !customer} onClick={() => void payOnOrder(true)}>
+                    <Button appearance="primary" className={payCls} icon={<Money24Regular />} disabled={!lines.length || busy || !customer} onClick={() => void payOnOrder(true)}>
                       {L.OrderCash}
                     </Button>
-                    <Button className={st.payBtn} icon={<DocumentText24Regular />} disabled={!lines.length || busy || !customer} onClick={() => void payOnOrder(false)}>
+                    <Button className={payCls} icon={<DocumentText24Regular />} disabled={!lines.length || busy || !customer} onClick={() => void payOnOrder(false)}>
                       {L.OrderOnly}
                     </Button>
                   </div>
@@ -1910,19 +1973,19 @@ export function PosTerminal(p: {
                 ) : (
                 <>
               <div className={st.pay}>
-                <Button appearance="primary" className={st.payBtn} icon={<Money24Regular />} disabled={!lines.length} onClick={() => startPay("cash")}>
+                <Button appearance="primary" className={payCls} icon={<Money24Regular />} disabled={!lines.length} onClick={() => startPay("cash")}>
                   {L.PayCash}
                 </Button>
-                <Button className={st.payBtn} icon={<Payment24Regular />} disabled={!lines.length} onClick={() => startPay("card")}>
+                <Button className={payCls} icon={<Payment24Regular />} disabled={!lines.length} onClick={() => startPay("card")}>
                   {L.PayCard}
                 </Button>
               </div>
               {/* QR platba převodem: účtenka s QR kódem, čeká na platbu (spáruje bankovní výpis) */}
-              <Button className={st.payBtn} style={{ marginTop: 8, width: "100%" }} icon={<QrCode24Regular />} disabled={!lines.length || busy} onClick={() => void payByQr()}>
+              <Button className={payCls} style={{ marginTop: 8, width: "100%" }} icon={<QrCode24Regular />} disabled={!lines.length || busy} onClick={() => void payByQr()}>
                 {L.PayQr}
               </Button>
               {customer && !amend && (
-                <Button className={st.payBtn} style={{ marginTop: 8, width: "100%" }} icon={<DocumentText24Regular />} disabled={!lines.length || busy} onClick={() => void payOnInvoice()}>
+                <Button className={payCls} style={{ marginTop: 8, width: "100%" }} icon={<DocumentText24Regular />} disabled={!lines.length || busy} onClick={() => void payOnInvoice()}>
                   {L.OnInvoice}
                 </Button>
               )}
@@ -2354,6 +2417,11 @@ export function PosTerminal(p: {
               <Button onClick={() => setSummary(null)} disabled={busy}>
                 {L.Back}
               </Button>
+              {shift && (
+                <Button icon={<Print24Regular />} onClick={() => void printShift(shift.id)} disabled={busy}>
+                  {L.PrintShift}
+                </Button>
+              )}
               <Button appearance="primary" onClick={closeShift} disabled={busy}>
                 {L.ConfirmClose}
               </Button>

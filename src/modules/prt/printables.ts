@@ -10,14 +10,15 @@ import { expandTaxLines, splitTax, taxParts } from "@/modules/tax/composite";
 import { scheduleRows } from "@/modules/tax/agreements";
 import { partnerTaxGroup, taxCodeFor } from "@/modules/tax/tax-groups";
 import type { DataApi, RecordData } from "@/core/module";
-import { czIban, spayd, textHeading, type PrintElement, type PrintField, type PrintLayout, type PrintableDef } from "@/core/print";
+import { czIban, spayd, textHeading, type PaperKind, type PrintElement, type PrintField, type PrintLayout, type PrintableDef } from "@/core/print";
 import { paymentQrText } from "@/core/transform";
 import { invoiceIsdoc } from "./isdoc";
 import { addressLine, orgOf } from "@/modules/org";
 import { accountingCurrencyId, ledgerRate } from "@/modules/gl/posting";
 import { convertCents } from "@/modules/sys/currency";
-import { receiptPrint } from "@/modules/pos/sale";
+import { receiptPrint, shiftTotals } from "@/modules/pos/sale";
 import { receiptData } from "@/lib/receipt-data";
+import { TZ } from "@/lib/prague";
 
 const zero = BigInt(0);
 
@@ -2091,20 +2092,7 @@ export const receiptPrintable: PrintableDef = {
   /** šířka role z napojení tiskárny pokladny (vybraná na pokladně → napojení pokladny → společné) */
   async rollPaper(data, _companyId, id) {
     const rec = await data.get("pos.receipt", id).catch(() => null);
-    const registerId = rec?.registerId ? String(rec.registerId) : null;
-    const reg = registerId ? await data.get("pos.register", registerId).catch(() => null) : null;
-    const printers = (await data.find("int.connection", { kind: "printer", active: true }, { take: 50 }).catch(() => [])) as RecordData[];
-    const pick =
-      (reg?.printerConnId ? printers.find((c) => c.id === reg.printerConnId) : undefined) ??
-      printers.find((c) => registerId && c.registerId === registerId) ??
-      printers.find((c) => !c.registerId);
-    if (!pick) {
-      // bez tiskárny pokladny: papír tiskárny stanice ze Správy tisku
-      const st = await resolvePrintTarget(data, "pos.receipt", { registerId }).catch(() => null);
-      return st ? devicePaperRoll(st.printer.paper) : null;
-    }
-    const w = String(pick.paperWidth);
-    return w === "58" ? "receipt58" : w === "a6" ? "receiptA6" : "receipt80";
+    return registerRoll(data, "pos.receipt", rec?.registerId ? String(rec.registerId) : null);
   },
   paperLayouts: { receiptA6: receiptLayoutA6 },
   numberField: "receiptNum",
@@ -2144,6 +2132,168 @@ export const receiptPrintable: PrintableDef = {
   },
   defaultLayout: receiptLayout,
   legacyLayouts: [legacyReceiptLayout(), receiptLayoutV1(), receiptLayoutV2(), receiptLayoutV3(), receiptLayoutV4(), receiptLayoutV5(), receiptLayoutV6()],
+};
+
+/** Role tiskárny pokladny: vybraná na pokladně → napojení pokladny → společné; bez ní papír tiskárny stanice (Správa tisku). */
+async function registerRoll(data: DataApi, docType: string, registerId: string | null): Promise<PaperKind | null> {
+  const reg = registerId ? await data.get("pos.register", registerId).catch(() => null) : null;
+  const printers = (await data.find("int.connection", { kind: "printer", active: true }, { take: 50 }).catch(() => [])) as RecordData[];
+  const pick =
+    (reg?.printerConnId ? printers.find((c) => c.id === reg.printerConnId) : undefined) ??
+    printers.find((c) => registerId && c.registerId === registerId) ??
+    printers.find((c) => !c.registerId);
+  if (!pick) {
+    const st = await resolvePrintTarget(data, docType, { registerId }).catch(() => null);
+    return st ? devicePaperRoll(st.printer.paper) : null;
+  }
+  const w = String(pick.paperWidth);
+  return w === "58" ? "receipt58" : w === "a6" ? "receiptA6" : "receipt80";
+}
+
+// ---------------------------------------------------------------------------
+// Uzávěrka směny pokladny (na roli pokladní tiskárny): tržby, platby, DPH po sazbách, hotovost v zásuvce.
+// Otevřená směna = průběžný stav (stejná sestava, jiný nadpis).
+// ---------------------------------------------------------------------------
+
+export async function shiftDataset(data: DataApi, companyId: string | null, id: string) {
+  const sh = await data.get("pos.shift", id);
+  if (!sh) throw new Error("not found");
+  const reg = await data.get("pos.register", String(sh.registerId)).catch(() => null);
+  const company = await companyData(data, companyId);
+  const t = await shiftTotals(data, id);
+  const payer = await vatPayer(data);
+  // sazby kódů DPH jedním dotazem
+  const codeIds = [...t.taxes.keys()].filter(Boolean);
+  const codes = codeIds.length ? await data.find("tax.taxCode", { id: { in: codeIds } }, { take: 1000 }) : [];
+  const rateOf = new Map(codes.map((c) => [String(c.id), String(Number(c.rate ?? 0))]));
+  const vat = new Map<string, { base: bigint; tax: bigint }>();
+  for (const [codeId, x] of t.taxes) {
+    const rate = rateOf.get(codeId) ?? "0";
+    const v = vat.get(rate) ?? { base: zero, tax: zero };
+    v.base += x.base;
+    v.tax += x.tax;
+    vat.set(rate, v);
+  }
+  const receipts = await data.find("pos.receipt", { shiftId: id }, { take: 100000 });
+  const drawerOpens = (await data.find("pos.drawerOpen", { shiftId: id }, { take: 100000 })).length;
+  const at = (v: unknown) => (v ? new Date(String(v)).toLocaleString("cs-CZ", { timeZone: TZ }) : "");
+  const closed = sh.status === "closed";
+  const cashCount = !reg?.noCashCount;
+  return {
+    company,
+    doc: {
+      number: String(sh.shiftNum),
+      register: reg ? `${reg.code} · ${reg.name}` : "",
+      openDate: sh.openDate ?? "",
+      printed: at(new Date().toISOString()),
+      closed: closed ? "1" : "",
+      open: closed ? "" : "1",
+      vatPayer: payer ? "1" : "",
+      receiptCount: String(t.receiptCount),
+      gross: fromCents(t.gross),
+      net: fromCents(t.gross - t.tax),
+      tax: fromCents(t.tax),
+      cash: fromCents(t.cash),
+      card: fromCents(t.card),
+      qr: fromCents(t.qr),
+      rounding: fromCents(t.rounding),
+      openingCash: cashCount ? String(sh.openingCash ?? "0.00") : "",
+      expectedCash: cashCount ? fromCents(toCents(sh.openingCash) + t.cash) : "",
+      drawerOpens: drawerOpens ? String(drawerOpens) : "",
+    },
+    // účtenky směny (sestava je ve výchozím rozvržení nemá — lze přidat v návrháři)
+    lines: receipts
+      .sort((a, b) => String(a.receiptNum).localeCompare(String(b.receiptNum)))
+      .map((r) => ({ number: String(r.receiptNum), time: at(r.soldAt ?? r.date), payment: String(r.paymentMethod ?? ""), gross: String(r.amountPaid ?? r.amountGross ?? "0") })),
+    vat: [...vat].sort((a, b) => Number(b[0]) - Number(a[0])).map(([rate, v]) => ({ rate, base: fromCents(v.base), tax: fromCents(v.tax), gross: fromCents(v.base + v.tax) })),
+  };
+}
+
+function shiftLayout(): PrintLayout {
+  // řádek „popis … částka“: dvě pole vedle sebe, skryté se v toku nezapočítá
+  const P = (id: string, y: number, label: string, value: string, showIf?: string, style: Record<string, unknown> = {}) => [
+    { ...T(`${id}L`, 0, y, 44, 4.5, label, { size: 9, ...style }), ...(showIf ? { showIf } : {}) },
+    { ...T(`${id}V`, 44, y, 28, 4.5, value, { size: 9, align: "right", ...style }), ...(showIf ? { showIf } : {}) },
+  ];
+  return {
+    paper: "receipt80",
+    fontSize: 9,
+    elements: [
+      T("name", 0, 0, 72, 6, "{company.name}", { bold: true, align: "center", size: 11 }),
+      T("addr", 0, 6, 72, 8, "{company.address}\nIČO {company.regNo}  DIČ {company.vatId}", { align: "center", size: 8 }),
+      { id: "sep1", type: "line", x: 0, y: 15, w: 72, h: 1 },
+      { ...T("titleZ", 0, 17, 72, 6, "UZÁVĚRKA SMĚNY {doc.number}", { bold: true, align: "center", size: 12 }), showIf: "doc.closed" },
+      { ...T("titleX", 0, 23, 72, 6, "STAV SMĚNY {doc.number} (neuzavřená)", { bold: true, align: "center", size: 12 }), showIf: "doc.open" },
+      T("reg", 0, 30, 72, 9, "Pokladna {doc.register}\nSměna ze dne {doc.openDate:date} · tisk {doc.printed}", { align: "center", size: 8 }),
+      { id: "sep2", type: "line", x: 0, y: 40, w: 72, h: 1 },
+      ...P("cnt", 42, "Počet účtenek", "{doc.receiptCount}"),
+      ...P("gross", 47, "Tržba celkem", "{doc.gross:money}", undefined, { bold: true, size: 11 }),
+      ...P("cash", 53, "  hotově", "{doc.cash:money}", "doc.cash"),
+      ...P("card", 58, "  kartou", "{doc.card:money}", "doc.card"),
+      ...P("qr", 63, "  QR platbou", "{doc.qr:money}", "doc.qr"),
+      ...P("round", 68, "Zaokrouhlení", "{doc.rounding:money}", "doc.rounding"),
+      {
+        id: "vat",
+        type: "vat",
+        showIf: "doc.vatPayer",
+        x: 0,
+        y: 75,
+        w: 72,
+        h: 12,
+        style: { size: 8 },
+        columns: [
+          { field: "rate", label: "DPH %", width: 14, align: "right" },
+          { field: "base", label: "Základ", width: 20, align: "right", format: "money" },
+          { field: "tax", label: "DPH", width: 18, align: "right", format: "money" },
+          { field: "gross", label: "Celkem", width: 20, align: "right", format: "money" },
+        ],
+      },
+      { id: "sep3", type: "line", x: 0, y: 89, w: 72, h: 1, showIf: "doc.openingCash" },
+      ...P("open", 91, "Počáteční hotovost", "{doc.openingCash:money}", "doc.openingCash"),
+      ...P("exp", 96, "Hotovost v zásuvce", "{doc.expectedCash:money}", "doc.openingCash", { bold: true }),
+      ...P("drw", 101, "Otevření zásuvky bez prodeje", "{doc.drawerOpens}", "doc.drawerOpens"),
+      T("sign", 0, 110, 72, 12, "\n\nPředal: ....................  Převzal: ....................", { size: 8 }),
+    ],
+  };
+}
+
+export type ShiftReport = Awaited<ReturnType<typeof shiftDataset>>;
+
+export const shiftPrintable: PrintableDef = {
+  id: "pos.shift",
+  label: "@PRT:DocShift",
+  defaultPaper: "receipt80",
+  async rollPaper(data, _companyId, id) {
+    const sh = await data.get("pos.shift", id).catch(() => null);
+    return registerRoll(data, "pos.shift", sh?.registerId ? String(sh.registerId) : null);
+  },
+  numberField: "shiftNum",
+  fields: [
+    ...COMPANY_FIELDS.slice(0, 5),
+    { path: "doc.number", label: "@POS:ShiftNum" },
+    { path: "doc.register", label: "@PRT:Register" },
+    { path: "doc.openDate", label: "@POS:OpenDate", format: "date" },
+    { path: "doc.printed", label: "@PRT:DateTime" },
+    { path: "doc.receiptCount", label: "@POS:ReceiptCount" },
+    { path: "doc.gross", label: "@POS:SalesGross", format: "money" },
+    { path: "doc.net", label: "@PRT:Net", format: "money" },
+    { path: "doc.tax", label: "@TAX:TaxAmount", format: "money" },
+    { path: "doc.cash", label: "@POS:CashTotal", format: "money" },
+    { path: "doc.card", label: "@POS:CardTotal", format: "money" },
+    { path: "doc.qr", label: "@POS:QrTotal", format: "money" },
+    { path: "doc.rounding", label: "@POS:Rounding", format: "money" },
+    { path: "doc.openingCash", label: "@POS:OpeningCash", format: "money" },
+    { path: "doc.expectedCash", label: "@POS:ExpectedCash", format: "money" },
+    { path: "doc.drawerOpens", label: "@POS:DrawerOpenCount" },
+  ],
+  lineFields: [
+    { path: "number", label: "@PRT:DocNumber" },
+    { path: "time", label: "@PRT:DateTime" },
+    { path: "payment", label: "@PRT:Payment" },
+    { path: "gross", label: "@PRT:Gross", format: "money" },
+  ],
+  dataset: shiftDataset,
+  defaultLayout: shiftLayout,
 };
 
 // ---------------------------------------------------------------------------
