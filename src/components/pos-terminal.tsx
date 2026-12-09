@@ -348,8 +348,10 @@ const useStyles = makeStyles({
     transitionProperty: "opacity",
     transitionDuration: "150ms",
   },
-  tileName: { fontWeight: tokens.fontWeightSemibold, lineHeight: tokens.lineHeightBase400 },
-  tilePrice: { display: "flex", alignItems: "center", gap: "4px", whiteSpace: "nowrap", color: tokens.colorBrandForeground1, fontWeight: tokens.fontWeightSemibold },
+  tileName: { fontWeight: tokens.fontWeightSemibold, lineHeight: tokens.lineHeightBase400, maxWidth: "100%", overflowWrap: "anywhere" },
+  // malá dlaždice: jednotka (/ kg) se zalomí pod cenu jako celek, částka zůstane pohromadě
+  tilePrice: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0 4px", maxWidth: "100%", color: tokens.colorBrandForeground1, fontWeight: tokens.fontWeightSemibold },
+  nowrap: { whiteSpace: "nowrap" },
   cart: {
     display: "flex",
     flexDirection: "column",
@@ -1819,9 +1821,9 @@ export function PosTerminal(p: {
                   <span className={mergeClasses(st.tileName, listView && st.tileRowName)}>{i.name}</span>
                   <span className={st.tilePrice}>
                     {i.weighed && <Scales24Regular fontSize={16} />}
-                    {i.regular && <s className={st.regular}>{fmt(i.regular)}</s>}
-                    {fmt(i.price)}
-                    {i.unit && i.unit !== "KS" ? ` / ${i.unit.toLowerCase()}` : ""}
+                    {i.regular && <s className={mergeClasses(st.regular, st.nowrap)}>{fmt(i.regular)}</s>}
+                    <span className={st.nowrap}>{fmt(i.price)}</span>
+                    {i.unit && i.unit !== "KS" && <span className={st.nowrap}>/ {i.unit.toLowerCase()}</span>}
                   </span>
                 </button>
               ))}

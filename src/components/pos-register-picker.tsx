@@ -25,7 +25,10 @@ const useStyles = makeStyles({
     border: `1px solid ${tokens.colorNeutralStroke2}`,
     ":hover": { boxShadow: tokens.shadow16, border: `1px solid ${tokens.colorBrandStroke1}` },
   },
-  row: { display: "flex", alignItems: "center", gap: "8px" },
+  row: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
+  // stav směny: štítek s číslem směny celý, čas a počet účtenek se při úzké dlaždici zalomí pod něj
+  shiftRow: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 8px", minWidth: 0 },
+  badge: { flexShrink: 0, maxWidth: "100%", whiteSpace: "nowrap" },
   icon: { color: tokens.colorBrandForeground1 },
   spacer: { flex: 1 },
   muted: { color: tokens.colorNeutralForeground3 },
@@ -67,8 +70,8 @@ export function PosRegisterPicker(p: { registers: RegisterTile[]; labels: Record
               <Text className={s.muted}>{r.code}</Text>
               <span className={s.spacer} />
               {r.shift ? (
-                <div className={s.row}>
-                  <Badge color="success">{`${p.labels.open} ${r.shift.num}`}</Badge>
+                <div className={s.shiftRow}>
+                  <Badge color="success" className={s.badge}>{`${p.labels.open} ${r.shift.num}`}</Badge>
                   <Text size={200} className={s.muted}>
                     {r.shift.since} · {p.labels.receipts.replace("{n}", String(r.shift.receipts))}
                   </Text>
