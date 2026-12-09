@@ -180,7 +180,7 @@ export function invoiceHandlers(cfg: InvoiceConfig): Record<string, ObjectHandle
         if (!data.invoiceDate) data.invoiceDate = today();
         // změna data vystavení: DUZP a splatnost ho následují, pokud je uživatel nezměnil ručně
         // (DUZP = staré datum vystavení, splatnost = staré datum + dny platební podmínky partnera / skupiny, jinak 0)
-        const days = await paymentDaysOf(ctx.data, partner, group);
+        const days = await paymentDaysOf(ctx.data, partner, group, cfg.parameters);
         const oldDate = day(before?.invoiceDate);
         if (oldDate && oldDate !== day(data.invoiceDate)) {
           if (day(data.taxDate) === oldDate) data.taxDate = null;
@@ -229,6 +229,11 @@ export function invoiceHandlers(cfg: InvoiceConfig): Record<string, ObjectHandle
       },
       async afterSave(ctx, data) {
         const key = String(data.id);
+        // zaúčtovaná faktura s opravenou splatností: položka salda ji převezme (upomínky, párování, saldo po splatnosti)
+        if (data.status === "posted" && cfg.partnerTrans) {
+          for (const tr of await ctx.data.find(cfg.partnerTrans, { invoiceId: data.id, kind: "invoice" }, { take: 10 }))
+            if (data.dueDate && String(tr.dueDate ?? "").slice(0, 10) !== String(data.dueDate).slice(0, 10)) await ctx.data.update(cfg.partnerTrans, String(tr.id), { dueDate: data.dueDate });
+        }
         // dar: řádky bez DPH (řádek si při uložení daň sám vynuluje) a na účtu darů, pokud měly výchozí účet skupiny
         // (typ změněný na Dar až po zalistování / založení řádků); ručně zvolený účet zůstane
         if (data.docType === "donation") {

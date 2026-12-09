@@ -1216,7 +1216,7 @@ async function orderDataset(data: DataApi, companyId: string | null, id: string)
   const { out, vat, partLines, taxNotes } = await docLines(data, lines, !!ord.pricesInclTax);
   // splatnost podle platebních podmínek odběratele (skupiny) od data tisku
   const today = new Date().toISOString().slice(0, 10);
-  const days = await paymentDaysOf(data, cust, group);
+  const days = await paymentDaysOf(data, cust, group, "ar.parameters");
   const dueDate = new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
   const invoiced = ord.status === "invoiced";
   const invoice = invoiced && ord.invoiceId ? await data.get("ar.invoice", String(ord.invoiceId)).catch(() => null) : null;

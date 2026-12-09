@@ -303,6 +303,8 @@ export interface ObjectDef {
    * doklad odeslaný e-mailem nese tlačítko „Nahlásit nesrovnalost“: stránka bez přihlášení (`/doklad/<tenant>/<klíč>`) s těmito
    * poli dokladu, komentář → `int.docFeedback` → workflow (úkol tomu, kdo doklad odeslal) — `src/server/doc-feedback.ts`
    */
+  /** pole, jehož text dostane úkol workflow k záznamu jako popis (důvod připomínky, zpráva žádosti) */
+  taskNote?: string;
   mailFeedback?: { numField: string; fields: string[] };
   /** záznam (i jeho řádky) nelze měnit ani mazat, když pole má danou hodnotu */
   lockedWhen?: { field: string; equals: unknown };

@@ -2308,11 +2308,13 @@ model TaxPaymentTerm {
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy   String?  @map("updated_by") @db.Uuid
 
-  company                SysCompany   @relation("TaxPaymentTerm_company", fields: [companyId], references: [id], onDelete: Restrict)
-  arGroup_paymentTerm    ArGroup[]    @relation("ArGroup_paymentTerm")
-  arCustomer_paymentTerm ArCustomer[] @relation("ArCustomer_paymentTerm")
-  apGroup_paymentTerm    ApGroup[]    @relation("ApGroup_paymentTerm")
-  apVendor_paymentTerm   ApVendor[]   @relation("ApVendor_paymentTerm")
+  company                  SysCompany     @relation("TaxPaymentTerm_company", fields: [companyId], references: [id], onDelete: Restrict)
+  arParameters_paymentTerm ArParameters[] @relation("ArParameters_paymentTerm")
+  arGroup_paymentTerm      ArGroup[]      @relation("ArGroup_paymentTerm")
+  arCustomer_paymentTerm   ArCustomer[]   @relation("ArCustomer_paymentTerm")
+  apParameters_paymentTerm ApParameters[] @relation("ApParameters_paymentTerm")
+  apGroup_paymentTerm      ApGroup[]      @relation("ApGroup_paymentTerm")
+  apVendor_paymentTerm     ApVendor[]     @relation("ApVendor_paymentTerm")
 
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
@@ -2700,6 +2702,7 @@ model ArParameters {
   companyId          String   @map("company_id") @db.Uuid
   invoiceNumCheck    String   @default("reject") @map("invoice_num_check") @db.VarChar(40)
   postingProfileId   String?  @map("posting_profile_id") @db.Uuid
+  paymentTermId      String?  @map("payment_term_id") @db.Uuid
   agreementMode      String   @default("advance") @map("agreement_mode") @db.VarChar(40)
   agreementDueDays   Int?     @default(7) @map("agreement_due_days")
   agreementBlockDays Int?     @default(14) @map("agreement_block_days")
@@ -2713,9 +2716,11 @@ model ArParameters {
 
   company        SysCompany        @relation("ArParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
   postingProfile ArPostingProfile? @relation("ArParameters_postingProfile", fields: [postingProfileId], references: [id], onDelete: Restrict)
+  paymentTerm    TaxPaymentTerm?   @relation("ArParameters_paymentTerm", fields: [paymentTermId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([postingProfileId])
+  @@index([paymentTermId])
   @@map("ar_parameters")
 }
 
@@ -3345,6 +3350,7 @@ model ApParameters {
   invoiceNumCheck    String   @default("reject") @map("invoice_num_check") @db.VarChar(40)
   postingProfileId   String?  @map("posting_profile_id") @db.Uuid
   donationProfileId  String?  @map("donation_profile_id") @db.Uuid
+  paymentTermId      String?  @map("payment_term_id") @db.Uuid
   agreementMode      String   @default("advance") @map("agreement_mode") @db.VarChar(40)
   agreementDueDays   Int?     @default(7) @map("agreement_due_days")
   agreementBlockDays Int?     @default(14) @map("agreement_block_days")
@@ -3359,10 +3365,12 @@ model ApParameters {
   company         SysCompany        @relation("ApParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
   postingProfile  ApPostingProfile? @relation("ApParameters_postingProfile", fields: [postingProfileId], references: [id], onDelete: Restrict)
   donationProfile ApPostingProfile? @relation("ApParameters_donationProfile", fields: [donationProfileId], references: [id], onDelete: Restrict)
+  paymentTerm     TaxPaymentTerm?   @relation("ApParameters_paymentTerm", fields: [paymentTermId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([postingProfileId])
   @@index([donationProfileId])
+  @@index([paymentTermId])
   @@map("ap_parameters")
 }
 

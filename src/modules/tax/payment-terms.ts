@@ -1,7 +1,7 @@
 /**
  * Platební podmínky (splatnost): číselník `tax.paymentTerm` s počtem dní.
- * Doklad (faktura, záloha) bere podmínku partnera, jinak jeho skupiny; bez podmínky je splatnost
- * rovna datu vystavení (0 dní).
+ * Doklad (faktura, záloha) bere podmínku partnera, jinak jeho skupiny, jinak výchozí z Parametrů agendy
+ * (`<ar|ap>.parameters.paymentTermId`, výchozí nastavení 14 dní); bez podmínky je splatnost rovna datu vystavení (0 dní).
  */
 import type { DataApi, RecordData } from "@/core/module";
 
@@ -17,12 +17,16 @@ export const paymentTermIdOf = (partner: RecordData | null, group: RecordData | 
   (partner?.paymentTermId as string) || (group?.paymentTermId as string) || null;
 
 /** počet dní splatnosti podle podmínky (bez podmínky 0) */
-export async function paymentDaysOf(data: DataApi, partner: RecordData | null, group: RecordData | null): Promise<number> {
-  const id = paymentTermIdOf(partner, group);
+export async function paymentDaysOf(data: DataApi, partner: RecordData | null, group: RecordData | null, parametersObject?: string): Promise<number> {
+  let id = paymentTermIdOf(partner, group);
+  if (!id && parametersObject) id = ((await data.find(parametersObject, {}, { take: 1 }))[0]?.paymentTermId as string) || null;
   if (!id) return 0;
   const term = await data.get("tax.paymentTerm", id);
   return Math.max(0, Number(term?.days ?? 0) || 0);
 }
+
+/** kód výchozí platební podmínky agendy (Parametry) */
+export const DEFAULT_PAYMENT_TERM = "14";
 
 /** výchozí nastavení: založí sadu 0 / 14 / 30 dní, jen když firma nemá žádnou podmínku */
 export async function paymentTermSetup(data: DataApi) {

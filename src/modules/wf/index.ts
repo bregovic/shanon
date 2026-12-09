@@ -214,7 +214,7 @@ export const workItem = defineObject({
     description: { edt: Edts.Notes, label: "@WF:Description" },
     refObject: { edt: RefObject, readOnly: true },
     refId: { edt: RefId, readOnly: true },
-    refTitle: { edt: RefTitle, readOnly: true },
+    refTitle: { edt: RefTitle, readOnly: true, linkTo: { objectField: "refObject", idField: "refId" } },
     href: { edt: Href, readOnly: true },
     /** zdroj a klíč pro dohledání (int.document:<id>:fix) — otevřený úkol se stejným klíčem se nezakládá znovu */
     sourceKey: { edt: SourceKey, readOnly: true },

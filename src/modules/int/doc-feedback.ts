@@ -29,7 +29,7 @@ export const docFeedback = defineObject({
   scope: "company",
   dataKind: "trans",
   fields: {
-    docNum: { edt: Edts.Code, label: "@INT:FbDocNum", readOnly: true },
+    docNum: { edt: Edts.Code, label: "@INT:FbDocNum", readOnly: true, linkTo: { objectField: "refObject", idField: "refId" } },
     refObject: { edt: RefObjectEdt, readOnly: true },
     refId: { edt: RefIdEdt, readOnly: true },
     mailId: { edt: refEdt("int.mail", "@INT:FbMail"), readOnly: true },
@@ -43,6 +43,7 @@ export const docFeedback = defineObject({
     replyMailId: { edt: refEdt("int.mail", "@INT:FbReplyMail"), readOnly: true },
   },
   titleField: "docNum",
+  taskNote: "comment",
   systemOnly: true,
   userCorrect: true,
   list: ["submittedAt", "docNum", "replyEmail", "comment", "status", "resolvedAt"],

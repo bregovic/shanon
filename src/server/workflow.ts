@@ -216,7 +216,8 @@ async function wait(s: Session, inst: RecordData, step: RecordData, kind: "fix" 
     title: kind === "fix" ? t("@WF:TaskFix", { title }) : t("@WF:TaskStep", { step: String(step.name), title }),
     kind,
     assignedTo: await assignee(s, step, objectId, rec),
-    description: problem,
+    // popis: problém kroku, jinak text záznamu (`ObjectDef.taskNote`)
+    description: problem ?? (registry.objects.get(objectId)?.taskNote ? String(rec[registry.objects.get(objectId)!.taskNote!] ?? "").slice(0, 2000) || null : null),
     dueDate: due,
     ref: { object: objectId, id, title },
     sourceKey: `wf:${inst.id}:${step.lineNum}`,

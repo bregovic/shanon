@@ -135,7 +135,7 @@ export function orderHandlers(docs: OrderDocs): Record<string, ObjectHandlers> {
         }
         if (!d.dueDate && d.issueDate) {
           const g = await ctx.data.get(cfg.groupObject, String(p.groupId));
-          d.dueDate = addDays(String(d.issueDate), await paymentDaysOf(ctx.data, p, g));
+          d.dueDate = addDays(String(d.issueDate), await paymentDaysOf(ctx.data, p, g, cfg.parameters));
         }
         if (!isNew && toCents(d.amount) < toCents(d.paidAmount)) return { amount: "@TAX:AdvanceBelowPaid" };
       },

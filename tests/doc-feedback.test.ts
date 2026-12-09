@@ -67,10 +67,21 @@ describe("nahlásit nesrovnalost", () => {
     expect([fb.docNum, fb.status, fb.replyEmail, fb.comment]).toEqual([inv.invoiceNum, "new", "ucetni@z.test", "Chybí číslo objednávky 4711."]);
     const [task] = (await listRecords(T, "wf.workItem", { filter: { refObject: "int.docFeedback", refId: String(fb.id), status: "open" } }, client)).rows;
     expect(task.assignedTo).toBe(T.userId);
+    expect(task.description).toBe("Chybí číslo objednávky 4711.");
     expect(sent.length).toBe(before + 1);
     expect(sent[sent.length - 1].to).toEqual(["ucetni@z.test"]);
     expect(String(sent[sent.length - 1].text)).not.toContain("Nahlásit nesrovnalost");
     expect((await feedbackPage(P.tenantId, token, client))!.earlier).toHaveLength(1);
+
+    // oprava splatnosti zaúčtované faktury: projde a položka salda ji převezme; jiné pole zamčené
+    await saveRecord(T, "ar.invoice", String(inv.id), { dueDate: "2026-12-31" }, undefined, client);
+    const [tr] = (await listRecords(T, "ar.trans", { filter: { invoiceId: String(inv.id) } }, client)).rows;
+    expect(String(tr.dueDate).slice(0, 10)).toBe("2026-12-31");
+    await expect(saveRecord(T, "ar.invoice", String(inv.id), { invoiceDate: "2026-12-02" }, undefined, client)).rejects.toThrow();
+
+    // výchozí splatnost z Parametrů: 14 dní, když ji nemá odběratel ani skupina
+    const inv2 = await saveRecord(T, "ar.invoice", null, { customerId: cust.id, invoiceDate: "2026-12-01" }, undefined, client);
+    expect(String(inv2.dueDate).slice(0, 10)).toBe("2026-12-15");
 
     // vyřešit: bez odpovědi chyba; s odpovědí e-mail, stav, úkol hotový
     await expect(runAction(T, "int.docFeedback", String(fb.id), "resolve", client)).rejects.toThrow();

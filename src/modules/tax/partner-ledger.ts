@@ -13,6 +13,7 @@ import { documentLineHandlers, invoiceHandlers, type InvoiceConfig } from "./doc
 import { orderHandlers, releaseOrder, vatPayer } from "./orders";
 import { AgreementLineStatus, AgreementMode, AgreementStatus, agreementDeleteHooks, agreementHandlers, agreementLineObject, agreementObject, agreementParamFields, invoiceScheduleLine, runAgreements, type AgreementDocs } from "./agreements";
 import { postingAccount } from "@/modules/gl/setup";
+import { DEFAULT_PAYMENT_TERM } from "./payment-terms";
 import { FaUse } from "@/modules/fa/use";
 import { fillFromAres } from "@/modules/gab/ares";
 import { docEmailToPurpose } from "@/modules/gab/contacts";
@@ -173,6 +174,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       /** výchozí účtovací profil faktur (prázdné = účet ze skupiny partnera) */
       postingProfileId: { edt: refEdt(id("postingProfile"), "@TAX:PostingProfileDefault") },
       ...(sp.side === -1 ? { donationProfileId: { edt: refEdt(id("postingProfile"), "@TAX:PostingProfileDonation") } } : {}),
+      /** splatnost dokladu, když ji nemá partner ani jeho skupina */
+      paymentTermId: { edt: refEdt("tax.paymentTerm", "@TAX:PaymentTermDefault"), help: "@TAX:PaymentTermDefaultHelp" },
       ...agreementParamFields,
     },
     titleField: "invoiceNumCheck",
@@ -180,6 +183,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     form: [
       { label: "@GL:Checks", fields: ["invoiceNumCheck"] },
       { label: "@GL:Posting", fields: ["postingProfileId", ...(sp.side === -1 ? ["donationProfileId"] : [])] },
+      { label: "@TAX:PaymentTerm", fields: ["paymentTermId"] },
       { label: L("Agreements"), fields: Object.keys(agreementParamFields) },
     ],
   });
@@ -298,7 +302,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     [partnerId]: { edt: refEdt(id(sp.partner), L("Partner")), mandatory: true },
     invoiceDate: { edt: Edts.TransDate, label: "@TAX:InvoiceDate", mandatory: true, default: "$today" },
     taxDate: { edt: Edts.TransDate, label: "@TAX:TaxDate" },
-    dueDate: { edt: Edts.TransDate, label: "@TAX:DueDate" },
+    // splatnost jde opravit i u zaúčtované faktury (připomínka zákazníka); položka salda ji převezme
+    dueDate: { edt: Edts.TransDate, label: "@TAX:DueDate", editableWhenLocked: true },
     currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
     /** jazyk tisku a e-mailu; prázdné = podle partnera */
     docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageDocHelp" },
@@ -755,6 +760,9 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
         const want: RecordData = {};
         if (sp.defaultProfile && profileIds.has(sp.defaultProfile)) want.postingProfileId = profileIds.get(sp.defaultProfile);
         if (sp.donationProfile && profileIds.has(sp.donationProfile)) want.donationProfileId = profileIds.get(sp.donationProfile);
+        // výchozí splatnost agendy 14 dní (partner a skupina mají přednost)
+        const [term] = await data.find("tax.paymentTerm", { code: DEFAULT_PAYMENT_TERM }, { take: 1 }).catch(() => [] as RecordData[]);
+        if (term) want.paymentTermId = term.id;
         if (Object.keys(want).length) {
           const [p] = await data.find(params.id, {}, { take: 1 });
           if (!p) await data.create(params.id, { invoiceNumCheck: "reject", ...want });
