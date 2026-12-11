@@ -309,6 +309,15 @@ describe("kalendář – databáze", () => {
     const soloAtt = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(solo.id) }, pageSize: 50 }, client)).rows;
     expect(soloAtt.map((a) => [a.email, a.inviteStatus]).sort()).toEqual([["host2@jinde.cz", "sent"], ["zuzana@oddil.cz", "sent"]]);
 
+    // účastníkům dodavatel + odběratel (bez modulu ap jen odběratel), podruhé nic nového
+    const { attendeePartners } = await import("@/modules/gab/attendees");
+    const p1 = await inTenant(T, (s) => attendeePartners(s.sys().api(), String(solo.id), T.modules), client);
+    expect(p1).toMatchObject({ customers: 2, skipped: [] });
+    const p2 = await inTenant(T, (s) => attendeePartners(s.sys().api(), String(solo.id), T.modules), client);
+    expect(p2).toMatchObject({ vendors: 0, customers: 0, portal: 0 });
+    const hostSubj = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(solo.id) }, pageSize: 50 }, client)).rows.find((a) => a.email === "host2@jinde.cz");
+    expect(hostSubj?.subjectId).toBeTruthy();
+
     // narozeniny a svátky z adresáře: jen u kalendáře se zapnutou volbou, svátek podle křestního jména
     const may = async () => (await calendarItems(T, pragueToUtc(2027, 3, 1), pragueToUtc(2027, 6, 1)))!.filter((o) => o.kind);
     expect(await may()).toEqual([]);
@@ -320,5 +329,5 @@ describe("kalendář – databáze", () => {
         ["2027-03-07", "nameDay", "Svátek: Tomáš Velký"],
       ]),
     );
-  });
+  }, 120_000);
 });

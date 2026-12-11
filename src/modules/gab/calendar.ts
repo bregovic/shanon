@@ -8,7 +8,7 @@ import { notify } from "@/modules/sys/notify";
 import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
-import { presenceFromResponses } from "./attendees";
+import { attendeePartners, presenceFromResponses } from "./attendees";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
 export const EventRepeat = defineEnum({
@@ -143,6 +143,7 @@ export const event = defineObject({
   actions: [
     { id: "confirm", label: "@GAB:EventConfirm", icon: "approve", when: { field: "state", equals: "toConfirm" } },
     { id: "presenceFromResponses", label: "@GAB:AttFromResponses", icon: "check" },
+    { id: "attendeePartners", label: "@GAB:AttPartners", icon: "partner" },
     { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
     { id: "ics", label: "@GAB:EventDownloadIcs", download: true },
@@ -356,6 +357,11 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
       async presenceFromResponses(ctx, e) {
         const n = await presenceFromResponses(ctx.data, String(e.id));
         return { message: ctx.t("@GAB:AttFromResponsesDone", { n: String(n) }) };
+      },
+      /** Účastníkům dodavatele + odběratele (profil ZAM) a přístup do Portálu. */
+      async attendeePartners(ctx, e) {
+        const r = await attendeePartners(ctx.data, String(e.id), ctx.modules);
+        return { message: ctx.t("@GAB:AttPartnersDone", { vendors: String(r.vendors), customers: String(r.customers), portal: String(r.portal), skipped: String(r.skipped.length) }) };
       },
       /** Upravit jeden výskyt: kopie výskytu daného dne (řada ho vynechá); už upravený se jen otevře. */
       async editOccurrence(ctx, e, _file, input) {

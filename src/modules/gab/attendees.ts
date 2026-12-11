@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import type { DataApi, ObjectHandlers, RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
+import { createPartner } from "./registry-lookup";
 
 export const EventResponse = defineEnum({
   id: "GabEventResponse",
@@ -115,6 +116,51 @@ export async function inviteAttendees(data: DataApi, eventId: string, people: { 
     const token = newRsvpToken();
     await data.create("gab.eventAttendee", { eventId, email: p.email, subjectId, name: p.name || (subjectId ? names.get(subjectId) : null) || p.email, token } as RecordData);
     out.set(p.email, token);
+  }
+  return out;
+}
+
+/**
+ * Účastníkům akce založí kartu dodavatele i odběratele (proplácení výdajů a vyúčtování akce) s účtovacím profilem
+ * ZAM, pokud ho firma má, a dodavateli přístup do Portálu (Kontakt portálu s e-mailem). Účastník bez subjektu
+ * dostane subjekt podle e-mailu (jednoznačně), jinak nový. Co už existuje, se nemění. Vrací počty založených.
+ */
+export async function attendeePartners(data: DataApi, eventId: string, modules?: ReadonlySet<string>): Promise<{ vendors: number; customers: number; portal: number; skipped: string[] }> {
+  const out = { vendors: 0, customers: 0, portal: 0, skipped: [] as string[] };
+  const on = (m: string) => !modules || modules.has(m);
+  const profile = async (obj: string) => (await data.find(obj, { code: "ZAM" }, { take: 1 }))[0]?.id ?? null;
+  const profiles = { "ap.vendor": on("ap") ? await profile("ap.postingProfile") : null, "ar.customer": on("ar") ? await profile("ar.postingProfile") : null };
+  for (const a of await data.find("gab.eventAttendee", { eventId }, { take: 5000 })) {
+    const email = String(a.email ?? "").trim().toLowerCase();
+    let subjectId = a.subjectId ? String(a.subjectId) : null;
+    if (!subjectId && email) {
+      const hits = await data.find("gab.subject", { email }, { take: 2 });
+      if (hits.length === 1) subjectId = String(hits[0].id);
+    }
+    if (!subjectId) {
+      if (!a.name && !email) {
+        out.skipped.push(String(a.id));
+        continue;
+      }
+      subjectId = String((await data.create("gab.subject", { name: String(a.name || email).slice(0, 120), type: "person", ...(email ? { email } : {}) })).id);
+    }
+    if (!a.subjectId) await data.update("gab.eventAttendee", String(a.id), { subjectId });
+    let vendorId: string | null = null;
+    for (const obj of ["ap.vendor", "ar.customer"] as const) {
+      if (!on(obj.split(".")[0])) continue;
+      let [p] = await data.find(obj, { subjectId }, { take: 1 });
+      if (!p) {
+        p = await createPartner(data, subjectId, obj);
+        if (profiles[obj]) await data.update(obj, String(p.id), { postingProfileId: profiles[obj] });
+        if (obj === "ap.vendor") out.vendors++;
+        else out.customers++;
+      }
+      if (obj === "ap.vendor") vendorId = String(p.id);
+    }
+    if (vendorId && email && on("int") && !(await data.find("int.portalContact", { email }, { take: 1 })).length) {
+      await data.create("int.portalContact", { email, name: a.name ?? null, vendorId });
+      out.portal++;
+    }
   }
   return out;
 }

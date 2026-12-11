@@ -38,6 +38,14 @@ export const subjectMergeHandlers: Record<string, ObjectHandlers> = {
       const ids = others.map((o) => String(o.id));
       await dropDuplicates(ctx.data, "gab.address", String(target.id), ids, addressKey, ["street", "zipCode"]);
       await dropDuplicates(ctx.data, "gab.contact", String(target.id), ids, contactKey, ["contactPurposeId", "description"]);
+      // jiný e-mail slučovaného subjektu nezmizí: zůstane jako e-mailový kontakt ponechaného
+      const have = new Set([target.email, ...(await ctx.data.find("gab.contact", { subjectId: { in: [String(target.id), ...ids] }, kind: "email" }, { take: 500 })).map((c) => c.value)].map((v) => String(v ?? "").trim().toLowerCase()));
+      for (const o of others) {
+        const e = String(o.email ?? "").trim();
+        if (!e || !target.email || have.has(e.toLowerCase())) continue;
+        await ctx.data.create("gab.contact", { subjectId: target.id, kind: "email", value: e });
+        have.add(e.toLowerCase());
+      }
       const patch: RecordData = {};
       for (const f of FILL) if (!target[f]) patch[f] = others.map((o) => o[f]).find(Boolean) ?? target[f] ?? null;
       const notes = [...new Set([target, ...others].map((o) => String(o.notes ?? "").trim()).filter(Boolean))];

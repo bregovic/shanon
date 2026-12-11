@@ -15,7 +15,8 @@ const model = (s: Session, def: ObjectDef) => (s.tx as unknown as Record<string,
 
 export const MERGE_MAX = 20;
 
-export async function mergeRecords(s: Session, objectId: string, ids: string[]): Promise<RecordData> {
+/** `keepId` = ponechat tento záznam (jinak ten s nejnižším kódem / názvem). */
+export async function mergeRecords(s: Session, objectId: string, ids: string[], keepId?: string): Promise<RecordData> {
   const def = getObject(objectId);
   if (!def.mergeable) throw new UserError("@SYS:InvalidValue");
   const unique = [...new Set(ids)];
@@ -27,7 +28,7 @@ export async function mergeRecords(s: Session, objectId: string, ids: string[]):
     rows.push(r);
   }
   const title = def.titleField;
-  rows.sort((a, b) => String(a[title] ?? "").localeCompare(String(b[title] ?? ""), "cs", { numeric: true }));
+  rows.sort((a, b) => Number(String(b.id) === keepId) - Number(String(a.id) === keepId) || String(a[title] ?? "").localeCompare(String(b[title] ?? ""), "cs", { numeric: true }));
   const [target, ...others] = rows;
   const targetId = String(target.id);
   const otherIds = others.map((r) => String(r.id));
@@ -36,8 +37,30 @@ export async function mergeRecords(s: Session, objectId: string, ids: string[]):
   const patch: RecordData = {};
   for (const h of handlersFor(s.ctx, objectId)) Object.assign(patch, (await h.merge?.(s.eventCtx(objectId), target, others)) ?? {});
 
-  // přepojit odkazy ze všech objektů a přílohy
+  await repoint(s, objectId, targetId, otherIds);
+  for (const id of otherIds) await s.remove(objectId, id);
+  if (Object.keys(patch).length) return s.save(objectId, targetId, patch);
+  return (await s.get(objectId, targetId))!;
+}
+
+/**
+ * Přepojí odkazy ze všech objektů a přílohy z `otherIds` na `targetId`. Záznam navázaný 1 : 1 (jedinečné pole
+ * odkazu, např. odběratel / dodavatel subjektu): má ho ponechaný i slučovaný → sloučí se napřed i tyto záznamy
+ * (doklady odběratele přejdou na odběratele ponechaného subjektu), jinak by přepojení narazilo na jedinečnost.
+ */
+async function repoint(s: Session, objectId: string, targetId: string, otherIds: string[]) {
   const tenantId = s.ctx.tenantId;
+  for (const d of registry.objects.values())
+    for (const [name, f] of Object.entries(d.fields)) {
+      if (f.edt.kind !== "ref" || f.edt.refObject !== objectId || !d.unique?.some((u) => u.length === 1 && u[0] === name)) continue;
+      if (!s.ctx.modules.has(d.id.split(".")[0])) continue;
+      const [keep] = await s.find(d.id, { [name]: targetId }, 1);
+      if (!keep) continue;
+      const dup = (await s.find(d.id, { [name]: { in: otherIds } }, 100)).map((r) => String(r.id));
+      if (!dup.length) continue;
+      await repoint(s, d.id, String(keep.id), dup);
+      for (const id of dup) await s.remove(d.id, id);
+    }
   for (const d of registry.objects.values()) {
     for (const [name, f] of Object.entries(d.fields)) {
       if (f.edt.kind !== "ref" || f.edt.refObject !== objectId) continue;
@@ -51,8 +74,4 @@ export async function mergeRecords(s: Session, objectId: string, ids: string[]):
   }
   await s.tx.sysDocuRef.updateMany({ where: { tenantId, objectId, recordId: { in: otherIds } }, data: { recordId: targetId } });
   forgetReads(s.tx); // odkazy přepojené hromadně mimo save
-
-  for (const id of otherIds) await s.remove(objectId, id);
-  if (Object.keys(patch).length) return s.save(objectId, targetId, patch);
-  return (await s.get(objectId, targetId))!;
 }

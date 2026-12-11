@@ -37,4 +37,26 @@ describe("adresář – sloučit duplicity", () => {
     const mem = (await listRecords(T, "gab.mailingListMember", { filter: { listId: String(list.id) } }, client)).rows;
     expect(mem.map((m) => m.subjectId)).toEqual([kept.id]);
   });
+
+  it("oba subjekty jsou odběratelé: odběratelé se sloučí, ponechá se zvolený, druhý e-mail zůstane jako kontakt", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, listRecords, inTenant } = await import("@/server/data");
+    const { mergeRecords } = await import("@/server/merge");
+    const { createPartner } = await import("@/modules/gab/registry-lookup");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-mg2-${run}`, name: "M", adminEmail: `mg2-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "ar"], company: { code: "M", name: "Oddíl" } })).ctx;
+    const work = await saveRecord(T, "gab.subject", null, { name: "Maxmilian Dub", type: "person", email: "max@prace.cz" }, undefined, client);
+    const home = await saveRecord(T, "gab.subject", null, { name: "Maxmilián Dub", type: "person", email: "max@doma.cz", birthDate: "2002-05-24" }, undefined, client);
+    const [c1, c2] = await inTenant(T, async (s) => [await createPartner(s.sys().api(), String(work.id), "ar.customer"), await createPartner(s.sys().api(), String(home.id), "ar.customer")], client);
+    expect(c1.id).not.toBe(c2.id);
+    const kept = await inTenant(T, (s) => mergeRecords(s, "gab.subject", [String(work.id), String(home.id)], String(home.id)), client);
+    expect(kept.id).toBe(home.id);
+    expect(kept.email).toBe("max@doma.cz");
+    const custs = (await listRecords(T, "ar.customer", {}, client)).rows;
+    expect(custs.map((c) => c.subjectId)).toEqual([home.id]);
+    const cont = (await listRecords(T, "gab.contact", { filter: { subjectId: String(home.id) } }, client)).rows;
+    expect(cont.map((x) => x.value).sort()).toEqual(["max@doma.cz", "max@prace.cz"]);
+  });
 });
