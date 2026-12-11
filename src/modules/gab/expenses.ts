@@ -10,6 +10,7 @@ import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { saveSettlement } from "@/modules/gl/settlement";
+import { accountingCurrencyId, currencyRounding } from "@/modules/gl/posting";
 
 export const EventSplit = defineEnum({
   id: "GabEventSplit",
@@ -139,6 +140,24 @@ export async function settleEvent(data: DataApi, eventId: string): Promise<{ row
     });
     parts[0] += rest;
     who.forEach((id, i) => add(share, id, parts[i]));
+  }
+  // podíly na jednotku zaokrouhlení faktur účetní měny (CZK = celé koruny), aby pohledávky přesně pokryly výdaje:
+  // každému dolů na jednotku, zbylé jednotky těm s největším odříznutým zbytkem (součet podílů = součet výdajů)
+  const unit = (await currencyRounding(data, await accountingCurrencyId(data, ev.companyId ? String(ev.companyId) : null))).invoiceUnit;
+  const step = BigInt(Math.round(Number(unit) * 100));
+  if (step > BigInt(1)) {
+    const raw = [...share.entries()];
+    const floor = raw.map(([id, v]) => [id, v - (v % step)] as const);
+    let left = raw.reduce((s, [, v]) => s + v, BigInt(0)) - floor.reduce((s, [, v]) => s + v, BigInt(0));
+    const order = raw.map(([id, v], i) => ({ id, i, r: v % step })).sort((x, y) => (y.r > x.r ? 1 : y.r < x.r ? -1 : x.i - y.i));
+    const out = new Map(floor);
+    for (const o of order) {
+      if (left <= BigInt(0)) break;
+      const add = left >= step ? step : left;
+      out.set(o.id, out.get(o.id)! + add);
+      left -= add;
+    }
+    for (const [id, v] of out) share.set(id, v);
   }
   const rows: SettleRow[] = [];
   for (const a of att) {
