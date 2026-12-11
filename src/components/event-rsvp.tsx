@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, makeStyles, mergeClasses, Select, Spinner, Text, Textarea, tokens } from "@fluentui/react-components";
-import { CalendarAdd24Regular, CheckmarkCircle24Filled, DismissCircle24Filled, QuestionCircle24Filled } from "@fluentui/react-icons";
+import { PeopleMoney24Regular, CalendarAdd24Regular, CheckmarkCircle24Filled, DismissCircle24Filled, QuestionCircle24Filled } from "@fluentui/react-icons";
 import type { RsvpInfo } from "@/server/event-rsvp";
 
 const useStyles = makeStyles({
@@ -156,6 +156,32 @@ export function EventRsvp({ action, ics, info, preset }: { action: string; ics: 
                 Změnit
               </Button>
             )}
+          </div>
+        )}
+
+        {/* účastník: jak posílat výdaje za akci (Portál na ploše telefonu) */}
+        {info.portal && (saved === "yes" || saved === "partial") && !editing && !busy && (
+          <div className={s.done} style={{ alignItems: "flex-start" }}>
+            <PeopleMoney24Regular />
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, flexGrow: 1 }}>
+              <Text weight="semibold">Výdaje za akci</Text>
+              <Text>Zaplatíte něco za ostatní (nákup, jízdenky, palivo)? Pošlete to s fotkou účtenky v Portálu, rozpočítá se mezi účastníky.</Text>
+              <ol style={{ margin: 0, paddingLeft: 20, display: "flex", flexDirection: "column", gap: 4 }}>
+                <li>Otevřete Portál a přihlaste se kódem, který vám přijde e-mailem (jen poprvé).</li>
+                <li>
+                  Přidejte si Portál na plochu telefonu: v Androidu tlačítko <b>Nainstalovat aplikaci</b> v Portálu (nebo menu ⋮ → Přidat na plochu), v iPhonu Sdílet → Přidat
+                  na plochu.
+                </li>
+                <li>
+                  Po nákupu otevřete Portál z plochy → <b>Výdaj akce</b> → vyfoťte účtenku, zadejte částku a za koho jste platili → Odeslat.
+                </li>
+              </ol>
+              <div>
+                <Button as="a" href={info.portal} appearance="primary">
+                  Otevřít Portál
+                </Button>
+              </div>
+            </div>
           </div>
         )}
 

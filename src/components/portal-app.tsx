@@ -171,6 +171,26 @@ export function PortalNoTenant({ title, text }: { title: string; text: string })
   );
 }
 
+/** Výzva z pozvánky na akci: Portál na plochu telefonu (nainstalovaný = nic). */
+function EventInstallHint({ L }: { L: PortalLabels }) {
+  const [installed, setInstalled] = useState(true);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- režim zobrazení zná až prohlížeč
+    setInstalled(window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
+  }, []);
+  if (installed) return null;
+  return (
+    <MessageBar intent="info" layout="multiline">
+      <MessageBarBody>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
+          <Text>{L.AppEventInstall}</Text>
+          <InstallAppButton label={L.AppInstall} iosText={L.AppInstallIos} installedText={L.AppInstalled} appearance="primary" />
+        </div>
+      </MessageBarBody>
+    </MessageBar>
+  );
+}
+
 export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialEmail }: { tenant: string; orgName: string; look?: PortalLook; L: PortalLabels; linkInvalid?: boolean; initialTab?: "employee" | "vendor"; initialEmail?: string }) {
   const s = useStyles();
   const router = useRouter();
@@ -269,6 +289,7 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialEmai
           <MessageBarBody>{msg.text}</MessageBarBody>
         </MessageBar>
       )}
+      {initialEmail !== undefined && <EventInstallHint L={L} />}
       {/* jedno přihlášení: osobní číslo / e-mail + heslo; e-mail bez hesla = odkaz do e-mailu */}
       <form
         onSubmit={(e) => {
@@ -860,6 +881,7 @@ export function PortalApp(p: {
 
       {agenda && back}
 
+      {p.eventId && <EventInstallHint L={L} />}
       {agenda && sent ? (
         <>
           <MessageBar intent="success">

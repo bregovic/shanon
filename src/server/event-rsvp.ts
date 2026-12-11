@@ -44,6 +44,8 @@ export interface RsvpInfo {
   google: string;
   logo: string | null;
   background: string | null;
+  /** Portál pro výdaje akce (`/p/<kód>?akce=<klíč>`), jinak null */
+  portal: string | null;
 }
 
 async function load(tenantId: string, token: string, client: PrismaClient) {
@@ -83,7 +85,7 @@ async function load(tenantId: string, token: string, client: PrismaClient) {
     },
     client,
   );
-  return found ? { ctx, company: row.company.name, ...found } : null;
+  return found ? { ctx, company: row.company.name, tenantCode: tenant.code, ...found } : null;
 }
 
 /** konec akce (u opakované konec řady), po něm odpověď nejde změnit */
@@ -129,6 +131,7 @@ export async function rsvpInfo(tenantId: string, token: string, client: PrismaCl
     google: googleCalendarLink(ce),
     logo: imgUrl(tenantId, token, "logo", l.ev.logo),
     background: imgUrl(tenantId, token, "bg", l.ev.backgroundImage),
+    portal: l.ev.expensePortal && l.ev.expensePortal !== "none" && !l.ev.cancelled ? `/p/${l.tenantCode}?akce=${token}` : null,
   };
 }
 
