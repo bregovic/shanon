@@ -1399,6 +1399,8 @@ model GabCalendar {
   remindDays       Int?     @default(7) @map("remind_days")
   confirmRecurring Boolean  @default(false) @map("confirm_recurring")
   notifyEmail      String?  @map("notify_email") @db.VarChar(254)
+  birthdays        Boolean  @default(false)
+  nameDays         Boolean  @default(false) @map("name_days")
   ext              Json     @default("{}")
   version          Int      @default(1)
   createdAt        DateTime @default(now()) @map("created_at")

@@ -12,6 +12,7 @@ import { inviteAttendees, markInvited, rsvpPath } from "@/modules/gab/attendees"
 import { closeWorkItems } from "@/modules/wf/work";
 import { buildIcs, occurrences, pragueDay, pragueToUtc, type CalEvent } from "@/modules/gab/ics";
 import { holidaysInYear } from "@/lib/holidays";
+import { nameDaysOf } from "@/lib/name-days";
 import { addFile } from "./docuref";
 import { inTenant, type Ctx } from "./data";
 import { getT } from "./i18n";
@@ -31,8 +32,10 @@ export interface CalItem {
   calendar: string;
   calendarId: string;
   repeat: boolean;
-  /** odkaz položky (nepřítomnost → žádost); prázdné = událost kalendáře */
+  /** odkaz položky (nepřítomnost → žádost, narozeniny → subjekt); prázdné = událost kalendáře */
   href?: string | null;
+  /** položka z adresáře (narozeniny / svátek), ne událost */
+  kind?: "birthday" | "nameDay";
 }
 
 /** Zdroj kalendáře s nepřítomnostmi zaměstnanců (schválené žádosti). */
@@ -90,11 +93,64 @@ async function absenceItems(ctx: Ctx, api: DataApi, from: Date, to: Date, t: (r:
   });
 }
 
+/**
+ * Narozeniny a svátky osob z adresáře firmy v [from, to) pro kalendáře se zapnutým „Narozeniny“ / „Svátky“
+ * (barva a zobrazení podle kalendáře). Svátek podle křestního jména (první slovo názvu, jinak poslední).
+ */
+async function subjectDayItems(api: DataApi, cals: RecordData[], from: Date, to: Date, t: (r: string) => string): Promise<CalItem[]> {
+  const bCal = cals.find((c) => c.birthdays);
+  const nCal = cals.find((c) => c.nameDays);
+  if (!bCal && !nCal) return [];
+  const f = pragueDay(from);
+  const l = pragueDay(new Date(to.getTime() - 1));
+  const people = await api.find("gab.subject", { type: "person" }, { take: 50_000 });
+  const out: CalItem[] = [];
+  const item = (cal: RecordData, kind: "birthday" | "nameDay", p: RecordData, day: string, title: string): CalItem => ({
+    id: `${kind}:${p.id}:${day}`,
+    title,
+    start: pragueToUtc(...(day.split("-").map(Number) as [number, number, number]), 0, 0, 0).toISOString(),
+    end: pragueToUtc(...(day.split("-").map(Number) as [number, number, number]), 23, 59, 0).toISOString(),
+    allDay: true,
+    location: null,
+    color: String(cal.color || "#0f6cbd"),
+    calendar: String(cal.name ?? ""),
+    calendarId: String(cal.id),
+    repeat: false,
+    href: `/gab/subject/${p.id}`,
+    kind,
+  });
+  // MM-DD v roce y (29. 2. v nepřestupném roce → 28. 2.)
+  const inYear = (y: number, md: string) => (md === "02-29" && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? `${y}-02-28` : `${y}-${md}`);
+  const years: number[] = [];
+  for (let y = Number(f.slice(0, 4)); y <= Number(l.slice(0, 4)); y++) years.push(y);
+  for (const p of people) {
+    const name = String(p.name ?? "").trim();
+    if (!name) continue;
+    const born = p.birthDate ? String(p.birthDate).slice(0, 10) : "";
+    if (bCal && born)
+      for (const y of years) {
+        const day = inYear(y, born.slice(5));
+        const age = y - Number(born.slice(0, 4));
+        if (day >= f && day <= l && age >= 0) out.push(item(bCal, "birthday", p, day, `${t("@GAB:Birthday")}: ${name}${age > 0 ? ` (${age})` : ""}`));
+      }
+    if (nCal) {
+      const words = name.split(/\s+/);
+      const days = nameDaysOf(words[0]).length ? nameDaysOf(words[0]) : words.length > 1 ? nameDaysOf(words[words.length - 1]) : [];
+      for (const y of years)
+        for (const md of days) {
+          const day = inYear(y, md);
+          if (day >= f && day <= l) out.push(item(nCal, "nameDay", p, day, `${t("@GAB:NameDay")}: ${name}`));
+        }
+    }
+  }
+  return out;
+}
+
 /** Výskyty událostí firmy v [from, to), seřazené (zrušené a nahrazené výskyty ne). Bez práva číst události = null. */
 export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<CalItem[] | null> {
   if (!ctx.modules.has("gab") || !ctx.companyId || !can(ctx.perms, "gab.event", "read")) return null;
-  // překlady mimo transakci (nepřítomnosti zaměstnanců)
-  const t = absenceOn(ctx) ? await getT(ctx.lang ?? "cs", ctx.tenantId) : null;
+  // překlady mimo transakci (nepřítomnosti zaměstnanců, narozeniny a svátky)
+  const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
   return inTenant(ctx, async (s) => {
     const api = s.sys().api();
     const holidays = await companyHolidays(api);
@@ -124,7 +180,8 @@ export async function calendarItems(ctx: Ctx, from: Date, to: Date): Promise<Cal
           repeat: (r.repeat ?? "none") !== "none",
         });
     }
-    if (t) out.push(...(await absenceItems(ctx, api, from, to, t)));
+    if (absenceOn(ctx)) out.push(...(await absenceItems(ctx, api, from, to, t)));
+    out.push(...(await subjectDayItems(api, [...cals.values()], from, to, t)));
     return out.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, "cs"));
   });
 }
@@ -145,7 +202,7 @@ export async function upcomingEvents(ctx: Ctx): Promise<{ items: CalItem[]; toda
   const [y, m, d] = today.split("-").map(Number);
   const items = await calendarItems(ctx, pragueToUtc(y, m, d), pragueToUtc(y, m, d + 15));
   if (!items) return null;
-  return { items: items.filter((e) => new Date(e.end).getTime() > now.getTime()), today, tomorrow: pragueDay(pragueToUtc(y, m, d + 1, 12)) };
+  return { items: items.filter((e) => e.kind !== "nameDay" && new Date(e.end).getTime() > now.getTime()), today, tomorrow: pragueDay(pragueToUtc(y, m, d + 1, 12)) };
 }
 
 /** „pátek 12. 12. 2026 9:00–10:30“ v pražském čase. */
@@ -177,17 +234,21 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   if (ev.state === "toConfirm") throw new UserError("@GAB:EventConfirmFirst");
   const { emails, invalid } = parseRecipients(String(ev.attendees ?? ""));
   if (invalid.length) throw new UserError("@SYS:ShareInvalid", { list: invalid.slice(0, 5).join(", ") });
-  if (!emails.length && !ev.listId) throw new UserError("@GAB:EventNoInvitees");
   const ce = toCalEvent(ev);
   // pozvaní = účastníci akce s klíčem pro odpověď (adresy + členové seznamu se jménem a subjektem)
   const listed = ev.listId ? await listEmails(ctx, String(ev.listId)) : { emails: [] as string[] };
+  let manual: string[] = [];
   const tokens = await inTenant(
     ctx,
     async (s) => {
       const api = s.sys().api();
       const members = ev.listId ? await api.find("gab.mailingListMember", { listId: ev.listId, unsubscribed: false }, { take: 100_000 }) : [];
       const byEmail = new Map(members.map((m) => [String(m.email ?? "").toLowerCase(), m]));
-      const people = [...new Set([...emails.map((e) => e.toLowerCase()), ...listed.emails])].map((email) => ({
+      // účastníci zadaní ručně (bez seznamu i adres): e-mail z řádku, jinak ze subjektu (subjekt nebo jeho kontakt)
+      manual = await manualAttendeeEmails(api, id);
+      const all = [...new Set([...emails.map((e) => e.toLowerCase()), ...listed.emails, ...manual])];
+      if (!all.length) throw new UserError("@GAB:EventNoInvitees");
+      const people = all.map((email) => ({
         email,
         name: (byEmail.get(email)?.name as string) || null,
         subjectId: (byEmail.get(email)?.subjectId as string) || null,
@@ -218,7 +279,8 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
           await s.sys().api().create("int.mail", {
             subject: fill(t("@GAB:EventInviteSubject")).slice(0, 250),
             body: fill(t("@GAB:EventInviteBody")).replace(/\n{3,}/g, "\n\n").trim(),
-            mailTo: emails.join("; ").slice(0, 500),
+            // Komu = adresy z pole Další pozvaní (+ ruční účastníci, kolik se vejde celých); všechny jdou přes `extra`
+            mailTo: joinMax([...new Set([...emails.map((e) => e.toLowerCase()), ...manual])], 500),
             listId: ev.listId ?? null,
             status: "draft",
             reference: ce.title.slice(0, 200),
@@ -263,7 +325,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       client,
     );
   try {
-    const r = await sendMailRecord(ctx, mailId, client, { separately: true, bodyFor, only: new Set(tokens.keys()) });
+    const r = await sendMailRecord(ctx, mailId, client, { separately: true, extra: manual, bodyFor, only: new Set(tokens.keys()) });
     await done();
     return r;
   } catch (e) {
@@ -273,6 +335,39 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
 }
 
 const lang = (ctx: Ctx) => ctx.lang ?? "cs";
+
+/** Adresy oddělené „; “ jen celé do max znaků (zbytek nese `extra` odeslání). */
+function joinMax(list: string[], max: number): string {
+  let out = "";
+  for (const e of list) {
+    const next = out ? `${out}; ${e}` : e;
+    if (next.length > max) break;
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * E-maily účastníků přidaných na akci ručně. Řádku bez e-mailu se doplní adresa ze subjektu
+ * (e-mail subjektu, jinak první e-mailový kontakt); kdo adresu nemá, pozvánku nedostane.
+ */
+async function manualAttendeeEmails(api: DataApi, eventId: string): Promise<string[]> {
+  const rows = await api.find("gab.eventAttendee", { eventId }, { take: 5000 });
+  const missing = rows.filter((a) => !String(a.email ?? "").trim() && a.subjectId);
+  if (missing.length) {
+    const ids = [...new Set(missing.map((a) => String(a.subjectId)))];
+    const mail = new Map<string, string>();
+    for (const c of await api.find("gab.contact", { subjectId: { in: ids }, kind: "email" }, { take: 5000 })) if (c.value && !mail.has(String(c.subjectId))) mail.set(String(c.subjectId), String(c.value));
+    for (const s of await api.find("gab.subject", { id: { in: ids } }, { take: ids.length })) if (s.email) mail.set(String(s.id), String(s.email));
+    for (const a of missing) {
+      const email = mail.get(String(a.subjectId));
+      if (!email) continue;
+      await api.update("gab.eventAttendee", String(a.id), { email });
+      a.email = email;
+    }
+  }
+  return rows.map((a) => String(a.email ?? "").trim().toLowerCase()).filter(Boolean);
+}
 
 /** Odkaz „přidat do Google kalendáře“ (první výskyt; opakování nese příloha .ics). */
 export function googleCalendarLink(e: Pick<CalEvent, "title" | "start" | "end" | "allDay" | "location" | "description">): string {

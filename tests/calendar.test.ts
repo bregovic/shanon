@@ -297,5 +297,28 @@ describe("kalendář – databáze", () => {
     expect(await range()).toEqual(["2027-03-25", "2028-04-12"]);
     const holidays = await (await import("@/server/calendar")).holidayDays(T, "2027-03-01", "2027-03-31");
     expect(holidays).toEqual({ "2027-03-26": "Velký pátek", "2027-03-29": "Velikonoční pondělí" });
+
+    // pozvánka jen ručně přidaným účastníkům (bez seznamu i adres): e-mail z řádku nebo ze subjektu
+    const solo = await saveRecord(T, "gab.event", null, { title: "Schůzka rady", start: pragueToUtc(2027, 5, 3, 18).toISOString(), end: pragueToUtc(2027, 5, 3, 19).toISOString() }, undefined, client);
+    await expect(sendEventInvite(T, String(solo.id), client)).rejects.toMatchObject({ label: "@GAB:EventNoInvitees" });
+    const zuzana = await saveRecord(T, "gab.subject", null, { name: "Zuzana Malá", type: "person", email: "zuzana@oddil.cz", birthDate: "2015-05-04" }, undefined, client);
+    await saveRecord(T, "gab.subject", null, { name: "Tomáš Velký", type: "person" }, undefined, client);
+    await saveRecord(T, "gab.eventAttendee", null, { eventId: solo.id, subjectId: zuzana.id, name: "Zuzana Malá" }, undefined, client);
+    await saveRecord(T, "gab.eventAttendee", null, { eventId: solo.id, name: "Host", email: "host2@jinde.cz" }, undefined, client);
+    await sendEventInvite(T, String(solo.id), client);
+    const soloAtt = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(solo.id) }, pageSize: 50 }, client)).rows;
+    expect(soloAtt.map((a) => [a.email, a.inviteStatus]).sort()).toEqual([["host2@jinde.cz", "sent"], ["zuzana@oddil.cz", "sent"]]);
+
+    // narozeniny a svátky z adresáře: jen u kalendáře se zapnutou volbou, svátek podle křestního jména
+    const may = async () => (await calendarItems(T, pragueToUtc(2027, 3, 1), pragueToUtc(2027, 6, 1)))!.filter((o) => o.kind);
+    expect(await may()).toEqual([]);
+    await saveRecord(T, "gab.calendar", String(cals[0].id), { birthdays: true, nameDays: true }, undefined, client);
+    const got = (await may()).map((o) => [pragueDay(new Date(o.start)), o.kind, o.title]);
+    expect(got).toEqual(
+      expect.arrayContaining([
+        ["2027-05-04", "birthday", "Narozeniny: Zuzana Malá (12)"],
+        ["2027-03-07", "nameDay", "Svátek: Tomáš Velký"],
+      ]),
+    );
   });
 });

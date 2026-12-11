@@ -67,12 +67,16 @@ export const calendar = defineObject({
     remindDays: { edt: Edts.Int, label: "@GAB:CalRemindDays", default: 7, help: "@GAB:CalRemindDaysHelp" },
     confirmRecurring: { edt: Edts.NoYes, label: "@GAB:CalConfirmRecurring", help: "@GAB:CalConfirmRecurringHelp" },
     notifyEmail: { edt: Edts.Email, label: "@GAB:CalNotifyEmail", help: "@GAB:CalNotifyEmailHelp" },
+    // z adresáře firmy (osoby): narozeniny podle data narození, svátky podle křestního jména
+    birthdays: { edt: Edts.NoYes, label: "@GAB:CalBirthdays", help: "@GAB:CalBirthdaysHelp" },
+    nameDays: { edt: Edts.NoYes, label: "@GAB:CalNameDays", help: "@GAB:CalNameDaysHelp" },
   },
   titleField: "name",
   list: ["name", "isDefault", "color"],
   form: [
     { label: "@GAB:Calendar", fields: ["name", "isDefault", "color", "description"] },
     { label: "@GAB:CalOrganizer", fields: ["remindDays", "confirmRecurring", "notifyEmail"] },
+    { label: "@GAB:CalFromSubjects", fields: ["birthdays", "nameDays"] },
   ],
   defaultSort: { field: "name", dir: "asc" },
   // události patří kalendáři: přidat, upravit i importovat (Excel / CSV) přímo tady, smažou se s kalendářem
@@ -247,6 +251,9 @@ export async function eventReminders(ctx: EventContext): Promise<string> {
     const pendingOf = new Set(
       sentIds.length ? (await data.find("gab.eventAttendee", { eventId: { in: sentIds }, inviteStatus: { in: ["none", "changed"] } }, { take: 100_000 })).map((a) => String(a.eventId)) : [],
     );
+    // akce s ručně přidanými účastníky (bez seznamu i adres) — také k pozvání
+    const bare = due.filter((e) => !e.listId && !String(e.attendees ?? "").trim()).map((e) => String(e.id));
+    const withPeople = new Set(bare.length ? (await data.find("gab.eventAttendee", { eventId: { in: bare } }, { take: 100_000 })).map((a) => String(a.eventId)) : []);
     for (const e of due) {
       if (e.cancelled || (e.repeat && e.repeat !== "none")) continue;
       const day = pragueDay(new Date(String(e.start)));
@@ -254,7 +261,7 @@ export async function eventReminders(ctx: EventContext): Promise<string> {
         await task(e, "confirm", day);
         continue;
       }
-      if (!e.listId && !String(e.attendees ?? "").trim()) continue;
+      if (!e.listId && !String(e.attendees ?? "").trim() && !withPeople.has(String(e.id))) continue;
       if (e.invitedAt && !pendingOf.has(String(e.id))) continue;
       await task(e, "invite", day);
       invite++;
