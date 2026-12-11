@@ -60,9 +60,10 @@ export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient
 
   const t = await getT(ctx.lang ?? "cs", ctx.tenantId);
   const failed: string[] = [];
-  for (const [email, mailId] of pending) {
+  for (const [i, [email, mailId]] of pending.entries()) {
     try {
-      await sendMail(ctx, mailId, client);
+      // testovací prostředí: přihlášenému uživateli jen první zpráva jako ukázka, ostatní jen do protokolu
+      await sendMail(ctx, mailId, client, { quietTest: i > 0 });
     } catch (e) {
       failed.push(`${email} (${e instanceof UserError ? t(e.label, e.params) : e instanceof Error ? e.message : String(e)})`);
     }

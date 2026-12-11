@@ -198,7 +198,7 @@ const mailLogInfo = (ctx: Ctx, m: RecordData, id: string): MailLogInfo => ({
 });
 
 /** Odeslat koncept napojením pošty (z e-mailu, jinak první aktivní). */
-export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Promise<SentMail> {
+export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient, o: { quietTest?: boolean } = {}): Promise<SentMail> {
   const prep = await inTenant(
     ctx,
     async (s) => {
@@ -227,7 +227,8 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient): Pro
 ${feedbackMailBlock(t, feedbackUrl(ctx.tenantId, fb.token))}` : String(m.body ?? "");
       const html = documentMailHtml({ company: name, text: bodyText, contacts: [addr, org?.phone as string, org?.email as string, org?.web as string].filter(Boolean) as string[], note: t("@INT:MailFooterNote", { company: name }) });
       // testovací prostředí: zprávu dostane přihlášený uživatel
-      const me = conn.driver === "mailTest" ? await s.tx.sysUser.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { email: true } }) : null;
+      // `quietTest` = hromadné rozeslání: uživateli přijde jen první zpráva jako ukázka, ostatní jen do protokolu
+      const me = conn.driver === "mailTest" && !o.quietTest ? await s.tx.sysUser.findFirst({ where: { id: ctx.userId, tenantId: ctx.tenantId }, select: { email: true } }) : null;
       // kopie odeslaných dokladů (Organizace): skrytě na e-mail pro kopie, jinak e-mail organizace
       const copyTo = org?.docCopy ? String(org.docCopyEmail || org.email || "").trim() : "";
       return { m, conn, to, cc, refs: refs.map((r) => r.id), html, text: bodyText, feedbackHash: fb?.hash ?? null, fromName: name, replyTo: (org?.email as string) || null, testTo: me?.email ?? null, testNote: t("@INT:MailTestFor", { to: to.join(", ") }), bcc: copyTo && !to.includes(copyTo) ? [copyTo] : [] };
