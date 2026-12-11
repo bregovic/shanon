@@ -27,7 +27,7 @@ vi.mock("@/server/system-mail", async (orig) => ({
 import { createPrisma } from "@/server/db";
 import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { appHome, consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
+import { appHome, consumeVendorCode, consumeVendorLink, employeeByToken, employeeLogin, portalIdentity, requestVendorLink, setEmployeePassword } from "@/server/portal-auth";
 import { portalAgendas, portalAppSubmit } from "@/server/portal-app";
 import { approveRegistration, submitRegistration } from "@/server/portal-registration";
 import { actOnWorkItem } from "@/server/workflow-bar";
@@ -331,5 +331,64 @@ describe("aplikace Portál", () => {
     await runAction(T, "wf.workItem", String(task2.id), "reject", client);
     expect((await getRecord(T, "int.portalRegistration", String(reg2.id), client))!.status).toBe("rejected");
     expect((await getRecord(T, "wf.workItem", String(task2.id), client))!.status).not.toBe("open");
+  }, 180_000);
+  it("výdaj akce: přihlášení kódem, výdaj za vybrané → doklad na účastníka, rozúčtování", async () => {
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
+    jar.clear();
+    mails.length = 0;
+    const code = `t-pe-${run}`;
+    const { ctx: T } = await provisionTenant(client, { code, name: "Oddíl", adminEmail: `pe-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "O", name: "Oddíl z.s." } });
+    await saveRecord(T, "int.portal", null, { name: "Portál" }, undefined, client);
+    const now = Date.now();
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: new Date(now - 86_400_000).toISOString(), end: new Date(now + 86_400_000).toISOString(), expensePortal: "event" }, undefined, client);
+    const anna = `anna-${run}@oddil.test`;
+    const a = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: "Anna Malá", email: anna, response: "yes" }, undefined, client);
+    const b = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: "Bohouš Velký", email: `bohous-${run}@oddil.test`, response: "yes" }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "attendeePartners", client);
+
+    // přihlášení kódem z e-mailu: špatný kód nejde, správný přihlásí a podruhé neplatí
+    expect(await requestVendorLink(code, anna, "3.3.3.3", client)).toBe(true);
+    const otp = /(\d{6})/.exec(mails.pop()!.subject)?.[1] ?? "";
+    expect(otp).toMatch(/^\d{6}$/);
+    expect(await consumeVendorCode(code, anna, otp === "000000" ? "111111" : "000000", client)).toBe(false);
+    expect(await consumeVendorCode(code, anna, otp, client)).toBe(true);
+    expect(await consumeVendorCode(code, anna, otp, client)).toBe(false);
+    const id = (await portalIdentity(code, client))!;
+    const ag = (await portalAgendas(id, T.companyId!, client))!;
+    expect(ag.agendas[0].id).toBe("eventExpense");
+    expect(ag.events.map((e) => [e.title, e.me, e.attendees.length])).toEqual([["Výprava", String(a.id), 2]]);
+
+    // výdaj 250 jen za Bohouše → doklad ke zpracování na Annina dodavatele + výdaj akce
+    const bad = await portalAppSubmit(id, { companyId: T.companyId!, agenda: "eventExpense", note: "Jízdenky", files: [{ name: "j.pdf", type: "application/pdf", data: pdf }], expense: { eventId: String(ev.id), amount: "0", forAll: true, attendeeIds: [] } }, client);
+    expect(bad.ok).toBe(false);
+    const res = await portalAppSubmit(id, { companyId: T.companyId!, agenda: "eventExpense", note: "Jízdenky", files: [{ name: "j.pdf", type: "application/pdf", data: pdf }], expense: { eventId: String(ev.id), amount: "250", forAll: false, attendeeIds: [String(b.id)] } }, client);
+    expect(res.ok).toBe(true);
+    const [x] = (await listRecords(T, "gab.eventExpense", { filter: { eventId: String(ev.id) } }, client)).rows;
+    expect([x.payerId, Number(x.amount), x.forAll, x.description]).toEqual([a.id, 250, false, "Jízdenky"]);
+    const doc = (await getRecord(T, "int.document", String(x.documentId), client))!;
+    const [vendorA] = (await listRecords(T, "ap.vendor", { filter: { name: "Anna Malá" } }, client)).rows;
+    expect([doc.payerVendorId, doc.eventId, doc.paymentState, doc.docType]).toEqual([vendorA.id, ev.id, "employee", "receipt"]);
+
+    // vytěžená účtenka obchodu se zalistuje na Annu (k proplacení), ne na obchod
+    const receipt = {
+      docType: "receipt", confidence: "high", uncertainFields: [],
+      issuer: { name: "České dráhy", regNo: "70994226", vatId: null, street: null, city: null, zip: null, country: "CZ", bankAccount: null, iban: null },
+      recipient: { name: null, regNo: null, vatId: null, street: null, city: null, zip: null, country: null, bankAccount: null, iban: null },
+      docNumber: "J-1", orderNumber: null, issueDate: new Date().toISOString().slice(0, 10), taxDate: null, dueDate: null, vs: null, currency: "CZK",
+      amountNet: 250, taxAmount: 0, amountGross: 250, lines: [], note: null,
+    } as unknown as OcrResult;
+    await inTenant(T, async (s) => {
+      const api = s.sys().api();
+      await applyExtraction(api, (await api.get("int.document", String(doc.id)))!, receipt, await api.get("sys.company", T.companyId!), s.sys().eventCtx("int.document").t);
+      await fireWorkflowEvent(s.sys(), "int.document", String(doc.id), "extracted");
+    }, client);
+    const listed = (await getRecord(T, "int.document", String(doc.id), client))!;
+    expect([listed.status, listed.resultObject]).toEqual(["listed", "ap.invoice"]);
+    expect((await getRecord(T, "ap.invoice", String(listed.resultId), client))!.vendorId).toBe(vendorA.id);
+
+    // rozúčtování: Anna +250, Bohouš −250
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+    const rows = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) } }, client)).rows;
+    expect(Object.fromEntries(rows.map((r) => [String(r.name), Number(r.expBalance)]))).toEqual({ "Anna Malá": 250, "Bohouš Velký": -250 });
   }, 180_000);
 });

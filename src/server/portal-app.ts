@@ -28,8 +28,51 @@ import { companyModules } from "./modules";
 import type { PortalCompany, PortalIdentity } from "./portal-auth";
 
 /** Agenda Portálu: doklady dodavatele (podle povolených druhů portálu) a zaměstnance. */
-export type PortalAgenda = "invoice" | "advance" | "order" | "other" | "receipt" | "companyDoc" | "workReport" | "request" | "attendance" | "absence";
-const TARGET: Record<PortalAgenda, string> = { invoice: "apInvoice", advance: "apAdvance", order: "apOrder", other: "auto", receipt: "apInvoice", companyDoc: "auto", workReport: "auto", request: "auto", attendance: "auto", absence: "auto" };
+export type PortalAgenda = "invoice" | "advance" | "order" | "other" | "receipt" | "companyDoc" | "workReport" | "request" | "attendance" | "absence" | "eventExpense";
+const TARGET: Record<PortalAgenda, string> = { invoice: "apInvoice", advance: "apAdvance", order: "apOrder", other: "auto", receipt: "apInvoice", companyDoc: "auto", workReport: "auto", request: "auto", attendance: "auto", absence: "auto", eventExpense: "apInvoice" };
+
+/** Akce, na kterou účastník posílá výdaje (Portál pro výdaje u akce): účastníci pro volbu Za koho, `me` = on sám. */
+export interface PortalEvent {
+  id: string;
+  title: string;
+  start: string;
+  me: string;
+  attendees: { id: string; name: string }[];
+}
+
+/**
+ * Akce dodavatele (kontakt portálu → dodavatel → subjekt; nebo e-mail účastníka) se zapnutým Portálem pro výdaje,
+ * od 90 dnů po konci do 60 dnů před začátkem. Dotazy hromadně (účastníci, akce, jejich účastníci).
+ */
+async function vendorEvents(api: DataApi, identity: PortalIdentity, c: PortalCompany, modules: ReadonlySet<string>): Promise<PortalEvent[]> {
+  if (identity.kind !== "vendor" || !modules.has("ap")) return [];
+  const contact = await api.get("int.portalContact", c.refId);
+  const vendor = contact?.vendorId ? await api.get("ap.vendor", String(contact.vendorId)) : null;
+  const mine = [
+    ...(vendor?.subjectId ? await api.find("gab.eventAttendee", { subjectId: vendor.subjectId }, { take: 500 }) : []),
+    ...(await api.find("gab.eventAttendee", { email: identity.login }, { take: 500 })),
+  ];
+  const ids = [...new Set(mine.map((a) => String(a.eventId)))];
+  if (!ids.length) return [];
+  const now = Date.now();
+  const events = (await api.find("gab.event", { id: { in: ids } }, { take: ids.length })).filter(
+    (e) => e.expensePortal && e.expensePortal !== "none" && !e.cancelled && Date.parse(String(e.start)) <= now + 60 * 86_400_000 && Date.parse(String(e.end || e.start)) >= now - 90 * 86_400_000,
+  );
+  if (!events.length) return [];
+  const all = await api.find("gab.eventAttendee", { eventId: { in: events.map((e) => String(e.id)) } }, { take: 10_000 });
+  return events
+    .sort((a, b) => String(b.start).localeCompare(String(a.start)))
+    .map((e) => ({
+      id: String(e.id),
+      title: String(e.title),
+      start: String(e.start),
+      me: String(mine.find((a) => String(a.eventId) === String(e.id))!.id),
+      attendees: all
+        .filter((a) => String(a.eventId) === String(e.id))
+        .map((a) => ({ id: String(a.id), name: String(a.name || a.email || "") }))
+        .sort((x, y) => x.name.localeCompare(y.name, "cs")),
+    }));
+}
 
 /** Docházka a práce zaměstnance v Portálu: předvyplnění, karty majetku a zapsané dny aktuálního měsíce. */
 export interface PortalWork {
@@ -144,12 +187,12 @@ export async function portalAgendas(
   identity: PortalIdentity,
   companyId: string,
   client: PrismaClient = prisma,
-): Promise<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null; payMethods: PortalPayMethod[] } | null> {
+): Promise<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null; payMethods: PortalPayMethod[]; events: PortalEvent[] } | null> {
   const c = identity.companies.find((x) => x.companyId === companyId);
   if (!c) return null;
   const ctx = await companyCtx(identity, c, client);
   const t = await getT("cs", identity.tenantId);
-  const [portal, vAssets, requests, work, alsoVendor, methods] = await inTenant(
+  const [portal, vAssets, requests, work, alsoVendor, methods, events] = await inTenant(
     ctx,
     async (s) =>
       [
@@ -159,6 +202,7 @@ export async function portalAgendas(
         await employeeWork(s.sys().api(), identity, c, ctx.modules, t),
         await employeeIsVendor(s.sys().api(), identity, c, ctx.modules),
         identity.kind === "employee" && ctx.modules.has("bank") ? await s.sys().api().find("bank.paymentMethod", { portal: true }, { take: 50, orderBy: { code: "asc" } }) : [],
+        await vendorEvents(s.sys().api(), identity, c, ctx.modules),
       ] as const,
     client,
   );
@@ -166,6 +210,7 @@ export async function portalAgendas(
   const vendorKinds = (["invoice", "advance", "order", "other"] as const).filter((k) => portal[`allow${k[0].toUpperCase()}${k.slice(1)}`] !== false);
   const ids: PortalAgenda[] = identity.kind === "employee" ? ["receipt", "companyDoc", ...(alsoVendor ? vendorKinds.filter((k) => k !== "other") : [])] : [...vendorKinds];
   if (vAssets.length) ids.push("workReport");
+  if (events.length) ids.unshift("eventExpense");
   // zaměstnanec vybírá u dokladu dodavatele kartu z podmínek spolupráce
   const assets = identity.kind === "employee" ? (alsoVendor ? (work?.assets ?? []) : []) : vAssets;
   if (requests) ids.unshift("request");
@@ -180,6 +225,7 @@ export async function portalAgendas(
     requests,
     work,
     payMethods: methods.filter((m) => !m.blocked).map((m) => ({ id: String(m.id), label: String(m.name) })),
+    events,
   };
 }
 
@@ -276,6 +322,8 @@ export async function portalAppSubmit(
     work?: { date: string; description: string; hours: string; material: string; amount: string };
     /** žádost zaměstnance */
     request?: { kind: string; dateFrom: string; dateTo: string; hours: string };
+    /** výdaj akce: akce, částka, za všechny / za vybrané účastníky */
+    expense?: { eventId: string; amount: string; forAll: boolean; attendeeIds: string[] };
   },
   client: PrismaClient = prisma,
 ): Promise<PortalSubmitResult> {
@@ -290,12 +338,20 @@ export async function portalAppSubmit(
   if (agenda === "request") return submitRequest(identity, c, info, input, t, client);
   if (agenda === "attendance") return submitAttendance(identity, c, info, input, t, client);
   if (agenda === "absence") return submitAbsence(identity, c, input, t, client);
+  const ev = agenda === "eventExpense" ? info.events.find((e) => e.id === input.expense?.eventId) : null;
+  const amount = Number(String(input.expense?.amount ?? "").replace(",", ".").replace(/\s/g, ""));
+  if (agenda === "eventExpense") {
+    if (!ev || !Number.isFinite(amount) || amount <= 0 || amount >= 1e9) return { ok: false, error: t("@INT:AppExpenseMissing"), files: [] };
+    if (!input.expense!.forAll && !input.expense!.attendeeIds.some((id) => ev.attendees.some((a) => a.id === id))) return { ok: false, error: t("@INT:AppExpenseNobody"), files: [] };
+  }
   const paymentMethodId = input.paymentMethodId && info.payMethods.some((m) => m.id === input.paymentMethodId) ? input.paymentMethodId : null;
   if (!input.files.length) return { ok: false, error: t("@SYS:Required"), files: [] };
   if (input.files.length > info.maxFiles) return { ok: false, error: t("@INT:PortalErrCount", { max: String(info.maxFiles) }), files: [] };
   const ctx = await companyCtx(identity, c, client);
   const note = input.note.trim().slice(0, 255);
   const created: { id: string; file: (typeof input.files)[number]; name: string }[] = [];
+  // výdaj akce = jeden doklad (víc souborů = stránky téhož dokladu), zalistuje se na účastníka s dimenzemi akce
+  const expense = ev ? { ev, amount: amount.toFixed(2), forAll: input.expense!.forAll, ids: input.expense!.attendeeIds.filter((id) => ev.attendees.some((a) => a.id === id)) } : null;
 
   const res = await inTenant(
     ctx,
@@ -308,6 +364,9 @@ export async function portalAppSubmit(
       const log = (status: "accepted" | "rejected", reason: string | null, f: { name: string; size: number }, documentId?: string) =>
         api.create("int.portalUpload", { portalId: portal.id, at: new Date().toISOString(), status, reason, fileName: f.name.slice(0, 255), size: f.size, senderName: c.name || identity.login, documentId: documentId ?? null });
       const out: PortalSubmitResult["files"] = [];
+      let expenseDoc: RecordData | null = null;
+      const evRec = expense ? await api.get("gab.event", expense.ev.id) : null;
+      const payerVendorId = expense ? ((await api.get("int.portalContact", c.refId))?.vendorId ?? null) : null;
       for (const f of input.files) {
         const fname = f.name.replace(/[\\/]/g, "_").slice(0, 200) || "doklad";
         let err: string | null = null;
@@ -316,6 +375,12 @@ export async function portalAppSubmit(
         if (err) {
           await log("rejected", err, { name: fname, size: f.data.length });
           out.push({ name: fname, ok: false, error: err });
+          continue;
+        }
+        if (expenseDoc) {
+          await log("accepted", null, { name: fname, size: f.data.length }, String(expenseDoc.id));
+          out.push({ name: fname, ok: true, docNum: String(expenseDoc.docNum ?? "") });
+          created.push({ id: String(expenseDoc.id), file: f, name: fname });
           continue;
         }
         const doc: RecordData = await api.create("int.document", {
@@ -333,7 +398,21 @@ export async function portalAppSubmit(
           paymentState: agenda === "receipt" ? (input.paymentState === "paid" ? "paid" : "employee") : "toPay",
           ...(paymentMethodId && agenda === "receipt" && input.paymentState === "paid" ? { paymentMethodId } : {}),
           ...(assetId ? { faAssetId: assetId } : {}),
+          ...(expense && evRec
+            ? {
+                docType: "receipt",
+                paymentState: "employee",
+                payerVendorId,
+                eventId: evRec.id,
+                ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dim${n}`, evRec[`dim${n}`]]).filter(([, v]) => v)),
+              }
+            : {}),
         });
+        if (expense) {
+          expenseDoc = doc;
+          const x = await api.create("gab.eventExpense", { eventId: expense.ev.id, payerId: expense.ev.me, date: new Date().toISOString().slice(0, 10), description: (note || fname).slice(0, 255), amount: expense.amount, forAll: expense.forAll, documentId: doc.id });
+          if (!expense.forAll) for (const id of expense.ids) await api.create("gab.eventExpenseShare", { expenseId: x.id, attendeeId: id });
+        }
         await log("accepted", null, { name: fname, size: f.data.length }, String(doc.id));
         out.push({ name: fname, ok: true, docNum: String(doc.docNum ?? "") });
         created.push({ id: String(doc.id), file: f, name: fname });

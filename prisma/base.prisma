@@ -102,6 +102,9 @@ model SysPortalAccount {
   /// jednorázový odkaz (pozvánka, přihlášení, nové heslo) — jen SHA-256
   tokenHash    String?   @map("token_hash") @db.VarChar(64)
   tokenExpires DateTime? @map("token_expires")
+  /// kód z e-mailu k přihlášení (6 číslic, platí jako odkaz) — jen SHA-256, počet chybných zadání
+  codeHash     String?   @map("code_hash") @db.VarChar(64)
+  codeTries    Int       @default(0) @map("code_tries")
   failedLogins Int       @default(0) @map("failed_logins")
   lockedUntil  DateTime? @map("locked_until")
   /// poslední firma a agenda (nabídnou se při dalším otevření)

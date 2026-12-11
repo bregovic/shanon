@@ -190,11 +190,11 @@ export function portalInviteMail(t: T, p: { kind: "employee" | "vendor"; name: s
 }
 
 /** Přihlašovací odkaz dodavatele (platí krátce, jednou). */
-export function portalLinkMail(t: T, p: { link: string; minutes: number; companies: string[] }) {
+export function portalLinkMail(t: T, p: { link: string; minutes: number; companies: string[]; code?: string }) {
   return render({
-    subject: t("@INT:MailPortalLinkSubject"),
+    subject: p.code ? `${t("@INT:MailPortalLinkSubject")} · ${p.code}` : t("@INT:MailPortalLinkSubject"),
     title: t("@INT:MailPortalLinkTitle"),
-    intro: [t("@INT:MailPortalLinkText", { companies: p.companies.join(", ") })],
+    intro: [t("@INT:MailPortalLinkText", { companies: p.companies.join(", ") }), ...(p.code ? [t("@INT:MailPortalCode", { code: p.code })] : [])],
     button: { label: t("@INT:MailPortalOpen"), href: p.link, note: t("@INT:MailPortalLinkValid", { minutes: String(p.minutes) }) },
     blocks: [],
     footer: t("@INT:MailPortalLinkFooter"),

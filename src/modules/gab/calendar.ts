@@ -9,6 +9,8 @@ import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
 import { attendeePartners, presenceFromResponses } from "./attendees";
+import { EventPortal, EventSplit, eventClaims, settleEvent } from "./expenses";
+import { dimFields } from "@/modules/gl";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
 export const EventRepeat = defineEnum({
@@ -124,6 +126,10 @@ export const event = defineObject({
     // vzhled stránky odpovědi na pozvánku
     logo: { edt: EventImage, label: "@GAB:EventLogo", image: true, readOnly: true },
     backgroundImage: { edt: EventImage, label: "@GAB:EventBackground", image: true, readOnly: true },
+    // výdaje a vyúčtování akce: dělení výdajů, Portál pro účastníky, výchozí dimenze dokladů akce
+    splitMode: { edt: enumEdt(EventSplit), mandatory: true, default: "equal", help: "@GAB:EventSplitHelp" },
+    expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
+    ...Object.fromEntries(Object.entries(dimFields()).map(([k, f]) => [k, { ...f, module: "gl" }])),
   },
   titleField: "title",
   list: ["start", "end", "title", "location", "calendarId", "repeat", "subjectId", "price"],
@@ -132,18 +138,22 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
+    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
   lines: [
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
-    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note"] },
+    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
+    { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "description", "payerId", "amount", "forAll", "documentId"] },
     { object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] },
   ],
   actions: [
     { id: "confirm", label: "@GAB:EventConfirm", icon: "approve", when: { field: "state", equals: "toConfirm" } },
     { id: "presenceFromResponses", label: "@GAB:AttFromResponses", icon: "check" },
     { id: "attendeePartners", label: "@GAB:AttPartners", icon: "partner" },
+    { id: "settle", label: "@GAB:Settle", icon: "calc" },
+    { id: "claims", label: "@GAB:Claims", icon: "money", module: "ar" },
     { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
     { id: "ics", label: "@GAB:EventDownloadIcs", download: true },
@@ -362,6 +372,18 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
       async attendeePartners(ctx, e) {
         const r = await attendeePartners(ctx.data, String(e.id), ctx.modules);
         return { message: ctx.t("@GAB:AttPartnersDone", { vendors: String(r.vendors), customers: String(r.customers), portal: String(r.portal), skipped: String(r.skipped.length) }) };
+      },
+      /** Rozúčtovat výdaje: Zaplatil / Podíl / Rozdíl u účastníků. */
+      async settle(ctx, e) {
+        const r = await settleEvent(ctx.data, String(e.id));
+        if (r.unassigned.length) ctx.data.warn?.("@GAB:SettleUnassigned", { list: r.unassigned.slice(0, 5).join(", ") });
+        return { message: ctx.t("@GAB:SettleDone", { total: r.total, n: String(r.rows.filter((x) => x.share !== "0.00").length) }) };
+      },
+      /** Pohledávky: vydaná faktura (koncept) každému účastníkovi na jeho podíl. */
+      async claims(ctx, e) {
+        if (ctx.modules && !ctx.modules.has("ar")) throw new UserError("@SYS:InvalidValue");
+        const r = await eventClaims(ctx.data, String(e.id), ctx.t);
+        return { message: ctx.t("@GAB:ClaimsDone", { n: String(r.created), skipped: r.skipped.join(", ") || "–" }) };
       },
       /** Upravit jeden výskyt: kopie výskytu daného dne (řada ho vynechá); už upravený se jen otevře. */
       async editOccurrence(ctx, e, _file, input) {

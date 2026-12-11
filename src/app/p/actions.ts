@@ -6,9 +6,9 @@
 import { cookies, headers } from "next/headers";
 import { UserError } from "@/core/module";
 import { getT } from "@/server/i18n";
-import { employeeLogin, portalIdentity, portalLogout, requestVendorLink, savePortalPrefs, setEmployeePassword } from "@/server/portal-auth";
+import { consumeVendorCode, employeeLogin, portalIdentity, portalLogout, requestVendorLink, savePortalPrefs, setEmployeePassword } from "@/server/portal-auth";
 import { submitRegistration, type RegistrationInput } from "@/server/portal-registration";
-import { portalAgendas, portalCalendar, portalMyDocuments, type PortalMyDoc, type PortalAgendaInfo, type PortalAsset, type PortalPayMethod, type PortalRequests, type PortalWork } from "@/server/portal-app";
+import { portalAgendas, portalCalendar, portalMyDocuments, type PortalMyDoc, type PortalAgendaInfo, type PortalAsset, type PortalEvent, type PortalPayMethod, type PortalRequests, type PortalWork } from "@/server/portal-app";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -32,6 +32,17 @@ async function rememberTenant(code: string) {
 export async function portalEmployeeLoginAction(tenant: string, personalNum: string, password: string): Promise<Result> {
   try {
     await employeeLogin(tenant, personalNum, password, await ip());
+    await rememberTenant(tenant);
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Kód z e-mailu (dodavatel) → přihlášení. */
+export async function portalVendorCodeAction(tenant: string, email: string, code: string): Promise<Result> {
+  try {
+    if (!(await consumeVendorCode(tenant, email, code))) return { ok: false, message: (await getT("cs"))("@INT:AppCodeInvalid") };
     await rememberTenant(tenant);
     return { ok: true, data: undefined };
   } catch (e) {
@@ -76,7 +87,7 @@ export async function portalLogoutAction(): Promise<void> {
 }
 
 /** Agendy vybrané firmy (a zapamatovat si ji). */
-export async function portalAgendasAction(tenant: string, companyId: string): Promise<Result<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null; payMethods: PortalPayMethod[] }>> {
+export async function portalAgendasAction(tenant: string, companyId: string): Promise<Result<{ agendas: PortalAgendaInfo[]; maxFileMb: number; maxFiles: number; assets: PortalAsset[]; requests: PortalRequests | null; work: PortalWork | null; payMethods: PortalPayMethod[]; events: PortalEvent[] }>> {
   const id = await portalIdentity(tenant);
   if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
   try {

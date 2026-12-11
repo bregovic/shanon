@@ -1,7 +1,7 @@
 ---
 title: Kalendář a pozvánky
 module: gab
-objects: gab.calendar, gab.event, gab.eventAttendee, gab.holiday
+objects: gab.calendar, gab.event, gab.eventAttendee, gab.eventExpense, gab.holiday
 order: 30
 summary: Firemní kalendář v Adresáři – události s opakováním, nejbližší akce v Přehledu, pozvánka e-mailem s přílohou do kalendáře, export a import .ics.
 ---
@@ -78,6 +78,27 @@ nezdvojí a odpovědi zůstanou. Kdo přišel bez pozvánky, přidejte do mří�
 
 Při vyúčtování akce: **Účast podle odpovědí** předvyplní **Skutečnou účast** (Byl / Byl částečně / Nebyl) podle odpovědí –
 jen tam, kde ještě nic není. Pak opravte, kdo se přihlásil a nepřišel, nebo naopak.
+
+## Výdaje akce a vyúčtování
+
+V události v sekci **Výdaje a vyúčtování** nastavíte:
+
+- **Dělení výdajů**: rovným dílem, nebo podle dnů účasti (příjezd–odjezd účastníka).
+- **Portál pro výdaje**: *Firemní* (běžný Portál organizace) nebo *Vlastní pro akci* (Portál s logem a pozadím akce).
+- **Finanční dimenze**: výchozí dimenze dokladů akce. Doklady z Portálu je dostanou na řádky přijaté faktury.
+
+**Založit účastníkům dodavatele a odběratele** připraví účastníkům karty v adresáři (profil ZAM) a přístup do Portálu.
+Pozvánka pak obsahuje tlačítko **Zadat výdaj**. Odkaz otevře Portál s předvyplněným e-mailem účastníka. Po kliknutí na
+Poslat odkaz přijde e-mail s odkazem a šestimístným kódem; kód stačí opsat do Portálu.
+
+V Portálu účastník vybere akci, zadá částku, za co a **za koho** platil: za všechny účastníky, nebo jen za vybrané.
+Přiloží sken dokladu. Vznikne doklad ke zpracování, který se zalistuje na dodavatele účastníka k proplacení, a výdaj
+v záložce **Výdaje** akce. Výdaje může zapsat i pořadatel ručně (bez plátce = zaplatila organizace).
+
+**Rozúčtovat** spočte každému účastníkovi **Zaplatil**, **Podíl** a **Rozdíl** (kladný = dostane zpět, záporný = doplatí).
+Výdaj za všechny se dělí mezi účastníky se skutečnou účastí Byl / Byl částečně; dokud účast nikdo nezadal, podle
+odpovědi na pozvánku. **Vystavit pohledávky** založí každému účastníkovi s podílem koncept vydané faktury na jeho podíl.
+Fakturu zkontrolujte, zaúčtujte a pošlete e-mailem s QR platbou.
 
 ## Export a import .ics
 

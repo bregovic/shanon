@@ -190,7 +190,12 @@ export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promi
   let partnerId: string | null = null;
   let subjectId: string | null = null;
   if (!tg) issues.push(t("@INT:DocNoTarget"));
-  else if (doc.paymentState === "employee" && !doc.employeeId) issues.push(t("@INT:DocNeedEmployee"));
+  else if (doc.paymentState === "employee" && !doc.employeeId && !doc.payerVendorId) issues.push(t("@INT:DocNeedEmployee"));
+  else if (doc.payerVendorId) {
+    // výdaj účastníka akce: partnerem je účastník (jeho dodavatel), ne obchod z dokladu
+    if (tg.partner !== "ap.vendor") issues.push(t("@INT:DocEmployeeTarget"));
+    else partnerId = String(doc.payerVendorId);
+  }
   else if (doc.employeeId) {
     // účtenka zaplacená zaměstnancem: partnerem je zaměstnanec (dodavatel s profilem ZAM), ne obchod z účtenky
     const emp = await data.get("hr.employee", String(doc.employeeId)).catch(() => null);
@@ -387,6 +392,9 @@ export async function listDocumentFull(data: DataApi, doc: RecordData, t: T): Pr
   return out;
 }
 
+/** Dimenze z dokladu ke zpracování (akce v Portálu) na řádky dokladu — jen vyplněné, jinak výchozí řádku. */
+const docDims = (doc: RecordData): RecordData => Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dim${n}`, doc[`dim${n}`]]).filter(([, v]) => v));
+
 /**
  * Dodavatel zaměstnance pro proplácení výdajů: subjekt (osoba) + dodavatel s účtovacím profilem ZAM (333),
  * odkaz na kartě zaměstnance. Už existuje → jeho id.
@@ -502,6 +510,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
           ...(selfTax ? { itemTaxGroupId: selfTax } : await lineTax(rate)),
           ...(kind === "invoice" && l.khItemCode ? { khItemCode: l.khItemCode } : {}),
           ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
+          ...docDims(doc),
         });
       }
     } else {
@@ -513,6 +522,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
         unitPrice: checked.amountNet ?? checked.amountGross ?? 0,
         ...(await lineTax(rateOf(checked))),
         ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
+        ...docDims(doc),
       });
     }
   }

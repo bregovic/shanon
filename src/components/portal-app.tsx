@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
+  Checkbox,
   Dropdown,
   Field,
   Input,
@@ -26,9 +27,9 @@ import {
   tokens,
   Link,
 } from "@fluentui/react-components";
-import { Location20Regular, ArrowClockwise24Regular, ArrowLeft24Regular, CalendarCancel24Regular, DocumentBulletList24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
-import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEmployeeLoginAction, portalLogoutAction, portalMyDocsAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorLinkAction } from "@/app/p/actions";
-import type { PortalMyDoc } from "@/server/portal-app";
+import { PeopleMoney24Regular, Location20Regular, ArrowClockwise24Regular, ArrowLeft24Regular, CalendarCancel24Regular, DocumentBulletList24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
+import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEmployeeLoginAction, portalLogoutAction, portalMyDocsAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorCodeAction, portalVendorLinkAction } from "@/app/p/actions";
+import type { PortalEvent, PortalMyDoc } from "@/server/portal-app";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
 import { PortalLogo, PortalTheme, portalBackground, useNarrow } from "./portal-theme";
@@ -170,10 +171,13 @@ export function PortalNoTenant({ title, text }: { title: string; text: string })
   );
 }
 
-export function PortalLogin({ tenant, orgName, look, L, linkInvalid }: { tenant: string; orgName: string; look?: PortalLook; L: PortalLabels; linkInvalid?: boolean; initialTab?: "employee" | "vendor" }) {
+export function PortalLogin({ tenant, orgName, look, L, linkInvalid, initialEmail }: { tenant: string; orgName: string; look?: PortalLook; L: PortalLabels; linkInvalid?: boolean; initialTab?: "employee" | "vendor"; initialEmail?: string }) {
   const s = useStyles();
   const router = useRouter();
-  const [num, setNum] = useState("");
+  const [num, setNum] = useState(initialEmail ?? "");
+  // po odeslání odkazu: přihlášení kódem z téhož e-mailu (telefon otevře odkaz z pošty často v jiném prohlížeči)
+  const [codeFor, setCodeFor] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const [pw, setPw] = useState("");
   const linkOnly = num.includes("@") && !pw;
   const [busy, setBusy] = useState(false);
@@ -269,7 +273,12 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid }: { tenant:
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (linkOnly) void go(() => portalVendorLinkAction(tenant, num.trim()), L.AppLinkSent);
+          if (linkOnly)
+            void go(async () => {
+              const r = await portalVendorLinkAction(tenant, num.trim());
+              if (r.ok) setCodeFor(num.trim());
+              return r;
+            }, L.AppLinkSent);
           else void go(() => portalEmployeeLoginAction(tenant, num.trim(), pw));
         }}
         style={{ display: "flex", flexDirection: "column", gap: 12 }}
@@ -284,6 +293,22 @@ export function PortalLogin({ tenant, orgName, look, L, linkInvalid }: { tenant:
           {busy ? <Spinner size="tiny" /> : linkOnly ? L.AppSendLink : L.AppSignIn}
         </Button>
       </form>
+      {codeFor && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void go(() => portalVendorCodeAction(tenant, codeFor, code));
+          }}
+          style={{ display: "flex", flexDirection: "column", gap: 12 }}
+        >
+          <Field label={L.AppCode} hint={L.AppCodeHint}>
+            <Input value={code} onChange={(_, d) => setCode(d.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" className={s.big} />
+          </Field>
+          <Button appearance="primary" type="submit" disabled={busy || code.length !== 6} className={s.big}>
+            {L.AppCodeSignIn}
+          </Button>
+        </form>
+      )}
       {regOpts && look?.portalId && (
         <Button appearance="subtle" onClick={() => (setMsg(null), setReg({ kind: regOpts.employee ? "employee" : "vendor" }))}>
           {L.AppRegister}
@@ -375,6 +400,7 @@ type PayMethod = { id: string; label: string };
 const ICONS: Record<string, React.ReactElement> = {
   attendance: <Clock24Regular />,
   receipt: <Receipt24Regular />,
+  eventExpense: <PeopleMoney24Regular />,
   mydocs: <DocumentBulletList24Regular />,
   absence: <CalendarCancel24Regular />,
   request: <CalendarCancel24Regular />,
@@ -395,7 +421,10 @@ export function PortalApp(p: {
   requests: { kinds: { id: string; label: string }[]; vacationLeft: number | null } | null;
   work: WorkInfo | null;
   payMethods: PayMethod[];
+  events: PortalEvent[];
   lastAgenda: string | null;
+  /** pozvánka na akci: rovnou Výdaj akce s touto akcí */
+  eventId?: string | null;
   L: PortalLabels;
 }) {
   const s = useStyles();
@@ -416,7 +445,10 @@ export function PortalApp(p: {
   const [req, setReq] = useState({ requestKind: "vacation", dateFrom: "", dateTo: "", hoursPerDay: "" });
   const [work, setWork] = useState({ workDate: today(), workDone: "", hours: "", material: "", amount: "" });
   // obrazovka: null = dlaždice, jinak agenda nebo kalendář
-  const [agenda, setAgenda] = useState<string | null>(null);
+  const [agenda, setAgenda] = useState<string | null>(p.eventId && p.events.some((e) => e.id === p.eventId) ? "eventExpense" : null);
+  // výdaj akce: akce, částka, za všechny / jen za vybrané účastníky (jako Settle Up)
+  const [events, setEvents] = useState(p.events);
+  const [exp, setExp] = useState({ eventId: p.eventId && p.events.some((e) => e.id === p.eventId) ? p.eventId : (p.events[0]?.id ?? ""), amount: "", forAll: true, who: [] as string[] });
   const [files, setFiles] = useState<Picked[]>([]);
   const [editing, setEditing] = useState<Picked | null>(null);
   const [note, setNote] = useState("");
@@ -468,6 +500,8 @@ export function PortalApp(p: {
   const isAbsence = agenda === "absence";
   const isAtt = agenda === "attendance";
   const isEmpDoc = agenda === "receipt";
+  const isExp = agenda === "eventExpense";
+  const expEvent = events.find((e) => e.id === exp.eventId) ?? null;
   const noFiles = isWork || isRequest || isAtt || isAbsence;
   const refreshWork = async () => {
     const r2 = await portalAgendasAction(p.tenant, companyId);
@@ -481,6 +515,8 @@ export function PortalApp(p: {
     if (isAtt && (!att.date || (hourly && (!att.start || !att.end)))) return setMsg({ intent: "error", text: L.AppAttMissing });
     if ((isRequest || isAbsence) && !req.dateFrom) return setMsg({ intent: "error", text: L.AppRequestMissing });
     if (isWork && (!assetId || !work.workDone.trim())) return setMsg({ intent: "error", text: L.AppWorkMissing });
+    if (isExp && (!expEvent || !(Number(exp.amount.replace(",", ".").replace(/\s/g, "")) > 0))) return setMsg({ intent: "error", text: L.AppExpenseMissing });
+    if (isExp && !exp.forAll && !exp.who.length) return setMsg({ intent: "error", text: L.AppExpenseNobody });
     setBusy(true);
     setMsg(null);
     const fd = new FormData();
@@ -494,6 +530,12 @@ export function PortalApp(p: {
       window.localStorage.setItem(payKey(companyId), pay);
     }
     if (assetId) fd.set("assetId", assetId);
+    if (isExp) {
+      fd.set("eventId", exp.eventId);
+      fd.set("expenseAmount", exp.amount);
+      fd.set("forAll", exp.forAll ? "1" : "0");
+      if (!exp.forAll) for (const id of exp.who) fd.append("forWhom", id);
+    }
     if (isWork) for (const [k, v] of Object.entries(work)) fd.set(k, v);
     if (isRequest || isAbsence) for (const [k, v] of Object.entries(req)) fd.set(k, v);
     if (isAtt) {
@@ -512,11 +554,12 @@ export function PortalApp(p: {
       if (!j.ok) setMsg({ intent: "error", text: j.error ?? L.AppError });
       else {
         const nums = [...new Set(j.files.filter((f) => f.ok).map((f) => f.docNum ?? f.name))].join(", ");
-        setSent(isAtt ? `${L.AppAttSent} ${nums}` : isAbsence ? nums : isRequest ? `${L.AppRequestSent} ${nums}` : isWork ? `${L.AppWorkSent} ${nums}` : `${L.AppSent} ${nums ? `${L.AppSentDoc} ${nums}` : ""}`);
+        setSent(isExp ? `${L.AppExpenseSent} ${nums}` : isAtt ? `${L.AppAttSent} ${nums}` : isAbsence ? nums : isRequest ? `${L.AppRequestSent} ${nums}` : isWork ? `${L.AppWorkSent} ${nums}` : `${L.AppSent} ${nums ? `${L.AppSentDoc} ${nums}` : ""}`);
         files.forEach((f) => f.url && URL.revokeObjectURL(f.url));
         setFiles([]);
         setNote("");
         if (isWork) setWork((w) => ({ ...w, workDone: "", hours: "", material: "", amount: "" }));
+        if (isExp) setExp((x) => ({ ...x, amount: "", forAll: true, who: [] }));
         if (isRequest || isAbsence) setReq((r) => ({ ...r, dateFrom: "", dateTo: "", hoursPerDay: "" }));
         if (isAtt) setAtt((a) => ({ ...a, what: "", start: "", end: "", date: today() }));
         if (isAtt || isAbsence || isRequest) await refreshWork();
@@ -539,6 +582,8 @@ export function PortalApp(p: {
     setLimits({ maxFileMb: r.data.maxFileMb, maxFiles: r.data.maxFiles });
     setAssets(r.data.assets);
     setPayMethods(r.data.payMethods);
+    setEvents(r.data.events);
+    setExp((x) => ({ ...x, eventId: r.data.events[0]?.id ?? "", who: [] }));
     setRequests(r.data.requests);
     setWorkInfo(r.data.work);
     setCal(r.data.work);
@@ -898,6 +943,40 @@ export function PortalApp(p: {
               )}
             </>
           )}
+          {isExp && (
+            <>
+              <Field label={L.AppEvent} required>
+                <Dropdown className={s.big} value={expEvent?.title ?? ""} selectedOptions={[exp.eventId]} onOptionSelect={(_, d) => d.optionValue && setExp((x) => ({ ...x, eventId: d.optionValue!, who: [] }))}>
+                  {events.map((e) => (
+                    <Option key={e.id} value={e.id}>
+                      {e.title}
+                    </Option>
+                  ))}
+                </Dropdown>
+              </Field>
+              <Field label={L.AppExpenseAmount} required>
+                <Input inputMode="decimal" value={exp.amount} onChange={(_, d) => setExp((x) => ({ ...x, amount: d.value }))} className={s.big} />
+              </Field>
+              <Field label={L.AppExpenseFor}>
+                <RadioGroup value={exp.forAll ? "all" : "some"} onChange={(_, d) => setExp((x) => ({ ...x, forAll: d.value === "all" }))}>
+                  <Radio value="all" label={L.AppExpenseForAll} />
+                  <Radio value="some" label={L.AppExpenseForSome} />
+                </RadioGroup>
+              </Field>
+              {!exp.forAll && expEvent && (
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {expEvent.attendees.map((a) => (
+                    <Checkbox
+                      key={a.id}
+                      label={a.id === expEvent.me ? `${a.name} ✓` : a.name}
+                      checked={exp.who.includes(a.id)}
+                      onChange={(_, d) => setExp((x) => ({ ...x, who: d.checked ? [...x.who, a.id] : x.who.filter((y) => y !== a.id) }))}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
           {isWork && (
             <>
               {assets.length > 0 && (
@@ -955,7 +1034,7 @@ export function PortalApp(p: {
             </Field>
           )}
           {!isAtt && !isAbsence && !isRequest && (
-            <Field label={L.AppNote}>
+            <Field label={isExp ? L.AppExpenseWhat : L.AppNote}>
               <Input value={note} maxLength={255} onChange={(_, d) => setNote(d.value)} />
             </Field>
           )}

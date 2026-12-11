@@ -206,3 +206,32 @@ export async function rsvpImage(tenantId: string, token: string, kind: string, c
     throw e;
   }
 }
+
+/**
+ * Vstup do Portálu z pozvánky (`/p/<kód>?akce=<klíč účastníka>`): e-mail účastníka k předvyplnění přihlášení, akce
+ * k předvybrání a u Portálu „Vlastní pro akci“ logo / pozadí akce. Null = odkaz neplatí nebo akce Portál nemá.
+ */
+export interface EventPortalEntry {
+  tenantId: string;
+  eventId: string;
+  title: string;
+  email: string;
+  own: boolean;
+  logo: string | null;
+  background: string | null;
+}
+
+export async function eventPortalEntry(tenantId: string, token: string, client: PrismaClient = prisma): Promise<EventPortalEntry | null> {
+  const l = await load(tenantId, token, client);
+  if (!l || !l.ev.expensePortal || l.ev.expensePortal === "none") return null;
+  const own = l.ev.expensePortal === "event";
+  return {
+    tenantId,
+    eventId: String(l.ev.id),
+    title: String(l.ev.title ?? ""),
+    email: String(l.a.email ?? ""),
+    own,
+    logo: own ? imgUrl(tenantId, token, "logo", l.ev.logo) : null,
+    background: own ? imgUrl(tenantId, token, "bg", l.ev.backgroundImage) : null,
+  };
+}

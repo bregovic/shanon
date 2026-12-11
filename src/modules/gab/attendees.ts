@@ -65,6 +65,11 @@ export const eventAttendee = defineObject({
     invitedAt: { edt: Edts.DateTime, label: "@GAB:EventInvitedAt", readOnly: true },
     // klíč odkazu v pozvánce (odpověď bez přihlášení)
     token: { edt: RsvpToken, readOnly: true },
+    // vyúčtování akce (Rozúčtovat): zaplatil, podíl na výdajích, rozdíl (+ dostane, − doplatí); pohledávka na podíl
+    expPaid: { edt: Edts.Amount, label: "@GAB:ExpPaid", readOnly: true },
+    expShare: { edt: Edts.Amount, label: "@GAB:ExpShare", readOnly: true },
+    expBalance: { edt: Edts.Amount, label: "@GAB:ExpBalance", readOnly: true, help: "@GAB:ExpBalanceHelp" },
+    claimInvoiceId: { edt: refEdt("ar.invoice", "@GAB:ClaimInvoice"), readOnly: true, optionalRef: true, module: "ar" },
   },
   titleField: "name",
   list: ["eventId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note"],
@@ -72,6 +77,7 @@ export const eventAttendee = defineObject({
     { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "inviteStatus", "invitedAt"] },
     { label: "@GAB:AttResponse", fields: ["response", "arriveDate", "leaveDate", "responseNote", "respondedAt"] },
     { label: "@GAB:AttAttended", fields: ["attended", "note"] },
+    { label: "@GAB:EventExpenses", fields: ["expPaid", "expShare", "expBalance", "claimInvoiceId"] },
   ],
   indexes: [["eventId", "email"], ["token"]],
   // vybraným poslat pozvánku znovu (aktualizaci) při dalším Poslat pozvánky

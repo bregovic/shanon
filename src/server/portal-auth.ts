@@ -10,7 +10,7 @@
  * Relace v cookie `shanon_portal` (v DB jen SHA-256), 30 dní. Tokeny v DB jen jako SHA-256.
  */
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -205,9 +205,11 @@ async function sendLink(tenantId: string, tenantCode: string, kind: PortalKind, 
   const acc = await account(tenantId, kind, login, client);
   const token = randomBytes(32).toString("base64url");
   const minutes = purpose === "invite" ? INVITE_DAYS * 24 * 60 : LINK_MIN;
+  // přihlášení dodavatele: vedle odkazu i kód (telefon otevře odkaz z pošty často v jiném prohlížeči)
+  const code = purpose === "login" && kind === "vendor" ? String(randomInt(0, 1_000_000)).padStart(6, "0") : null;
   await client.sysPortalAccount.update({
     where: { id: acc.id },
-    data: { tokenHash: sha(token), tokenExpires: new Date(Date.now() + minutes * 60_000), ...(purpose === "invite" ? { invitedAt: new Date() } : {}) },
+    data: { tokenHash: sha(token), tokenExpires: new Date(Date.now() + minutes * 60_000), codeHash: code ? sha(`${acc.id}:${code}`) : null, codeTries: 0, ...(purpose === "invite" ? { invitedAt: new Date() } : {}) },
   });
   const base = `${publicUrl()}/p/${tenantCode}`;
   const link = kind === "employee" ? `${base}/heslo?t=${token}` : `${base}/vstup?t=${token}`;
@@ -216,7 +218,7 @@ async function sendLink(tenantId: string, tenantCode: string, kind: PortalKind, 
   if (!to) throw new UserError("@HR:InviteNoEmail", { num: login });
   const mail =
     purpose === "login"
-      ? portalLinkMail(t, { link, minutes: LINK_MIN, companies: companies.map((c) => c.companyName) })
+      ? portalLinkMail(t, { link, minutes: LINK_MIN, companies: companies.map((c) => c.companyName), code: code ?? undefined })
       : portalInviteMail(t, { kind, name: companies[0]?.name ?? "", login, link, days: INVITE_DAYS, companies: companies.map((c) => c.companyName), inviter: inviter ?? "", appUrl: `${publicUrl()}${await appHome(tenantId, tenantCode, client)}` });
   try {
     await sendSystemMail({ to, ...mail, log: { tenantId, companyId: companies[0]?.companyId ?? null, kind: purpose === "invite" ? "portalInvite" : "portalLogin", sourceObject: kind === "employee" ? "hr.employee" : "int.portalContact", sourceId: companies[0]?.refId ?? null } });
@@ -248,7 +250,24 @@ export async function consumeVendorLink(tenantCode: string, token: string, clien
   const tenant = await portalTenant(tenantCode, client);
   const acc = await accountByToken(token, client);
   if (!tenant || !acc || acc.tenantId !== tenant.id || acc.kind !== "vendor") return false;
-  await client.sysPortalAccount.update({ where: { id: acc.id }, data: { tokenHash: null, tokenExpires: null } });
+  await client.sysPortalAccount.update({ where: { id: acc.id }, data: { tokenHash: null, tokenExpires: null, codeHash: null } });
+  if (!(await identityCompanies(tenant.id, "vendor", acc.login, client)).length) return false;
+  await startSession(acc.id, client);
+  return true;
+}
+
+/** Kód z e-mailu (dodavatel): platí jako odkaz (stejná doba), 5 chybných zadání = kód neplatí. */
+export async function consumeVendorCode(tenantCode: string, email: string, code: string, client: PrismaClient = prisma): Promise<boolean> {
+  const tenant = await portalTenant(tenantCode, client);
+  const c = code.replace(/\s/g, "");
+  if (!tenant || !/^\d{6}$/.test(c) || !isEmail(email.trim())) return false;
+  const acc = await client.sysPortalAccount.findUnique({ where: { tenantId_kind_login: { tenantId: tenant.id, kind: "vendor", login: normLogin("vendor", email) } } });
+  if (!acc?.codeHash || !acc.tokenExpires || acc.tokenExpires < new Date() || acc.codeTries >= MAX_FAILS) return false;
+  if (acc.codeHash !== sha(`${acc.id}:${c}`)) {
+    await client.sysPortalAccount.update({ where: { id: acc.id }, data: { codeTries: { increment: 1 } } });
+    return false;
+  }
+  await client.sysPortalAccount.update({ where: { id: acc.id }, data: { tokenHash: null, tokenExpires: null, codeHash: null, codeTries: 0 } });
   if (!(await identityCompanies(tenant.id, "vendor", acc.login, client)).length) return false;
   await startSession(acc.id, client);
   return true;
