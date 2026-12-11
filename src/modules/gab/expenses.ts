@@ -9,6 +9,7 @@ import { Edts, defineEnum, refEdt } from "@/core/edt";
 import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
+import { saveSettlement } from "@/modules/gl/settlement";
 
 export const EventSplit = defineEnum({
   id: "GabEventSplit",
@@ -178,4 +179,82 @@ export async function eventClaims(data: DataApi, eventId: string, t: (r: string,
     out.created++;
   }
   return out;
+}
+
+/**
+ * Zápočet jako Settle Up: každému účastníkovi deník, který vyrovná jeho pohledávku (podíl) proti jeho výdajům
+ * k proplacení (přijaté faktury z dokladů akce), do výše menšího z nich. Řádek odběratele (Dal) s vyrovnáním
+ * pohledávky + řádek dodavatele (Má dáti) s vyrovnáním výdajů; po zaúčtování zbyde v saldu jen rozdíl —
+ * pohledávka (doplatí) nebo závazek (dostane zpět). Jen zaúčtované doklady (otevřené položky salda).
+ * Deník zůstane k ověření a zaúčtování; dokud není zaúčtovaný, nový se nezakládá.
+ */
+export async function eventOffsetJournal(
+  data: DataApi,
+  eventId: string,
+  t: (r: string, p?: Record<string, string>) => string,
+): Promise<{ journalId: string | null; lines: number; missing: string[] }> {
+  const ev = await data.get("gab.event", eventId);
+  if (!ev) throw new UserError("@SYS:NotFound");
+  if (ev.offsetJournalId) {
+    const j = await data.get("gl.journal", String(ev.offsetJournalId));
+    if (j && j.status !== "posted") throw new UserError("@GAB:OffsetPending", { journal: String(j.journalNum ?? "") });
+  }
+  await settleEvent(data, eventId);
+  const att = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
+  const subj = [...new Set(att.map((a) => String(a.subjectId ?? "")).filter(Boolean))];
+  const [custs, vends] = subj.length
+    ? await Promise.all([data.find("ar.customer", { subjectId: { in: subj } }, { take: subj.length }), data.find("ap.vendor", { subjectId: { in: subj } }, { take: subj.length })])
+    : [[], []];
+  // pohledávky (vydané faktury na podíl) a výdaje (přijaté faktury z dokladů akce): otevřené položky salda
+  const claimIds = att.map((a) => String(a.claimInvoiceId ?? "")).filter(Boolean);
+  const docs = await data.find("int.document", { eventId, resultObject: "ap.invoice" }, { take: 5000 });
+  const expIds = docs.map((d) => String(d.resultId ?? "")).filter(Boolean);
+  // zbývá uhradit bez znaménka (položka faktury dodavatele může být vedená záporně)
+  const rest = (r: RecordData) => {
+    const v = toCents(String(r.amountCur ?? r.amount ?? 0)) - toCents(String(r.paidAmount ?? 0));
+    return v < BigInt(0) ? -v : v;
+  };
+  const open = (r: RecordData) => !r.closed && (r.kind ?? "invoice") === "invoice" && rest(r) > BigInt(0);
+  const arTrans = (claimIds.length ? await data.find("ar.trans", { invoiceId: { in: claimIds } }, { take: 5000 }) : []).filter(open);
+  const apTrans = (expIds.length ? await data.find("ap.trans", { invoiceId: { in: expIds } }, { take: 5000 }) : []).filter(open);
+  const missing: string[] = [];
+  let journal: RecordData | null = null;
+  let lines = 0;
+  const today = new Date().toISOString().slice(0, 10);
+  for (const a of att) {
+    const name = String(a.name || a.email || a.id);
+    const cust = custs.find((c) => String(c.subjectId) === String(a.subjectId ?? ""));
+    const vend = vends.find((v) => String(v.subjectId) === String(a.subjectId ?? ""));
+    const claim = cust ? arTrans.filter((x) => String(x.customerId) === String(cust.id)) : [];
+    const exps = vend ? apTrans.filter((x) => String(x.vendorId) === String(vend.id)) : [];
+    const c = claim.reduce((s, x) => s + rest(x), BigInt(0));
+    const e = exps.reduce((s, x) => s + rest(x), BigInt(0));
+    if (toCents(a.expShare ?? 0) > BigInt(0) && toCents(a.expPaid ?? 0) > BigInt(0) && (!c || !e)) missing.push(name);
+    const amount = c < e ? c : e;
+    if (amount <= BigInt(0) || !cust || !vend) continue;
+    if (!journal) {
+      const [jn] = await data.find("gl.journalName", { journalType: "daily" }, { take: 1 });
+      journal = await data.create("gl.journal", { journalNameId: jn?.id ?? null, date: today, description: t("@GAB:OffsetText", { title: String(ev.title) }).slice(0, 255) });
+      await data.update("gab.event", eventId, { offsetJournalId: journal.id });
+    }
+    const text = t("@GAB:OffsetLine", { title: String(ev.title), name }).slice(0, 255);
+    // rozdělení částky na položky (nejstarší první)
+    const pick = (list: RecordData[]) => {
+      let left = amount;
+      const out: { kind: "customer" | "vendor"; transId: string; amount: string }[] = [];
+      for (const x of [...list].sort((p, q) => String(p.date).localeCompare(String(q.date)))) {
+        if (left <= BigInt(0)) break;
+        const take = rest(x) < left ? rest(x) : left;
+        out.push({ kind: x.customerId ? "customer" : "vendor", transId: String(x.id), amount: fromCents(take) });
+        left -= take;
+      }
+      return out;
+    };
+    const lc = await data.create("gl.journalLine", { journalId: journal.id, date: today, accountType: "customer", customerId: cust.id, text, credit: fromCents(amount), debit: null });
+    await saveSettlement(data, lc, pick(claim));
+    const lv = await data.create("gl.journalLine", { journalId: journal.id, date: today, accountType: "vendor", vendorId: vend.id, text, debit: fromCents(amount), credit: null });
+    await saveSettlement(data, lv, pick(exps));
+    lines++;
+  }
+  return { journalId: journal ? String(journal.id) : null, lines, missing };
 }

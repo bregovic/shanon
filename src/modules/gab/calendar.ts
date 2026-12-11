@@ -9,7 +9,7 @@ import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
 import { attendeePartners, presenceFromResponses } from "./attendees";
-import { EventPortal, EventSplit, eventClaims, settleEvent } from "./expenses";
+import { EventPortal, EventSplit, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
 import { dimFields } from "@/modules/gl";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
@@ -130,6 +130,8 @@ export const event = defineObject({
     splitMode: { edt: enumEdt(EventSplit), mandatory: true, default: "equal", help: "@GAB:EventSplitHelp" },
     expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
     ...Object.fromEntries(Object.entries(dimFields()).map(([k, f]) => [k, { ...f, module: "gl" }])),
+    /** poslední navržený zápočet (deník) výdajů a pohledávek účastníků */
+    offsetJournalId: { edt: refEdt("gl.journal", "@GAB:OffsetJournal"), readOnly: true, optionalRef: true, module: "gl" },
   },
   titleField: "title",
   list: ["start", "end", "title", "location", "calendarId", "repeat", "subjectId", "price"],
@@ -138,7 +140,7 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
-    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6"] },
+    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
@@ -154,6 +156,7 @@ export const event = defineObject({
     { id: "attendeePartners", label: "@GAB:AttPartners", icon: "partner" },
     { id: "settle", label: "@GAB:Settle", icon: "calc" },
     { id: "claims", label: "@GAB:Claims", icon: "money", module: "ar" },
+    { id: "offset", label: "@GAB:Offset", icon: "calc", module: "gl" },
     { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
     { id: "ics", label: "@GAB:EventDownloadIcs", download: true },
@@ -284,6 +287,13 @@ export async function eventReminders(ctx: EventContext): Promise<string> {
 const fileName = (s: string) => (s.replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^_+|_+$/g, "") || "kalendar").slice(0, 60);
 
 export const calendarHandlers: Record<string, ObjectHandlers> = {
+  // smazaný navržený zápočet: akce na něj přestane odkazovat (jde navrhnout znovu)
+  "gl.journal": {
+    async beforeDelete(ctx, j) {
+      if (ctx.modules && !ctx.modules.has("gab")) return;
+      for (const e of await ctx.data.find("gab.event", { offsetJournalId: String(j.id) }, { take: 50 })) await ctx.data.update("gab.event", String(e.id), { offsetJournalId: null });
+    },
+  },
   "gab.calendar": {
     async afterSave(ctx, d) {
       // výchozí může být jen jeden
@@ -384,6 +394,14 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
         if (ctx.modules && !ctx.modules.has("ar")) throw new UserError("@SYS:InvalidValue");
         const r = await eventClaims(ctx.data, String(e.id), ctx.t);
         return { message: ctx.t("@GAB:ClaimsDone", { n: String(r.created), skipped: r.skipped.join(", ") || "–" }) };
+      },
+      /** Navrhnout zápočet: deník pohledávek proti výdajům účastníků, otevře se k ověření a zaúčtování. */
+      async offset(ctx, e) {
+        for (const m of ["gl", "ar", "ap"]) if (ctx.modules && !ctx.modules.has(m)) throw new UserError("@SYS:InvalidValue");
+        const r = await eventOffsetJournal(ctx.data, String(e.id), ctx.t);
+        if (r.missing.length) ctx.data.warn?.("@GAB:OffsetMissing", { list: r.missing.slice(0, 8).join(", ") });
+        if (!r.journalId) return { message: ctx.t("@GAB:OffsetNone") };
+        return { message: ctx.t("@GAB:OffsetDone", { n: String(r.lines) }), open: { object: "gl.journal", id: r.journalId } };
       },
       /** Upravit jeden výskyt: kopie výskytu daného dne (řada ho vynechá); už upravený se jen otevře. */
       async editOccurrence(ctx, e, _file, input) {

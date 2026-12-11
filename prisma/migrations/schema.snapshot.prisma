@@ -1458,6 +1458,7 @@ model GabEvent {
   dim4            String?   @db.VarChar(20)
   dim5            String?   @db.VarChar(20)
   dim6            String?   @db.VarChar(20)
+  offsetJournalId String?   @map("offset_journal_id") @db.Uuid
   ext             Json      @default("{}")
   version         Int       @default(1)
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -1470,6 +1471,7 @@ model GabEvent {
   subject                GabSubject?        @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
   list                   GabMailingList?    @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
   parent                 GabEvent?          @relation("GabEvent_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  offsetJournal          GlJournal?         @relation("GabEvent_offsetJournal", fields: [offsetJournalId], references: [id], onDelete: Restrict)
   gabEvent_parent        GabEvent[]         @relation("GabEvent_parent")
   gabEventAttendee_event GabEventAttendee[] @relation("GabEventAttendee_event")
   gabEventExpense_event  GabEventExpense[]  @relation("GabEventExpense_event")
@@ -1480,6 +1482,7 @@ model GabEvent {
   @@index([subjectId])
   @@index([listId])
   @@index([parentId])
+  @@index([offsetJournalId])
   @@map("gab_event")
 }
 
@@ -2096,6 +2099,7 @@ model GlJournal {
   offsetVendor                ApVendor?             @relation("GlJournal_offsetVendor", fields: [offsetVendorId], references: [id], onDelete: Restrict)
   offsetBankAccount           BankAccount?          @relation("GlJournal_offsetBankAccount", fields: [offsetBankAccountId], references: [id], onDelete: Restrict)
   offsetCashDesk              CashDesk?             @relation("GlJournal_offsetCashDesk", fields: [offsetCashDeskId], references: [id], onDelete: Restrict)
+  gabEvent_offsetJournal      GabEvent[]            @relation("GabEvent_offsetJournal")
   glJournalLine_journal       GlJournalLine[]       @relation("GlJournalLine_journal")
   glJournalSettlement_journal GlJournalSettlement[] @relation("GlJournalSettlement_journal")
   bankStatement_journal       BankStatement[]       @relation("BankStatement_journal")

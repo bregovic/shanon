@@ -67,5 +67,52 @@ describe("výdaje akce – databáze", () => {
     expect(c2?.message).toContain("0");
     const lines = await inTenant(T, (s) => s.sys().api().find("ar.invoiceLine", {}, { take: 10 }), client);
     expect(lines.map((l) => Number(l.unitPrice)).sort((x, y) => x - y)).toEqual([42.85, Number(d.B[1]), Number(d.A[1])].sort((x, y) => x - y));
-  }, 120_000);
+
+    // zápočet jako Settle Up: bez zaúčtovaných dokladů není co započíst
+    expect((await runAction(T, "gab.event", String(ev.id), "offset", client))?.message).toContain("Není co");
+    // pohledávky zaúčtovat (řádek bez účtu → výnosový účet), výdaje = zaúčtované přijaté faktury z dokladů akce
+    const one = async (obj: string, f: Record<string, unknown>) => (await inTenant(T, (s) => s.sys().api().find(obj, f, { take: 1 }), client))[0];
+    const p0 = (await one("tax.taxCode", { code: "P0" }))?.id ?? null;
+    for (const l of lines) await saveRecord(T, "ar.invoiceLine", String(l.id), { revenueAccountId: (await one("gl.account", { accountNum: "602000" }))?.id ?? (await one("gl.account", {}))!.id, taxCodeId: p0 }, undefined, client);
+    for (const inv of invs) await runAction(T, "ar.invoice", String(inv.id), "post", client);
+    // partneři účastníka přes jeho subjekt
+    const subjOf = async (name: string) => (await inTenant(T, (s) => s.sys().api().find("gab.eventAttendee", { eventId: ev.id, name }, { take: 1 }), client))[0].subjectId;
+    const vendorOf = async (name: string) => (await one("ap.vendor", { subjectId: await subjOf(name) }))!;
+    const today = new Date().toISOString().slice(0, 10);
+    const expense = async (who: string, amount: string) => {
+      const v = await vendorOf(who);
+      const inv = await saveRecord(T, "ap.invoice", null, { vendorId: v.id, externalNum: `E-${who[0]}-${amount}`, invoiceDate: today, taxDate: today, dueDate: today }, undefined, client);
+      await saveRecord(T, "ap.invoiceLine", null, { invoiceId: inv.id, description: "Výdaj", qty: "1", unitPrice: amount, expenseAccountId: (await one("gl.account", { accountNum: "518000" }))!.id, taxCodeId: p0 }, undefined, client);
+      await runAction(T, "ap.invoice", String(inv.id), "post", client);
+      await inTenant(T, (s) => s.sys().api().create("int.document", { fileName: "x.pdf", eventId: ev.id, resultObject: "ap.invoice", resultId: inv.id, status: "listed" }), client);
+      return v;
+    };
+    // schválení přijatých faktur (výchozí workflow) mimo test
+    for (const w of (await listRecords(T, "wf.definition", { pageSize: 20 }, client)).rows) await saveRecord(T, "wf.definition", String(w.id), { active: false }, undefined, client);
+    const vA = await expense("Anna Malá", "300");
+    const vB = await expense("Bohouš Velký", "100");
+    const o = await runAction(T, "gab.event", String(ev.id), "offset", client);
+    expect(o?.message).toContain("2");
+    const evNow = await inTenant(T, (s) => s.sys().api().get("gab.event", String(ev.id)), client);
+    // nezaúčtovaný zápočet se nezakládá znovu
+    await expect(runAction(T, "gab.event", String(ev.id), "offset", client)).rejects.toMatchObject({ label: "@GAB:OffsetPending" });
+    // navržený zápočet jde smazat a navrhnout znovu
+    const { deleteRecord } = await import("@/server/data");
+    await deleteRecord(T, "gl.journal", String(evNow!.offsetJournalId), client);
+    await runAction(T, "gab.event", String(ev.id), "offset", client);
+    const evNew = await inTenant(T, (s) => s.sys().api().get("gab.event", String(ev.id)), client);
+    expect(evNew!.offsetJournalId).not.toBe(evNow!.offsetJournalId);
+    await runAction(T, "gl.journal", String(evNew!.offsetJournalId), "post", client);
+    // saldo: zbyde jen rozdíl — Anna dostane zpět (závazek), Bohouš doplatí, Cyril celý podíl (pohledávky)
+    const open = async (obj: string, f: Record<string, unknown>) =>
+      (await inTenant(T, (s) => s.sys().api().find(obj, { ...f, kind: "invoice" }, { take: 50 }), client)).reduce((sum, x) => sum + Math.abs(Number(x.amountCur ?? x.amount)) - Math.abs(Number(x.paidAmount ?? 0)), 0);
+    const cust = async (name: string) => (await one("ar.customer", { subjectId: await subjOf(name) }))!.id;
+    expect(await open("ap.trans", { vendorId: vA.id })).toBeCloseTo(300 - Math.round(Number(d.A[1])), 2); // faktura v Kč zaokrouhlená na celé koruny
+    expect(await open("ar.trans", { customerId: await cust("Anna Malá") })).toBeCloseTo(0, 2);
+    expect(await open("ap.trans", { vendorId: vB.id })).toBeCloseTo(0, 2);
+    expect(await open("ar.trans", { customerId: await cust("Bohouš Velký") })).toBeCloseTo(Math.round(Number(d.B[1])) - 100, 2);
+    expect(await open("ar.trans", { customerId: await cust("Cyril Střední") })).toBeCloseTo(43, 2);
+    // po zaúčtování další zápočet: už není co
+    expect((await runAction(T, "gab.event", String(ev.id), "offset", client))?.message).toContain("Není co");
+  }, 180_000);
 });

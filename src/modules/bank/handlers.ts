@@ -443,7 +443,8 @@ export const bankHandlers: Record<string, ObjectHandlers> = {
   "ar.agreement": { beforeDelete: (ctx, d) => unmatchLines(ctx.data, "agreementId", String(d.id)) },
   "gl.journal": {
     async beforeDelete(ctx, j) {
-      if (j.status === "posted") return;
+      // deník firmy bez Banky (zápočet, obecný deník) nemá výpisy
+      if (j.status === "posted" || (ctx.modules && !ctx.modules.has("bank"))) return;
       await unlinkStatementJournals(ctx.data, { journalId: String(j.id) });
     },
   },
