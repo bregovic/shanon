@@ -7,7 +7,8 @@
  * Tady je logika nad daty (v transakci, DataApi): převzetí výsledku, kontrola
  * (partner, součty, duplicita), založení partnera a vytvoření dokladu v agendě.
  */
-import { fromCents, toCents } from "@/core/money";
+import { fromCents, mulCents, percentOf, rescale, sumCents, toCents, toScaled } from "@/core/money";
+import { vatPayer } from "@/modules/tax/orders";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import type { OcrParty, OcrResult } from "./ocr";
 import { createFromRegistry, createPartner, lookupRegistry } from "@/modules/gab/registry-lookup";
@@ -366,6 +367,33 @@ async function itemGroupsByRate(data: DataApi, side: "sales" | "purchase"): Prom
   return (rate) => cands.find((x) => Math.abs(Number(x.code!.rate) - rate) < 0.01)?.item ?? null;
 }
 
+/**
+ * Jednotkové ceny řádků s DPH (neplátce). Základ řádku × (1 + sazba), cena za jednotku na haléře; rozdíl
+ * ze zaokrouhlení (do 1 Kč, u velkých dokladů do 0,5 %) proti celkem dokladu dorovná největší řádek s množstvím 1. Větší rozdíl (chybějící
+ * řádek) zůstane — ukáže ho kontrola součtu konceptu.
+ */
+export function grossPrices(lines: RecordData[], doc: RecordData): string[] {
+  const docRate = rateOf(doc);
+  const out = lines.map((l) => {
+    const qty = toScaled(l.qty ?? 1, 4) || BigInt(10000);
+    const net = l.amountNet !== null && l.amountNet !== undefined ? toCents(l.amountNet) : mulCents(l.qty ?? 1, 4, l.unitPrice ?? 0, 2);
+    const rate = l.taxRate === null || l.taxRate === undefined ? (docRate ?? 0) : Number(l.taxRate);
+    const gross = net + percentOf(net, rate);
+    return { qty, unit: rescale((gross * BigInt(100000)) / qty, 1, 0) }; // haléře za jednotku (o místo přesněji, pak zaokrouhlit)
+  });
+  const total = sumCents(out.map((x) => rescale(x.unit * x.qty, 6, 2)));
+  const diff = doc.amountGross !== null && doc.amountGross !== undefined ? toCents(doc.amountGross) - total : BigInt(0);
+  const limit = BigInt(100) > total / BigInt(200) ? BigInt(100) : total / BigInt(200); // 1 Kč, u velkých dokladů 0,5 %
+  if (diff !== BigInt(0) && diff >= -limit && diff <= limit) {
+    const ones = out.map((x, i) => ({ x, i })).filter(({ x }) => x.qty === BigInt(10000));
+    if (ones.length) {
+      const big = ones.reduce((a, b) => (b.x.unit > a.x.unit ? b : a));
+      big.x.unit += diff;
+    }
+  }
+  return out.map((x) => fromCents(x.unit));
+}
+
 /** Sazba z částek (DPH / základ), zaokrouhlená na známou sazbu. */
 const rateOf = (doc: RecordData) => {
   const n = Number(doc.amountNet ?? 0);
@@ -496,8 +524,11 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
     };
     // přijatý doklad: položka podle druhu řádku z Parametrů integrace (účet a DPH dá její skupina položek)
     const kindItem = tg.partner === "ap.vendor" ? await kindItems(data) : {};
+    // neplátce DPH: daň z přijatého dokladu je jeho náklad → řádky v cenách s DPH (kód bez daně), celkem = celkem dokladu
+    const inclTax = kind === "invoice" && direction === "input" && !rc && !(await vatPayer(data));
+    const prices = inclTax ? grossPrices(lines, checked) : null;
     if (lines.length) {
-      for (const l of lines) {
+      for (const [i, l] of lines.entries()) {
         const itemId = l.lineKind ? (kindItem[String(l.lineKind)] ?? null) : null;
         const rate = l.taxRate === null || l.taxRate === undefined ? rateOf(checked) : Number(l.taxRate);
         const selfTax = itemId && !rate ? await selfAssessedItemGroup(data, headerGroup, itemId, side) : null;
@@ -506,7 +537,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
           ...(itemId ? { itemId } : {}),
           description: String(l.description ?? "—").slice(0, 255),
           qty: l.qty ?? 1,
-          unitPrice: l.unitPrice ?? l.amountNet ?? 0,
+          unitPrice: prices ? prices[i] : (l.unitPrice ?? l.amountNet ?? 0),
           ...(selfTax ? { itemTaxGroupId: selfTax } : await lineTax(rate)),
           ...(kind === "invoice" && l.khItemCode ? { khItemCode: l.khItemCode } : {}),
           ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
@@ -519,7 +550,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
         [headerField]: header.id,
         description: String(checked.docNumber ? `${t("@INT:DocLineText")} ${checked.docNumber}` : t("@INT:DocLineText")).slice(0, 255),
         qty: 1,
-        unitPrice: checked.amountNet ?? checked.amountGross ?? 0,
+        unitPrice: (inclTax ? checked.amountGross : checked.amountNet) ?? checked.amountGross ?? 0,
         ...(await lineTax(rateOf(checked))),
         ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
         ...docDims(doc),

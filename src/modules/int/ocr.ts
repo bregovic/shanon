@@ -108,6 +108,7 @@ const SYSTEM = [
   "Vrať údaje přesně podle dokladu, nic nedomýšlej; co na dokladu není, dej null.",
   "Data ve formátu RRRR-MM-DD. Částky jako čísla s tečkou, bez měny a mezer.",
   "issuer = vystavitel (dodavatel), recipient = příjemce (odběratel). IČO do regNo bez mezer, DIČ do vatId i s předponou země.",
+  "Řádky: vypiš všechny položky dokladu, žádnou nevynechávej ani nespojuj (i dlouhá účtenka má desítky řádků); součet amountNet řádků = amountNet dokladu. Zálohy na obaly a vratné lahve jsou samostatné řádky se sazbou 0.",
   "Řádky: unitPrice a amountNet bez DPH; když doklad uvádí ceny s DPH, přepočti je na základ podle sazby. taxRate v procentech (21, 12, 0).",
   "Řádky: kind = goods pro hmotné věci (materiál, zboží, náhradní díly, spotřební materiál, kancelářské potřeby, elektronika, nábytek, nářadí, PHM) a dopravu či balné k nim; kind = service pro služby (práce, montáž, oprava, nájem, telefon a internet, poradenství, předplatné, ubytování, samostatně fakturovaná doprava osob). Nevíš-li, null.",
   "Měna jako kód ISO (CZK, EUR). vs = variabilní symbol, jen číslice.",
@@ -154,32 +155,49 @@ export async function extractWithOpenAi(
   const unavailable = (e: unknown): never => {
     throw new UserError("@INT:OcrUnavailable", { reason: (e instanceof Error ? e.message : String(e)).slice(0, 200) });
   };
-  const res = await fetchImpl(`${API}/responses`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(240_000),
-    body: JSON.stringify({
-      model: ocrModel(conn),
-      input: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content: [{ type: "input_text", text: context }, filePart(file)] },
-      ],
-      text: { format: { type: "json_schema", name: "doklad", strict: true, schema: OCR_SCHEMA } },
-      reasoning: { effort: "low" },
-      max_output_tokens: 16_000,
-    }),
-  }).catch(unavailable);
-  const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!res.ok || !j) {
-    const reason = String((j?.error as { message?: string })?.message ?? `HTTP ${res.status}`).slice(0, 200);
-    // služba nedostupná (klíč, kredit, přetížení, výpadek): doklad počká na další pokus, nejde o chybu dokladu
-    throw new UserError(ocrUnavailableStatus(res.status) ? "@INT:OcrUnavailable" : "@INT:OcrFailed", { reason });
-  }
-  const output = (j.output as { type: string; content?: { type: string; text?: string }[] }[]) ?? [];
-  const text = output.find((o) => o.type === "message")?.content?.find((c) => c.type === "output_text")?.text;
-  if (!text) throw new UserError("@INT:OcrFailed", { reason: String(j.status ?? "empty") });
-  const usage = (j.usage as { input_tokens?: number; output_tokens?: number }) ?? {};
-  return { result: JSON.parse(text) as OcrResult, inTokens: usage.input_tokens ?? 0, outTokens: usage.output_tokens ?? 0, responseId: String(j.id ?? "") };
+  const ask = async (effort: "low" | "medium", hint: string) => {
+    const res = await fetchImpl(`${API}/responses`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(240_000),
+      body: JSON.stringify({
+        model: ocrModel(conn),
+        input: [
+          { role: "system", content: SYSTEM },
+          { role: "user", content: [{ type: "input_text", text: hint ? `${context}\n${hint}` : context }, filePart(file)] },
+        ],
+        text: { format: { type: "json_schema", name: "doklad", strict: true, schema: OCR_SCHEMA } },
+        reasoning: { effort },
+        max_output_tokens: 32_000,
+      }),
+    }).catch(unavailable);
+    const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!res.ok || !j) {
+      const reason = String((j?.error as { message?: string })?.message ?? `HTTP ${res.status}`).slice(0, 200);
+      // služba nedostupná (klíč, kredit, přetížení, výpadek): doklad počká na další pokus, nejde o chybu dokladu
+      throw new UserError(ocrUnavailableStatus(res.status) ? "@INT:OcrUnavailable" : "@INT:OcrFailed", { reason });
+    }
+    const output = (j.output as { type: string; content?: { type: string; text?: string }[] }[]) ?? [];
+    const text = output.find((o) => o.type === "message")?.content?.find((c) => c.type === "output_text")?.text;
+    if (!text) throw new UserError("@INT:OcrFailed", { reason: String(j.status ?? "empty") });
+    const usage = (j.usage as { input_tokens?: number; output_tokens?: number }) ?? {};
+    return { result: JSON.parse(text) as OcrResult, inTokens: usage.input_tokens ?? 0, outTokens: usage.output_tokens ?? 0, responseId: String(j.id ?? "") };
+  };
+  const first = await ask("low", "");
+  const gap = linesGap(first.result);
+  if (gap === null) return first;
+  // řádky nedávají základ (vynechané položky dlouhé účtenky): jednou znovu a pečlivěji, lepší výsledek vyhrává
+  const again = await ask("medium", `Předchozí čtení vynechalo položky: součet řádků se liší od základu o ${gap}. Projdi doklad celý shora dolů a vypiš všechny řádky.`).catch(() => null);
+  const best = again && (linesGap(again.result) ?? 0) <= gap ? again.result : first.result;
+  return { result: best, inTokens: first.inTokens + (again?.inTokens ?? 0), outTokens: first.outTokens + (again?.outTokens ?? 0), responseId: again && best === again.result ? again.responseId : first.responseId };
+}
+
+/** O kolik (Kč, absolutně) se součet základů řádků liší od základu dokladu; null = sedí (do 1 Kč) nebo nejde porovnat. */
+export function linesGap(r: OcrResult): number | null {
+  if (!r.lines?.length || r.amountNet === null || r.amountNet === undefined) return null;
+  const sum = r.lines.reduce((a, l) => a + Math.round(100 * (l.amountNet ?? (l.qty ?? 1) * (l.unitPrice ?? 0))), 0);
+  const gap = Math.abs(sum - Math.round(100 * r.amountNet)) / 100;
+  return gap > 1 ? gap : null;
 }
 
 /** Test napojení: model je dostupný a klíč platí (bez dokladu, nic se neúčtuje). */
