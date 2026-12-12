@@ -7,6 +7,7 @@
  * Testovací napojení mají kód TEST-…; nemažou se (drží je log), jen vypínají.
  */
 import type { DataApi, RecordData } from "@/core/module";
+import { DEFAULT_OCR_MODEL } from "./ocr";
 import { PLAYGROUND_CERT_DIC, PLAYGROUND_CERT_P12, PLAYGROUND_CERT_PASSWORD } from "./assets/eet-playground";
 
 const TEST_CONNECTIONS = [
@@ -15,7 +16,7 @@ const TEST_CONNECTIONS = [
   { code: "TEST-PAY", kind: "payment", driver: "simulator", name: "@INT:TestPay", extra: {} },
   { code: "TEST-PRINT", kind: "printer", driver: "browser", name: "@INT:TestPrint", extra: { paperWidth: "80" } },
   // vytěžování dokladů klíčem z prostředí serveru (do databáze se neukládá)
-  { code: "TEST-OCR", kind: "ocr", driver: "openaiTest", name: "@INT:TestOcr", extra: { model: "gpt-5-mini", dailyLimit: 30 } },
+  { code: "TEST-OCR", kind: "ocr", driver: "openaiTest", name: "@INT:TestOcr", extra: { model: DEFAULT_OCR_MODEL, dailyLimit: 30 } },
   // pošta jen do protokolu (nic neodchází)
   { code: "TEST-MAIL", kind: "mail", driver: "mailTest", name: "@INT:TestMail", extra: { fromEmail: "test@shanon.local", fromName: "Shanon – test" } },
 ] as const;

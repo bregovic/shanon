@@ -11,7 +11,14 @@
 import { UserError, type RecordData } from "@/core/module";
 import { revealSecret } from "@/server/secrets";
 
-export const DEFAULT_OCR_MODEL = "gpt-5-mini";
+export const DEFAULT_OCR_MODEL = "gpt-5.4-mini";
+/** Modely, které OpenAI vyřadil (volání vrací 404) — nahradí se výchozím, v nastavení napojení je přepíše setup. */
+export const RETIRED_OCR_MODELS = ["gpt-5-mini"];
+/** Model napojení; prázdný nebo vyřazený = výchozí. */
+export const ocrModel = (conn: RecordData): string => {
+  const m = String(conn.model ?? "").trim();
+  return !m || RETIRED_OCR_MODELS.includes(m) ? DEFAULT_OCR_MODEL : m;
+};
 const API = "https://api.openai.com/v1";
 
 const str = { type: ["string", "null"] };
@@ -152,7 +159,7 @@ export async function extractWithOpenAi(
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     signal: AbortSignal.timeout(240_000),
     body: JSON.stringify({
-      model: String(conn.model || DEFAULT_OCR_MODEL),
+      model: ocrModel(conn),
       input: [
         { role: "system", content: SYSTEM },
         { role: "user", content: [{ type: "input_text", text: context }, filePart(file)] },
@@ -178,7 +185,7 @@ export async function extractWithOpenAi(
 /** Test napojení: model je dostupný a klíč platí (bez dokladu, nic se neúčtuje). */
 export async function testOpenAi(conn: RecordData, fetchImpl: typeof fetch = fetch): Promise<string> {
   const key = ocrKey(conn);
-  const model = String(conn.model || DEFAULT_OCR_MODEL);
+  const model = ocrModel(conn);
   const res = await fetchImpl(`${API}/models/${encodeURIComponent(model)}`, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok) {
     const j = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
