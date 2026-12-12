@@ -17,6 +17,7 @@ import { EMAIL_PATTERN, Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/c
 import { defineModule, type DataApi } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { dimFields } from "@/modules/gl";
+import { DEFAULT_OCR_MODEL, RETIRED_OCR_MODELS } from "./ocr";
 
 export const ConnKind = defineEnum({
   id: "IntConnKind",
@@ -937,6 +938,10 @@ async function intSetup(data: DataApi) {
   await docFeedbackWorkflowSetup(data);
   // simulátor váhy z testovacího prostředí pryč (skutečná váha má přednost)
   await retireTestScale(data);
+  // vytěžování: model, který OpenAI vyřadil, přepsat na výchozí (jinak by v nastavení zůstal neplatný)
+  for (const c of await data.find("int.connection", { kind: "ocr" }, { take: 200 })) {
+    if (RETIRED_OCR_MODELS.includes(String(c.model ?? ""))) await data.update("int.connection", String(c.id), { model: DEFAULT_OCR_MODEL });
+  }
   // pošta dokladů: Systémová pošta Shanonu (jméno odesílatele = firma, odpovědi na e-mail organizace) — jen firmě
   // bez vlastního napojení pošty; běží-li testovací prostředí, je pozastavená jako ostatní ostrá napojení
   const mails = await data.find("int.connection", { kind: "mail" }, { take: 50 });
