@@ -494,7 +494,10 @@ export function RefCombobox({
         disabled={disabled}
         freeform
         open={open}
-        onOpenChange={(_, d) => {
+        onOpenChange={(ev, d) => {
+          // mřížka: ↑ / ↓ na zavřeném výběru = o řádek výš / níž (nabídku otevře Alt+↓ nebo psaní)
+          const k = ev as unknown as KeyboardEvent;
+          if (compact && d.open && (k.key === "ArrowDown" || k.key === "ArrowUp") && !k.altKey) return;
           setOpen(d.open);
           if (!d.open) setQuery(title);
         }}

@@ -86,6 +86,7 @@ V události v sekci **Výdaje a vyúčtování** nastavíte:
 - **Dělení výdajů**: rovným dílem, nebo podle dnů účasti (příjezd–odjezd účastníka).
 - **Portál pro výdaje**: *Firemní* (běžný Portál organizace) nebo *Vlastní pro akci* (Portál s logem a pozadím akce).
 - **Finanční dimenze**: výchozí dimenze dokladů akce. Doklady z Portálu je dostanou na řádky přijaté faktury.
+- **Sazba za km** a **Cena paliva (Kč/l)**: pro cestovní náhrady za jízdu vlastním autem. Nová akce nabídne naposledy zadané hodnoty.
 
 **Založit účastníkům dodavatele a odběratele** připraví účastníkům karty v adresáři (profil ZAM) a přístup do Portálu.
 Pozvánka pak obsahuje tlačítko **Zadat výdaj**. Odkaz otevře Portál s předvyplněným e-mailem účastníka. Po kliknutí na
@@ -94,6 +95,12 @@ Poslat odkaz přijde e-mail s odkazem a šestimístným kódem; kód stačí ops
 V Portálu účastník vybere akci, zadá částku, za co a **za koho** platil: za všechny účastníky, nebo jen za vybrané.
 Přiloží sken dokladu. Vznikne doklad ke zpracování, který se zalistuje na dodavatele účastníka k proplacení, a výdaj
 v záložce **Výdaje** akce. Výdaje může zapsat i pořadatel ručně (bez plátce = zaplatila organizace).
+
+**Jízda autem (cestovní náhrada).** Když má akce sazbu za km, účastník v Portálu vybere **Jízdu autem** a zadá trasu,
+ujeté km a spotřebu auta z technického průkazu. Náhrada = km × sazba za km + km × spotřeba / 100 × cena paliva.
+Jízda se zapíše jako výdaj druhu *Jízda autem* a dělí se mezi účastníky jako ostatní výdaje. Řidič dostane koncept
+přijaté faktury k proplacení (účet 512, bez DPH), se kterou počítá i zápočet. Pořadatel může jízdu zapsat i sám
+(druh Jízda autem, plátce = řidič). Změna km přepočte částku i koncept faktury; zaúčtovanou jízdu změnit nejde.
 
 **Rozúčtovat** spočte každému účastníkovi **Zaplatil**, **Podíl** a **Rozdíl** (kladný = dostane zpět, záporný = doplatí).
 Výdaj za všechny se dělí mezi účastníky se skutečnou účastí Byl / Byl částečně; dokud účast nikdo nezadal, podle

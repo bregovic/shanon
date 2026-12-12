@@ -5,7 +5,7 @@
  * Pohledávky = vydaná faktura každému účastníkovi na jeho podíl (s dimenzemi akce); co sám zaplatil, je jeho doklad
  * k proplacení (přijatá faktura na jeho dodavatele) — obojí se pak vyrovná.
  */
-import { Edts, defineEnum, refEdt } from "@/core/edt";
+import { Edts, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
@@ -31,6 +31,28 @@ export const EventPortal = defineEnum({
   ],
 });
 
+/** Dělení jednoho výdaje: podle nastavení akce, rovným dílem, podle dnů účasti, jen přítomní v den výdaje. */
+export const ExpenseSplit = defineEnum({
+  id: "GabExpenseSplit",
+  label: "@GAB:ExpenseSplit",
+  values: [
+    { value: "event", label: "@GAB:ExpSplitEvent" },
+    { value: "equal", label: "@GAB:SplitEqual" },
+    { value: "days", label: "@GAB:SplitDays" },
+    { value: "date", label: "@GAB:ExpSplitDate" },
+  ],
+});
+
+/** Druh výdaje akce: výdaj s dokladem, nebo jízda vlastním autem (cestovní náhrada, `travel.ts`). */
+export const ExpenseKind = defineEnum({
+  id: "GabExpenseKind",
+  label: "@GAB:ExpenseKind",
+  values: [
+    { value: "expense", label: "@GAB:ExpKindExpense" },
+    { value: "car", label: "@GAB:ExpKindCar" },
+  ],
+});
+
 export const eventExpense = defineObject({
   id: "gab.eventExpense",
   table: "gab_event_expense",
@@ -44,15 +66,24 @@ export const eventExpense = defineObject({
     payerId: { edt: refEdt("gab.eventAttendee", "@GAB:ExpensePayer"), help: "@GAB:ExpensePayerHelp" },
     date: { edt: Edts.TransDate, mandatory: true },
     description: { edt: Edts.Description, mandatory: true },
-    amount: { edt: Edts.Amount, mandatory: true },
+    kind: { edt: enumEdt(ExpenseKind), mandatory: true, default: "expense" },
+    /** jízda autem: ujeté km a spotřeba auta (l/100 km); částku spočte obsluha ze sazeb akce */
+    km: { edt: Edts.Qty, label: "@GAB:ExpenseKm", visibleWhen: { field: "kind", in: ["car"] } },
+    consumption: { edt: Edts.Qty, label: "@GAB:ExpenseConsumption", help: "@GAB:ExpenseConsumptionHelp", visibleWhen: { field: "kind", in: ["car"] } },
+    /** povinná u výdaje (kontrola v obsluze), u jízdy ji spočte obsluha */
+    amount: { edt: Edts.Amount, help: "@GAB:ExpenseAmountHelp" },
     /** za všechny účastníky (výchozí), jinak jen za vybrané (řádky Za koho) */
     forAll: { edt: Edts.NoYes, label: "@GAB:ExpenseForAll", default: true, help: "@GAB:ExpenseForAllHelp" },
+    /** jídlo podle dnů nebo dne nákupu, jízdenka rovným dílem */
+    splitMode: { edt: enumEdt(ExpenseSplit), mandatory: true, default: "event", help: "@GAB:ExpenseSplitHelp" },
     /** sken z Portálu → doklad ke zpracování (přijatá faktura účastníka) */
     documentId: { edt: refEdt("int.document", "@GAB:ExpenseDocument"), readOnly: true, optionalRef: true, module: "int" },
+    /** jízda autem: koncept přijaté faktury řidiči k proplacení */
+    apInvoiceId: { edt: refEdt("ap.invoice", "@GAB:ExpenseApInvoice"), readOnly: true, optionalRef: true, module: "ap" },
   },
   titleField: "description",
-  list: ["date", "description", "payerId", "amount", "forAll", "documentId"],
-  form: [{ label: "@GAB:Expense", fields: ["eventId", "date", "description", "amount", "payerId", "forAll", "documentId"] }],
+  list: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "splitMode", "documentId", "apInvoiceId"],
+  form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "amount", "payerId", "forAll", "splitMode", "documentId", "apInvoiceId"] }],
   lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"] }],
   defaultSort: { field: "date", dir: "desc" },
 });
@@ -94,6 +125,13 @@ export function attendeeDays(a: RecordData, ev: RecordData): number {
   return to < from ? 1 : daysBetween(from, to);
 }
 
+/** Byl účastník na akci v daný den (příjezd–odjezd, chybějící = začátek / konec akce)? */
+export function presentOn(a: RecordData, ev: RecordData, date: string): boolean {
+  const from = day(a.arriveDate) || day(ev.start);
+  const to = day(a.leaveDate) || day(ev.end) || day(ev.start);
+  return !date || (from <= date && date <= to);
+}
+
 export interface SettleRow {
   attendeeId: string;
   paid: string;
@@ -130,7 +168,13 @@ export async function settleEvent(data: DataApi, eventId: string): Promise<{ row
       unassigned.push(String(e.description ?? e.id));
       continue;
     }
-    const w = who.map((id) => (ev.splitMode === "days" ? attendeeDays(byId.get(id)!, ev) : 1));
+    // dělení výdaje: vlastní, jinak podle akce; „v den výdaje“ = jen ti, kdo byli na akci v datum výdaje
+    const mode = e.splitMode && e.splitMode !== "event" ? String(e.splitMode) : String(ev.splitMode ?? "equal");
+    if (mode === "date") {
+      const here = who.filter((id) => presentOn(byId.get(id)!, ev, day(e.date)));
+      if (here.length) who.splice(0, who.length, ...here);
+    }
+    const w = who.map((id) => (mode === "days" ? attendeeDays(byId.get(id)!, ev) : 1));
     const sum = w.reduce((a, b) => a + b, 0);
     let rest = cents;
     const parts = who.map((id, i) => {
@@ -227,7 +271,9 @@ export async function eventOffsetJournal(
   // pohledávky (vydané faktury na podíl) a výdaje (přijaté faktury z dokladů akce): otevřené položky salda
   const claimIds = att.map((a) => String(a.claimInvoiceId ?? "")).filter(Boolean);
   const docs = await data.find("int.document", { eventId, resultObject: "ap.invoice" }, { take: 5000 });
-  const expIds = docs.map((d) => String(d.resultId ?? "")).filter(Boolean);
+  // + faktury řidičům za jízdy autem (cestovní náhrady)
+  const rides = await data.find("gab.eventExpense", { eventId, kind: "car" }, { take: 5000 });
+  const expIds = [...docs.map((d) => String(d.resultId ?? "")), ...rides.map((r) => String(r.apInvoiceId ?? ""))].filter(Boolean);
   // zbývá uhradit bez znaménka (položka faktury dodavatele může být vedená záporně)
   const rest = (r: RecordData) => {
     const v = toCents(String(r.amountCur ?? r.amount ?? 0)) - toCents(String(r.paidAmount ?? 0));

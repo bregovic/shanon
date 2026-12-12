@@ -38,6 +38,9 @@ export interface PortalEvent {
   start: string;
   me: string;
   attendees: { id: string; name: string }[];
+  /** cestovní náhrady: sazba za km a cena paliva (bez sazby jízdu autem nejde zapsat) */
+  carRate: number | null;
+  fuelPrice: number | null;
 }
 
 /**
@@ -67,6 +70,8 @@ async function vendorEvents(api: DataApi, identity: PortalIdentity, c: PortalCom
       title: String(e.title),
       start: String(e.start),
       me: String(mine.find((a) => String(a.eventId) === String(e.id))!.id),
+      carRate: Number(e.carRate ?? 0) > 0 ? Number(e.carRate) : null,
+      fuelPrice: Number(e.fuelPrice ?? 0) > 0 ? Number(e.fuelPrice) : null,
       attendees: all
         .filter((a) => String(a.eventId) === String(e.id))
         .map((a) => ({ id: String(a.id), name: String(a.name || a.email || "") }))
@@ -323,7 +328,7 @@ export async function portalAppSubmit(
     /** žádost zaměstnance */
     request?: { kind: string; dateFrom: string; dateTo: string; hours: string };
     /** výdaj akce: akce, částka, za všechny / za vybrané účastníky */
-    expense?: { eventId: string; amount: string; forAll: boolean; attendeeIds: string[] };
+    expense?: { eventId: string; amount: string; forAll: boolean; attendeeIds: string[]; kind?: string; km?: string; consumption?: string };
   },
   client: PrismaClient = prisma,
 ): Promise<PortalSubmitResult> {
@@ -340,6 +345,7 @@ export async function portalAppSubmit(
   if (agenda === "absence") return submitAbsence(identity, c, input, t, client);
   const ev = agenda === "eventExpense" ? info.events.find((e) => e.id === input.expense?.eventId) : null;
   const amount = Number(String(input.expense?.amount ?? "").replace(",", ".").replace(/\s/g, ""));
+  if (agenda === "eventExpense" && input.expense?.kind === "car") return submitRide(identity, c, ev, input.expense, input.note, t, client);
   if (agenda === "eventExpense") {
     if (!ev || !Number.isFinite(amount) || amount <= 0 || amount >= 1e9) return { ok: false, error: t("@INT:AppExpenseMissing"), files: [] };
     if (!input.expense!.forAll && !input.expense!.attendeeIds.some((id) => ev.attendees.some((a) => a.id === id))) return { ok: false, error: t("@INT:AppExpenseNobody"), files: [] };
@@ -437,6 +443,39 @@ export async function portalAppSubmit(
     })();
   }
   return res;
+}
+
+/** Jízda autem na akci (cestovní náhrada): výdaj akce druhu car — částku a fakturu řidiči doplní obsluha výdaje. */
+async function submitRide(
+  identity: PortalIdentity,
+  c: PortalCompany,
+  ev: PortalEvent | null | undefined,
+  x: { forAll: boolean; attendeeIds: string[]; km?: string; consumption?: string },
+  note: string,
+  t: (r: string, p?: Record<string, string>) => string,
+  client: PrismaClient,
+): Promise<PortalSubmitResult> {
+  const num = (v: string | undefined) => Number(String(v ?? "").replace(",", ".").replace(/\s/g, ""));
+  const km = num(x.km);
+  const cons = num(x.consumption);
+  const route = note.trim().slice(0, 255);
+  if (!ev || !route || !(km > 0 && km < 100_000)) return { ok: false, error: t("@INT:AppCarMissing"), files: [] };
+  if (!ev.carRate) return { ok: false, error: t("@GAB:TravelNoRate"), files: [] };
+  if (!Number.isFinite(cons) || cons < 0 || cons > 100) return { ok: false, error: t("@INT:AppCarMissing"), files: [] };
+  const ids = x.attendeeIds.filter((id) => ev.attendees.some((a) => a.id === id));
+  if (!x.forAll && !ids.length) return { ok: false, error: t("@INT:AppExpenseNobody"), files: [] };
+  const ctx = await companyCtx(identity, c, client);
+  const rec = await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const r = await api.create("gab.eventExpense", { eventId: ev.id, kind: "car", payerId: ev.me, date: new Date().toISOString().slice(0, 10), description: route, km: String(km), consumption: cons ? String(cons) : null, forAll: x.forAll });
+      if (!x.forAll) for (const id of ids) await api.create("gab.eventExpenseShare", { expenseId: r.id, attendeeId: id });
+      return r;
+    },
+    client,
+  );
+  return { ok: true, files: [{ name: `${route} · ${String(rec.amount)} Kč`, ok: true }] };
 }
 
 /** Výkaz práce dodavatele na kartu majetku: záznam ke schválení, fotky a protokoly jako přílohy. */

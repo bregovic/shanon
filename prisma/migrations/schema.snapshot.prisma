@@ -1452,6 +1452,8 @@ model GabEvent {
   backgroundImage String?   @map("background_image") @db.VarChar(36)
   splitMode       String    @default("equal") @map("split_mode") @db.VarChar(40)
   expensePortal   String    @default("none") @map("expense_portal") @db.VarChar(40)
+  carRate         Decimal?  @map("car_rate") @db.Decimal(18, 2)
+  fuelPrice       Decimal?  @map("fuel_price") @db.Decimal(18, 2)
   dim1            String?   @db.VarChar(20)
   dim2            String?   @db.VarChar(20)
   dim3            String?   @db.VarChar(20)
@@ -1541,9 +1543,14 @@ model GabEventExpense {
   payerId     String?  @map("payer_id") @db.Uuid
   date        DateTime @db.Date
   description String   @db.VarChar(255)
-  amount      Decimal  @db.Decimal(18, 2)
+  kind        String   @default("expense") @db.VarChar(40)
+  km          Decimal? @db.Decimal(18, 4)
+  consumption Decimal? @db.Decimal(18, 4)
+  amount      Decimal? @db.Decimal(18, 2)
   forAll      Boolean  @default(true) @map("for_all")
+  splitMode   String   @default("event") @map("split_mode") @db.VarChar(40)
   documentId  String?  @map("document_id") @db.Uuid
+  apInvoiceId String?  @map("ap_invoice_id") @db.Uuid
   ext         Json     @default("{}")
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @map("created_at")
@@ -1555,12 +1562,14 @@ model GabEventExpense {
   event                        GabEvent               @relation("GabEventExpense_event", fields: [eventId], references: [id], onDelete: Restrict)
   payer                        GabEventAttendee?      @relation("GabEventExpense_payer", fields: [payerId], references: [id], onDelete: Restrict)
   document                     IntDocument?           @relation("GabEventExpense_document", fields: [documentId], references: [id], onDelete: Restrict)
+  apInvoice                    ApInvoice?             @relation("GabEventExpense_apInvoice", fields: [apInvoiceId], references: [id], onDelete: Restrict)
   gabEventExpenseShare_expense GabEventExpenseShare[] @relation("GabEventExpenseShare_expense")
 
   @@index([tenantId, companyId])
   @@index([eventId])
   @@index([payerId])
   @@index([documentId])
+  @@index([apInvoiceId])
   @@map("gab_event_expense")
 }
 
@@ -3950,19 +3959,20 @@ model ApInvoice {
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
   updatedBy        String?   @map("updated_by") @db.Uuid
 
-  company                 SysCompany        @relation("ApInvoice_company", fields: [companyId], references: [id], onDelete: Restrict)
-  postingProfile          ApPostingProfile? @relation("ApInvoice_postingProfile", fields: [postingProfileId], references: [id], onDelete: Restrict)
-  vendor                  ApVendor          @relation("ApInvoice_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
-  currency                SysCurrency?      @relation("ApInvoice_currency", fields: [currencyId], references: [id], onDelete: Restrict)
-  taxGroup                TaxGroup?         @relation("ApInvoice_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
-  voucher                 GlVoucher?        @relation("ApInvoice_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
-  order                   ApOrder?          @relation("ApInvoice_order", fields: [orderId], references: [id], onDelete: Restrict)
-  agreement               ApAgreement?      @relation("ApInvoice_agreement", fields: [agreementId], references: [id], onDelete: Restrict)
-  advance                 ApAdvance?        @relation("ApInvoice_advance", fields: [advanceId], references: [id], onDelete: Restrict)
-  apAgreementLine_invoice ApAgreementLine[] @relation("ApAgreementLine_invoice")
-  apOrder_invoice         ApOrder[]         @relation("ApOrder_invoice")
-  apInvoiceLine_invoice   ApInvoiceLine[]   @relation("ApInvoiceLine_invoice")
-  apTrans_invoice         ApTrans[]         @relation("ApTrans_invoice")
+  company                   SysCompany        @relation("ApInvoice_company", fields: [companyId], references: [id], onDelete: Restrict)
+  postingProfile            ApPostingProfile? @relation("ApInvoice_postingProfile", fields: [postingProfileId], references: [id], onDelete: Restrict)
+  vendor                    ApVendor          @relation("ApInvoice_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  currency                  SysCurrency?      @relation("ApInvoice_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  taxGroup                  TaxGroup?         @relation("ApInvoice_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
+  voucher                   GlVoucher?        @relation("ApInvoice_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
+  order                     ApOrder?          @relation("ApInvoice_order", fields: [orderId], references: [id], onDelete: Restrict)
+  agreement                 ApAgreement?      @relation("ApInvoice_agreement", fields: [agreementId], references: [id], onDelete: Restrict)
+  advance                   ApAdvance?        @relation("ApInvoice_advance", fields: [advanceId], references: [id], onDelete: Restrict)
+  gabEventExpense_apInvoice GabEventExpense[] @relation("GabEventExpense_apInvoice")
+  apAgreementLine_invoice   ApAgreementLine[] @relation("ApAgreementLine_invoice")
+  apOrder_invoice           ApOrder[]         @relation("ApOrder_invoice")
+  apInvoiceLine_invoice     ApInvoiceLine[]   @relation("ApInvoiceLine_invoice")
+  apTrans_invoice           ApTrans[]         @relation("ApTrans_invoice")
 
   @@index([tenantId, companyId])
   @@index([postingProfileId])

@@ -1,0 +1,98 @@
+/**
+ * Cestovní náhrada za jízdu vlastním autem jako výdaj akce (`gab.eventExpense` druhu `car`): účastník (v Portálu) nebo
+ * pořadatel zadá trasu, ujeté km a spotřebu auta; částka = km × sazba za km + km × spotřeba / 100 × cena paliva
+ * (sazbu a cenu paliva nastaví pořadatel na akci). Výdaj se dělí jako ostatní (za všechny / vybrané) a řidiči vznikne
+ * koncept přijaté faktury na jeho dodavatele k proplacení (účet 512, bez DPH) — zápočet akce s ní počítá jako
+ * s doklady z Portálu.
+ */
+import { fromCents, mulCents, toCents } from "@/core/money";
+import { UserError, type DataApi, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
+import { postingAccount } from "@/modules/gl/setup";
+
+/** Náhrada v haléřích: km × sazba + km × spotřeba / 100 × cena paliva (každá část na haléře). */
+export function travelCents(km: unknown, rate: unknown, consumption: unknown, fuelPrice: unknown): bigint {
+  const base = mulCents(km ?? 0, 4, rate ?? 0, 2);
+  const litres = mulCents(km ?? 0, 4, consumption ?? 0, 4); // km × l/100 km v setinách litru = litry × 100
+  const fuel = (mulCents(fromCents(litres), 2, fuelPrice ?? 0, 2) + BigInt(50)) / BigInt(100);
+  return base + fuel;
+}
+
+const num = (v: unknown) => Number(String(v ?? "").replace(",", ".")) || 0;
+
+/** Daňový kód nákupu bez DPH (neplátce P0, plátce kód s nulovou sazbou mimo předmět daně). */
+async function noTaxCode(data: DataApi): Promise<string | null> {
+  try {
+    const codes = (await data.find("tax.taxCode", { direction: "input" }, { take: 200 })).filter((c) => !c.reverseCharge && Math.abs(Number(c.rate ?? 0)) < 0.01);
+    const pick = codes.find((c) => /MIMO/i.test(String(c.code))) ?? codes.find((c) => String(c.code) === "P0") ?? codes[0];
+    return pick ? String(pick.id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Koncept přijaté faktury řidiči (nebo úprava konceptu); bez dodavatele účastníka nic. */
+async function travelInvoice(data: DataApi, d: RecordData, ev: RecordData, text: string, modules?: ReadonlySet<string>): Promise<void> {
+  if (modules && !modules.has("ap")) return;
+  const inv = d.apInvoiceId ? await data.get("ap.invoice", String(d.apInvoiceId)) : null;
+  if (inv) {
+    if (inv.status !== "draft") {
+      if (toCents(inv.amountGross ?? 0) !== toCents(d.amount)) throw new UserError("@GAB:TravelInvoicePosted", { invoice: String(inv.invoiceNum ?? "") });
+      return;
+    }
+    const [line] = await data.find("ap.invoiceLine", { invoiceId: inv.id }, { take: 1 });
+    if (line) await data.update("ap.invoiceLine", String(line.id), { description: text, qty: 1, unitPrice: d.amount });
+    return;
+  }
+  const att = d.payerId ? await data.get("gab.eventAttendee", String(d.payerId)) : null;
+  const [vendor] = att?.subjectId ? await data.find("ap.vendor", { subjectId: att.subjectId }, { take: 1 }) : [];
+  if (!vendor) return;
+  const dims = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dim${n}`, ev[`dim${n}`] ?? null]).filter(([, v]) => v));
+  const created = await data.create("ap.invoice", {
+    vendorId: vendor.id,
+    docType: "invoice",
+    paymentState: "employee",
+    invoiceDate: d.date,
+    taxDate: d.date,
+    description: String(ev.title ?? "").slice(0, 255),
+  });
+  await data.create("ap.invoiceLine", {
+    invoiceId: created.id,
+    description: text,
+    qty: 1,
+    unitPrice: d.amount,
+    expenseAccountId: await postingAccount(data, "512"),
+    taxCodeId: await noTaxCode(data),
+    ...dims,
+  });
+  d.apInvoiceId = created.id;
+}
+
+export const travelHandlers: Record<string, ObjectHandlers> = {
+  "gab.eventExpense": {
+    async beforeSave(ctx, d): Promise<ValidationErrors | void> {
+      if ((d.kind ?? "expense") !== "car") {
+        if (d.amount === null || d.amount === undefined || d.amount === "") return { amount: "@SYS:Required" };
+        return;
+      }
+      const ev = await ctx.data.get("gab.event", String(d.eventId));
+      if (!ev) return { eventId: "@SYS:Required" };
+      if (!(num(d.km) > 0)) return { km: "@SYS:Required" };
+      if (!(num(ev.carRate) > 0)) throw new UserError("@GAB:TravelNoRate");
+      d.amount = fromCents(travelCents(d.km, ev.carRate, d.consumption, ev.fuelPrice));
+      const text = ctx.t("@GAB:TravelLine", { route: String(d.description ?? ""), km: String(num(d.km)) }).slice(0, 255);
+      await travelInvoice(ctx.data, d, ev, text, ctx.modules);
+    },
+    async beforeDelete(ctx, d) {
+      if (!d.apInvoiceId) return;
+      const inv = await ctx.data.get("ap.invoice", String(d.apInvoiceId));
+      if (inv && inv.status !== "draft") return "@GAB:TravelInvoicePosted";
+    },
+    async afterDelete(ctx, d) {
+      if (!d.apInvoiceId) return;
+      const inv = await ctx.data.get("ap.invoice", String(d.apInvoiceId));
+      if (!inv || inv.status !== "draft") return;
+      for (const l of await ctx.data.find("ap.invoiceLine", { invoiceId: inv.id }, { take: 100 })) await ctx.data.remove("ap.invoiceLine", String(l.id));
+      await ctx.data.remove("ap.invoice", String(inv.id));
+    },
+  },
+};

@@ -37,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tenant:
       assetId: str("assetId") || undefined,
       work: { date: str("workDate"), description: str("workDone"), hours: str("hours"), material: str("material"), amount: str("amount") },
       request: { kind: str("requestKind"), dateFrom: str("dateFrom"), dateTo: str("dateTo"), hours: str("hoursPerDay") },
-      expense: str("eventId") ? { eventId: str("eventId"), amount: str("expenseAmount"), forAll: str("forAll") !== "0", attendeeIds: form.getAll("forWhom").map(String) } : undefined,
+      expense: str("eventId") ? { eventId: str("eventId"), amount: str("expenseAmount"), forAll: str("forAll") !== "0", attendeeIds: form.getAll("forWhom").map(String), kind: str("expenseKind") || undefined, km: str("km") || undefined, consumption: str("consumption") || undefined } : undefined,
     });
     return Response.json(res, { status: res.ok ? 200 : 400 });
   } catch (e) {

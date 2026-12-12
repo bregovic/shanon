@@ -118,3 +118,76 @@ describe("výdaje akce – databáze", () => {
     expect((await runAction(T, "gab.event", String(ev.id), "offset", client))?.message).toContain("Není co");
   }, 180_000);
 });
+
+describe("výdaje akce – jízda autem (cestovní náhrada)", () => {
+  it("výpočet: km × sazba + km × spotřeba / 100 × cena paliva", async () => {
+    const { travelCents } = await import("@/modules/gab/travel");
+    // 123 km × 5,90 = 725,70; 123 × 6,5 / 100 = 7,995 l × 36,40 = 291,02 → 1016,72
+    expect(travelCents("123", "5.90", "6.5", "36.40")).toBe(BigInt(101672));
+    expect(travelCents("100", "5.90", null, null)).toBe(BigInt(59000));
+  });
+
+  it("jízda řidiče: částka ze sazeb akce, faktura k proplacení, dělí se mezi všechny", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, listRecords, inTenant, runAction, deleteRecord } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-car-${run}`, name: "C", adminEmail: `car-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "C", name: "Oddíl" } })).ctx;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", end: "2027-05-03T21:59:59Z" }, undefined, client);
+    const att: Record<string, string> = {};
+    for (const [name, email] of [["Anna Malá", "anna@oddil.cz"], ["Bohouš Velký", "bohous@oddil.cz"]])
+      att[name[0]] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name, email, response: "yes" }, undefined, client)).id);
+    const ride = { eventId: ev.id, kind: "car", payerId: att.A, date: "2027-05-01", description: "Praha – Bechyně", km: "100", consumption: "6" };
+    // bez sazby na akci nejde
+    await expect(saveRecord(T, "gab.eventExpense", null, ride, undefined, client)).rejects.toThrow();
+    await saveRecord(T, "gab.event", String(ev.id), { carRate: "5.90", fuelPrice: "36.40" }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "attendeePartners", client);
+    const x = await saveRecord(T, "gab.eventExpense", null, ride, undefined, client);
+    // 100 × 5,90 + 6 l × 36,40 = 590 + 218,40
+    expect(Number(x.amount)).toBe(808.4);
+    expect(x.apInvoiceId).toBeTruthy();
+    const inv = await inTenant(T, (s) => s.sys().api().get("ap.invoice", String(x.apInvoiceId)), client);
+    expect([inv?.status, Number(inv?.amountGross), inv?.paymentState]).toEqual(["draft", 808.4, "employee"]);
+    // změna km přepočte částku i řádek konceptu
+    const y = await saveRecord(T, "gab.eventExpense", String(x.id), { km: "50" }, undefined, client);
+    expect(Number(y.amount)).toBe(404.2);
+    expect(Number((await inTenant(T, (s) => s.sys().api().get("ap.invoice", String(x.apInvoiceId)), client))?.amountGross)).toBe(404.2);
+    // rozúčtování: dělí se mezi oba
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+    const rows = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    expect(rows.reduce((s, a) => s + Number(a.expShare), 0)).toBeCloseTo(404.2, 2);
+    expect(rows.every((a) => Math.abs(Number(a.expShare) - 202.1) < 0.2)).toBe(true);
+    // smazání jízdy smaže i koncept faktury
+    await deleteRecord(T, "gab.eventExpense", String(x.id), client);
+    expect(await inTenant(T, (s) => s.sys().api().get("ap.invoice", String(x.apInvoiceId)), client)).toBeNull();
+  });
+});
+
+describe("výdaje akce – dělení u výdaje a účast", () => {
+  it("hromadně Byl doplní příjezd a odjezd; nákup na den dělí přítomní, jízdenka rovným dílem", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, listRecords, runAction } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-spl-${run}`, name: "S", adminEmail: `spl-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "S", name: "Oddíl" } })).ctx;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-04-30T22:00:00Z", end: "2027-05-03T21:59:59Z" }, undefined, client);
+    const att: Record<string, string> = {};
+    for (const [name, email] of [["Anna", "a@o.cz"], ["Bohouš", "b@o.cz"], ["Cyril", "c@o.cz"]])
+      att[name[0]] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name, email }, undefined, client)).id);
+    for (const id of Object.values(att)) await runAction(T, "gab.eventAttendee", id, "markAttended", client);
+    const list = async () => Object.fromEntries((await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows.map((a) => [String(a.name)[0], a]));
+    const a1 = await list();
+    // pražské datum začátku a konce akce
+    expect([a1.A.attended, String(a1.A.arriveDate).slice(0, 10), String(a1.A.leaveDate).slice(0, 10)]).toEqual(["yes", "2027-05-01", "2027-05-03"]);
+    // Cyril přijel až poslední den
+    await saveRecord(T, "gab.eventAttendee", att.C, { arriveDate: "2027-05-03" }, undefined, client);
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, payerId: att.A, date: "2027-05-01", description: "Nákup na sobotu", amount: "300", splitMode: "date" }, undefined, client);
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, payerId: att.B, date: "2027-05-01", description: "Vlak", amount: "600", splitMode: "equal" }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+    const a2 = await list();
+    // nákup 300 jen Anna a Bohouš (150 + 150), vlak 600 třem (200)
+    expect([Number(a2.A.expShare), Number(a2.B.expShare), Number(a2.C.expShare)]).toEqual([350, 350, 200]);
+  });
+});

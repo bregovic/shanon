@@ -129,6 +129,9 @@ export const event = defineObject({
     // výdaje a vyúčtování akce: dělení výdajů, Portál pro účastníky, výchozí dimenze dokladů akce
     splitMode: { edt: enumEdt(EventSplit), mandatory: true, default: "equal", help: "@GAB:EventSplitHelp" },
     expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
+    /** cestovní náhrady (jízda vlastním autem): základní náhrada za km a cena paliva; nabízí se poslední zadané */
+    carRate: { edt: Edts.Price, label: "@GAB:EventCarRate", help: "@GAB:EventCarRateHelp", rememberLast: true },
+    fuelPrice: { edt: Edts.Price, label: "@GAB:EventFuelPrice", help: "@GAB:EventFuelPriceHelp", rememberLast: true },
     ...Object.fromEntries(Object.entries(dimFields()).map(([k, f]) => [k, { ...f, module: "gl" }])),
     /** poslední navržený zápočet (deník) výdajů a pohledávek účastníků */
     offsetJournalId: { edt: refEdt("gl.journal", "@GAB:OffsetJournal"), readOnly: true, optionalRef: true, module: "gl" },
@@ -140,14 +143,14 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
-    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
+    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "carRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
   lines: [
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
     { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
-    { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "description", "payerId", "amount", "forAll", "documentId"] },
+    { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "splitMode", "documentId", "apInvoiceId"] },
     { object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] },
   ],
   actions: [

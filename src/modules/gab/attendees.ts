@@ -8,6 +8,7 @@ import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import type { DataApi, ObjectHandlers, RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { createPartner } from "./registry-lookup";
+import { pragueDay } from "@/lib/prague";
 
 export const EventResponse = defineEnum({
   id: "GabEventResponse",
@@ -81,7 +82,12 @@ export const eventAttendee = defineObject({
   ],
   indexes: [["eventId", "email"], ["token"]],
   // vybraným poslat pozvánku znovu (aktualizaci) při dalším Poslat pozvánky
-  actions: [{ id: "resend", label: "@GAB:AttResend", icon: "send", bulk: true }],
+  actions: [
+    { id: "resend", label: "@GAB:AttResend", icon: "send", bulk: true },
+    // vyúčtování: skutečnou účast vybraným najednou (příjezd a odjezd se doplní z akce)
+    { id: "markAttended", label: "@GAB:AttMarkYes", icon: "check", bulk: true },
+    { id: "markAbsent", label: "@GAB:AttMarkNo", bulk: true },
+  ],
   defaultSort: { field: "name", dir: "asc" },
 });
 
@@ -201,12 +207,26 @@ export const attendeeHandlers: Record<string, ObjectHandlers> = {
       }
       if (!d.name) d.name = d.email ?? null;
       if (!d.token) d.token = newRsvpToken();
+      // účast Byl / Byl částečně: prázdný příjezd a odjezd = začátek a konec akce (částečnou pak stačí upravit)
+      if ((d.attended === "yes" || d.attended === "partial") && (!d.arriveDate || !d.leaveDate) && d.eventId) {
+        const ev = await ctx.data.get("gab.event", String(d.eventId));
+        if (ev?.start) {
+          if (!d.arriveDate) d.arriveDate = pragueDay(new Date(String(ev.start)));
+          if (!d.leaveDate) d.leaveDate = pragueDay(new Date(String(ev.end || ev.start)));
+        }
+      }
       if (d.arriveDate && d.leaveDate && String(d.leaveDate).slice(0, 10) < String(d.arriveDate).slice(0, 10)) return { leaveDate: "@GAB:AttLeaveBeforeArrive" };
     },
     actions: {
       /** Poslat znovu: při dalším Poslat pozvánky dostane aktualizaci. */
       async resend(ctx, a) {
         if (a.inviteStatus === "sent") await ctx.data.update("gab.eventAttendee", String(a.id), { inviteStatus: "changed" });
+      },
+      async markAttended(ctx, a) {
+        if (a.attended !== "yes") await ctx.data.update("gab.eventAttendee", String(a.id), { attended: "yes" });
+      },
+      async markAbsent(ctx, a) {
+        if (a.attended !== "no") await ctx.data.update("gab.eventAttendee", String(a.id), { attended: "no" });
       },
     },
   },

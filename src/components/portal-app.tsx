@@ -469,7 +469,7 @@ export function PortalApp(p: {
   const [agenda, setAgenda] = useState<string | null>(p.eventId && p.events.some((e) => e.id === p.eventId) ? "eventExpense" : null);
   // výdaj akce: akce, částka, za všechny / jen za vybrané účastníky (jako Settle Up)
   const [events, setEvents] = useState(p.events);
-  const [exp, setExp] = useState({ eventId: p.eventId && p.events.some((e) => e.id === p.eventId) ? p.eventId : (p.events[0]?.id ?? ""), amount: "", forAll: true, who: [] as string[] });
+  const [exp, setExp] = useState({ eventId: p.eventId && p.events.some((e) => e.id === p.eventId) ? p.eventId : (p.events[0]?.id ?? ""), amount: "", forAll: true, who: [] as string[], car: false, km: "", consumption: "" });
   const [files, setFiles] = useState<Picked[]>([]);
   const [editing, setEditing] = useState<Picked | null>(null);
   const [note, setNote] = useState("");
@@ -523,7 +523,11 @@ export function PortalApp(p: {
   const isEmpDoc = agenda === "receipt";
   const isExp = agenda === "eventExpense";
   const expEvent = events.find((e) => e.id === exp.eventId) ?? null;
-  const noFiles = isWork || isRequest || isAtt || isAbsence;
+  const isCar = isExp && exp.car && !!expEvent?.carRate;
+  const noFiles = isWork || isRequest || isAtt || isAbsence || isCar;
+  const dec = (v: string) => Number(v.replace(",", ".").replace(/\s/g, ""));
+  // orientační náhrada za jízdu (částku počítá server): km × sazba + km × spotřeba / 100 × cena paliva
+  const carAmount = isCar && dec(exp.km) > 0 ? Math.round(100 * (dec(exp.km) * expEvent!.carRate! + ((dec(exp.km) * (dec(exp.consumption) || 0)) / 100) * (expEvent!.fuelPrice ?? 0))) / 100 : null;
   const refreshWork = async () => {
     const r2 = await portalAgendasAction(p.tenant, companyId);
     if (r2.ok) {
@@ -536,7 +540,8 @@ export function PortalApp(p: {
     if (isAtt && (!att.date || (hourly && (!att.start || !att.end)))) return setMsg({ intent: "error", text: L.AppAttMissing });
     if ((isRequest || isAbsence) && !req.dateFrom) return setMsg({ intent: "error", text: L.AppRequestMissing });
     if (isWork && (!assetId || !work.workDone.trim())) return setMsg({ intent: "error", text: L.AppWorkMissing });
-    if (isExp && (!expEvent || !(Number(exp.amount.replace(",", ".").replace(/\s/g, "")) > 0))) return setMsg({ intent: "error", text: L.AppExpenseMissing });
+    if (isCar && (!note.trim() || !(dec(exp.km) > 0))) return setMsg({ intent: "error", text: L.AppCarMissing });
+    if (isExp && !isCar && (!expEvent || !(dec(exp.amount) > 0))) return setMsg({ intent: "error", text: L.AppExpenseMissing });
     if (isExp && !exp.forAll && !exp.who.length) return setMsg({ intent: "error", text: L.AppExpenseNobody });
     setBusy(true);
     setMsg(null);
@@ -554,6 +559,11 @@ export function PortalApp(p: {
     if (isExp) {
       fd.set("eventId", exp.eventId);
       fd.set("expenseAmount", exp.amount);
+      if (isCar) {
+        fd.set("expenseKind", "car");
+        fd.set("km", exp.km);
+        fd.set("consumption", exp.consumption);
+      }
       fd.set("forAll", exp.forAll ? "1" : "0");
       if (!exp.forAll) for (const id of exp.who) fd.append("forWhom", id);
     }
@@ -575,12 +585,12 @@ export function PortalApp(p: {
       if (!j.ok) setMsg({ intent: "error", text: j.error ?? L.AppError });
       else {
         const nums = [...new Set(j.files.filter((f) => f.ok).map((f) => f.docNum ?? f.name))].join(", ");
-        setSent(isExp ? `${L.AppExpenseSent} ${nums}` : isAtt ? `${L.AppAttSent} ${nums}` : isAbsence ? nums : isRequest ? `${L.AppRequestSent} ${nums}` : isWork ? `${L.AppWorkSent} ${nums}` : `${L.AppSent} ${nums ? `${L.AppSentDoc} ${nums}` : ""}`);
+        setSent(isCar ? `${L.AppCarSent} ${nums}` : isExp ? `${L.AppExpenseSent} ${nums}` : isAtt ? `${L.AppAttSent} ${nums}` : isAbsence ? nums : isRequest ? `${L.AppRequestSent} ${nums}` : isWork ? `${L.AppWorkSent} ${nums}` : `${L.AppSent} ${nums ? `${L.AppSentDoc} ${nums}` : ""}`);
         files.forEach((f) => f.url && URL.revokeObjectURL(f.url));
         setFiles([]);
         setNote("");
         if (isWork) setWork((w) => ({ ...w, workDone: "", hours: "", material: "", amount: "" }));
-        if (isExp) setExp((x) => ({ ...x, amount: "", forAll: true, who: [] }));
+        if (isExp) setExp((x) => ({ ...x, amount: "", forAll: true, who: [], km: "" }));
         if (isRequest || isAbsence) setReq((r) => ({ ...r, dateFrom: "", dateTo: "", hoursPerDay: "" }));
         if (isAtt) setAtt((a) => ({ ...a, what: "", start: "", end: "", date: today() }));
         if (isAtt || isAbsence || isRequest) await refreshWork();
@@ -976,9 +986,36 @@ export function PortalApp(p: {
                   ))}
                 </Dropdown>
               </Field>
-              <Field label={L.AppExpenseAmount} required>
-                <Input inputMode="decimal" value={exp.amount} onChange={(_, d) => setExp((x) => ({ ...x, amount: d.value }))} className={s.big} />
-              </Field>
+              {!!expEvent?.carRate && (
+                <Field label={L.AppExpenseKind}>
+                  <RadioGroup layout="horizontal" value={exp.car ? "car" : "receipt"} onChange={(_, d) => setExp((x) => ({ ...x, car: d.value === "car" }))}>
+                    <Radio value="receipt" label={L.AppExpenseReceipt} />
+                    <Radio value="car" label={L.AppExpenseCar} />
+                  </RadioGroup>
+                </Field>
+              )}
+              {isCar ? (
+                <>
+                  <Field label={L.AppCarRoute} required>
+                    <Input value={note} maxLength={200} onChange={(_, d) => setNote(d.value)} className={s.big} />
+                  </Field>
+                  <div className={s.row}>
+                    <Field label={L.AppCarKm} required className={s.grow}>
+                      <Input inputMode="decimal" value={exp.km} onChange={(_, d) => setExp((x) => ({ ...x, km: d.value }))} />
+                    </Field>
+                    <Field label={L.AppCarConsumption} hint={L.AppCarConsumptionHint} className={s.grow}>
+                      <Input inputMode="decimal" value={exp.consumption} onChange={(_, d) => setExp((x) => ({ ...x, consumption: d.value }))} />
+                    </Field>
+                  </div>
+                  <Field label={L.AppCarAmount} hint={L.AppCarRates.replace("{rate}", String(expEvent!.carRate)).replace("{fuel}", String(expEvent!.fuelPrice ?? 0))}>
+                    <Input readOnly value={carAmount !== null ? `${carAmount.toLocaleString("cs-CZ", { minimumFractionDigits: 2 })} Kč` : ""} className={s.big} />
+                  </Field>
+                </>
+              ) : (
+                <Field label={L.AppExpenseAmount} required>
+                  <Input inputMode="decimal" value={exp.amount} onChange={(_, d) => setExp((x) => ({ ...x, amount: d.value }))} className={s.big} />
+                </Field>
+              )}
               <Field label={L.AppExpenseFor}>
                 <RadioGroup value={exp.forAll ? "all" : "some"} onChange={(_, d) => setExp((x) => ({ ...x, forAll: d.value === "all" }))}>
                   <Radio value="all" label={L.AppExpenseForAll} />
@@ -1031,7 +1068,7 @@ export function PortalApp(p: {
               </Field>
             </>
           )}
-          {!isAtt && !isAbsence && filesBlock}
+          {!isAtt && !isAbsence && !isCar && filesBlock}
           {isEmpDoc && (
             <Field label={L.AppPayment}>
               <Dropdown
@@ -1055,7 +1092,7 @@ export function PortalApp(p: {
               <Input value={note} maxLength={255} onChange={(_, d) => setNote(d.value)} className={s.big} />
             </Field>
           )}
-          {!isAtt && !isAbsence && !isRequest && (
+          {!isAtt && !isAbsence && !isRequest && !isCar && (
             <Field label={isExp ? L.AppExpenseWhat : L.AppNote}>
               <Input value={note} maxLength={255} onChange={(_, d) => setNote(d.value)} />
             </Field>
