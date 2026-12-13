@@ -23,14 +23,16 @@ function spec(objectId: string, lineObject: string) {
   return { line, pick: line.pick, target, td: registry.objects.get(target)! };
 }
 
-export async function pickOptions(ctx: Ctx, objectId: string, id: string, lineObject: string): Promise<PickOption[]> {
+/** `id` prázdné = nový záznam: nabídka podle hodnot formuláře `values` (pole omezení), nic zaškrtnuté. */
+export async function pickOptions(ctx: Ctx, objectId: string, id: string, lineObject: string, values?: RecordData): Promise<PickOption[]> {
   const { line, pick, target, td } = spec(objectId, lineObject);
   return inTenant(ctx, async (s) => {
-    const head = await s.get(objectId, id);
+    const head = id ? await s.get(objectId, id) : (values ?? null);
     if (!head) throw new UserError("@SYS:NotFound");
+    if (!id && Object.values(pick.scope ?? {}).some((hf) => !head[hf])) return [];
     const where: RecordData = Object.fromEntries(Object.entries(pick.scope ?? {}).map(([tf, hf]) => [tf, head[hf] ?? null]));
     const all = await s.find(target, where, 2000, td.defaultSort ? { [td.defaultSort.field]: td.defaultSort.dir } : undefined);
-    const have = new Set((await s.find(lineObject, { [line.field]: id }, 5000)).map((r) => String(r[pick.field] ?? "")));
+    const have = new Set(id ? (await s.find(lineObject, { [line.field]: id }, 5000)).map((r) => String(r[pick.field] ?? "")) : []);
     const keep = pick.only ? new Set(pick.only(all).map((o) => String(o.id))) : null;
     const opts = keep ? all.filter((o) => keep.has(String(o.id)) || have.has(String(o.id))) : all;
     return opts.map((o) => ({ id: String(o.id), title: String(o[td.titleField] ?? o.id), checked: have.has(String(o.id)) }));

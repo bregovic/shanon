@@ -255,7 +255,8 @@ export interface ObjectDef {
      * omezení nabídky { pole cíle: pole hlavičky } (účastníci téže akce). Uložení založí / smaže řádky (`src/server/line-pick.ts`).
      */
     /** `only` = zúžení nabídky (byznys pravidlo: jen účastníci akce); už vybrané zůstanou vždy */
-    pick?: { field: string; scope?: Record<string, string>; only?: (options: Record<string, unknown>[]) => Record<string, unknown>[] };
+    /** `visibleWhen` = v šuplíku záznamu se zaškrtávací seznam ukáže jen při této hodnotě pole (výdaj: Za všechny vypnuté) */
+    pick?: { field: string; scope?: Record<string, string>; only?: (options: Record<string, unknown>[]) => Record<string, unknown>[]; visibleWhen?: { field: string; in: unknown[] } };
     /** nový řádek v mřížce převezme tato pole z předchozího řádku (jako v AX) */
     carry?: string[];
     /** vyrovnanost skupin řádků (doklad deníku): rozdíl MD − D po skupinách, dorovnání nového řádku */

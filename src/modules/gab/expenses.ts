@@ -31,12 +31,11 @@ export const EventPortal = defineEnum({
   ],
 });
 
-/** Dělení jednoho výdaje: podle nastavení akce, rovným dílem, podle dnů účasti, jen přítomní v den výdaje. */
+/** Dělení jednoho výdaje: rovným dílem, podle dnů účasti, jen přítomní v den výdaje; nový výdaj převezme dělení akce. */
 export const ExpenseSplit = defineEnum({
   id: "GabExpenseSplit",
   label: "@GAB:ExpenseSplit",
   values: [
-    { value: "event", label: "@GAB:ExpSplitEvent" },
     { value: "equal", label: "@GAB:SplitEqual" },
     { value: "days", label: "@GAB:SplitDays" },
     { value: "date", label: "@GAB:ExpSplitDate" },
@@ -98,7 +97,7 @@ export const eventExpense = defineObject({
     /** jízdenky, vstupné: dělí se rovným dílem bez koeficientů účastníků (jídlo, pití, palivo podle koeficientů) */
     equalShare: { edt: Edts.NoYes, label: "@GAB:ExpenseEqualShare", help: "@GAB:ExpenseEqualShareHelp" },
     /** jídlo podle dnů nebo dne nákupu, jízdenka rovným dílem */
-    splitMode: { edt: enumEdt(ExpenseSplit), mandatory: true, default: "event", help: "@GAB:ExpenseSplitHelp" },
+    splitMode: { edt: enumEdt(ExpenseSplit), help: "@GAB:ExpenseSplitHelp" },
     /** sken z Portálu → doklad ke zpracování (přijatá faktura účastníka) */
     documentId: { edt: refEdt("int.document", "@GAB:ExpenseDocument"), readOnly: true, optionalRef: true, module: "int" },
     /** jízda autem: koncept přijaté faktury řidiči k proplacení */
@@ -107,7 +106,7 @@ export const eventExpense = defineObject({
   titleField: "description",
   list: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "splitMode", "documentId", "apInvoiceId"],
   form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "equalShare", "documentId", "apInvoiceId"] }],
-  lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" }, only: (o) => participants(o) } }],
+  lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" }, only: (o) => participants(o), visibleWhen: { field: "forAll", in: [false] } } }],
   defaultSort: { field: "date", dir: "desc" },
 });
 

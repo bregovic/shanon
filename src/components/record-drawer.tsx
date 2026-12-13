@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUnsavedGuard, type UnsavedLabels } from "./unsaved-guard";
 import {
   Button,
+  Checkbox,
   Drawer,
   DrawerBody,
   DrawerFooter,
@@ -17,9 +18,12 @@ import {
   MessageBar,
   MessageBarBody,
   Spinner,
+  Text,
 } from "@fluentui/react-components";
 import { Dismiss24Regular } from "@fluentui/react-icons";
-import { duplicateRecordAction, getRecordAction, saveRecordAction } from "@/app/actions";
+import { duplicateRecordAction, getRecordAction, linePickAction, linePickSaveAction, saveRecordAction } from "@/app/actions";
+import type { PickOption } from "@/server/line-pick";
+import type { LinePickSpec } from "./line-pick";
 import { triggersPreview, usePreview } from "./use-preview";
 import { RecordForm, type FormGroup, type ImageLabels, type Values } from "./record-form";
 import { useShortcuts } from "./shortcuts";
@@ -62,6 +66,8 @@ type DrawerProps = {
   labels: DrawerLabels;
   onClose: () => void;
   onSaved: (record: Values) => void;
+  /** zaškrtávací seznam řádků záznamu (`lines[].pick`: výdaj → Za koho) přímo ve formuláři, i u nového záznamu */
+  pick?: { lineObject: string; spec: LinePickSpec; visibleWhen?: { field: string; in: unknown[] } };
 };
 
 export function RecordDrawer(p: DrawerProps) {
@@ -85,7 +91,7 @@ export function RecordDrawer(p: DrawerProps) {
   );
 }
 
-function Editor({ objectId, id: openedId, title, groups, defaults, defaultTitles, readOnly, fixed, labels, onClose, onSaved, dirtyRef, saveRef }: DrawerProps & { dirtyRef: { current: boolean }; saveRef: { current: () => Promise<boolean> } }) {
+function Editor({ objectId, id: openedId, title, groups, defaults, defaultTitles, readOnly, fixed, labels, onClose, onSaved, dirtyRef, saveRef, pick }: DrawerProps & { dirtyRef: { current: boolean }; saveRef: { current: () => Promise<boolean> } }) {
   // Duplikovat přepne formulář na nový záznam s předvyplněnými hodnotami
   const [id, setId] = useState(openedId);
   const [state, setState] = useState<EditorState>({ values: defaults, titles: defaultTitles ?? {}, errors: {} });
@@ -124,6 +130,20 @@ function Editor({ objectId, id: openedId, title, groups, defaults, defaultTitles
     };
   }, [id, objectId]);
 
+  // výběr řádků (Za koho): načte se při otevření (nový záznam podle pevných hodnot – rodič), uloží se po uložení záznamu
+  const [opts, setOpts] = useState<PickOption[] | null>(null);
+  const pickTouched = useRef(false);
+  const pickShown = !!pick && (!pick.visibleWhen || pick.visibleWhen.in.includes(state.values[pick.visibleWhen.field] ?? null));
+  useEffect(() => {
+    if (!pick) return;
+    let alive = true;
+    linePickAction(objectId, id ?? "", pick.lineObject, { ...defaults, ...(fixed ?? {}) }).then((r) => alive && r.ok && setOpts(r.data));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- jednou za otevřený záznam
+  }, [id]);
+
   const save = async (): Promise<boolean> => {
     setSaving(true);
     const editable = groups.flatMap((g) => g.fields).filter((f) => !f.readOnly);
@@ -138,6 +158,14 @@ function Editor({ objectId, id: openedId, title, groups, defaults, defaultTitles
       const hidden = Object.entries(res.errors ?? {}).filter(([k, v]) => v && !shown.has(k)).map(([, v]) => v);
       setState((s) => ({ ...s, errors: res.errors ?? {}, message: [res.message, ...hidden].join(" ") }));
       return false;
+    }
+    if (pick && opts && pickTouched.current && pickShown) {
+      const r = await linePickSaveAction(objectId, String(res.data.id), pick.lineObject, opts.filter((o) => o.checked).map((o) => o.id));
+      if (!r.ok) {
+        setId(String(res.data.id));
+        setState((s) => ({ ...s, message: r.message, version: res.data.version as number }));
+        return false;
+      }
     }
     dirtyRef.current = false;
     const warns = (res.data as { _warnings?: string[] })._warnings;
@@ -202,6 +230,50 @@ function Editor({ objectId, id: openedId, title, groups, defaults, defaultTitles
               if (triggersPreview(allFields.find((f) => f.name === name)?.kind)) pv.run({ ...state.values, [name]: value, ...also }, applyPreview);
             }}
           />
+        )}
+        {!loading && pick && pickShown && (
+          <div style={{ marginTop: 16, display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Text weight="semibold" style={{ flex: 1 }}>
+                {pick.spec.title}
+              </Text>
+              {!readOnly &&
+                ([
+                  [pick.spec.all, true],
+                  [pick.spec.none, false],
+                ] as const).map(([l, v]) => (
+                  <Button
+                    key={l}
+                    size="small"
+                    appearance="subtle"
+                    onClick={() => {
+                      pickTouched.current = true;
+                      dirtyRef.current = true;
+                      setOpts((o) => o && o.map((x) => ({ ...x, checked: v })));
+                    }}
+                  >
+                    {l}
+                  </Button>
+                ))}
+            </div>
+            {!opts ? (
+              <Spinner size="tiny" />
+            ) : (
+              opts.map((o) => (
+                <Checkbox
+                  key={o.id}
+                  label={o.title}
+                  checked={o.checked}
+                  disabled={!!readOnly}
+                  onChange={(_, d) => {
+                    pickTouched.current = true;
+                    dirtyRef.current = true;
+                    setOpts((x) => x && x.map((y) => (y.id === o.id ? { ...y, checked: !!d.checked } : y)));
+                  }}
+                />
+              ))
+            )}
+          </div>
         )}
       </DrawerBody>
       <DrawerFooter>

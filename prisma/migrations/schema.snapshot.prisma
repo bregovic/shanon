@@ -1557,7 +1557,7 @@ model GabEventExpense {
   amountCur   Decimal? @map("amount_cur") @db.Decimal(18, 2)
   forAll      Boolean  @default(true) @map("for_all")
   equalShare  Boolean  @default(false) @map("equal_share")
-  splitMode   String   @default("event") @map("split_mode") @db.VarChar(40)
+  splitMode   String?  @map("split_mode") @db.VarChar(40)
   documentId  String?  @map("document_id") @db.Uuid
   apInvoiceId String?  @map("ap_invoice_id") @db.Uuid
   ext         Json     @default("{}")

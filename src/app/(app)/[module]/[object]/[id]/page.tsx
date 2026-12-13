@@ -161,7 +161,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
               rowPick: (() => {
                 const pl = ld.lines?.find((x) => x.pick);
                 return pl && !locked && can(s.ctx.perms, pl.object, "write")
-                  ? { lineObject: pl.object, spec: { parentObject: ld.id, label: `${t(pl.label)}…`, title: t(pl.label), all: t("@SYS:PickAll"), none: t("@SYS:PickClear"), save: t("@SYS:Save"), cancel: t("@SYS:Cancel") } }
+                  ? { lineObject: pl.object, visibleWhen: pl.pick!.visibleWhen, spec: { parentObject: ld.id, label: `${t(pl.label)}…`, title: t(pl.label), all: t("@SYS:PickAll"), none: t("@SYS:PickClear"), save: t("@SYS:Save"), cancel: t("@SYS:Cancel") } }
                   : undefined;
               })(),
               settle: l.settle ? { menu: t("@GL:SettleFunctions"), settle: t("@GL:SettleOpen"), clear: t("@GL:SettleClear") } : undefined,

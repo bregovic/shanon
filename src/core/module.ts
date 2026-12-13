@@ -154,6 +154,11 @@ export interface DataApi {
   display?(objectId: string, ids: string[], fields: string[]): Promise<Map<string, Record<string, string>>>;
   /** překlad labelu do jazyka operace (texty, které logika ukládá) */
   t?(ref: string, params?: Record<string, string>): string;
+  /**
+   * práce na konci operace (před potvrzením transakce), jednou za klíč — přepočet po hromadné změně (rozúčtování akce
+   * po změně výdajů, účastníků, koeficientů); během běhu práce se stejný klíč znovu neplánuje
+   */
+  defer?(key: string, fn: () => Promise<void>): void;
 }
 
 /** Soubor přílohy záznamu (DataApi.files). */

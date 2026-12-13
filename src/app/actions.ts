@@ -2152,10 +2152,11 @@ export async function shareMailSendAction(objectId: string, id: string, field: s
 }
 
 /** Výběr řádků zaškrtávacím seznamem (`lines[].pick`): nabídka se zaškrtnutím stávajících řádků. */
-export async function linePickAction(objectId: string, id: string, lineObject: string): Promise<ActionResult<PickOption[]>> {
+export async function linePickAction(objectId: string, id: string, lineObject: string, values?: Record<string, unknown>): Promise<ActionResult<PickOption[]>> {
   const s = await requireSession();
   try {
-    return { ok: true, data: await pickOptions(s.ctx, objectId, id, lineObject) };
+    const head = values && typeof values === "object" ? Object.fromEntries(Object.entries(values).filter(([, v]) => typeof v === "string" || typeof v === "number" || typeof v === "boolean" || v === null)) : undefined;
+    return { ok: true, data: await pickOptions(s.ctx, objectId, String(id ?? ""), lineObject, head) };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

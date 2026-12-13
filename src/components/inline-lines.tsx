@@ -283,7 +283,8 @@ export function InlineLines({
           key: f.gridColumn ?? f.name,
           label: f.label,
           fields: [f],
-          width: columnWidth(f),
+          // aspoň na nadpis (krátké číslo s dlouhým nadpisem: Koeficient nákladů) + ikona menu sloupce, nejvýš 200 px
+          width: Math.max(columnWidth(f), Math.min(200, Math.round(f.label.length * 7.2) + 44)),
         });
     }
     // nejdelší textový sloupec (popis, text) je nejširší, ale jen na pohodlně čitelnou šířku —

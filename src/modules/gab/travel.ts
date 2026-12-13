@@ -72,6 +72,14 @@ async function travelInvoice(data: DataApi, d: RecordData, ev: RecordData, text:
 export const travelHandlers: Record<string, ObjectHandlers> = {
   // změna výpočtu jízdného / sazeb akce: přepočítat jízdy, jejichž faktura řidiči ještě není zaúčtovaná
   "gab.event": {
+    // změna dělení akce: výdaje, které měly dělení akce, ho převezmou (jiné ponechané ručně zůstanou)
+    async beforeSave(ctx, d, isNew) {
+      if (isNew || !d.splitMode) return;
+      const before = await ctx.data.get("gab.event", String(d.id));
+      if (!before?.splitMode || before.splitMode === d.splitMode) return;
+      for (const x of await ctx.data.find("gab.eventExpense", { eventId: d.id, splitMode: { in: [before.splitMode, "event"] } }, { take: 5000 }))
+        await ctx.data.update("gab.eventExpense", String(x.id), { splitMode: d.splitMode });
+    },
     async afterSave(ctx, ev, isNew) {
       if (isNew) return;
       const rate = kmRate(ev);
@@ -95,6 +103,8 @@ export const travelHandlers: Record<string, ObjectHandlers> = {
   },
   "gab.eventExpense": {
     async beforeSave(ctx, d): Promise<ValidationErrors | void> {
+      // dělení: prázdné = výchozí z akce (rovným dílem / podle dnů)
+      if (!d.splitMode && d.eventId) d.splitMode = (await ctx.data.get("gab.event", String(d.eventId)))?.splitMode ?? "equal";
       if ((d.kind ?? "expense") !== "car") {
         // cizí měna: částka v měně → účetní měna kurzem ke dni výdaje (bez Hlavní knihy jen účetní měna)
         if (d.currencyId && d.amountCur !== null && d.amountCur !== undefined && d.amountCur !== "" && (!ctx.modules || ctx.modules.has("gl"))) {

@@ -292,5 +292,15 @@ describe("výdaje akce – koeficient nákladů", () => {
     const share = Object.fromEntries(rows.map((r) => [String(r.name), Number(r.expShare)]));
     // jídlo 275 : 1 + 1 + 0,75 → 100 / 100 / 75; vlak 300 → 100 každý
     expect(share).toEqual({ Anna: 200, Bohouš: 200, Martin: 175 });
+    // změna koeficientu rozúčtuje sama (bez Rozúčtovat): jídlo 275 / 3 → 92 + 92 + 91, vlak 100 každý
+    await saveRecord(T, "gab.eventAttendee", id.Martin, { costWeight: "1" }, undefined, client);
+    const again = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    expect(again.reduce((s, r) => s + Number(r.expShare), 0)).toBe(575);
+    expect(Number(again.find((r) => r.name === "Martin")?.expShare)).toBeGreaterThan(190);
+    // nový výdaj taky
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-02", description: "Pití", amount: "30", payerId: id.Bohouš }, undefined, client);
+    const third = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    expect(third.reduce((s, r) => s + Number(r.expShare), 0)).toBe(605);
+    expect(Number(third.find((r) => r.name === "Bohouš")?.expPaid)).toBe(30);
   });
 });

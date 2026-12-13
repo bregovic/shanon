@@ -404,6 +404,11 @@ export class Session {
       remove: (o, id) => s.remove(o, id),
       nextNumber: (seq, date) => s.nextNumber(seq, date),
       claimGlobalKey: (ns, key, ownerId) => s.claimGlobalKey(ns, key, ownerId),
+      defer: (key, fn) => {
+        const d = deferred.get(this.tx) ?? { todo: new Map(), running: new Set() };
+        deferred.set(this.tx, d);
+        if (!d.running.has(key) && !d.todo.has(key)) d.todo.set(key, fn);
+      },
       warn: (ref, params) => {
         const text = fillLabel(resolveLabel(labelTable, ref, this.ctx.lang ?? "cs"), params);
         if (this.ctx.warnings && !this.ctx.warnings.includes(text)) this.ctx.warnings.push(text);
@@ -1178,6 +1183,25 @@ export class Session {
 
 /** přístupy k firmě k zapsání po potvrzení transakce (`FieldDef.allUsers`) — transakce → uživatelé */
 const accessGrants = new WeakMap<Tx, string[]>();
+/** odložená práce na konci operace (`DataApi.defer`): transakce → klíč → práce; běžící klíče se znovu neplánují */
+const deferred = new WeakMap<Tx, { todo: Map<string, () => Promise<void>>; running: Set<string> }>();
+
+async function runDeferred(tx: Tx): Promise<void> {
+  const d = deferred.get(tx);
+  // práce smí naplánovat další (jiný klíč); pojistka proti nekonečnému řetězu
+  for (let round = 0; d && d.todo.size && round < 20; round++) {
+    const batch = [...d.todo];
+    d.todo.clear();
+    for (const [key, fn] of batch) {
+      d.running.add(key);
+      try {
+        await fn();
+      } finally {
+        d.running.delete(key);
+      }
+    }
+  }
+}
 
 export async function inTenant<T>(ctx: Ctx, fn: (s: Session) => Promise<T>, client?: PrismaClient): Promise<T> {
   let grants: string[] = [];
@@ -1186,6 +1210,7 @@ export async function inTenant<T>(ctx: Ctx, fn: (s: Session) => Promise<T>, clie
     async (tx) => {
       const s = new Session(tx, ctx.shared || !ctx.companyId ? ctx : { ...ctx, shared: await sharedMap(tx, ctx.tenantId, ctx.companyId) });
       const res = await fn(s);
+      await runDeferred(tx);
       // spouštěče workflow nasbírané během operace (založení, akce) — ve stejné transakci
       await flushWorkflow(s);
       grants = accessGrants.get(tx) ?? [];

@@ -120,7 +120,9 @@ Výdaj jen za někoho: v detailu akce vyberte výdaj a klikněte **Za koho…** 
 
 **Koeficient nákladů** u účastníka (záložka Účastníci) říká, jakou část výdajů nese: 1 = celou, student 0,75, dítě
 6–15 let 0,5, do 6 let 0,25. Jídlo, pití a palivo se dělí podle koeficientů; jízdenky a vstupné označte u výdaje
-**Všichni stejně** (na stránce pozvánky zaškrtávátko v dialogu) a zaplatí je každý stejně. **Dělení** u výdaje: podle akce, rovným dílem (jízdenka),
+**Všichni stejně** (na stránce pozvánky zaškrtávátko v dialogu) a zaplatí je každý stejně. Podíly účastníků (Zaplatil / Podíl / Rozdíl) se přepočítají
+samy po každé změně výdaje, Za koho, účasti, koeficientu nebo nastavení akce — dokud nejsou vystavené pohledávky.
+Nový výdaj zadaný v aplikaci: po odškrtnutí Za všechny se rovnou objeví seznam účastníků k zaškrtnutí. **Dělení** u výdaje (předvyplní se z akce): rovným dílem (jízdenka),
 podle dnů účasti (strava na celou akci), nebo jen přítomní v den výdaje (nákup na jeden den). Účast vybraným najednou
 nastaví **Potvrdit účast** / **Nebyl(a)** v záložce Účastníci; prázdný příjezd a odjezd se doplní z akce.
 

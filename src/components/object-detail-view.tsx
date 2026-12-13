@@ -102,7 +102,7 @@ export interface LineSpec {
   /** tlačítko Vybrat… (zaškrtávací seznam, `lines[].pick`) */
   pick?: LinePickSpec;
   /** výběr řádků vybraného řádku (`lines[].pick` objektu řádků: výdaj → Za koho) */
-  rowPick?: { lineObject: string; spec: LinePickSpec };
+  rowPick?: { lineObject: string; spec: LinePickSpec; visibleWhen?: { field: string; in: unknown[] } };
   initial: { rows: Row[]; total: number; totals?: Record<string, string> };
 }
 
@@ -380,6 +380,7 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
           groups={spec.groups}
           defaults={spec.defaults}
           fixed={{ [spec.field]: parentId }}
+          pick={spec.rowPick}
           labels={labels.drawer}
           onClose={() => setDrawer((d) => ({ ...d, open: false }))}
           onSaved={() => {
