@@ -12,23 +12,88 @@ import { settleAccounts } from "./parameters";
 type T = (r: string, p?: Record<string, string>) => string;
 const zero = BigInt(0);
 
-/** Převody z rozdílů (+ dostane, − doplácí): největší dlužník platí největšímu věřiteli, dokud se nevyrovnají. */
-export function minTransfers(bal: { id: string; cents: bigint }[]): { from: string; to: string; cents: bigint }[] {
-  const debt = bal.filter((b) => b.cents < zero).map((b) => ({ id: b.id, left: -b.cents }));
-  const cred = bal.filter((b) => b.cents > zero).map((b) => ({ id: b.id, left: b.cents }));
-  const byLeft = (a: { left: bigint }, b: { left: bigint }) => (b.left > a.left ? 1 : b.left < a.left ? -1 : 0);
-  const out: { from: string; to: string; cents: bigint }[] = [];
-  for (;;) {
-    debt.sort(byLeft);
-    cred.sort(byLeft);
-    const d = debt.find((x) => x.left > zero);
-    const c = cred.find((x) => x.left > zero);
-    if (!d || !c) return out;
-    const x = d.left < c.left ? d.left : c.left;
-    out.push({ from: d.id, to: c.id, cents: x });
-    d.left -= x;
-    c.left -= x;
+type Transfer = { from: string; to: string; cents: bigint };
+type Side = { id: string; left: bigint };
+
+/** Převody „řetězem“: dlužníci v pořadí platí věřitelům v pořadí, dokud se nevyrovnají. */
+function chain(debt: Side[], cred: Side[]): Transfer[] {
+  const d = debt.map((x) => ({ ...x }));
+  const c = cred.map((x) => ({ ...x }));
+  const out: Transfer[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < d.length && j < c.length) {
+    const x = d[i].left < c[j].left ? d[i].left : c[j].left;
+    if (x > zero) out.push({ from: d[i].id, to: c[j].id, cents: x });
+    d[i].left -= x;
+    c[j].left -= x;
+    if (d[i].left === zero) i++;
+    if (c[j].left === zero) j++;
   }
+  return out;
+}
+
+/** Hodnocení návrhu: méně převodů, nikdo neplatí víckrát, žádné drobné platby (menší = lepší). */
+function score(p: Transfer[]): number[] {
+  const n = new Map<string, number>();
+  for (const x of p) n.set(x.from, (n.get(x.from) ?? 0) + 1);
+  const most = Math.max(0, ...n.values());
+  const multi = [...n.values()].filter((v) => v > 1).length;
+  const smallest = p.length ? Number(p.reduce((m, x) => (x.cents < m ? x.cents : m), p[0].cents)) : 0;
+  return [p.length, most, multi, -smallest];
+}
+const better = (a: number[], b: number[]) => {
+  for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k];
+  return false;
+};
+
+/**
+ * Převody z rozdílů (+ dostane, − doplácí) tak, aby každý platil pokud možno jen jednou: nejdřív dvojice se stejnou
+ * částkou, zbytek „řetězem“ (každý dlužník platí věřitelům v pořadí) — zkusí se různá pořadí a vybere se návrh s nejmenším
+ * počtem převodů, pak s nejméně platbami na člověka a bez drobných částek. Pořadí se losuje pevně (stejný vstup = stejný návrh).
+ */
+export function minTransfers(bal: { id: string; cents: bigint }[]): Transfer[] {
+  const desc = (a: Side, b: Side) => (b.left > a.left ? 1 : b.left < a.left ? -1 : a.id.localeCompare(b.id));
+  let debt: Side[] = bal.filter((b) => b.cents < zero).map((b) => ({ id: b.id, left: -b.cents })).sort(desc);
+  let cred: Side[] = bal.filter((b) => b.cents > zero).map((b) => ({ id: b.id, left: b.cents })).sort(desc);
+  // stejná částka: jedna platba, oba vyrovnaní
+  const out: Transfer[] = [];
+  for (const d of debt) {
+    const c = cred.find((x) => x.left === d.left && x.left > zero);
+    if (!c) continue;
+    out.push({ from: d.id, to: c.id, cents: d.left });
+    d.left = zero;
+    c.left = zero;
+  }
+  debt = debt.filter((x) => x.left > zero);
+  cred = cred.filter((x) => x.left > zero);
+  if (!debt.length || !cred.length) return out;
+  // pevně „náhodná“ pořadí (LCG), první pokus = od největších
+  let seed = 12345;
+  const rnd = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % n;
+  };
+  const shuffle = <X>(a: X[]) => {
+    const r = [...a];
+    for (let k = r.length - 1; k > 0; k--) {
+      const m = rnd(k + 1);
+      [r[k], r[m]] = [r[m], r[k]];
+    }
+    return r;
+  };
+  let best = chain(debt, cred);
+  let bestScore = score(best);
+  const tries = debt.length + cred.length > 3 ? 3000 : 0;
+  for (let k = 0; k < tries; k++) {
+    const p = chain(shuffle(debt), shuffle(cred));
+    const s = score(p);
+    if (better(s, bestScore)) {
+      best = p;
+      bestScore = s;
+    }
+  }
+  return [...out, ...best];
 }
 
 /** Navrhnout převody akce: nepotvrzené se smažou, potvrzené se odečtou od rozdílů a zbytek se rozdělí znovu. */

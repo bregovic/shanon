@@ -589,6 +589,20 @@ describe("výdaje akce – vzájemné platby", () => {
     ]);
     expect(p.map((x) => `${x.from}>${x.to}:${Number(x.cents) / 100}`).sort()).toEqual(["B>A:100", "C>A:150", "D>A:50"]);
     expect(minTransfers([{ id: "A", cents: c(0) }])).toEqual([]);
+    // 7 dlužníků, 3 věřitelé: 9 převodů, nikdo neplatí víc než dvakrát, žádné drobné částky, součty sedí
+    const bal: [string, number][] = [["D", -1383], ["M", -1142], ["X", 3962], ["S", -1523], ["V", -1014], ["H", -1082.72], ["O", -1714], ["P", -310.75], ["T", 3882.2], ["K", 325.27]];
+    const q = minTransfers(bal.map(([id, v]) => ({ id, cents: BigInt(Math.round(v * 100)) })));
+    const per = new Map<string, number>();
+    for (const x of q) per.set(x.from, (per.get(x.from) ?? 0) + 1);
+    expect(q.length).toBe(9);
+    expect(Math.max(...per.values())).toBeLessThanOrEqual(2);
+    expect(Math.min(...q.map((x) => Number(x.cents)))).toBeGreaterThan(10000);
+    for (const [id, v] of bal) {
+      const net = q.reduce((s, x) => s + (x.to === id ? Number(x.cents) : 0) - (x.from === id ? Number(x.cents) : 0), 0);
+      expect(net).toBe(Math.round(v * 100));
+    }
+    // stejná částka = přímá platba
+    expect(minTransfers([{ id: "A", cents: c(100) }, { id: "B", cents: c(250) }, { id: "C", cents: c(-250) }, { id: "D", cents: c(-100) }]).map((x) => `${x.from}>${x.to}`).sort()).toEqual(["C>B", "D>A"]);
   });
 
   it("deník přes 378 / 379, převody, účet a potvrzení na stránce pozvánky → zápočet v deníku plateb", async () => {
