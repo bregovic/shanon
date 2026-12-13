@@ -171,12 +171,12 @@ export interface AppPortalView {
   companyName: string;
 }
 
-export async function appPortalToken(tenantId: string, portalId: string | null, client: PrismaClient): Promise<string | null> {
+export async function appPortalToken(tenantId: string, portalId: string | null, client: PrismaClient, companyId?: string | null): Promise<string | null> {
   const p = await withTenant(
     tenantId,
     async (tx) => {
       const list = await (tx as unknown as { intPortal: { findMany(a: unknown): Promise<Record<string, unknown>[]> } }).intPortal.findMany({
-        where: { tenantId, active: true, purpose: { in: ["documents", "app"] }, OR: [{ appEmployees: true }, { appVendors: true }], ...(portalId ? { id: portalId } : {}) },
+        where: { tenantId, active: true, purpose: { in: ["documents", "app"] }, OR: [{ appEmployees: true }, { appVendors: true }], ...(portalId ? { id: portalId } : {}), ...(companyId ? { companyId } : {}) },
         orderBy: { createdAt: "asc" },
         take: 200,
       });
@@ -188,9 +188,10 @@ export async function appPortalToken(tenantId: string, portalId: string | null, 
   return p?.token ? String(p.token) : null;
 }
 
-export async function appPortalView(tenantId: string, tenantCode: string, portalId: string | null, client: PrismaClient = prisma): Promise<AppPortalView | null> {
+export async function appPortalView(tenantId: string, tenantCode: string, portalId: string | null, client: PrismaClient = prisma, companyId?: string | null): Promise<AppPortalView | null> {
   if (portalId && !UUID.test(portalId)) return null;
-  const token = await appPortalToken(tenantId, portalId, client);
+  // firma (pozvánka na akci): její portál; nemá-li žádný, portál organizace
+  const token = (companyId ? await appPortalToken(tenantId, portalId, client, companyId) : null) ?? (await appPortalToken(tenantId, portalId, client));
   const l = token ? await loadPortal(tenantId, token, client) : null;
   if (!l) return null;
   const design = designOf(l.portal, `/api/p/${encodeURIComponent(tenantCode)}/img/${l.portal.id}`, (l.portal.logo as string) || (await entityLogo(l, client)));

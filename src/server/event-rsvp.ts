@@ -217,6 +217,8 @@ export async function rsvpImage(tenantId: string, token: string, kind: string, c
 export interface EventPortalEntry {
   tenantId: string;
   eventId: string;
+  /** firma akce: vzhled Portálu z jejího portálu (ne z prvního portálu organizace) */
+  companyId: string;
   title: string;
   email: string;
   own: boolean;
@@ -231,6 +233,7 @@ export async function eventPortalEntry(tenantId: string, token: string, client: 
   return {
     tenantId,
     eventId: String(l.ev.id),
+    companyId: String(l.ctx.companyId),
     title: String(l.ev.title ?? ""),
     email: String(l.a.email ?? ""),
     own,

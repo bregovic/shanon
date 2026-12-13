@@ -24,7 +24,8 @@ export async function PortalAppPage({ tenant, link, portalId, akce }: { tenant: 
     ev?.own && v ? { ...v, title: ev.title, design: { ...v.design, logo: ev.logo ?? v.design.logo, backgroundImage: ev.background ?? v.design.backgroundImage, background: ev.background ? "photo" : v.design.background } } : v;
   if (!id) {
     const tab = ev ? "vendor" : (await cookies()).get("shanon_portal_tab")?.value === "vendor" ? "vendor" : "employee";
-    const view = evLook(await appPortalView(tn.id, tn.code, portalId ?? null));
+    // pozvánka na akci: vzhled portálu firmy akce (organizace může mít víc firem s vlastními portály)
+    const view = evLook(await appPortalView(tn.id, tn.code, portalId ?? null, undefined, ev?.companyId));
     return (
       <PortalLogin
         tenant={tn.code}
@@ -46,7 +47,7 @@ export async function PortalAppPage({ tenant, link, portalId, akce }: { tenant: 
       kind={id.kind}
       name={id.name}
       login={id.login}
-      companies={id.companies.map((c, i) => ({ id: c.companyId, name: c.companyName, display: views[i] ? views[i]!.companyName : c.companyName, look: views[i] ? evLook({ design: views[i]!.design, title: views[i]!.title, intro: views[i]!.intro }) : null }))}
+      companies={id.companies.map((c, i) => ({ id: c.companyId, name: c.companyName, display: views[i] ? views[i]!.companyName : c.companyName, look: views[i] ? (ev && ev.companyId === c.companyId ? evLook : <T,>(v: T) => v)({ design: views[i]!.design, title: views[i]!.title, intro: views[i]!.intro }) : null }))}
       companyId={companyId}
       agendas={first?.agendas ?? []}
       limits={{ maxFileMb: first?.maxFileMb ?? 10, maxFiles: first?.maxFiles ?? 5 }}
