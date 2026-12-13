@@ -15,7 +15,7 @@ import { copyDatTemplates, datCompanyId, fillDatFrom, markDatLocal, propagateDat
 import { Prisma } from "@/generated/prisma/client";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { FieldDef, ObjectDef } from "@/core/object";
-import { actionAllowed, delegateName } from "@/core/object";
+import { actionAllowed, columnName, delegateName } from "@/core/object";
 import {
   UserError,
   type ActionFile,
@@ -418,6 +418,7 @@ export class Session {
       copyAttachments: (fo, fid, to, tid) => s.copyAttachments(fo, fid, to, tid),
       files: (q) => s.files(q),
       setFileType: (id, docType) => s.setFileType(id, docType),
+      moveField: (from, to) => s.moveField(from, to),
       matching: (o, ids, pairs) => s.matchingIds(o, ids, pairs),
       display: (o, ids, fields) => s.display(o, ids, fields),
       t: (ref, params) => fillLabel(resolveLabel(labelTable, ref, this.ctx.lang ?? "cs"), params),
@@ -454,6 +455,23 @@ export class Session {
   }
 
   /** Druh přílohy bez kontroly práv (logika modulu: typ dokumentu v DMS se propíše k příloze). */
+  /** DataApi.moveField: jedním UPDATE za tabulku (nezávisí na počtu záznamů), bez událostí — jen údržba logiky modulu. */
+  async moveField(from: string, to: string): Promise<number> {
+    if (!/^[a-zA-Z0-9]+$/.test(from) || !/^[a-zA-Z0-9]+$/.test(to) || from === to) return 0;
+    let n = 0;
+    for (const def of registry.objects.values()) {
+      if (def.scope !== "company" || def.datLayer || !def.fields[from] || !def.fields[to]) continue;
+      const [a, b] = [columnName(from), columnName(to)];
+      n += await this.tx.$executeRawUnsafe(
+        `UPDATE "${def.table}" SET "${b}" = "${a}", "${a}" = NULL WHERE tenant_id = $1::uuid AND company_id = $2::uuid AND "${a}" IS NOT NULL AND "${b}" IS NULL`,
+        this.ctx.tenantId,
+        dataCompany(this.ctx, def),
+      );
+    }
+    forgetReads(this.tx);
+    return n;
+  }
+
   async setFileType(id: string, docType: string | null) {
     await this.tx.sysDocuRef.updateMany({ where: { id, tenantId: this.ctx.tenantId, kind: "file" }, data: { docType: docType ? docType.slice(0, 20) : null } });
   }

@@ -402,3 +402,43 @@ describe("výdaje akce – plátce a faktura za jízdu", () => {
     expect(String(inv.externalNum)).toMatch(/^JZD270501\d{4}$/);
   });
 });
+
+describe("výdaje akce – dimenze ve vyúčtování deníkem", () => {
+  it("přesun dimenze na jinou pozici přestěhuje hodnoty, deník vyúčtování nese partnera i akci", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, getRecord } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-dj-${run}`, name: "D", adminEmail: `dj-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap"], company: { code: "D", name: "Oddíl" } })).ctx;
+    const rows = async (o: string, filter: Record<string, string> = {}) => (await listRecords(T, o, { filter, pageSize: 200 }, client)).rows;
+    // výchozí nastavení zabírá pozice 1–3: Partner na 5 → 4, Akce na 6
+    expect((await rows("gl.dimension")).some((d) => Number(d.position) >= 4)).toBe(false);
+    for (const d of await rows("gl.dimension", { source: "subject" })) await saveRecord(T, "gl.dimension", String(d.id), { active: false }, d.version as number, client);
+    const par = await saveRecord(T, "gl.dimension", null, { code: "PRT", name: "Partner", position: 5, source: "subject", active: true }, undefined, client);
+    const akce = await saveRecord(T, "gl.dimension", null, { code: "AKC", name: "Akce", position: 6, source: "custom", active: true }, undefined, client);
+    await saveRecord(T, "gl.dimensionValue", null, { dimensionId: akce.id, code: "PABA", name: "PaintBall" }, undefined, client);
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", settleType: "journal", dim6: "PABA" }, undefined, client);
+    const id: Record<string, string> = {};
+    for (const n of ["Anna", "Bohus"]) {
+      const s = await saveRecord(T, "gab.subject", null, { name: n, subjectType: "person" }, undefined, client);
+      id[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, subjectId: s.id, name: n, response: "yes" }, undefined, client)).id);
+    }
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Jídlo", amount: "200", payerId: id.Anna }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+    const custs = await rows("ar.customer");
+    expect(custs.every((c) => c.dim5 && !c.dim4)).toBe(true);
+    // Partner z pozice 5 na 4: karty i řádky deníku se přestěhují
+    const p = (await getRecord(T, "gl.dimension", String(par.id), client))!;
+    await saveRecord(T, "gl.dimension", String(par.id), { position: 4 }, p.version as number, client);
+    expect((await rows("ar.customer")).every((c) => c.dim4 && !c.dim5)).toBe(true);
+    const e2 = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    const lines = await rows("gl.journalLine", { journalId: String(e2.settleJournalId) });
+    expect(lines.length).toBe(2);
+    expect(lines.every((l) => l.dim4 && !l.dim5 && l.dim6 === "PABA" && l.offsetDim6 === "PABA")).toBe(true);
+    expect((await getRecord(T, "gl.journal", String(e2.settleJournalId), client))?.dim6).toBe("PABA");
+    // druhá dimenze na obsazenou pozici neprojde
+    const a = (await getRecord(T, "gl.dimension", String(akce.id), client))!;
+    await expect(saveRecord(T, "gl.dimension", String(akce.id), { position: 4 }, a.version as number, client)).rejects.toThrow();
+  });
+});

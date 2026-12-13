@@ -159,6 +159,11 @@ export interface DataApi {
    * po změně výdajů, účastníků, koeficientů); během běhu práce se stejný klíč znovu neplánuje
    */
   defer?(key: string, fn: () => Promise<void>): void;
+  /**
+   * Hodnoty pole přestěhovat do jiného pole ve všech objektech aktuální firmy, které obě pole mají (přesun dimenze
+   * na jinou pozici: dim3 → dim1, i offsetDim3 → offsetDim1). Cílové pole se nepřepisuje. Vrací počet záznamů.
+   */
+  moveField?(from: string, to: string): Promise<number>;
 }
 
 /** Soubor přílohy záznamu (DataApi.files). */

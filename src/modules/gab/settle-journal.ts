@@ -51,10 +51,13 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
     ? await Promise.all([data.find("ar.customer", { subjectId: { in: subj } }, { take: subj.length }), data.find("ap.vendor", { subjectId: { in: subj } }, { take: subj.length })])
     : [[], []];
   const today = new Date().toISOString().slice(0, 10);
+  // dimenze akce (např. Akce = PABA) na hlavičku deníku i řádky; partnerské dimenze doplní řádek z odběratele / dodavatele
+  const evDims = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dim${n}`, ev[`dim${n}`] ?? null]).filter(([, v]) => v));
+  if (journal && Object.entries(evDims).some(([k, v]) => journal![k] !== v)) journal = await data.update("gl.journal", String(journal.id), evDims);
   if (journal) for (const l of await data.find("gl.journalLine", { journalId: journal.id }, { take: 5000 })) await data.remove("gl.journalLine", String(l.id));
   else if (att.length) {
     const [jn] = await data.find("gl.journalName", { journalType: "daily" }, { take: 1 });
-    journal = await data.create("gl.journal", { journalNameId: jn?.id ?? null, date: today, description: t("@GAB:SettleJournalText", { title: String(ev.title) }).slice(0, 255) });
+    journal = await data.create("gl.journal", { journalNameId: jn?.id ?? null, date: today, description: t("@GAB:SettleJournalText", { title: String(ev.title) }).slice(0, 255), ...evDims });
   }
   const skipped: string[] = [];
   let lines = 0;
@@ -62,7 +65,7 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
     const name = String(a.name || a.email || a.id);
     const bal = toCents(a.expBalance ?? 0);
     const text = t("@GAB:SettleJournalLine", { title: String(ev.title), name }).slice(0, 255);
-    const base = { journalId: journal!.id, date: today, text, vs: a.settleVs, offsetType: "ledger", offsetAccountId: clearing };
+    const base = { journalId: journal!.id, date: today, text, vs: a.settleVs, offsetType: "ledger", offsetAccountId: clearing, ...evDims };
     if (bal < zero) {
       const cust = custs.find((c) => String(c.subjectId) === String(a.subjectId ?? ""));
       if (!cust) {

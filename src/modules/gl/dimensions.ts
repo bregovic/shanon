@@ -218,8 +218,17 @@ export const dimensionHandlers: Record<string, ObjectHandlers> = {
     },
   },
   "gl.dimension": {
-    beforeSave(_ctx, d) {
+    async beforeSave(ctx, d, isNew) {
       if (!(Number(d.position) >= 1 && Number(d.position) <= 6)) return { position: "@GL:DimPosition" };
+      if ((await ctx.data.find("gl.dimension", { position: Number(d.position) }, { take: 2 })).some((x) => String(x.id) !== String(d.id ?? ""))) return { position: "@GL:DimPositionTaken" };
+      // jiná pozice: hodnoty na kartách, dokladech a zápisech jdou s dimenzí (dim3 → dim1), jinak by zůstaly ve skrytém poli
+      const before = isNew ? null : await ctx.data.get("gl.dimension", String(d.id));
+      if (before && Number(before.position) !== Number(d.position) && ctx.data.moveField) {
+        const [a, b] = [Number(before.position), Number(d.position)];
+        await ctx.data.moveField(`dim${a}`, `dim${b}`);
+        await ctx.data.moveField(`offsetDim${a}`, `offsetDim${b}`);
+        ctx.data.defer?.("gl.dimensionRules", async () => void (await applyDimensionRules(ctx.data)));
+      }
     },
     actions: {
       /** hodnoty pro subjekty adresáře, které ještě žádnou nemají, a výchozí na jejich partnerech */

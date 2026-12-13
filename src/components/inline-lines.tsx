@@ -143,7 +143,8 @@ function columnWidth(f: FieldMeta): number {
 const TEXT_WIDTH = 320;
 
 /** Odkaz v mřížce: účet hlavní knihy jen číslem („911000 · Fond darů“ → „911000“). */
-const gridTitle = (f: FieldMeta, title: string) => (f.refObject === "gl.account" ? title.split(" · ")[0] : title);
+// účet a sdílený sloupec (Účet deníku: odběratel / dodavatel / banka…) jen číslem, název v bublině po najetí
+const gridTitle = (f: FieldMeta, title: string) => (f.refObject === "gl.account" || f.gridColumn ? title.split(" · ")[0] : title);
 
 const visible = (f: FieldMeta, v: Values) => !f.visibleWhen || f.visibleWhen.in.includes(String(v[f.visibleWhen.field] ?? ""));
 let seq = 0;
