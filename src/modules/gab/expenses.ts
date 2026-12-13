@@ -286,7 +286,12 @@ async function syncInvoiceAmounts(data: DataApi, expenses: RecordData[], ev: Rec
     if (e.parentId) continue;
     const doc = docs.find((d) => String(d.id) === String(e.documentId));
     const inv = doc ? invs.find((i) => String(i.id) === String(doc.resultId)) : null;
-    if (!inv || (inv.currencyId && String(inv.currencyId) !== base) || inv.amountGross === null || inv.amountGross === undefined) continue;
+    // výdaj ↔ faktura (z faktury tlačítko Výdaje akce → Za koho)
+    if (inv && String(e.apInvoiceId ?? "") !== String(inv.id)) {
+      await data.update("gab.eventExpense", String(e.id), { apInvoiceId: inv.id });
+      e.apInvoiceId = inv.id;
+    }
+    if (!inv ||(inv.currencyId && String(inv.currencyId) !== base) || inv.amountGross === null || inv.amountGross === undefined) continue;
     const want = toCents(inv.amountGross) - (parts.get(String(e.id)) ?? BigInt(0));
     if (want === toCents(e.amount ?? 0)) continue;
     await data.update("gab.eventExpense", String(e.id), { amount: fromCents(want), currencyId: null, amountCur: null });

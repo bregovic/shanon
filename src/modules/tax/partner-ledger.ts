@@ -60,6 +60,9 @@ export const AdvanceStatus = defineEnum({
 
 /** Typ přijatého dokladu: faktura, účtenka (zjednodušený daňový doklad), dar (bez DPH, účet darů). */
 /** Úhrada přijatého dokladu: k zaplacení, už zaplaceno (karta, hotově — mimo platební příkaz), placeno zaměstnancem. */
+/** přijatá faktura zaúčtovaná a ještě nezaplacená (tlačítka úhrady) */
+const UNPAID = [{ field: "status", equals: "posted" }, { field: "paymentState", in: [null, "toPay", "employee"] }];
+
 export const ApPaymentState = defineEnum({
   id: "ApPaymentState",
   label: "@TAX:PaymentState",
@@ -353,7 +356,12 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     numberSeq: { field: "invoiceNum", seq: sp.invoiceSeq },
     defaultSort: { field: "invoiceDate", dir: "desc" },
     ...(sp.side === 1 ? { mailFeedback: { numField: "invoiceNum", fields: ["invoiceDate", "dueDate", "vs", "amountGross", "currencyId"] } } : {}),
-    related: [{ object: "gl.trans", field: "voucherId", label: "@GL:VoucherLines", ref: "voucherId" }, { object: "tax.trans", field: "voucherId", label: "@TAX:VatShort", ref: "voucherId" }],
+    related: [
+      { object: "gl.trans", field: "voucherId", label: "@GL:VoucherLines", ref: "voucherId" },
+      { object: "tax.trans", field: "voucherId", label: "@TAX:VatShort", ref: "voucherId" },
+      // účtenka z akce: výdaj (Za koho, dělení)
+      ...(sp.side === -1 ? [{ object: "gab.eventExpense", field: "apInvoiceId", label: "@GAB:Expenses" }] : []),
+    ],
     lines: [{ object: id("invoiceLine"), field: "invoiceId", label: "@TAX:Lines" }],
     // import faktur i s řádky (víc řádků = víc řádků souboru se stejnou hlavičkou); přijatá: opakovaný import
     // podle dodavatele a jeho čísla dokladu nezdvojí (převod z jiného systému)
@@ -375,9 +383,11 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       // přijatá faktura bez výpisu: zaplatit hned (deník banky s vyrovnáním) / QR kód na účet dodavatele
       ...(sp.side === -1
         ? [
-            { id: "pay", label: "@BANK:PayInvoice", icon: "money" as const, module: "bank", when: { field: "status", equals: "posted" }, input: { name: "paidDate", label: "@BANK:PaidDate", kind: "date" as const, default: "$today" as const } },
-            { id: "payPrivate", label: "@BANK:PayPrivate", module: "bank", bulk: true, when: { field: "status", equals: "posted" } },
-            { id: "payQr", label: "@BANK:PayQr", module: "bank", when: { field: "status", equals: "posted" } },
+            { id: "pay", label: "@BANK:PayInvoice", icon: "money" as const, module: "bank", when: UNPAID, input: { name: "paidDate", label: "@BANK:PaidDate", kind: "date" as const, default: "$today" as const } },
+            // soukromě = podnikatel z vlastních peněz (491); účtenku zaplacenou zaměstnancem / účastníkem akce ne
+            { id: "payPrivate", label: "@BANK:PayPrivate", module: "bank", bulk: true, when: [{ field: "status", equals: "posted" }, { field: "paymentState", in: [null, "toPay"] }] },
+            { id: "payQr", label: "@BANK:PayQr", module: "bank", when: UNPAID },
+            { id: "unpay", label: "@BANK:Unpay", module: "bank", adminOnly: true, group: "more" as const, when: [{ field: "status", equals: "posted" }, { field: "paymentState", equals: "paid" }] },
           ]
         : []),
       ...(sp.side === 1

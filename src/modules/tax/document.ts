@@ -676,7 +676,15 @@ export async function unpostInvoice(data: DataApi, cfg: InvoiceConfig, header: R
   const voucher = await data.get("gl.voucher", voucherId);
   // úhrady (banka, deník, zápočet) — nejdřív zrušit párování
   const payments = await data.find(cfg.partnerTrans, { invoiceId: header.id, kind: "payment" }, { take: 1 });
-  if (payments.length || toCents(header.paidAmount ?? "0") > toCents(header.advanceAmount ?? "0")) throw new UserError("@TAX:UnpostPaid");
+  if (payments.length || toCents(header.paidAmount ?? "0") > toCents(header.advanceAmount ?? "0")) {
+    // čím je uhrazená: deníky vyrovnání položky salda faktury (Uhradit, výpis, zápočet)
+    const [own] = await data.find(cfg.partnerTrans, { invoiceId: header.id, kind: "invoice" }, { take: 1 });
+    const field = cfg.partnerTrans === "ar.trans" ? "customerTransId" : "vendorTransId";
+    const sets = own ? await data.find("gl.journalSettlement", { [field]: String(own.id) }, { take: 20 }).catch(() => [] as RecordData[]) : [];
+    const nums = (await Promise.all([...new Set(sets.map((s) => String(s.journalId)))].map((id) => data.get("gl.journal", id)))).map((j) => String(j?.journalNum ?? "")).filter(Boolean);
+    if (nums.length) throw new UserError("@TAX:UnpostPaidBy", { journals: nums.join(", ") });
+    throw new UserError("@TAX:UnpostPaid");
+  }
   // otevřené období (datum dokladu)
   await assertOpenPeriod(data, day(voucher?.date ?? header.invoiceDate)!);
   // DPH v podaném přiznání nebo kontrolním hlášení za období DUZP

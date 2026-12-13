@@ -33,7 +33,20 @@ describe("úhrada přijaté faktury", () => {
     expect((await getRecord(T, "ap.invoice", String(inv.id), client))!.paymentState).toBe("paid");
     const [j] = (await listRecords(T, "gl.journal", {}, client)).rows;
     expect(j.status).toBe("posted");
-    // podruhé už není co platit
-    await expect(runAction(T, "ap.invoice", String(inv.id), "pay", client)).rejects.toMatchObject({ label: "@BANK:PayNothing" });
+    // podruhé už není co platit (tlačítko je u uhrazené neaktivní)
+    await expect(runAction(T, "ap.invoice", String(inv.id), "pay", client)).rejects.toMatchObject({ label: "@SYS:Locked" });
+    // zrušit zaúčtování: hláška jmenuje deník úhrady; Zrušit úhradu ho smaže, pak zaúčtování zrušit jde
+    await expect(runAction(T, "ap.invoice", String(inv.id), "unpost", client)).rejects.toMatchObject({ label: "@TAX:UnpostPaidBy", params: { journals: String(j.journalNum) } });
+    const u = await runAction(T, "ap.invoice", String(inv.id), "unpay", client);
+    expect(u && u.message).toContain(String(j.journalNum));
+    const [tr2] = (await listRecords(T, "ap.trans", { filter: { invoiceId: String(inv.id) } }, client)).rows;
+    expect([tr2.closed, Number(tr2.paidAmount)]).toEqual([false, 0]);
+    expect((await listRecords(T, "ap.trans", { filter: { kind: "payment" } }, client)).total).toBe(0);
+    expect(await getRecord(T, "gl.journal", String(j.id), client)).toBeNull();
+    const inv2 = (await getRecord(T, "ap.invoice", String(inv.id), client))!;
+    expect([inv2.paymentState, Number(inv2.paidAmount)]).toEqual(["toPay", 0]);
+    await expect(runAction(T, "ap.invoice", String(inv.id), "unpay", client)).rejects.toMatchObject({ label: "@SYS:Locked" });
+    await runAction(T, "ap.invoice", String(inv.id), "unpost", client);
+    expect((await getRecord(T, "ap.invoice", String(inv.id), client))!.status).toBe("draft");
   }, 120_000);
 });
