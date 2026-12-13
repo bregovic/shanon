@@ -243,7 +243,8 @@ ${feedbackMailBlock(t, feedbackUrl(ctx.tenantId, fb.token))}` : String(m.body ??
   const { m, conn } = prep;
   try {
     // napojení bez vlastního jména odesílatele: název firmy
-    const c = { ...conn, fromName: conn.fromName || prep.fromName };
+    // odesílatel = zkrácený název firmy (jinak obchodní jméno); testovací pošta jen s „(test)“, ne „Shanon – test“
+    const c = { ...conn, fromName: conn.driver === "mailTest" && prep.fromName ? `${prep.fromName} (test)` : conn.fromName || prep.fromName };
     const messageId = await deliverMail(c, { to: prep.to, cc: prep.cc, subject: String(m.subject), text: mailPlainText(prep.text), html: prep.html, attachments }, { testTo: prep.testTo, replyTo: prep.replyTo, testNote: prep.testNote, bcc: prep.bcc });
     const test = conn.driver === "mailTest";
     await inTenant(
