@@ -29,8 +29,10 @@ export async function pickOptions(ctx: Ctx, objectId: string, id: string, lineOb
     const head = await s.get(objectId, id);
     if (!head) throw new UserError("@SYS:NotFound");
     const where: RecordData = Object.fromEntries(Object.entries(pick.scope ?? {}).map(([tf, hf]) => [tf, head[hf] ?? null]));
-    const opts = await s.find(target, where, 2000, td.defaultSort ? { [td.defaultSort.field]: td.defaultSort.dir } : undefined);
+    const all = await s.find(target, where, 2000, td.defaultSort ? { [td.defaultSort.field]: td.defaultSort.dir } : undefined);
     const have = new Set((await s.find(lineObject, { [line.field]: id }, 5000)).map((r) => String(r[pick.field] ?? "")));
+    const keep = pick.only ? new Set(pick.only(all).map((o) => String(o.id))) : null;
+    const opts = keep ? all.filter((o) => keep.has(String(o.id)) || have.has(String(o.id))) : all;
     return opts.map((o) => ({ id: String(o.id), title: String(o[td.titleField] ?? o.id), checked: have.has(String(o.id)) }));
   });
 }

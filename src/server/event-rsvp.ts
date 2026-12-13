@@ -11,7 +11,7 @@ import { UserError, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
-import { kmRate } from "@/modules/gab/expenses";
+import { kmRate, participants } from "@/modules/gab/expenses";
 import { buildIcs, pragueDay } from "@/modules/gab/ics";
 import { notify } from "@/modules/sys/notify";
 import { prisma, withTenant } from "./db";
@@ -233,9 +233,11 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
           : [];
       const fileCount = (id: unknown) => (id ? (files.find((f: { recordId: string }) => f.recordId === String(id))?._count._all ?? 0) : 0);
       const byId = new Map(all.map((a) => [String(a.id), name(a)]));
+      const coming = new Set(participants(all));
       return {
         me: String(l.a.id),
-        attendees: all.map((a) => ({ id: String(a.id), name: name(a) })).sort((x, y) => x.name.localeCompare(y.name, "cs")),
+        // za koho: jen kdo se akce účastní (bez Neúčasti), zapisující vždy
+        attendees: all.filter((a) => a.id === l.a.id || coming.has(a)).map((a) => ({ id: String(a.id), name: name(a) })).sort((x, y) => x.name.localeCompare(y.name, "cs")),
         currencies: [...curs].sort((a, b) => (a === base ? -1 : b === base ? 1 : String(a.code).localeCompare(String(b.code)))).map((c) => ({ id: String(c.id), code: String(c.code) })),
         baseCurrency: String(base?.code ?? "CZK"),
         closedReason: expensesClosedReason(l.ev, all),

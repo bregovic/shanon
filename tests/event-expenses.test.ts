@@ -266,5 +266,10 @@ describe("výdaje akce – Za koho zaškrtávacím seznamem", () => {
     expect(await pickSave(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare", [ids[1], ids[2]])).toEqual({ added: 1, removed: 1 });
     const o2 = await pickOptions(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare");
     expect(o2.filter((o) => o.checked).map((o) => o.title)).toEqual(["Bohouš", "Cyril"]);
+    // Neúčast: v nabídce jen dokud je u výdaje vybraný (jde odškrtnout), pak už ne
+    for (const [i, attended] of [[0, "yes"], [1, "yes"], [2, "no"]] as const) await saveRecord(T, "gab.eventAttendee", ids[i], { attended }, undefined, client);
+    expect((await pickOptions(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare")).map((o) => o.title)).toEqual(["Anna", "Bohouš", "Cyril"]);
+    await pickSave(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare", [ids[1]]);
+    expect((await pickOptions(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare")).map((o) => o.title)).toEqual(["Anna", "Bohouš"]);
   });
 });
