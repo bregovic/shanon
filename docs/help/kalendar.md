@@ -1,7 +1,7 @@
 ---
 title: Kalendář a pozvánky
 module: gab
-objects: gab.calendar, gab.event, gab.eventAttendee, gab.eventExpense, gab.holiday
+objects: gab.calendar, gab.event, gab.eventAttendee, gab.eventExpense, gab.holiday, gab.nameDay
 order: 30
 summary: Firemní kalendář v Adresáři – události s opakováním, nejbližší akce v Přehledu, pozvánka e-mailem s přílohou do kalendáře, export a import .ics.
 ---
@@ -29,11 +29,15 @@ s vlastní barvou; událost bez vybraného kalendáře přijde do výchozího.
 - **Upravit jeden výskyt** – u opakované události zadáte den; vznikne samostatná kopie toho výskytu, kterou upravíte
   (jiný čas, místo) nebo označíte **Zrušeno**. Řada ten den vynechá, upravené výskyty jsou v záložce Upravené výskyty.
 
-## Svátky
+## Státní svátky a jmeniny
 
-[Svátky](/gab/holiday) (Adresář → Nastavení) jsou společné celé organizaci, podle země. Kalendář firmy bere svátky
+[Státní svátky](/gab/holiday) (Adresář → Nastavení) jsou společné celé organizaci, podle země. Kalendář firmy bere svátky
 země firmy (bez země = CZ). Nová organizace dostane české svátky; pohyblivé se zadávají počtem dní od velikonoční
 neděle (Velký pátek −2, Velikonoční pondělí 1), změny zákona přes Od roku / Do roku.
+
+[Jmeniny](/gab/nameDay) (Adresář → Nastavení) jsou číselník jméno → den, podle země. Nová organizace dostane český
+kalendář jmen; chybějící jméno doplníte řádkem, nechtěné vypnete (Aktivní). Kalendář se zapnutými **Jmeninami** ukazuje
+jmeniny osob z adresáře podle křestního jména.
 - **Organizátor** – kdo akci pořádá (záznam adresáře).
 - **Cena** – cena akce pro účastníka (nepovinné).
 

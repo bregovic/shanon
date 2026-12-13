@@ -1,8 +1,9 @@
 /**
- * Český kalendář jmenin (MM-DD → jména), bez státních svátků. Zdroj svatky.adresa.info, staženo 11. 12. 2026.
+ * Výchozí český kalendář jmenin (MM-DD → jména) — jen první naplnění číselníku Adresář → Jmeniny (`nameDaySetup`);
+ * kalendář čte jmeniny z databáze. Zdroj svatky.adresa.info, staženo 11. 12. 2026.
  * 29. 2. (Horymír) se v nepřestupném roce slaví 28. 2.
  */
-export const NAME_DAYS: Record<string, string[]> = {
+export const DEFAULT_NAME_DAYS: Record<string, string[]> = {
   "01-02": ["Karina"],
   "01-03": ["Radmila"],
   "01-04": ["Diana"],
@@ -361,13 +362,3 @@ export const NAME_DAYS: Record<string, string[]> = {
   "12-30": ["David"],
   "12-31": ["Silvestr"],
 };
-
-/** Křestní jméno (bez ohledu na velikost písmen) → dny svátku MM-DD. */
-let byName: Map<string, string[]> | null = null;
-export function nameDaysOf(name: string): string[] {
-  if (!byName) {
-    byName = new Map();
-    for (const [day, names] of Object.entries(NAME_DAYS)) for (const n of names) byName.set(n.toLocaleLowerCase("cs"), [...(byName.get(n.toLocaleLowerCase("cs")) ?? []), day]);
-  }
-  return byName.get(name.trim().toLocaleLowerCase("cs")) ?? [];
-}

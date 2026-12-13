@@ -7,12 +7,11 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome, type DataApi, type RecordData } from "@/core/module";
 import { ADMIN, can } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
-import { companyHolidays } from "@/modules/gab/holidays";
+import { companyHolidays, companyNameDays } from "@/modules/gab/holidays";
 import { inviteAttendees, markInvited, rsvpPath } from "@/modules/gab/attendees";
 import { closeWorkItems } from "@/modules/wf/work";
 import { buildIcs, occurrences, pragueDay, pragueToUtc, type CalEvent } from "@/modules/gab/ics";
 import { holidaysInYear } from "@/lib/holidays";
-import { nameDaysOf } from "@/lib/name-days";
 import { addFile } from "./docuref";
 import { inTenant, type Ctx } from "./data";
 import { getT } from "./i18n";
@@ -105,6 +104,8 @@ async function subjectDayItems(api: DataApi, cals: RecordData[], from: Date, to:
   const f = pragueDay(from);
   const l = pragueDay(new Date(to.getTime() - 1));
   const people = await api.find("gab.subject", { type: "person" }, { take: 50_000 });
+  const nd = nCal ? await companyNameDays(api) : new Map<string, string[]>();
+  const nameDaysOf = (w: string) => nd.get(w.trim().toLocaleLowerCase("cs")) ?? [];
   const out: CalItem[] = [];
   const item = (cal: RecordData, kind: "birthday" | "nameDay", p: RecordData, day: string, title: string): CalItem => ({
     id: `${kind}:${p.id}:${day}`,

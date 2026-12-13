@@ -1675,6 +1675,28 @@ model GabHoliday {
   @@map("gab_holiday")
 }
 
+/// gab.nameDay — generováno z definice objektu
+model GabNameDay {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  country   String   @default("CZ") @db.VarChar(2)
+  name      String   @db.VarChar(120)
+  month     Int
+  day       Int
+  active    Boolean  @default(true)
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  @@unique([tenantId, country, name, month, day])
+  @@index([tenantId])
+  @@index([tenantId, country, name])
+  @@map("gab_name_day")
+}
+
 /// gl.parameters — generováno z definice objektu
 model GlParameters {
   id                   String   @id @default(uuid(7)) @db.Uuid

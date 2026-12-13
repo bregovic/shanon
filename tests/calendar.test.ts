@@ -326,7 +326,7 @@ describe("kalendář – databáze", () => {
     expect(got).toEqual(
       expect.arrayContaining([
         ["2027-05-04", "birthday", "Narozeniny: Zuzana Malá (12)"],
-        ["2027-03-07", "nameDay", "Svátek: Tomáš Velký"],
+        ["2027-03-07", "nameDay", "Jmeniny: Tomáš Velký"],
       ]),
     );
   }, 120_000);

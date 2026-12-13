@@ -7,7 +7,7 @@ import { checkAllSubjectsVat } from "./vat-registry";
 import { contactSetup } from "./contacts";
 import { calendar, calendarSetup, event, eventReminders, EventRepeat, EventRepeatBy, EventState } from "./calendar";
 import { eventAttendee, EventPresence, EventResponse, InviteStatus } from "./attendees";
-import { holiday, holidaySetup } from "./holidays";
+import { holiday, holidaySetup, nameDay, nameDaySetup } from "./holidays";
 import { mailingList, mailingListMember } from "./mailing-list";
 import { EventPortal, EventSplit, ExpenseKind, ExpenseSplit, eventExpense, eventExpenseShare } from "./expenses";
 
@@ -289,13 +289,14 @@ export default defineModule({
     await contactSetup(data);
     await calendarSetup(data, (l) => (l === "@GAB:CalendarCompany" ? "Firemní kalendář" : l));
     await holidaySetup(data);
+    await nameDaySetup(data);
   },
   dependsOn: ["sys"],
   enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat, EventRepeatBy, EventResponse, EventPresence, EventState, InviteStatus, EventSplit, EventPortal, ExpenseKind, ExpenseSplit],
-  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, mailingList, mailingListMember, holiday],
+  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, mailingList, mailingListMember, holiday, nameDay],
   menu: [
     { label: "@GAB:Module", items: [{ object: "gab.subject" }, { href: "/gab/month", label: "@GAB:CalendarView" }, { object: "gab.event" }, { object: "gab.mailingList" }] },
-    { label: "@SYS:Setup", items: [{ object: "gab.contactPurpose" }, { object: "gab.calendar" }, { object: "gab.holiday" }] },
+    { label: "@SYS:Setup", items: [{ object: "gab.contactPurpose" }, { object: "gab.calendar" }, { object: "gab.holiday" }, { object: "gab.nameDay" }] },
     { label: "@GAB:Functions", kind: "functions", items: [{ href: "/gab/lookup", label: "@GAB:Lookup" }] },
   ],
   labels: {
@@ -500,10 +501,10 @@ export default defineModule({
       CalFromSubjects: "Z adresáře",
       CalBirthdays: "Narozeniny",
       CalBirthdaysHelp: "V kalendáři se ukážou narozeniny osob z adresáře, které mají vyplněné datum narození (i s věkem).",
-      CalNameDays: "Svátky (jmeniny)",
-      CalNameDaysHelp: "V kalendáři se ukážou svátky osob z adresáře podle křestního jména a českého kalendáře jmen.",
+      CalNameDays: "Jmeniny",
+      CalNameDaysHelp: "V kalendáři se ukážou jmeniny osob z adresáře podle křestního jména (číselník Adresář → Jmeniny).",
       Birthday: "Narozeniny",
-      NameDay: "Svátek",
+      NameDay: "Jmeniny",
       CalRemindDays: "Připomenout dní předem",
       CalRemindDaysHelp: "Kolik dní před akcí dostane organizátor úkol poslat pozvánky (a potvrdit termín). 0 = nepřipomínat.",
       CalConfirmRecurring: "Termíny opakovaných akcí potvrzovat",
@@ -546,8 +547,10 @@ export default defineModule({
       EventNoOccurrence: "V den {date} událost nenastává.",
       EventCancelled: "Zrušeno",
       EventCancelledHelp: "Zrušená událost (nebo jeden výskyt) se v kalendáři neukazuje.",
-      Holiday: "Svátek",
-      Holidays: "Svátky",
+      Holiday: "Státní svátek",
+      Holidays: "Státní svátky",
+      NameDayRec: "Jmeniny",
+      NameDays: "Jmeniny",
       HolidayLegend: "Svátek",
       HolidayMonth: "Měsíc",
       HolidayDay: "Den",
@@ -829,7 +832,7 @@ export default defineModule({
       CalBirthdays: "Birthdays",
       CalBirthdaysHelp: "Shows birthdays (with age) of people in the address book who have a date of birth.",
       CalNameDays: "Name days",
-      CalNameDaysHelp: "Shows name days of people in the address book by their first name (Czech name-day calendar).",
+      CalNameDaysHelp: "Shows name days of people in the address book by their first name (Address book → Name days).",
       Birthday: "Birthday",
       NameDay: "Name day",
       CalRemindDays: "Remind days ahead",
@@ -874,8 +877,10 @@ export default defineModule({
       EventNoOccurrence: "The event does not occur on {date}.",
       EventCancelled: "Cancelled",
       EventCancelledHelp: "A cancelled event (or occurrence) is not shown in the calendar.",
-      Holiday: "Holiday",
-      Holidays: "Holidays",
+      Holiday: "Public holiday",
+      Holidays: "Public holidays",
+      NameDayRec: "Name day",
+      NameDays: "Name days",
       HolidayLegend: "Public holiday",
       HolidayMonth: "Month",
       HolidayDay: "Day",
