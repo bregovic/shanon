@@ -173,6 +173,13 @@ describe("výdaje akce – jízda autem (cestovní náhrada)", () => {
     const run = Date.now().toString(36);
     const T = (await provisionTenant(client, { code: `t-car-${run}`, name: "C", adminEmail: `car-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "C", name: "Oddíl" } })).ctx;
     const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", end: "2027-05-03T21:59:59Z" }, undefined, client);
+    // výpočet jízdného nové akce z Parametrů adresáře (výchozí Podle zákona)
+    expect(ev.travelMode).toBe("law");
+    const par = (await listRecords(T, "gab.parameters", { pageSize: 5 }, client)).rows;
+    expect(par.length).toBe(1);
+    await saveRecord(T, "gab.parameters", String(par[0].id), { travelMode: "friends", wearRate: "1.20", fuelPrice: "42" }, undefined, client);
+    const ev2 = await saveRecord(T, "gab.event", null, { title: "Chata", allDay: true, start: "2027-06-01T00:00:00Z", end: "2027-06-02T21:59:59Z" }, undefined, client);
+    expect([ev2.travelMode, Number(ev2.wearRate), Number(ev2.fuelPrice)]).toEqual(["friends", 1.2, 42]);
     const att: Record<string, string> = {};
     for (const [name, email] of [["Anna Malá", "anna@oddil.cz"], ["Bohouš Velký", "bohous@oddil.cz"]])
       att[name[0]] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name, email, response: "yes" }, undefined, client)).id);

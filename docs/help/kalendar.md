@@ -93,7 +93,8 @@ V události v sekci **Výdaje a vyúčtování** nastavíte:
 - **Výpočet jízdného**: *Podle zákona* = **Sazba za km** z vyhlášky (základní náhrada) + palivo, jako cestovní náhrady;
   *Mezi přáteli* = skutečné palivo + **Opotřebení za km** (pneumatiky, olej, servis; obvykle 1–1,50 Kč, dodávka 1,50–2 Kč).
   **Cena paliva (Kč/l)** se předvyplní řidiči, ten ji může přepsat skutečnou z účtenky. Změna výpočtu nebo sazeb přepočte
-  jízdy, jejichž faktura řidiči ještě není zaúčtovaná. Nová akce nabídne naposledy zadané hodnoty.
+  jízdy, jejichž faktura řidiči ještě není zaúčtovaná. Výchozí výpočet, sazby a cenu paliva nové akce nastavíte
+  v **Adresář → Nastavení → Parametry adresáře**; sazby a palivo nabízí akce naposledy zadané, jinak z parametrů.
 
 **Založit účastníkům dodavatele a odběratele** připraví účastníkům karty v adresáři (profil ZAM) a přístup do Portálu.
 Pozvánka pak obsahuje tlačítko **Zadat výdaj**: otevře stránku pozvánky účastníka rovnou se zápisem výdaje, bez

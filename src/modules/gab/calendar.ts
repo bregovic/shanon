@@ -2,6 +2,7 @@
  * Firemní kalendář (modul Adresář): kalendáře a události s opakováním, pozvánky adresátům (.ics e-mailem),
  * export a import .ics. Přehled nejbližších akcí je na úvodní stránce u úkolů, měsíc na /gab/month.
  */
+import { eventDefaults } from "./parameters";
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
 import { UserError, type DataApi, type EventContext, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
 import { notify } from "@/modules/sys/notify";
@@ -129,11 +130,11 @@ export const event = defineObject({
     // výdaje a vyúčtování akce: dělení výdajů, Portál pro účastníky, výchozí dimenze dokladů akce
     splitMode: { edt: enumEdt(EventSplit), mandatory: true, default: "equal", help: "@GAB:EventSplitHelp" },
     expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
-    /** cestovní náhrady (jízda vlastním autem): základní náhrada za km a cena paliva; nabízí se poslední zadané */
-    travelMode: { edt: enumEdt(TravelMode), mandatory: true, default: "law", help: "@GAB:TravelModeHelp", rememberLast: true },
+    /** cestovní náhrady (jízda vlastním autem): výpočet z Parametrů adresáře, sazby a palivo naposledy zadané, jinak z parametrů */
+    travelMode: { edt: enumEdt(TravelMode), help: "@GAB:TravelModeHelp" },
     carRate: { edt: Edts.Price, label: "@GAB:EventCarRate", help: "@GAB:EventCarRateHelp", rememberLast: true, visibleWhen: { field: "travelMode", in: ["law"] } },
     /** mezi přáteli: příspěvek na opotřebení auta za km */
-    wearRate: { edt: Edts.Price, label: "@GAB:EventWearRate", help: "@GAB:EventWearRateHelp", default: "1.00", rememberLast: true, visibleWhen: { field: "travelMode", in: ["friends"] } },
+    wearRate: { edt: Edts.Price, label: "@GAB:EventWearRate", help: "@GAB:EventWearRateHelp", rememberLast: true, visibleWhen: { field: "travelMode", in: ["friends"] } },
     fuelPrice: { edt: Edts.Price, label: "@GAB:EventFuelPrice", help: "@GAB:EventFuelPriceHelp", rememberLast: true },
     ...Object.fromEntries(Object.entries(dimFields()).map(([k, f]) => [k, { ...f, module: "gl" }])),
     /** poslední navržený zápočet (deník) výdajů a pohledávek účastníků */
@@ -356,6 +357,7 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
     async beforeSave(ctx, d, isNew) {
       if (!d.calendarId) d.calendarId = await defaultCalendar(ctx.data);
       if (isNew && !d.organizer && ctx.userId) d.organizer = ctx.userId;
+      if (isNew || !d.travelMode) await eventDefaults(ctx.data, d);
       if (!d.state) d.state = "confirmed";
       if (!d.uid) d.uid = `${crypto.randomUUID()}@shanon`;
       if (d.end && d.start && new Date(String(d.end)).getTime() < new Date(String(d.start)).getTime()) return { end: "@GAB:EventEndBeforeStart" } as ValidationErrors;

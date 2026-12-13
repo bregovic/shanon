@@ -392,6 +392,7 @@ model SysCompany {
   gabEventExpenseShare_company     GabEventExpenseShare[]     @relation("GabEventExpenseShare_company")
   gabMailingList_company           GabMailingList[]           @relation("GabMailingList_company")
   gabMailingListMember_company     GabMailingListMember[]     @relation("GabMailingListMember_company")
+  gabParameters_company            GabParameters[]            @relation("GabParameters_company")
   glParameters_company             GlParameters[]             @relation("GlParameters_company")
   glSystemAccount_company          GlSystemAccount[]          @relation("GlSystemAccount_company")
   glDimension_company              GlDimension[]              @relation("GlDimension_company")
@@ -1453,9 +1454,9 @@ model GabEvent {
   backgroundImage String?   @map("background_image") @db.VarChar(36)
   splitMode       String    @default("equal") @map("split_mode") @db.VarChar(40)
   expensePortal   String    @default("none") @map("expense_portal") @db.VarChar(40)
-  travelMode      String    @default("law") @map("travel_mode") @db.VarChar(40)
+  travelMode      String?   @map("travel_mode") @db.VarChar(40)
   carRate         Decimal?  @map("car_rate") @db.Decimal(18, 2)
-  wearRate        Decimal?  @default(1.00) @map("wear_rate") @db.Decimal(18, 2)
+  wearRate        Decimal?  @map("wear_rate") @db.Decimal(18, 2)
   fuelPrice       Decimal?  @map("fuel_price") @db.Decimal(18, 2)
   dim1            String?   @db.VarChar(20)
   dim2            String?   @db.VarChar(20)
@@ -1703,6 +1704,29 @@ model GabNameDay {
   @@index([tenantId])
   @@index([tenantId, country, name])
   @@map("gab_name_day")
+}
+
+/// gab.parameters — generováno z definice objektu
+model GabParameters {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  code       String   @default("ADRESAR") @db.VarChar(20)
+  travelMode String   @default("law") @map("travel_mode") @db.VarChar(40)
+  carRate    Decimal? @map("car_rate") @db.Decimal(18, 2)
+  wearRate   Decimal? @default(1.00) @map("wear_rate") @db.Decimal(18, 2)
+  fuelPrice  Decimal? @map("fuel_price") @db.Decimal(18, 2)
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company SysCompany @relation("GabParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@map("gab_parameters")
 }
 
 /// gl.parameters — generováno z definice objektu

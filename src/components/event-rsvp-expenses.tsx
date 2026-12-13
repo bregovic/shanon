@@ -32,8 +32,9 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     fontSize: tokens.fontSizeBase200,
   },
-  two: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "10px" },
-  money: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 96px", gap: "10px" },
+  // pole vedle sebe na stejné lince, i když se delší popisek zalomí
+  two: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "10px", alignItems: "end", "& .fui-Input, & .fui-Select": { minWidth: 0, width: "100%" } },
+  money: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 96px", gap: "10px", alignItems: "end", "& .fui-Input, & .fui-Select": { minWidth: 0, width: "100%" } },
   form: { display: "flex", flexDirection: "column", gap: "12px" },
   people: {
     display: "grid",
@@ -292,13 +293,16 @@ function ExpenseDialog({ kind, action, data, onClose }: { kind: Kind; action: st
             </Field>
             {car ? (
               <>
-                <div className={s.two}>
-                  <Field label="Ujeto km" required>
-                    <Input value={km} inputMode="decimal" onChange={(_, d) => setKm(d.value)} />
-                  </Field>
-                  <Field label="Spotřeba (l/100 km)" hint="Kombinovaná z technického průkazu">
-                    <Input value={consumption} inputMode="decimal" onChange={(_, d) => setConsumption(d.value)} />
-                  </Field>
+                <div>
+                  <div className={s.two}>
+                    <Field label="Ujeto km" required>
+                      <Input value={km} inputMode="decimal" onChange={(_, d) => setKm(d.value)} />
+                    </Field>
+                    <Field label="Spotřeba l/100 km">
+                      <Input value={consumption} inputMode="decimal" onChange={(_, d) => setConsumption(d.value)} />
+                    </Field>
+                  </div>
+                  <Text className={s.muted}>Spotřeba kombinovaná z technického průkazu.</Text>
                 </div>
                 <Field label="Cena paliva (Kč/l)" hint="Předvyplněná cena z akce; můžete zadat skutečnou z účtenky.">
                   <Input value={fuelPrice} inputMode="decimal" onChange={(_, d) => setFuelPrice(d.value)} />

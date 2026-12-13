@@ -1,4 +1,5 @@
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
+import { parameters, parametersSetup } from "./parameters";
 import { DocLanguage } from "@/modules/sys/doc-language";
 import { defineModule } from "@/core/module";
 import { defineObject } from "@/core/object";
@@ -290,18 +291,20 @@ export default defineModule({
     await calendarSetup(data, (l) => (l === "@GAB:CalendarCompany" ? "Firemní kalendář" : l));
     await holidaySetup(data);
     await nameDaySetup(data);
+    await parametersSetup(data);
   },
   dependsOn: ["sys"],
   enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat, EventRepeatBy, EventResponse, EventPresence, EventState, InviteStatus, EventSplit, EventPortal, ExpenseKind, ExpenseSplit, TravelMode],
-  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, mailingList, mailingListMember, holiday, nameDay],
+  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, mailingList, mailingListMember, holiday, nameDay, parameters],
   menu: [
     { label: "@GAB:Module", items: [{ object: "gab.subject" }, { href: "/gab/month", label: "@GAB:CalendarView" }, { object: "gab.event" }, { object: "gab.mailingList" }] },
-    { label: "@SYS:Setup", items: [{ object: "gab.contactPurpose" }, { object: "gab.calendar" }, { object: "gab.holiday" }, { object: "gab.nameDay" }] },
+    { label: "@SYS:Setup", items: [{ object: "gab.parameters" }, { object: "gab.contactPurpose" }, { object: "gab.calendar" }, { object: "gab.holiday" }, { object: "gab.nameDay" }] },
     { label: "@GAB:Functions", kind: "functions", items: [{ href: "/gab/lookup", label: "@GAB:Lookup" }] },
   ],
   labels: {
     cs: {
       NotifyUnreliable: "{name} ({dic}) je nově nespolehlivý plátce DPH",
+      Parameters: "Parametry adresáře",
       LookupUpdate: "Aktualizovat z registru",
       AccountNum: "Číslo účtu",
       AccountNumHelp: "Ve tvaru předčíslí-číslo/kód banky, např. 19-123456789/0100.",
@@ -639,6 +642,7 @@ export default defineModule({
     },
     en: {
       NotifyUnreliable: "{name} ({dic}) is newly an unreliable VAT payer",
+      Parameters: "Address book parameters",
       LookupUpdate: "Update from register",
       AccountNum: "Account number",
       AccountNumHelp: "Format prefix-number/bank code, e.g. 19-123456789/0100.",
