@@ -1,0 +1,84 @@
+/**
+ * Položky účtenky výdaje akce a jejich dělení: Načíst položky účtenky (z vytěženého dokladu, cena s DPH; zálohy na
+ * obaly se poznají samy) a Rozdělit podle položek — co není „za všechny“, jde do odděleného výdaje se stejnou účtenkou:
+ * osobní nákup a zálohy na obaly jen za plátce, „vybraní“ s prázdným Za koho k doplnění. Původní výdaj se o ně zmenší.
+ * Smazání odděleného výdaje rozdělení vrátí (částka i položky zpět do původního).
+ */
+import { fromCents, toCents } from "@/core/money";
+import { UserError, type ObjectHandlers, type RecordData } from "@/core/module";
+
+/** záloha na obal / vratná lahev / přepravka (vytěžení je dává samostatně se sazbou 0) */
+export const isDeposit = (description: unknown, taxRate: unknown) =>
+  /z[áa]loh|vratn|obal|p[řr]epravk|l[áa]hev|lahv|pfand|deposit/i.test(String(description ?? "")) && Math.abs(Number(taxRate ?? 0)) < 0.01;
+
+const GROUPS = ["payer", "selected", "deposit"] as const;
+
+export const expenseItemHandlers: Record<string, ObjectHandlers> = {
+  "gab.eventExpense": {
+    // smazání odděleného výdaje: částka a položky zpět do původního
+    async beforeDelete(ctx, d) {
+      if (!d.parentId) return;
+      const parent = await ctx.data.get("gab.eventExpense", String(d.parentId));
+      if (!parent) return;
+      for (const it of await ctx.data.find("gab.eventExpenseItem", { expenseId: d.id }, { take: 1000 }))
+        await ctx.data.update("gab.eventExpenseItem", String(it.id), { expenseId: parent.id, split: "all" });
+      await ctx.data.update("gab.eventExpense", String(parent.id), { amount: fromCents(toCents(parent.amount ?? 0) + toCents(d.amount ?? 0)) });
+    },
+    actions: {
+      async loadItems(ctx, e) {
+        if (!e.documentId) throw new UserError("@GAB:ItemsNoDocument");
+        if ((await ctx.data.find("gab.eventExpense", { parentId: e.id }, { take: 1 })).length) throw new UserError("@GAB:ItemsAlreadySplit");
+        const lines = (await ctx.data.find("int.documentLine", { documentId: e.documentId }, { take: 1000 })).sort((a, b) => Number(a.lineNum ?? 0) - Number(b.lineNum ?? 0));
+        if (!lines.length) throw new UserError("@GAB:ItemsNoLines");
+        for (const it of await ctx.data.find("gab.eventExpenseItem", { expenseId: e.id }, { take: 1000 })) await ctx.data.remove("gab.eventExpenseItem", String(it.id));
+        for (const l of lines) {
+          // cena s DPH: základ × (1 + sazba); u neplátce stejně — platilo se s daní
+          const gross = (toCents(l.amountNet ?? 0) * BigInt(Math.round((100 + Number(l.taxRate ?? 0)) * 100)) + BigInt(5000)) / BigInt(10000);
+          await ctx.data.create("gab.eventExpenseItem", {
+            expenseId: e.id,
+            description: String(l.description ?? "").slice(0, 255) || "—",
+            amount: fromCents(gross),
+            split: isDeposit(l.description, l.taxRate) ? "deposit" : "all",
+          });
+        }
+        return { message: ctx.t("@GAB:ItemsLoaded", { n: String(lines.length) }) };
+      },
+      async splitItems(ctx, e) {
+        if (e.currencyId && e.amountCur) throw new UserError("@GAB:ItemsForeignCurrency");
+        const items = await ctx.data.find("gab.eventExpenseItem", { expenseId: e.id }, { take: 1000 });
+        const by = new Map<string, RecordData[]>();
+        for (const it of items) if (it.split && it.split !== "all") by.set(String(it.split), [...(by.get(String(it.split)) ?? []), it]);
+        if (!by.size) throw new UserError("@GAB:ItemsNothingToSplit");
+        if ((by.has("payer") || by.has("deposit")) && !e.payerId) throw new UserError("@GAB:ItemsNeedPayer");
+        let moved = BigInt(0);
+        let made = 0;
+        for (const g of GROUPS) {
+          const list = by.get(g);
+          if (!list?.length) continue;
+          const sum = list.reduce((s, it) => s + toCents(it.amount ?? 0), BigInt(0));
+          const part = await ctx.data.create("gab.eventExpense", {
+            eventId: e.eventId,
+            payerId: e.payerId ?? null,
+            date: e.date,
+            kind: "expense",
+            description: `${String(e.description ?? "")} – ${ctx.t(`@GAB:ItemPart_${g}`)}`.slice(0, 255),
+            amount: fromCents(sum),
+            forAll: false,
+            splitMode: e.splitMode ?? null,
+            equalShare: e.equalShare ?? false,
+            documentId: e.documentId ?? null,
+            parentId: e.id,
+          });
+          if (g !== "selected") await ctx.data.create("gab.eventExpenseShare", { expenseId: part.id, attendeeId: e.payerId });
+          for (const it of list) await ctx.data.update("gab.eventExpenseItem", String(it.id), { expenseId: part.id });
+          moved += sum;
+          made++;
+        }
+        const rest = toCents(e.amount ?? 0) - moved;
+        if (rest < BigInt(0)) throw new UserError("@GAB:ItemsOverAmount");
+        await ctx.data.update("gab.eventExpense", String(e.id), { amount: fromCents(rest) });
+        return { message: ctx.t(by.has("selected") ? "@GAB:ItemsSplitSelected" : "@GAB:ItemsSplitDone", { n: String(made) }) };
+      },
+    },
+  },
+};

@@ -473,3 +473,56 @@ describe("mazání záznamů s vazbami", () => {
     await expect(deleteRecord(T, "ar.customer", String(cust.id), client)).rejects.toMatchObject({ label: "@SYS:InUseBy" });
   });
 });
+
+describe("výdaje akce – položky účtenky", () => {
+  it("načíst položky z vytěžené účtenky, osobní a zálohy jen za plátce, vybraní zvlášť, smazání rozdělení vrátí", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, getRecord, deleteRecord } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-it-${run}`, name: "I", adminEmail: `it-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "int"], company: { code: "I", name: "Oddíl" } })).ctx;
+    const rows = async (o: string, filter: Record<string, string>) => (await listRecords(T, o, { filter, pageSize: 200 }, client)).rows;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", settleType: "journal" }, undefined, client);
+    const id: Record<string, string> = {};
+    for (const n of ["Anna", "Bohus", "Cyril"]) id[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, response: "yes" }, undefined, client)).id);
+    // vytěžená účtenka: jídlo 2× (100 + 21 %, 50 + 12 %), osobní kosmetika 80 + 21 %, přepravka a lahve (záloha, 0 %)
+    const doc = await saveRecord(T, "int.document", null, { fileName: "uctenka.pdf", eventId: ev.id }, undefined, client);
+    const lines = [["Rohlíky", "100", "21"], ["Sýr", "50", "12"], ["Šampon", "80", "21"], ["Přepravka pivo", "100", "0"], ["Láhev pivo 0,5l", "60", "0"]];
+    for (const [i, [d, n, r]] of lines.entries()) await saveRecord(T, "int.documentLine", null, { documentId: doc.id, lineNum: i + 1, description: d, amountNet: n, taxRate: r }, undefined, client);
+    // 121 + 56 + 96,80 + 100 + 60 = 433,80
+    const exp = await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Nákup", amount: "433.80", payerId: id.Anna }, undefined, client);
+    await client.$executeRawUnsafe(`UPDATE gab_event_expense SET document_id = $1::uuid WHERE id = $2::uuid`, String(doc.id), String(exp.id));
+    await runAction(T, "gab.eventExpense", String(exp.id), "loadItems", client);
+    const items = await rows("gab.eventExpenseItem", { expenseId: String(exp.id) });
+    expect(items.map((x) => [x.description, Number(x.amount), x.split])).toEqual([
+      ["Rohlíky", 121, "all"],
+      ["Sýr", 56, "all"],
+      ["Šampon", 96.8, "all"],
+      ["Přepravka pivo", 100, "deposit"],
+      ["Láhev pivo 0,5l", 60, "deposit"],
+    ]);
+    await saveRecord(T, "gab.eventExpenseItem", String(items[2].id), { split: "payer" }, items[2].version as number, client);
+    await saveRecord(T, "gab.eventExpenseItem", String(items[1].id), { split: "selected" }, items[1].version as number, client);
+    await runAction(T, "gab.eventExpense", String(exp.id), "splitItems", client);
+    const all = await rows("gab.eventExpense", { eventId: String(ev.id) });
+    const by = (s: string) => all.find((x) => String(x.description).endsWith(s))!;
+    expect(Number(by("Nákup").amount)).toBe(121);
+    expect([Number(by("osobní").amount), Number(by("zálohy na obaly").amount), Number(by("vybraní").amount)]).toEqual([96.8, 160, 56]);
+    expect(by("osobní").parentId).toBe(exp.id);
+    // Za koho u vybraných: Bohus a Cyril
+    for (const n of ["Bohus", "Cyril"]) await saveRecord(T, "gab.eventExpenseShare", null, { expenseId: by("vybraní").id, attendeeId: id[n] }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+    const att = await rows("gab.eventAttendee", { eventId: String(ev.id) });
+    const share = Object.fromEntries(att.map((a) => [a.name, Number(a.expShare)]));
+    // 121 / 3 = 40,33; Anna + 96,80 + 160; Bohus a Cyril + 28 (zaokrouhlení podílů na koruny)
+    expect(share.Anna + share.Bohus + share.Cyril).toBeCloseTo(433.8, 2);
+    expect(share.Anna).toBeGreaterThanOrEqual(296);
+    expect(share.Bohus).toBeGreaterThanOrEqual(68);
+    // smazání odděleného výdaje vrátí částku i položky
+    await deleteRecord(T, "gab.eventExpense", String(by("osobní").id), client);
+    const back = (await getRecord(T, "gab.eventExpense", String(exp.id), client))!;
+    expect(Number(back.amount)).toBe(217.8);
+    expect((await rows("gab.eventExpenseItem", { expenseId: String(exp.id) })).length).toBe(2);
+  });
+});

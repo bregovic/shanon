@@ -137,6 +137,13 @@ Výdaj za všechny se dělí mezi účastníky se skutečnou účastí Byl / Byl
 odpovědi na pozvánku. **Vystavit pohledávky** založí každému účastníkovi s podílem koncept vydané faktury na jeho podíl.
 Fakturu zkontrolujte, zaúčtujte a pošlete e-mailem s QR platbou.
 
+**Položky účtenky** (v detailu výdaje): **Načíst položky účtenky** převezme řádky vytěžené účtenky s cenou včetně DPH
+(zálohy na obaly a vratné lahve se poznají samy); bez vytěžení je jde zapsat ručně. U každé položky nastavte **Dělení**:
+Všichni (zůstane ve výdaji), Jen plátce (osobní nákup), Vybraní, nebo Záloha na obal (platí a zpět dostane plátce).
+**Rozdělit podle položek** oddělí položky, které nejsou za všechny, do samostatných výdajů se stejnou účtenkou (u výdaje
+„vybraní“ doplňte Za koho) a původní výdaj o ně zmenší. Smazáním odděleného výdaje se rozdělení vrátí. Kdo lahve
+vrátil za ostatní, zapíše vrácené zálohy jako výdaj se zápornou částkou.
+
 **Typ vyúčtování** akce (výchozí v Adresář → Nastavení → Parametry adresáře): **Faktura** = postup výše (pohledávky,
 zápočet). **Deník** = soukromé osoby bez faktur: jízdy ani nahrané účtenky nezakládají doklady, **Vyúčtovat** sestaví
 jeden deník akce — každý účastník jedním řádkem se svým čistým rozdílem (kdo doplácí = odběratel Má dáti, komu se vrací

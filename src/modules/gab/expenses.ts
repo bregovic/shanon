@@ -81,6 +81,21 @@ export const ExpenseKind = defineEnum({
   ],
 });
 
+/**
+ * Dělení položky účtenky (Rozdělit podle položek): za všechny (zůstane ve výdaji), jen plátce (osobní nákup), vybraní
+ * (nový výdaj, Za koho se doplní), záloha na obal (platí a zpět dostane plátce — mezi ostatní se nedělí).
+ */
+export const ItemSplit = defineEnum({
+  id: "GabItemSplit",
+  label: "@GAB:ItemSplit",
+  values: [
+    { value: "all", label: "@GAB:ItemSplitAll" },
+    { value: "payer", label: "@GAB:ItemSplitPayer" },
+    { value: "selected", label: "@GAB:ItemSplitSelected" },
+    { value: "deposit", label: "@GAB:ItemSplitDeposit" },
+  ],
+});
+
 export const eventExpense = defineObject({
   id: "gab.eventExpense",
   table: "gab_event_expense",
@@ -115,12 +130,40 @@ export const eventExpense = defineObject({
     documentId: { edt: refEdt("int.document", "@GAB:ExpenseDocument"), readOnly: true, optionalRef: true, module: "int" },
     /** jízda autem: koncept přijaté faktury řidiči k proplacení */
     apInvoiceId: { edt: refEdt("ap.invoice", "@GAB:ExpenseApInvoice"), readOnly: true, optionalRef: true, module: "ap" },
+    /** oddělený výdaj (Rozdělit podle položek): z kterého výdaje vznikl; jeho částka se od původního odečetla */
+    parentId: { edt: refEdt("gab.eventExpense", "@GAB:ExpenseParent"), readOnly: true },
   },
   titleField: "description",
   list: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "splitMode", "documentId", "apInvoiceId"],
-  form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "equalShare", "documentId", "apInvoiceId"] }],
-  lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" }, only: (o) => participants(o), visibleWhen: { field: "forAll", in: [false] } } }],
+  form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "equalShare", "documentId", "apInvoiceId", "parentId"] }],
+  lines: [
+    { object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" }, only: (o) => participants(o), visibleWhen: { field: "forAll", in: [false] } } },
+    { object: "gab.eventExpenseItem", field: "expenseId", label: "@GAB:ExpenseItems", inline: true, columns: ["description", "amount", "split"] },
+  ],
+  actions: [
+    { id: "loadItems", label: "@GAB:LoadReceiptItems", icon: "scan", when: { field: "kind", in: ["expense"] } },
+    { id: "splitItems", label: "@GAB:SplitByItems", icon: "calc", when: { field: "kind", in: ["expense"] } },
+  ],
   defaultSort: { field: "date", dir: "desc" },
+});
+
+/** Položka účtenky výdaje (z vytěženého dokladu nebo zapsaná ručně) s dělením mezi účastníky. */
+export const eventExpenseItem = defineObject({
+  id: "gab.eventExpenseItem",
+  table: "gab_event_expense_item",
+  label: "@GAB:ExpenseItem",
+  labelPlural: "@GAB:ExpenseItems",
+  scope: "company",
+  fields: {
+    expenseId: { edt: refEdt("gab.eventExpense", "@GAB:Expense"), mandatory: true },
+    description: { edt: Edts.Description, mandatory: true },
+    /** cena s DPH (kolik se za položku zaplatilo) */
+    amount: { edt: Edts.Amount, mandatory: true },
+    split: { edt: enumEdt(ItemSplit), mandatory: true, default: "all" },
+  },
+  titleField: "description",
+  list: ["expenseId", "description", "amount", "split"],
+  form: [{ label: "@GAB:ExpenseItem", fields: ["expenseId", "description", "amount", "split"] }],
 });
 
 export const eventExpenseShare = defineObject({
@@ -179,7 +222,10 @@ export interface SettleRow {
  * zaokrouhlení). Rozdělí se tedy částka faktury — výdaj ji převezme (jen faktura v účetní měně; bez modulů nic).
  */
 async function syncInvoiceAmounts(data: DataApi, expenses: RecordData[], ev: RecordData): Promise<void> {
-  const docIds = expenses.filter((e) => e.documentId && (e.kind ?? "expense") === "expense").map((e) => String(e.documentId));
+  // oddělené části (Rozdělit podle položek) se neslaďují — původní výdaj dostane fakturu bez nich
+  const docIds = expenses.filter((e) => e.documentId && !e.parentId && (e.kind ?? "expense") === "expense").map((e) => String(e.documentId));
+  const parts = new Map<string, bigint>();
+  for (const e of expenses) if (e.parentId) parts.set(String(e.parentId), (parts.get(String(e.parentId)) ?? BigInt(0)) + toCents(e.amount ?? 0));
   if (!docIds.length) return;
   let docs: RecordData[];
   let invs: RecordData[];
@@ -191,12 +237,14 @@ async function syncInvoiceAmounts(data: DataApi, expenses: RecordData[], ev: Rec
   }
   const base = await accountingCurrencyId(data, ev.companyId ? String(ev.companyId) : null);
   for (const e of expenses) {
+    if (e.parentId) continue;
     const doc = docs.find((d) => String(d.id) === String(e.documentId));
     const inv = doc ? invs.find((i) => String(i.id) === String(doc.resultId)) : null;
     if (!inv || (inv.currencyId && String(inv.currencyId) !== base) || inv.amountGross === null || inv.amountGross === undefined) continue;
-    if (toCents(inv.amountGross) === toCents(e.amount ?? 0)) continue;
-    await data.update("gab.eventExpense", String(e.id), { amount: String(inv.amountGross), currencyId: null, amountCur: null });
-    e.amount = inv.amountGross;
+    const want = toCents(inv.amountGross) - (parts.get(String(e.id)) ?? BigInt(0));
+    if (want === toCents(e.amount ?? 0)) continue;
+    await data.update("gab.eventExpense", String(e.id), { amount: fromCents(want), currencyId: null, amountCur: null });
+    e.amount = fromCents(want);
   }
 }
 
