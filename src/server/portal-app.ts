@@ -20,6 +20,7 @@ import { toCents } from "@/core/money";
 import { ADMIN } from "@/core/security";
 import { PORTAL_CAPS, sniffPortalFile } from "@/modules/int/portal";
 import { kmRate } from "@/modules/gab/expenses";
+import { saveAttendeeAccount, subjectAccounts } from "@/modules/gab/settle-transfers";
 import { hoursBetween, recordAbsence, recordWorkDay, workDayInfo } from "@/modules/hr/attendance";
 import { inTenant, type Ctx } from "./data";
 import { prisma } from "./db";
@@ -42,6 +43,8 @@ export interface PortalEvent {
   /** cestovní náhrady: sazba za km a cena paliva (bez sazby jízdu autem nejde zapsat) */
   carRate: number | null;
   fuelPrice: number | null;
+  /** vzájemné placení vyúčtování: účet pro vrácení (zadat jde kdykoli) */
+  account: { mine: string | null } | null;
 }
 
 /**
@@ -66,6 +69,10 @@ async function vendorEvents(api: DataApi, identity: PortalIdentity, c: PortalCom
   const all = await api.find("gab.eventAttendee", { eventId: { in: events.map((e) => String(e.id)) } }, { take: 10_000 });
   // vyúčtovaná akce (vystavené pohledávky účastníkům) už výdaje nebere — podíly by nesouhlasily s vystavenými fakturami
   const settled = new Set(all.filter((a) => a.claimInvoiceId).map((a) => String(a.eventId)));
+  const meOf = (e: RecordData) => mine.find((a) => String(a.eventId) === String(e.id))!;
+  const mutual = (e: RecordData) => e.settleType === "journal" && e.settlePayment === "mutual";
+  const subj = [...new Set(events.filter(mutual).map((e) => String(meOf(e).subjectId ?? "")).filter(Boolean))];
+  const accs = await subjectAccounts(api, subj);
   return events
     .filter((e) => !settled.has(String(e.id)))
     .sort((a, b) => String(b.start).localeCompare(String(a.start)))
@@ -77,6 +84,7 @@ async function vendorEvents(api: DataApi, identity: PortalIdentity, c: PortalCom
       // sazba za km podle výpočtu jízdného (zákon / mezi přáteli)
       carRate: kmRate(e) > 0 ? kmRate(e) : null,
       fuelPrice: Number(e.fuelPrice ?? 0) > 0 ? Number(e.fuelPrice) : null,
+      account: mutual(e) ? { mine: accs.get(String(meOf(e).subjectId ?? ""))?.label ?? null } : null,
       attendees: all
         .filter((a) => String(a.eventId) === String(e.id))
         .map((a) => ({ id: String(a.id), name: String(a.name || a.email || "") }))
@@ -246,6 +254,24 @@ export async function portalCalendar(identity: PortalIdentity, companyId: string
   const ctx = await companyCtx(identity, c, client);
   const t = await getT("cs", identity.tenantId);
   return inTenant(ctx, (s) => employeeWork(s.sys().api(), identity, c, ctx.modules, t, month), client);
+}
+
+/** Číslo účtu pro vrácení u akce se vzájemným placením: jen akce, kterou přihlášený v Portálu vidí; uloží se k jeho subjektu. */
+export async function portalEventAccount(identity: PortalIdentity, companyId: string, eventId: string, account: string, client: PrismaClient = prisma): Promise<string | null> {
+  const c = identity.companies.find((x) => x.companyId === companyId);
+  if (!c) throw new UserError("@INT:AppError");
+  const ctx = await companyCtx(identity, c, client);
+  return inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const ev = (await vendorEvents(api, identity, c, ctx.modules)).find((e) => e.id === eventId);
+      if (!ev?.account) throw new UserError("@INT:AppError");
+      const me = await api.get("gab.eventAttendee", ev.me);
+      return me ? saveAttendeeAccount(api, me, account) : "?";
+    },
+    client,
+  );
 }
 
 export interface PortalSubmitResult {

@@ -73,10 +73,9 @@ function QrImg({ code, size = 200 }: { code: string; size?: number }) {
  */
 function TransfersBox({ r, action }: { r: SettlementReport; action: string }) {
   const router = useRouter();
-  const [account, setAccount] = useState(r.myAccount ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const url = action.replace(/\/expense$/, "/settle");
+  const url =action.replace(/\/expense$/, "/settle");
   async function send(body: Record<string, string>) {
     setBusy(true);
     setError("");
@@ -112,17 +111,38 @@ function TransfersBox({ r, action }: { r: SettlementReport; action: string }) {
           )}
         </div>
       ))}
-      {receives && (
-        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-          <Field label="Váš účet pro vrácení" hint="Uloží se a ostatní uvidí QR platbu na váš účet.">
-            <Input value={account} placeholder="123456789/0100" onChange={(_, d) => setAccount(d.value)} />
-          </Field>
-          <Button disabled={busy || !account.trim() || account === r.myAccount} onClick={() => void send({ op: "account", account })}>
-            Uložit účet
-          </Button>
-        </div>
-      )}
+      {receives && !r.myAccount && <Text>Zadejte níže číslo účtu, ať vám mohou poslat peníze QR platbou.</Text>}
       {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
+    </div>
+  );
+}
+
+/** Číslo účtu pro vrácení při vzájemném placení — zadat jde kdykoli, uloží se ke kartě účastníka v adresáři. */
+function AccountBox({ mine, action }: { mine: string | null; action: string }) {
+  const router = useRouter();
+  const [account, setAccount] = useState(mine ?? "");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save() {
+    setBusy(true);
+    setMsg(null);
+    const res = await fetch(action.replace(/\/expense$/, "/settle"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "account", account }) }).catch(() => null);
+    const j = res ? await res.json().catch(() => null) : null;
+    setBusy(false);
+    if (j?.ok) {
+      setMsg({ ok: true, text: "Účet uložen." });
+      router.refresh();
+    } else setMsg({ ok: false, text: j?.error ?? "Nepodařilo se uložit." });
+  }
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <Field label="Váš účet pro vrácení peněz" hint="Akce se vyrovnává mezi účastníky: kdo vám má vrátit, uvidí QR platbu na tento účet.">
+        <Input value={account} placeholder="123456789/0100" onChange={(_, d) => setAccount(d.value)} />
+      </Field>
+      <Button disabled={busy || !account.trim() || account === mine} onClick={() => void save()}>
+        Uložit účet
+      </Button>
+      {msg && <Text style={{ color: msg.ok ? tokens.colorPaletteGreenForeground1 : tokens.colorPaletteRedForeground1 }}>{msg.text}</Text>}
     </div>
   );
 }
@@ -243,6 +263,7 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
       </div>
       {data.shopping && <ShoppingBox data={data.shopping} action={action} onReceipt={(x) => (setDone(""), setShop(x), setKind("expense"))} />}
       {data.settlement && <SettlementBox r={data.settlement} action={action} />}
+      {data.account && <AccountBox mine={data.account.mine} action={action} />}
       {!data.mine.length && !data.settlement && <Text>Zaplatili jste něco za ostatní (nákup, jízdenky, palivo)? Zapište to sem i s fotkou účtenky, rozpočítá se mezi účastníky.</Text>}
       {data.closedReason && <Text className={s.muted}>{data.closedReason}</Text>}
       {!data.closedReason && (

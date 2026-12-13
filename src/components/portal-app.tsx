@@ -28,7 +28,7 @@ import {
   Link,
 } from "@fluentui/react-components";
 import { PeopleMoney24Regular, Location20Regular, ArrowClockwise24Regular, ArrowLeft24Regular, CalendarCancel24Regular, DocumentBulletList24Regular, CalendarLtr24Regular, Camera24Regular, ChevronLeft24Regular, ChevronRight24Regular, Clock24Regular, Delete24Regular, DocumentArrowUp24Regular, DocumentText24Regular, Edit24Regular, Receipt24Regular, SignOut24Regular, Wrench24Regular } from "@fluentui/react-icons";
-import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEmployeeLoginAction, portalLogoutAction, portalMyDocsAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorCodeAction, portalVendorLinkAction } from "@/app/p/actions";
+import { portalRegisterAction, portalAgendasAction, portalCalendarAction, portalEventAccountAction, portalEmployeeLoginAction, portalLogoutAction, portalMyDocsAction, portalRememberAgendaAction, portalSetPasswordAction, portalVendorCodeAction, portalVendorLinkAction } from "@/app/p/actions";
 import type { PortalEvent, PortalMyDoc } from "@/server/portal-app";
 import type { PortalLabels } from "@/app/p/[tenant]/labels";
 import { InstallAppButton } from "./install-app";
@@ -484,6 +484,7 @@ export function PortalApp(p: {
   }, [companyId, payMethods]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ intent: "error" | "success"; text: string } | null>(null);
+  const [refund, setRefund] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<string | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -986,6 +987,31 @@ export function PortalApp(p: {
                   ))}
                 </Dropdown>
               </Field>
+              {expEvent?.account && (
+                <Field label={L.AppRefundAccount} hint={L.AppRefundAccountHint}>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <Input
+                      className={s.big}
+                      style={{ flex: 1 }}
+                      placeholder="123456789/0100"
+                      value={refund[expEvent.id] ?? expEvent.account.mine ?? ""}
+                      onChange={(_, d) => setRefund((x) => ({ ...x, [expEvent.id]: d.value }))}
+                    />
+                    <Button
+                      disabled={busy || !(refund[expEvent.id] ?? "").trim() || refund[expEvent.id] === expEvent.account.mine}
+                      onClick={async () => {
+                        const v = refund[expEvent.id] ?? "";
+                        const r = await portalEventAccountAction(p.tenant, companyId, expEvent.id, v);
+                        if (!r.ok) return setMsg({ intent: "error", text: r.message });
+                        setEvents((list) => list.map((e) => (e.id === expEvent.id ? { ...e, account: { mine: v.replace(/\s/g, "") } } : e)));
+                        setMsg({ intent: "success", text: L.AppAccountSaved });
+                      }}
+                    >
+                      {L.AppSave}
+                    </Button>
+                  </div>
+                </Field>
+              )}
               {!!expEvent?.carRate && (
                 <Field label={L.AppExpenseKind}>
                   <RadioGroup layout="horizontal" value={exp.car ? "car" : "receipt"} onChange={(_, d) => setExp((x) => ({ ...x, car: d.value === "car" }))}>

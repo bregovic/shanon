@@ -13,7 +13,7 @@ import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
 import { kmRate, participants } from "@/modules/gab/expenses";
 import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
-import { confirmTransfer, saveAttendeeAccount } from "@/modules/gab/settle-transfers";
+import { confirmTransfer, saveAttendeeAccount, subjectAccounts } from "@/modules/gab/settle-transfers";
 import { matchShop } from "@/modules/gab/shopping";
 import { buildIcs, pragueDay } from "@/modules/gab/ics";
 import { notify } from "@/modules/sys/notify";
@@ -99,6 +99,8 @@ export interface RsvpExpenses {
   settlement: SettlementReport | null;
   /** nákupní seznam akce (zapnutý u akce) */
   shopping: RsvpShopping | null;
+  /** vzájemné placení vyúčtování: číslo účtu účastníka pro vrácení (zadat jde kdykoli) */
+  account: { mine: string | null } | null;
 }
 
 /** Nákupní seznam pro stránku pozvánky: seznamy podle obchodu a žádanky všech účastníků. */
@@ -270,6 +272,7 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
         weights: all.some((a) => Number(a.costWeight ?? 1) !== 1),
         fuelPrice: Number(l.ev.fuelPrice ?? 0) > 0 ? Number(l.ev.fuelPrice) : null,
         shopping: l.ev.shoppingList ? await shoppingOf(api, l.ev, l.a, all) : null,
+        account: mutualPay(l.ev) ? { mine: l.a.subjectId ? ((await subjectAccounts(api, [String(l.a.subjectId)])).get(String(l.a.subjectId))?.label ?? null) : null } : null,
         settlement: l.ev.settledAt ? await settlementReport(api, l.ev, all.find((a) => a.id === l.a.id) ?? l.a, String(base?.code ?? "CZK")) : null,
         mine: mine
           .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
@@ -564,13 +567,16 @@ export async function rsvpExpense(
   return null;
 }
 
+const mutualPay = (ev: RecordData) => ev.settleType === "journal" && ev.settlePayment === "mutual";
+
 /**
  * Vzájemné platby ze stránky pozvánky: číslo účtu účastníka (uloží se k jeho subjektu, QR ostatním) a potvrzení
  * převodu, který platí nebo dostává (zaplaceno / přijato). Vrací chybu pro účastníka, null = hotovo.
  */
 export async function rsvpSettle(tenantId: string, token: string, input: { op: string; account?: string; id?: string }, client: PrismaClient = prisma): Promise<string | null> {
   const l = await load(tenantId, token, client);
-  if (!l?.ev.settledAt || l.ev.settleType !== "journal" || l.ev.settlePayment !== "mutual") return "Vyúčtování akce se neplatí vzájemně.";
+  // číslo účtu jde zadat kdykoli, potvrzení převodu až po vyúčtování
+  if (!l || !mutualPay(l.ev) || (input.op !== "account" && !l.ev.settledAt)) return "Vyúčtování akce se neplatí vzájemně.";
   // překlady mimo transakci (vlastní dotaz)
   const t = await getT(l.ctx.lang ?? "cs", l.ctx.tenantId);
   return inTenant(

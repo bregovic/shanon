@@ -8,7 +8,7 @@ import { UserError } from "@/core/module";
 import { getT } from "@/server/i18n";
 import { consumeVendorCode, employeeLogin, portalIdentity, portalLogout, requestVendorLink, savePortalPrefs, setEmployeePassword } from "@/server/portal-auth";
 import { submitRegistration, type RegistrationInput } from "@/server/portal-registration";
-import { portalAgendas, portalCalendar, portalMyDocuments, type PortalMyDoc, type PortalAgendaInfo, type PortalAsset, type PortalEvent, type PortalPayMethod, type PortalRequests, type PortalWork } from "@/server/portal-app";
+import { portalAgendas, portalCalendar, portalEventAccount, portalMyDocuments, type PortalMyDoc, type PortalAgendaInfo, type PortalAsset, type PortalEvent, type PortalPayMethod, type PortalRequests, type PortalWork } from "@/server/portal-app";
 
 type Result<T = undefined> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -106,6 +106,18 @@ export async function portalCalendarAction(tenant: string, companyId: string, mo
   if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
   try {
     return { ok: true, data: await portalCalendar(id, companyId, month) };
+  } catch (e) {
+    return fail(e, id.tenantId);
+  }
+}
+
+/** Účet pro vrácení u akce se vzájemným placením (chyba formátu = message). */
+export async function portalEventAccountAction(tenant: string, companyId: string, eventId: string, account: string): Promise<Result> {
+  const id = await portalIdentity(tenant);
+  if (!id) return { ok: false, message: (await getT("cs"))("@INT:AppSignedOut") };
+  try {
+    const err = await portalEventAccount(id, companyId, eventId, account);
+    return err ? { ok: false, message: err } : { ok: true, data: undefined };
   } catch (e) {
     return fail(e, id.tenantId);
   }

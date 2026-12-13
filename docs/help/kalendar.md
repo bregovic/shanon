@@ -173,7 +173,8 @@ podle variabilního symbolu, vrácení zaplatíte platebním příkazem (Navrhno
 
 **Placení vyúčtování** (u Deníku, výchozí v Parametrech adresáře): **Přes organizaci** = postup výše. **Vzájemně** =
 peníze jdou přímo mezi účastníky: Vyúčtovat navrhne nejmenší počet převodů (záložka Vzájemné platby — kdo komu kolik).
-Kdo dostává peníze, zadá na stránce pozvánky číslo účtu (uloží se k jeho kartě v adresáři); kdo platí, vidí QR platbu
+Kdo dostává peníze, zadá číslo účtu na stránce pozvánky nebo v Portálu u výdaje akce, kdykoli už před vyúčtováním
+(uloží se k jeho kartě v adresáři); kdo platí, vidí QR platbu
 na jeho účet. Zaplacení potvrdí plátce nebo příjemce tlačítkem na stránce pozvánky, případně organizátor akcí
 **Potvrdit platbu** u převodu. Potvrzený převod se zapíše do deníku vzájemných plateb akce jako zápočet (závazek příjemce
 proti pohledávce plátce přes 395) — zaúčtujte ho po deníku vyúčtování. Další Vyúčtovat potvrzené převody ponechá

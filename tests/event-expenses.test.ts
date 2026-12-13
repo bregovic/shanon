@@ -602,6 +602,11 @@ describe("výdaje akce – vzájemné platby", () => {
     const a: Record<string, Record<string, unknown>> = {};
     for (const n of ["Anna", "Bara", "Cyril"]) a[n] = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, email: `${n.toLowerCase()}-${run}@test.local`, response: "yes" }, undefined, client);
     await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-06-01", description: "Nákup", amount: "900", payerId: a.Anna.id }, undefined, client);
+    // účet jde zadat už před vyúčtováním (stránka pozvánky ho ukáže), potvrzení platby ne
+    expect(await rsvpSettle(T.tenantId, String(a.Cyril.token), { op: "account", account: "2000145399/0800" }, client)).toBeNull();
+    expect(await rsvpSettle(T.tenantId, String(a.Cyril.token), { op: "paid", id: String(ev.id) }, client)).toMatch(/vzájemně/);
+    const { rsvpInfo } = await import("@/server/event-rsvp");
+    expect((await rsvpInfo(T.tenantId, String(a.Cyril.token), client))?.expenses?.account).toEqual({ mine: "2000145399/0800" });
     await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
     // účty 378 / 379 doplní vyúčtování do parametrů
     const par = (await listRecords(T, "gab.parameters", { pageSize: 5 }, client)).rows[0];
