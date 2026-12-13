@@ -900,7 +900,7 @@ describe("hlavní kniha", () => {
 
   it("účet použitý v zápisech nejde smazat", async () => {
     const [cash] = (await listRecords(A, "gl.account", { filter: { accountNum: "395000" } }, client)).rows;
-    await expectUserError(deleteRecord(A, "gl.account", String(cash.id), client), "@SYS:InUse");
+    await expectUserError(deleteRecord(A, "gl.account", String(cash.id), client), "@SYS:InUseBy");
   });
 });
 

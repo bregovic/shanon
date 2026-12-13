@@ -442,3 +442,34 @@ describe("výdaje akce – dimenze ve vyúčtování deníkem", () => {
     await expect(saveRecord(T, "gl.dimension", String(akce.id), { position: 4 }, a.version as number, client)).rejects.toThrow();
   });
 });
+
+describe("mazání záznamů s vazbami", () => {
+  it("konečný záznam jde smazat (nepovinné odkazy se vynulují), kmenová data drží povinný i dokladový odkaz", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, deleteRecord, getRecord, listRecords } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-del-${run}`, name: "M", adminEmail: `del-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "M", name: "Oddíl" } })).ctx;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", settleType: "journal" }, undefined, client);
+    const id: Record<string, string> = {};
+    for (const n of ["Anna", "Bohus"]) {
+      const s = await saveRecord(T, "gab.subject", null, { name: n, subjectType: "person" }, undefined, client);
+      id[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, subjectId: s.id, name: n, response: "yes" }, undefined, client)).id);
+    }
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Jídlo", amount: "200", payerId: id.Anna }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+    const jId = String((await getRecord(T, "gab.event", String(ev.id), client))!.settleJournalId);
+    // deník vyúčtování (koncept) jde smazat, akce ztratí odkaz
+    await deleteRecord(T, "gl.journal", jId, client);
+    expect((await getRecord(T, "gab.event", String(ev.id), client))?.settleJournalId ?? null).toBeNull();
+    // akce s dokladem, který na ni odkazuje: smaže se, doklad zůstane bez akce
+    const doc = await saveRecord(T, "int.document", null, { fileName: "uctenka.pdf", eventId: ev.id }, undefined, client);
+    await deleteRecord(T, "gab.event", String(ev.id), client);
+    expect((await getRecord(T, "int.document", String(doc.id), client))?.eventId ?? null).toBeNull();
+    // odběratel s fakturou (povinný odkaz): nejde, hláška jmenuje fakturu
+    const [cust] = (await listRecords(T, "ar.customer", { pageSize: 1 }, client)).rows;
+    await saveRecord(T, "ar.invoice", null, { customerId: cust.id, invoiceDate: "2027-05-02" }, undefined, client);
+    await expect(deleteRecord(T, "ar.customer", String(cust.id), client)).rejects.toMatchObject({ label: "@SYS:InUseBy" });
+  });
+});

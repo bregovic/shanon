@@ -16,6 +16,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { FieldDef, ObjectDef } from "@/core/object";
 import { actionAllowed, columnName, delegateName } from "@/core/object";
+import { DATA_KINDS } from "@/core/data-kind";
 import {
   UserError,
   type ActionFile,
@@ -455,6 +456,41 @@ export class Session {
   }
 
   /** Druh přílohy bez kontroly práv (logika modulu: typ dokumentu v DMS se propíše k příloze). */
+  /**
+   * Mazání „konečného“ záznamu: odkazy jiných záznamů na něj se vynulují (s historií změn) — u transakce (deník
+   * vyúčtování na akci, akce na vytěženém dokladu) každý nepovinný, u kmenových dat a nastavení jen systémová zpětná vazba
+   * (pole jen ke čtení), aby doklady neztratily položku / partnera. Ostatní odkaz mazání zastaví a hláška řekne, který záznam.
+   * Ochrany agend (zaúčtovaný doklad) řeší jejich `beforeDelete` dřív.
+   */
+  private async releaseReferences(objectId: string, id: string): Promise<void> {
+    const sys = this.sys();
+    const blockers: string[] = [];
+    const trans = DATA_KINDS.get(objectId)?.kind === "trans";
+    for (const r of referencesTo(objectId)) {
+      if (r.object === objectId && r.field === "id") continue;
+      let rows: RecordData[];
+      try {
+        rows = await sys.find(r.object, { [r.field]: id }, 101);
+      } catch {
+        continue; // objekt z vypnutého modulu
+      }
+      if (!rows.length) continue;
+      const rdef = getObject(r.object);
+      // zaúčtovaný / zamčený záznam svůj odkaz neztratí
+      const locked = (x: RecordData) => x.status === "posted" || (!!rdef.lockedWhen && x[rdef.lockedWhen.field] === rdef.lockedWhen.equals);
+      if (r.mandatory || (!trans && !r.readOnly) || rows.some(locked)) {
+        const label = fillLabel(resolveLabel(labelTable, rdef.label, this.ctx.lang ?? "cs"), {});
+        for (const x of rows.filter((y) => r.mandatory || (!trans && !r.readOnly) || locked(y)).slice(0, 3)) blockers.push(`${label} ${String(x[rdef.titleField] ?? "").trim()}`.trim());
+        if (rows.length > 3) blockers.push("…");
+        continue;
+      }
+      await delegate(this.tx, rdef).updateMany({ where: { [r.field]: id, ...scopeWhere(this.ctx, rdef) }, data: { [r.field]: null } });
+      forgetReads(this.tx, [r.object]);
+      for (const x of rows) await this.audit(r.object, String(x.id), "update", { [r.field]: id }, { [r.field]: null });
+    }
+    if (blockers.length) throw new UserError("@SYS:InUseBy", { list: [...new Set(blockers)].slice(0, 6).join(", ") });
+  }
+
   /** DataApi.moveField: jedním UPDATE za tabulku (nezávisí na počtu záznamů), bez událostí — jen údržba logiky modulu. */
   async moveField(from: string, to: string): Promise<number> {
     if (!/^[a-zA-Z0-9]+$/.test(from) || !/^[a-zA-Z0-9]+$/.test(to) || from === to) return 0;
@@ -1108,6 +1144,7 @@ export class Session {
       const sys = this.sys();
       for (const line of await sys.find(l.object, { [l.field]: id })) await sys.remove(l.object, String(line.id));
     }
+    await this.releaseReferences(objectId, id);
     try {
       forgetReads(this.tx, [objectId]);
       await delegate(this.tx, def).deleteMany({ where: { id, ...scopeWhere(this.ctx, def) } });
@@ -1201,6 +1238,23 @@ export class Session {
 
 /** přístupy k firmě k zapsání po potvrzení transakce (`FieldDef.allUsers`) — transakce → uživatelé */
 const accessGrants = new WeakMap<Tx, string[]>();
+/** Odkazy na objekt (objekt → pole) z definic všech objektů; jednou za běh serveru. */
+let REFS: Map<string, { object: string; field: string; mandatory: boolean; readOnly: boolean }[]> | null = null;
+function referencesTo(objectId: string) {
+  if (!REFS) {
+    REFS = new Map();
+    for (const def of registry.objects.values()) {
+      if (def.datLayer) continue;
+      for (const [name, f] of Object.entries(def.fields)) {
+        const to = f.edt.kind === "ref" ? f.edt.refObject : undefined;
+        if (!to) continue;
+        REFS.set(to, [...(REFS.get(to) ?? []), { object: def.id, field: name, mandatory: !!f.mandatory, readOnly: !!f.readOnly }]);
+      }
+    }
+  }
+  return REFS.get(objectId) ?? [];
+}
+
 /** odložená práce na konci operace (`DataApi.defer`): transakce → klíč → práce; běžící klíče se znovu neplánují */
 const deferred = new WeakMap<Tx, { todo: Map<string, () => Promise<void>>; running: Set<string> }>();
 
