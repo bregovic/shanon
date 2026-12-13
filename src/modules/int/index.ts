@@ -175,6 +175,8 @@ export const DocTarget = defineEnum({
   label: "@INT:DocTarget",
   values: [
     { value: "auto", label: "@INT:TargetAuto" },
+    /** jen vytěžit (položky účtenky výdaje akce s vyúčtováním deníkem) — nezalistuje se, workflow se nespouští */
+    { value: "none", label: "@INT:TargetNone" },
     { value: "apInvoice", label: "@INT:TargetApInvoice" },
     { value: "apAdvance", label: "@AP:Advance" },
     { value: "apOrder", label: "@AP:Order" },
@@ -605,7 +607,7 @@ export const document = defineObject({
     // chybějícího dodavatele / odběratele založit a ověřit v registru ještě před zalistováním
     { id: "createPartner", label: "@INT:CreatePartner", bulk: true, when: { field: "status", in: ["attention", "ready", "error"] } },
     // po zalistování / zamítnutí v detailu rovnou další doklad ke zpracování
-    { id: "list", label: "@INT:ListDoc", bulk: true, next: { field: "status", in: ["new", "attention", "ready", "error"] } },
+    { id: "list", label: "@INT:ListDoc", bulk: true, when: { field: "target", in: [null, "auto", "apInvoice", "apAdvance", "apOrder", "arInvoice", "arAdvance", "arOrder"] }, next: { field: "status", in: ["new", "attention", "ready", "error"] } },
     { id: "reject", label: "@INT:Reject", next: { field: "status", in: ["new", "attention", "ready", "error"] }, input: { name: "reason", label: "@INT:RejectReason", kind: "text" } },
   ],
   lockedWhen: { field: "status", equals: "listed" },
@@ -1714,6 +1716,8 @@ export default defineModule({
       DocNum: "Číslo",
       FileName: "Soubor",
       DocTarget: "Zalistovat jako",
+      TargetNone: "Jen vytěžit",
+      DocExtractOnly: "Jen vytěženo – položky jsou u výdaje akce, doklad se nezalistuje.",
       TargetAuto: "Rozpoznat",
       DocType: "Druh dokladu",
       TypeInvoice: "Faktura",
@@ -2681,6 +2685,8 @@ export default defineModule({
       DocNum: "Number",
       FileName: "File",
       DocTarget: "List as",
+      TargetNone: "Extract only",
+      DocExtractOnly: "Extracted only – the items are on the event expense, the document is not listed.",
       TargetAuto: "Detect",
       DocType: "Document type",
       TypeInvoice: "Invoice",

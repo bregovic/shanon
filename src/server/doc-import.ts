@@ -83,7 +83,8 @@ async function settleDocument(ctx: Ctx, id: string, client?: PrismaClient): Prom
       // úkoly z doby před workflow (Doplnit údaje / Zkontrolovat a zalistovat) nahradí kroky workflow
       await closeWorkItems(api, { sourceKey: fixKey(id) }, "done");
       await closeWorkItems(api, { sourceKey: `int.document:${id}:review` }, "done");
-      await fireWorkflowEvent(s.sys(), "int.document", id, "extracted");
+      // jen vytěžit (výdaj akce s vyúčtováním deníkem): bez workflow a zalistování
+      if ((await api.get("int.document", id))?.target !== "none") await fireWorkflowEvent(s.sys(), "int.document", id, "extracted");
       return (await api.get("int.document", id))!;
     },
     client,
@@ -211,7 +212,7 @@ export async function processPendingDocuments(ctx: Ctx, client?: PrismaClient): 
     ctx,
     async (s) => {
       const api = s.sys().api();
-      const docs = [...(await api.find("int.document", { status: "ready" }, { take: 50 })), ...(await api.find("int.document", { status: "attention" }, { take: 50 }))];
+      const docs = [...(await api.find("int.document", { status: "ready" }, { take: 50 })), ...(await api.find("int.document", { status: "attention" }, { take: 50 }))].filter((d) => d.target !== "none");
       if (!docs.length) return [];
       let runs: RecordData[] = [];
       try {

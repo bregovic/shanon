@@ -354,20 +354,22 @@ export async function rsvpExpense(
       const foreign = !car && cur && String(cur.id) !== baseId;
       if (foreign && !l.ctx.modules.has("gl")) return "Zadejte částku v korunách.";
       const money = car ? "0" : fromCents(toCents(amount.toFixed(2)));
-      // doklad ke zpracování jen pro účastníka s dodavatelem (proplacení přes saldo), jinak soubory k výdaji
-      // vyúčtování deníkem (soukromé osoby): účtenka jen jako příloha výdaje, bez dokladu k zaúčtování
-      const vendor = files.length && l.ev.settleType !== "journal" && l.ctx.modules.has("int") && l.ctx.modules.has("ap") && l.a.subjectId ? (await api.find("ap.vendor", { subjectId: l.a.subjectId }, { take: 1 }))[0] : null;
-      const doc = vendor
+      // doklad ke zpracování jen pro účastníka s dodavatelem (proplacení přes saldo), jinak soubory k výdaji;
+      // vyúčtování deníkem (soukromé osoby): účtenka se jen vytěží (položky výdaje), bez dokladu k zaúčtování
+      const journal = l.ev.settleType === "journal";
+      const vendor = files.length && !journal && l.ctx.modules.has("int") && l.ctx.modules.has("ap") && l.a.subjectId ? (await api.find("ap.vendor", { subjectId: l.a.subjectId }, { take: 1 }))[0] : null;
+      const extractOnly = !!files.length && journal && !car && l.ctx.modules.has("int");
+      const doc =
+        vendor || extractOnly
         ? await api.create("int.document", {
             fileName: files[0].name.replace(/[\\/]/g, "_").slice(0, 200) || "doklad",
-            target: "apInvoice",
+            target: vendor ? "apInvoice" : "none",
             source: "app",
             senderName: String(l.a.name || l.a.email || "").slice(0, 120),
             senderEmail: (l.a.email as string) || null,
             senderNote: description,
             docType: "receipt",
-            paymentState: "employee",
-            payerVendorId: vendor.id,
+            ...(vendor ? { paymentState: "employee", payerVendorId: vendor.id } : {}),
             eventId: l.ev.id,
             ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dim${n}`, l.ev[`dim${n}`]]).filter(([, v]) => v)),
           } as RecordData)
@@ -399,7 +401,7 @@ export async function rsvpExpense(
           expenseId: x.id,
           attendeeId: id,
         });
-      return { expenseId: String(x.id), docId: doc ? String(doc.id) : null };
+      return { expenseId: String(x.id), docId: doc ? String(doc.id) : null, extractOnly: !vendor && !!doc };
     },
     client,
   );
@@ -411,7 +413,11 @@ export async function rsvpExpense(
       if (!(e instanceof UserError)) throw e;
     });
   }
-  if (made.docId) void extractDocument(l.ctx, made.docId, client).catch(() => undefined);
+  if (made.docId)
+    void extractDocument(l.ctx, made.docId, client)
+      // jen vytěžit: položky účtenky rovnou k výdaji (dělení nastaví pořadatel)
+      .then(() => (made.extractOnly ? inTenant(l.ctx, (s) => s.sys().action("gab.eventExpense", made.expenseId, "loadItems"), client) : undefined))
+      .catch(() => undefined);
   return null;
 }
 

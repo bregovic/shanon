@@ -526,3 +526,35 @@ describe("výdaje akce – položky účtenky", () => {
     expect((await rows("gab.eventExpenseItem", { expenseId: String(exp.id) })).length).toBe(2);
   });
 });
+
+describe("výdaje akce – účtenka u vyúčtování deníkem", () => {
+  it("účtenka z pozvánky se jen vytěží: doklad Jen vytěžit, bez zalistování a workflow, položky se načtou", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, inTenant } = await import("@/server/data");
+    const { rsvpExpense } = await import("@/server/event-rsvp");
+    const { checkDocument } = await import("@/modules/int/documents");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-jx-${run}`, name: "J", adminEmail: `jx-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int", "wf"], company: { code: "J", name: "Oddíl" } })).ctx;
+    const rows = async (o: string, filter: Record<string, string>) => (await listRecords(T, o, { filter, pageSize: 200 }, client)).rows;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2099-05-01T00:00:00Z", settleType: "journal", expensePortal: "company" }, undefined, client);
+    const s = await saveRecord(T, "gab.subject", null, { name: "Anna", subjectType: "person" }, undefined, client);
+    await saveRecord(T, "ap.vendor", null, { subjectId: s.id }, undefined, client);
+    const a = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, subjectId: s.id, name: "Anna", email: `anna-${run}@test.local`, response: "yes" }, undefined, client);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+    expect(await rsvpExpense(T.tenantId, String(a.token), { description: "Nákup", amount: "120", forAll: true, attendeeIds: [] }, [{ name: "u.png", type: "image/png", data: png }], client)).toBeNull();
+    const [exp] = await rows("gab.eventExpense", { eventId: String(ev.id) });
+    expect(exp.documentId).toBeTruthy();
+    const [doc] = await rows("int.document", { id: String(exp.documentId) });
+    expect([doc.target, doc.payerVendorId ?? null]).toEqual(["none", null]);
+    // vytěžení (tady ručně: řádky + kontrola) → Připraveno bez workflow a bez zalistování
+    await saveRecord(T, "int.documentLine", null, { documentId: doc.id, lineNum: 1, description: "Rohlíky", amountNet: "100", taxRate: "0" }, undefined, client);
+    const checked = await inTenant(T, (x) => checkDocument(x.sys().api(), doc, (k) => k), client);
+    expect(checked.status).toBe("ready");
+    await expect(runAction(T, "int.document", String(doc.id), "list", client)).rejects.toThrow();
+    expect((await rows("ap.invoice", {})).length).toBe(0);
+    await runAction(T, "gab.eventExpense", String(exp.id), "loadItems", client);
+    expect((await rows("gab.eventExpenseItem", { expenseId: String(exp.id) })).map((x) => x.description)).toEqual(["Rohlíky"]);
+  });
+});

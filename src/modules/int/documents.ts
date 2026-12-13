@@ -101,6 +101,7 @@ export async function applyExtraction(data: DataApi, doc: RecordData, r: OcrResu
   // u objednávky, kterou jsme vystavili my, je partnerem příjemce
   const other = issuerIsUs ? r.recipient : r.issuer;
   const target = doc.target && doc.target !== "auto" ? String(doc.target) : inferTarget(r, issuerIsUs);
+  // „jen vytěžit“ zůstane (účtenka výdaje akce s vyúčtováním deníkem)
   // jistota: strukturovaný ISDOC je vždy jistý; vytěžení ji vrací samo
   const confidence = r.confidence ?? "high";
   const uncertain = (r.uncertainFields ?? []).filter(Boolean).join(", ").slice(0, 255) || null;
@@ -185,6 +186,8 @@ async function findSubject(data: DataApi, doc: RecordData): Promise<RecordData |
  * duplicita. Bez výhrad → Připraveno, jinak K kontrole se seznamem výhrad.
  */
 export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promise<RecordData> {
+  // jen vytěžit: žádné partnery ani kontroly pro zalistování
+  if (doc.target === "none") return data.update("int.document", String(doc.id), { status: "ready", message: t("@INT:DocExtractOnly") });
   const issues: string[] = [];
   const notes: string[] = [];
   const tg = TARGETS[String(doc.target)];
