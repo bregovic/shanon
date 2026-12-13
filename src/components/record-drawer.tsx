@@ -75,7 +75,8 @@ export function RecordDrawer(p: DrawerProps) {
   });
   return (
     <>
-      <Drawer type="overlay" position="end" size="medium" open={p.open} onOpenChange={(_, d) => !d.open && close()}>
+      {/* víc polí (výdaj akce, karta partnera) = širší šuplík, ať se pole vejdou do tří sloupců */}
+      <Drawer type="overlay" position="end" size={p.groups.reduce((n, g) => n + g.fields.length, 0) > 8 ? "large" : "medium"} open={p.open} onOpenChange={(_, d) => !d.open && close()}>
         {/* nový klíč při každém otevření = čistý stav formuláře */}
         {p.open && <Editor key={p.id ?? "new"} {...p} onClose={close} dirtyRef={dirtyRef} saveRef={saveRef} />}
       </Drawer>
