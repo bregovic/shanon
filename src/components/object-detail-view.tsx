@@ -45,7 +45,7 @@ import type { ActionIcon as ActionIconName } from "@/core/object";
 import { Add24Regular, ArrowClockwise24Regular, ArrowDownload24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
 import { PostingPreviewDrawer } from "./posting-preview";
 import type { LineDims } from "./dims-dialog";
-import { ChevronDown20Regular, ChevronUp20Regular } from "@fluentui/react-icons";
+import { ChevronDown20Regular, ChevronUp20Regular, People24Regular } from "@fluentui/react-icons";
 import { bulkRecordAction, deleteRecordsAction, runRecordAction, runUploadAction, saveRecordAction, duplicateRecordAction, settleSaveAction } from "@/app/actions";
 import { objectHref, type FieldMeta } from "@/lib/meta";
 import type { UiLabels } from "@/server/ui";
@@ -101,6 +101,8 @@ export interface LineSpec {
   feed?: FeedSpec;
   /** tlačítko Vybrat… (zaškrtávací seznam, `lines[].pick`) */
   pick?: LinePickSpec;
+  /** výběr řádků vybraného řádku (`lines[].pick` objektu řádků: výdaj → Za koho) */
+  rowPick?: { lineObject: string; spec: LinePickSpec };
   initial: { rows: Row[]; total: number; totals?: Record<string, string> };
 }
 
@@ -268,6 +270,16 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
             {a.label}
           </Button>
         ))}
+        {spec.rowPick && !spec.inline && (
+          <LinePickButton
+            spec={spec.rowPick.spec}
+            lineObject={spec.rowPick.lineObject}
+            parentId={selected.length === 1 ? String(selected[0].id) : ""}
+            disabled={selected.length !== 1}
+            icon={<People24Regular />}
+            onSaved={() => setReload((n) => n + 1)}
+          />
+        )}
         {(spec.editable || spec.deletable) && !spec.inline && (
           <>
             {spec.editable && (

@@ -157,6 +157,13 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
               editable: (l.owned !== false || (!!l.via && !!key)) && !ld.systemOnly && !locked && can(s.ctx.perms, ld.id, "write"),
               deletable: !!l.deletable && can(s.ctx.perms, ld.id, "delete"),
               pick: l.pick ? { parentObject: def.id, label: t("@SYS:PickLines"), title: t(l.label), all: t("@SYS:PickAll"), none: t("@SYS:PickClear"), save: t("@SYS:Save"), cancel: t("@SYS:Cancel") } : undefined,
+              // řádek má sám výběr (výdaj akce → Za koho): tlačítko nad mřížkou pro vybraný řádek
+              rowPick: (() => {
+                const pl = ld.lines?.find((x) => x.pick);
+                return pl && !locked && can(s.ctx.perms, pl.object, "write")
+                  ? { lineObject: pl.object, spec: { parentObject: ld.id, label: `${t(pl.label)}…`, title: t(pl.label), all: t("@SYS:PickAll"), none: t("@SYS:PickClear"), save: t("@SYS:Save"), cancel: t("@SYS:Cancel") } }
+                  : undefined;
+              })(),
               settle: l.settle ? { menu: t("@GL:SettleFunctions"), settle: t("@GL:SettleOpen"), clear: t("@GL:SettleClear") } : undefined,
               initial: { rows: initial.rows, total: initial.total, totals: initial.totals },
             };

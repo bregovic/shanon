@@ -18,7 +18,7 @@ export interface LinePickSpec {
   cancel: string;
 }
 
-export function LinePickButton({ spec, lineObject, parentId, onSaved }: { spec: LinePickSpec; lineObject: string; parentId: string; onSaved?: () => void }) {
+export function LinePickButton({ spec, lineObject, parentId, onSaved, disabled, icon }: { spec: LinePickSpec; lineObject: string; parentId: string; onSaved?: () => void; disabled?: boolean; icon?: React.ReactElement }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [opts, setOpts] = useState<PickOption[] | null>(null);
@@ -45,7 +45,7 @@ export function LinePickButton({ spec, lineObject, parentId, onSaved }: { spec: 
   };
   return (
     <>
-      <Button icon={<CheckboxChecked24Regular />} onClick={start}>
+      <Button icon={icon ?? <CheckboxChecked24Regular />} disabled={disabled} onClick={start}>
         {spec.label}
       </Button>
       <Dialog open={open} onOpenChange={(_, d) => setOpen(d.open)}>
