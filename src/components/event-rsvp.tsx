@@ -302,7 +302,10 @@ export function EventRsvp({
 
         {/* účastník: výdaje za akci přímo tady (stránka jde přidat na plochu telefonu) */}
         {info.expenses &&
-          (saved === "yes" || saved === "partial") &&
+          (saved === "yes" ||
+            saved === "partial" ||
+            info.attended === "yes" ||
+            info.attended === "partial") &&
           !editing &&
           !busy && (
             <RsvpExpensesBox action={expenseAction} data={info.expenses} />
