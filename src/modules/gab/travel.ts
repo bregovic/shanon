@@ -8,6 +8,7 @@
 import { fromCents, mulCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
 import { postingAccount } from "@/modules/gl/setup";
+import { kmRate } from "./expenses";
 import { accountingCurrencyId, convertPrice } from "@/modules/gl/posting";
 
 /** Náhrada v haléřích: km × sazba + km × spotřeba / 100 × cena paliva (každá část na haléře). */
@@ -69,6 +70,21 @@ async function travelInvoice(data: DataApi, d: RecordData, ev: RecordData, text:
 }
 
 export const travelHandlers: Record<string, ObjectHandlers> = {
+  // změna výpočtu jízdného / sazeb akce: přepočítat jízdy, jejichž faktura řidiči ještě není zaúčtovaná
+  "gab.event": {
+    async afterSave(ctx, ev, isNew) {
+      if (isNew) return;
+      const rate = kmRate(ev);
+      if (!(rate > 0)) return;
+      for (const r of await ctx.data.find("gab.eventExpense", { eventId: ev.id, kind: "car" }, { take: 2000 })) {
+        const want = travelCents(r.km, String(rate), r.consumption, num(r.fuelPrice) > 0 ? r.fuelPrice : ev.fuelPrice);
+        if (want === toCents(r.amount ?? 0)) continue;
+        const inv = r.apInvoiceId ? await ctx.data.get("ap.invoice", String(r.apInvoiceId)) : null;
+        if (inv && inv.status !== "draft") continue;
+        await ctx.data.update("gab.eventExpense", String(r.id), { km: r.km });
+      }
+    },
+  },
   // vybraní účastníci výdaje (Za koho): výdaj už není za všechny
   "gab.eventExpenseShare": {
     async afterSave(ctx, d, isNew) {
@@ -92,8 +108,9 @@ export const travelHandlers: Record<string, ObjectHandlers> = {
       const ev = await ctx.data.get("gab.event", String(d.eventId));
       if (!ev) return { eventId: "@SYS:Required" };
       if (!(num(d.km) > 0)) return { km: "@SYS:Required" };
-      if (!(num(ev.carRate) > 0)) throw new UserError("@GAB:TravelNoRate");
-      d.amount = fromCents(travelCents(d.km, ev.carRate, d.consumption, num(d.fuelPrice) > 0 ? d.fuelPrice : ev.fuelPrice));
+      const rate = kmRate(ev);
+      if (!(rate > 0)) throw new UserError("@GAB:TravelNoRate");
+      d.amount = fromCents(travelCents(d.km, String(rate), d.consumption, num(d.fuelPrice) > 0 ? d.fuelPrice : ev.fuelPrice));
       const text = ctx.t("@GAB:TravelLine", { route: String(d.description ?? ""), km: String(num(d.km)) }).slice(0, 255);
       await travelInvoice(ctx.data, d, ev, text, ctx.modules);
     },

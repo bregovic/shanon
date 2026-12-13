@@ -9,7 +9,7 @@ import { calendar, calendarSetup, event, eventReminders, EventRepeat, EventRepea
 import { eventAttendee, EventPresence, EventResponse, InviteStatus } from "./attendees";
 import { holiday, holidaySetup, nameDay, nameDaySetup } from "./holidays";
 import { mailingList, mailingListMember } from "./mailing-list";
-import { EventPortal, EventSplit, ExpenseKind, ExpenseSplit, eventExpense, eventExpenseShare } from "./expenses";
+import { EventPortal, EventSplit, ExpenseKind, ExpenseSplit, TravelMode, eventExpense, eventExpenseShare } from "./expenses";
 
 export const SubjectType = defineEnum({
   id: "SubjectType",
@@ -292,7 +292,7 @@ export default defineModule({
     await nameDaySetup(data);
   },
   dependsOn: ["sys"],
-  enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat, EventRepeatBy, EventResponse, EventPresence, EventState, InviteStatus, EventSplit, EventPortal, ExpenseKind, ExpenseSplit],
+  enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat, EventRepeatBy, EventResponse, EventPresence, EventState, InviteStatus, EventSplit, EventPortal, ExpenseKind, ExpenseSplit, TravelMode],
   objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, mailingList, mailingListMember, holiday, nameDay],
   menu: [
     { label: "@GAB:Module", items: [{ object: "gab.subject" }, { href: "/gab/month", label: "@GAB:CalendarView" }, { object: "gab.event" }, { object: "gab.mailingList" }] },
@@ -420,7 +420,7 @@ export default defineModule({
       AttFromResponses: "Účast podle odpovědí",
       AttPartners: "Založit účastníkům dodavatele a odběratele",
       EventExpenses: "Výdaje a vyúčtování",
-      EventPortalAsk: "Výdaje za akci (nákupy, jízdenky…) pošlete se skenem dokladu v Portálu:",
+      EventPortalAsk: "Zaplatili jste něco za ostatní (nákup, jízdenky, jízdu autem)? Zapište to i s fotkou účtenky, bez přihlašování:",
       EventPortalOpen: "Zadat výdaj",
       EventSplit: "Dělení výdajů",
       EventSplitHelp: "Jak se výdaj placený za více účastníků rozdělí: rovným dílem, nebo podle dnů účasti (příjezd–odjezd).",
@@ -452,10 +452,16 @@ export default defineModule({
       ExpenseAmountHelp: "U jízdy autem se spočte: km × sazba za km + km × spotřeba / 100 × cena paliva.",
       ExpenseApInvoice: "Faktura k proplacení",
       EventCarRate: "Sazba za km",
-      EventCarRateHelp: "Základní náhrada za 1 km jízdy vlastním autem (Kč). Bez sazby nejde jízdu zapsat.",
+      EventCarRateHelp: "Základní náhrada za 1 km jízdy vlastním autem podle vyhlášky (Kč). Bez sazby nejde jízdu zapsat.",
       EventFuelPrice: "Cena paliva (Kč/l)",
       ExpenseFuelPriceHelp: "Skutečná cena za litr podle účtenky. Prázdné = cena z akce.",
       EventFuelPriceHelp: "Cena 1 litru paliva pro náhradu za spotřebu (průměrná cena podle vyhlášky nebo z dokladu).",
+      TravelMode: "Výpočet jízdného",
+      TravelModeLaw: "Podle zákona",
+      TravelModeFriends: "Mezi přáteli",
+      TravelModeHelp: "Podle zákona: sazba za km z vyhlášky + palivo (cestovní náhrady). Mezi přáteli: skutečné palivo + malý příspěvek na opotřebení auta.",
+      EventWearRate: "Opotřebení za km",
+      EventWearRateHelp: "Příspěvek na opotřebení auta (pneumatiky, olej, servis) za 1 km. Obvykle 1–1,50 Kč, dodávka 1,50–2 Kč.",
       TravelNoRate: "Na akci chybí sazba za km. Doplňte ji v sekci Výdaje a vyúčtování.",
       TravelLine: "Cestovní náhrada: {route}, {km} km",
       TravelInvoicePosted: "Faktura k jízdě {invoice} je zaúčtovaná. Jízdu nejde změnit ani smazat.",
@@ -751,7 +757,7 @@ export default defineModule({
       AttFromResponses: "Attendance from responses",
       AttPartners: "Create vendors and customers for attendees",
       EventExpenses: "Expenses and settlement",
-      EventPortalAsk: "Send expenses for the event (shopping, tickets…) with a scan of the receipt in the Portal:",
+      EventPortalAsk: "Paid something for the others (shopping, tickets, a car trip)? Enter it with a photo of the receipt, no sign-in needed:",
       EventPortalOpen: "Enter an expense",
       EventSplit: "Expense split",
       EventSplitHelp: "How an expense paid for several attendees is split: equally, or by days of attendance (arrival–departure).",
@@ -787,6 +793,12 @@ export default defineModule({
       EventFuelPrice: "Fuel price (CZK/l)",
       ExpenseFuelPriceHelp: "Actual price per litre from the receipt. Empty = the event price.",
       EventFuelPriceHelp: "Price of 1 litre of fuel for the fuel allowance (average price by decree or from a receipt).",
+      TravelMode: "Travel calculation",
+      TravelModeLaw: "By law",
+      TravelModeFriends: "Among friends",
+      TravelModeHelp: "By law: per-km rate by decree + fuel (travel allowance). Among friends: actual fuel + a small contribution for car wear.",
+      EventWearRate: "Wear per km",
+      EventWearRateHelp: "Contribution for car wear (tyres, oil, service) per 1 km. Usually CZK 1–1.50, a van CZK 1.50–2.",
       TravelNoRate: "The event has no rate per km. Fill it in the Expenses and settlement section.",
       TravelLine: "Travel allowance: {route}, {km} km",
       TravelInvoicePosted: "The trip's invoice {invoice} is posted. The trip cannot be changed or deleted.",

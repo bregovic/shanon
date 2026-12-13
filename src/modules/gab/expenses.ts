@@ -43,6 +43,22 @@ export const ExpenseSplit = defineEnum({
   ],
 });
 
+/**
+ * Výpočet jízdného akce: podle zákona (sazba základní náhrady z vyhlášky + palivo) nebo mezi přáteli (skutečné
+ * palivo + malý příspěvek na opotřebení auta za km). Sazby jsou na akci, ne v kódu.
+ */
+export const TravelMode = defineEnum({
+  id: "GabTravelMode",
+  label: "@GAB:TravelMode",
+  values: [
+    { value: "law", label: "@GAB:TravelModeLaw" },
+    { value: "friends", label: "@GAB:TravelModeFriends" },
+  ],
+});
+
+/** Sazba za km podle výpočtu jízdného akce (zákon = základní náhrada, mezi přáteli = opotřebení). */
+export const kmRate = (ev: RecordData): number => Number((ev.travelMode === "friends" ? ev.wearRate : ev.carRate) ?? 0) || 0;
+
 /** Druh výdaje akce: výdaj s dokladem, nebo jízda vlastním autem (cestovní náhrada, `travel.ts`). */
 export const ExpenseKind = defineEnum({
   id: "GabExpenseKind",

@@ -11,6 +11,7 @@ import { UserError, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
+import { kmRate } from "@/modules/gab/expenses";
 import { buildIcs, pragueDay } from "@/modules/gab/ics";
 import { notify } from "@/modules/sys/notify";
 import { prisma, withTenant } from "./db";
@@ -84,6 +85,8 @@ export interface RsvpExpenses {
   days: string[];
   /** jízdy autem: sazba za km a cena paliva z akce; bez sazby jízdy nejdou */
   carRate: number | null;
+  /** jízdné mezi přáteli: sazba = opotřebení auta */
+  friends: boolean;
   fuelPrice: number | null;
   mine: RsvpExpense[];
 }
@@ -237,7 +240,8 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
         baseCurrency: String(base?.code ?? "CZK"),
         closedReason: expensesClosedReason(l.ev, all),
         days: eventDays(l.ev),
-        carRate: Number(l.ev.carRate ?? 0) > 0 ? Number(l.ev.carRate) : null,
+        carRate: kmRate(l.ev) > 0 ? kmRate(l.ev) : null,
+        friends: l.ev.travelMode === "friends",
         fuelPrice: Number(l.ev.fuelPrice ?? 0) > 0 ? Number(l.ev.fuelPrice) : null,
         mine: mine
           .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
@@ -295,7 +299,7 @@ export async function rsvpExpense(
   const fuel = input.fuelPrice ? num(input.fuelPrice) : 0;
   if (!description) return car ? "Doplňte trasu." : "Doplňte, za co jste platili.";
   if (car) {
-    if (!(Number(l.ev.carRate ?? 0) > 0)) return "Jízdy autem u této akce organizátor nezapnul.";
+    if (!(kmRate(l.ev) > 0)) return "Jízdy autem u této akce organizátor nezapnul.";
     if (!(km > 0 && km < 100_000)) return "Zadejte ujeté kilometry.";
     if (!(cons >= 0 && cons <= 100) || !(fuel >= 0 && fuel < 1000)) return "Zkontrolujte spotřebu a cenu paliva.";
     if (cons > 0 && !(fuel > 0) && !(Number(l.ev.fuelPrice ?? 0) > 0)) return "Zadejte cenu paliva.";

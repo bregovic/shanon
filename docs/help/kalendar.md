@@ -90,11 +90,14 @@ V události v sekci **Výdaje a vyúčtování** nastavíte:
 - **Dělení výdajů**: rovným dílem, nebo podle dnů účasti (příjezd–odjezd účastníka).
 - **Portál pro výdaje**: *Firemní* (běžný Portál organizace) nebo *Vlastní pro akci* (Portál s logem a pozadím akce).
 - **Finanční dimenze**: výchozí dimenze dokladů akce. Doklady z Portálu je dostanou na řádky přijaté faktury.
-- **Sazba za km** a **Cena paliva (Kč/l)**: pro cestovní náhrady za jízdu vlastním autem. Nová akce nabídne naposledy zadané hodnoty.
+- **Výpočet jízdného**: *Podle zákona* = **Sazba za km** z vyhlášky (základní náhrada) + palivo, jako cestovní náhrady;
+  *Mezi přáteli* = skutečné palivo + **Opotřebení za km** (pneumatiky, olej, servis; obvykle 1–1,50 Kč, dodávka 1,50–2 Kč).
+  **Cena paliva (Kč/l)** se předvyplní řidiči, ten ji může přepsat skutečnou z účtenky. Změna výpočtu nebo sazeb přepočte
+  jízdy, jejichž faktura řidiči ještě není zaúčtovaná. Nová akce nabídne naposledy zadané hodnoty.
 
 **Založit účastníkům dodavatele a odběratele** připraví účastníkům karty v adresáři (profil ZAM) a přístup do Portálu.
-Pozvánka pak obsahuje tlačítko **Zadat výdaj**. Odkaz otevře Portál s předvyplněným e-mailem účastníka. Po kliknutí na
-Poslat odkaz přijde e-mail s odkazem a šestimístným kódem; kód stačí opsat do Portálu.
+Pozvánka pak obsahuje tlačítko **Zadat výdaj**: otevře stránku pozvánky účastníka rovnou se zápisem výdaje, bez
+přihlašování. Portál zůstává pro ty, kdo ho používají (přihlášení e-mailem a kódem).
 
 **Přímo na stránce pozvánky** (odkaz z e-mailu, bez přihlášení) účastník po potvrzení účasti zapíše **výdaj** (za co,
 den, částka, měna, účtenky — i víc souborů najednou) nebo **jízdu autem** (trasa, km, spotřeba z technického průkazu,

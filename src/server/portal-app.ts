@@ -19,6 +19,7 @@ import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { toCents } from "@/core/money";
 import { ADMIN } from "@/core/security";
 import { PORTAL_CAPS, sniffPortalFile } from "@/modules/int/portal";
+import { kmRate } from "@/modules/gab/expenses";
 import { hoursBetween, recordAbsence, recordWorkDay, workDayInfo } from "@/modules/hr/attendance";
 import { inTenant, type Ctx } from "./data";
 import { prisma } from "./db";
@@ -73,7 +74,8 @@ async function vendorEvents(api: DataApi, identity: PortalIdentity, c: PortalCom
       title: String(e.title),
       start: String(e.start),
       me: String(mine.find((a) => String(a.eventId) === String(e.id))!.id),
-      carRate: Number(e.carRate ?? 0) > 0 ? Number(e.carRate) : null,
+      // sazba za km podle výpočtu jízdného (zákon / mezi přáteli)
+      carRate: kmRate(e) > 0 ? kmRate(e) : null,
       fuelPrice: Number(e.fuelPrice ?? 0) > 0 ? Number(e.fuelPrice) : null,
       attendees: all
         .filter((a) => String(a.eventId) === String(e.id))

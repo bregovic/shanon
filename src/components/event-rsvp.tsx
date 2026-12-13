@@ -141,7 +141,8 @@ const dayLabel = (d: string) =>
     month: "numeric",
   });
 
-export function EventRsvp({ action, expenseAction, ics, info, preset }: { action: string; expenseAction: string; ics: string; info: RsvpInfo; preset: "yes" | "partial" | "no" | null }) {
+/** `openExpense` = tlačítko Zadat výdaj z pozvánky: rovnou otevřít zápis výdaje */
+export function EventRsvp({ action, expenseAction, ics, info, preset, openExpense = false }: { action: string; expenseAction: string; ics: string; info: RsvpInfo; preset: "yes" | "partial" | "no" | null; openExpense?: boolean }) {
   const s = useStyles();
   const multi = info.days.length > 1;
   const [answer, setAnswer] = useState<string>(preset ?? (info.response !== "none" ? info.response : ""));
@@ -244,8 +245,8 @@ export function EventRsvp({ action, expenseAction, ics, info, preset }: { action
         )}
 
         {/* účastník: výdaje za akci přímo tady (stránka jde přidat na plochu telefonu) */}
-        {info.expenses && (saved === "yes" || saved === "partial" || info.attended === "yes" || info.attended === "partial") && !editing && !busy && (
-          <RsvpExpensesBox action={expenseAction} data={info.expenses} />
+        {info.expenses && (openExpense || saved === "yes" || saved === "partial" || info.attended === "yes" || info.attended === "partial") && !editing && !busy && (
+          <RsvpExpensesBox action={expenseAction} data={info.expenses} openExpense={openExpense} />
         )}
 
         {info.closed ? (

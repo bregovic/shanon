@@ -9,7 +9,7 @@ import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
 import { attendeePartners, presenceFromResponses } from "./attendees";
-import { EventPortal, EventSplit, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
+import { EventPortal, EventSplit, TravelMode, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
 import { dimFields } from "@/modules/gl";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
@@ -130,7 +130,10 @@ export const event = defineObject({
     splitMode: { edt: enumEdt(EventSplit), mandatory: true, default: "equal", help: "@GAB:EventSplitHelp" },
     expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
     /** cestovní náhrady (jízda vlastním autem): základní náhrada za km a cena paliva; nabízí se poslední zadané */
-    carRate: { edt: Edts.Price, label: "@GAB:EventCarRate", help: "@GAB:EventCarRateHelp", rememberLast: true },
+    travelMode: { edt: enumEdt(TravelMode), mandatory: true, default: "law", help: "@GAB:TravelModeHelp", rememberLast: true },
+    carRate: { edt: Edts.Price, label: "@GAB:EventCarRate", help: "@GAB:EventCarRateHelp", rememberLast: true, visibleWhen: { field: "travelMode", in: ["law"] } },
+    /** mezi přáteli: příspěvek na opotřebení auta za km */
+    wearRate: { edt: Edts.Price, label: "@GAB:EventWearRate", help: "@GAB:EventWearRateHelp", default: "1.00", rememberLast: true, visibleWhen: { field: "travelMode", in: ["friends"] } },
     fuelPrice: { edt: Edts.Price, label: "@GAB:EventFuelPrice", help: "@GAB:EventFuelPriceHelp", rememberLast: true },
     ...Object.fromEntries(Object.entries(dimFields()).map(([k, f]) => [k, { ...f, module: "gl" }])),
     /** poslední navržený zápočet (deník) výdajů a pohledávek účastníků */
@@ -143,7 +146,7 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
-    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "carRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
+    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní

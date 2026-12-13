@@ -67,10 +67,11 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 type InstallPrompt = Event & { prompt: () => Promise<void> };
 type Kind = "expense" | "car";
 
-export function RsvpExpensesBox({ action, data }: { action: string; data: RsvpExpenses }) {
+export function RsvpExpensesBox({ action, data, openExpense = false }: { action: string; data: RsvpExpenses; openExpense?: boolean }) {
   const s = useStyles();
   const router = useRouter();
-  const [kind, setKind] = useState<Kind | null>(null);
+  // z tlačítka Zadat výdaj v pozvánce: dialog hned otevřený (jen když výdaje jde zapisovat)
+  const [kind, setKind] = useState<Kind | null>(openExpense && !data.closedReason ? "expense" : null);
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
   const [install, setInstall] = useState<InstallPrompt | null>(null);
@@ -291,7 +292,7 @@ function ExpenseDialog({ kind, action, data, onClose }: { kind: Kind; action: st
                   <Input value={fuelPrice} inputMode="decimal" onChange={(_, d) => setFuelPrice(d.value)} />
                 </Field>
                 <Text className={s.muted}>
-                  Sazba {money(data.carRate ?? 0)} Kč/km
+                  {data.friends ? "Palivo + opotřebení auta" : "Sazba"} {money(data.carRate ?? 0)} Kč/km
                   {ride !== null ? ` · náhrada asi ${money(ride)} Kč` : ""}
                 </Text>
               </>

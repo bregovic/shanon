@@ -18,7 +18,6 @@ import { getT } from "./i18n";
 import { sendMailRecord } from "./mail-list";
 import { listEmails, parseRecipients } from "./share-mail";
 import { publicUrl } from "./system-mail";
-import { prisma } from "./db";
 
 
 export interface CalItem {
@@ -299,8 +298,8 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   // každému jeho odkazy: odpověď Účast / Částečná účast / Neúčast a přidání do kalendáře
   const base = publicUrl();
   const google = googleCalendarLink(ce);
-  // Portál pro výdaje akce: tlačítko do Portálu (přihlášení s e-mailem účastníka a kódem z e-mailu)
-  const portalCode = ev.expensePortal && ev.expensePortal !== "none" ? (await (client ?? prisma).sysTenant.findUnique({ where: { id: ctx.tenantId }, select: { code: true } }))?.code : null;
+  // výdaje akce: tlačítko na stránku pozvánky s otevřeným zápisem výdaje (bez přihlášení, klíč účastníka v odkazu)
+  const expenses = !!ev.expensePortal && ev.expensePortal !== "none";
   const bodyFor = (email: string) => {
     const token = tokens.get(email);
     if (!token) return undefined;
@@ -313,7 +312,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       `[${t("@GAB:AttYes")}](${u}?r=yes) [${t("@GAB:AttPartial")}](${u}?r=partial) [${t("@GAB:AttNo")}](${u}?r=no)`,
       t("@GAB:AttAddToCalendar"),
       `[${t("@GAB:AttIcs")}](${u}/ics) [${t("@GAB:AttGoogle")}](${google})`,
-      ...(portalCode ? [t("@GAB:EventPortalAsk"), `[${t("@GAB:EventPortalOpen")}](${base}/p/${portalCode}?akce=${token})`] : []),
+      ...(expenses ? [t("@GAB:EventPortalAsk"), `[${t("@GAB:EventPortalOpen")}](${u}?vydaj=1)`] : []),
     ].join("\n\n");
   };
   // komu pozvánka odešla (i při částečném selhání): stav Odesláno, úkol Pošlete pozvánky hotový

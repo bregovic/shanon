@@ -191,6 +191,13 @@ describe("výdaje akce – jízda autem (cestovní náhrada)", () => {
     const y = await saveRecord(T, "gab.eventExpense", String(x.id), { km: "50" }, undefined, client);
     expect(Number(y.amount)).toBe(404.2);
     expect(Number((await inTenant(T, (s) => s.sys().api().get("ap.invoice", String(x.apInvoiceId)), client))?.amountGross)).toBe(404.2);
+    // mezi přáteli: skutečné palivo + opotřebení 1,50 Kč/km; změna na akci přepočte nezaúčtovanou jízdu
+    // 50 × 1,50 + 3 l × 40 = 75 + 120
+    await saveRecord(T, "gab.event", String(ev.id), { travelMode: "friends", wearRate: "1.50", fuelPrice: "40" }, undefined, client);
+    expect(Number((await inTenant(T, (s) => s.sys().api().get("gab.eventExpense", String(x.id)), client))?.amount)).toBe(195);
+    expect(Number((await inTenant(T, (s) => s.sys().api().get("ap.invoice", String(x.apInvoiceId)), client))?.amountGross)).toBe(195);
+    await saveRecord(T, "gab.event", String(ev.id), { travelMode: "law", fuelPrice: "36.40" }, undefined, client);
+    expect(Number((await inTenant(T, (s) => s.sys().api().get("gab.eventExpense", String(x.id)), client))?.amount)).toBe(404.2);
     // rozúčtování: dělí se mezi oba
     await runAction(T, "gab.event", String(ev.id), "settle", client);
     const rows = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
