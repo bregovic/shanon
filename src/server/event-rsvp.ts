@@ -39,6 +39,8 @@ export interface RsvpInfo {
   description: string | null;
   name: string;
   response: string;
+  /** skutečná účast zapsaná organizátorem (yes / partial / no), jinak null */
+  attended: string | null;
   note: string;
   arrive: string | null;
   leave: string | null;
@@ -565,6 +567,7 @@ export async function rsvpInfo(
     description: ce.description ?? null,
     name: String(l.a.name ?? ""),
     response: String(l.a.response ?? "none"),
+    attended: l.a.attended ? String(l.a.attended) : null,
     note: String(l.a.responseNote ?? ""),
     arrive: l.a.arriveDate ? String(l.a.arriveDate).slice(0, 10) : null,
     leave: l.a.leaveDate ? String(l.a.leaveDate).slice(0, 10) : null,
