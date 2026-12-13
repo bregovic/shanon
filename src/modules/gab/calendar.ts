@@ -10,7 +10,7 @@ import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
 import { attendeePartners, presenceFromResponses } from "./attendees";
-import { EventPortal, EventSplit, SettleType, TravelMode, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
+import { EventPortal, EventSplit, SettlePayment, SettleType, TravelMode, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
 import { eventSettleJournal } from "./settle-journal";
 import { dimFields } from "@/modules/gl";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
@@ -135,10 +135,14 @@ export const event = defineObject({
     travelMode: { edt: enumEdt(TravelMode), help: "@GAB:TravelModeHelp" },
     /** Faktura / Deník (soukromé osoby); výchozí z Parametrů adresáře */
     settleType: { edt: enumEdt(SettleType), help: "@GAB:SettleTypeHelp" },
+    /** Deník: platby přes organizaci, nebo vzájemně mezi účastníky; výchozí z Parametrů adresáře */
+    settlePayment: { edt: enumEdt(SettlePayment), help: "@GAB:SettlePaymentHelp", visibleWhen: { field: "settleType", in: ["journal"] } },
     /** vyúčtování navrženo (deník): od té chvíle se podíly samy nepřepočítávají a výdaje z pozvánky nejdou */
     settledAt: { edt: Edts.DateTime, label: "@GAB:SettledAt", readOnly: true },
     settlementSentAt: { edt: Edts.DateTime, label: "@GAB:SettlementSentAt", readOnly: true },
     settleJournalId: { edt: refEdt("gl.journal", "@GAB:SettleJournalRef"), readOnly: true, optionalRef: true, module: "gl" },
+    /** vzájemné platby: rozpracovaný deník potvrzených převodů (zápočty) */
+    mutualJournalId: { edt: refEdt("gl.journal", "@GAB:TransferJournal"), readOnly: true, optionalRef: true, module: "gl" },
     carRate: { edt: Edts.Price, label: "@GAB:EventCarRate", help: "@GAB:EventCarRateHelp", rememberLast: true, visibleWhen: { field: "travelMode", in: ["law"] } },
     /** mezi přáteli: příspěvek na opotřebení auta za km */
     wearRate: { edt: Edts.Price, label: "@GAB:EventWearRate", help: "@GAB:EventWearRateHelp", rememberLast: true, visibleWhen: { field: "travelMode", in: ["friends"] } },
@@ -154,7 +158,7 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
-    { label: "@GAB:EventExpenses", fields: ["settleType", "settledAt", "settleJournalId", "settlementSentAt", "splitMode", "expensePortal", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
+    { label: "@GAB:EventExpenses", fields: ["settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
@@ -162,6 +166,7 @@ export const event = defineObject({
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
     { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, details: [{ label: "@GAB:AttSubject", fields: ["subjectId"] }], columns: ["name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
     { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "documentId", "apInvoiceId"] },
+    { object: "gab.eventTransfer", field: "eventId", label: "@GAB:Transfers", columns: ["fromId", "toId", "amount", "paidAt", "confirmedBy", "journalId"] },
     { object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] },
   ],
   actions: [

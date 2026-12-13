@@ -125,6 +125,8 @@ export async function planJournal(data: DataApi, journal: RecordData, companyId:
     const neg = (v: string | null) => (v === null ? null : fromCents(-toCents(v)));
     const kind = String(l.accountType ?? "ledger") as Kind;
     const main = await resolveLeg(data, kind, (l[REF[kind]?.main] as string) ?? null);
+    // vlastní účet salda řádku (vyúčtování akce 378 / 379) místo účtu skupiny partnera
+    if (main?.partner && l.partnerAccountId) main.accountId = String(l.partnerAccountId);
     if (!main) {
       errors.push({ ref: "@GL:LineAccountMissing", params: { line: String(n) } });
       legsByLine.push([]);
@@ -444,6 +446,8 @@ async function partnerTrans(data: DataApi, x: Leg, posted: PostingLine, voucher:
     currencyId: posted.currencyId ?? null,
     amount: fromCents(acc),
     amountCur: fromCents(cur),
+    // účet salda, na kterém položka vznikla: úhrada s VS (výpis, deník) půjde proti němu
+    accountId: x.accountId,
     // vrácení / zápočet vyrovnaný v dialogu je spotřebovaný celý
     paidAmount: own.length && !isPayment ? fromCents(cur) : "0",
     closed: isPayment || own.length > 0,

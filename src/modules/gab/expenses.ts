@@ -56,6 +56,19 @@ export const SettleType = defineEnum({
 });
 
 /**
+ * Jak se vyúčtování platí (Deník): přes účet organizace (doplatky na její účet, vrácení z něj), nebo vzájemně —
+ * kdo doplácí, posílá přímo tomu, komu se vrací (nejmenší počet převodů, QR na jeho účet, potvrzení na stránce pozvánky).
+ */
+export const SettlePayment = defineEnum({
+  id: "GabSettlePayment",
+  label: "@GAB:SettlePayment",
+  values: [
+    { value: "org", label: "@GAB:SettlePaymentOrg" },
+    { value: "mutual", label: "@GAB:SettlePaymentMutual" },
+  ],
+});
+
+/**
  * Výpočet jízdného akce: podle zákona (sazba základní náhrady z vyhlášky + palivo) nebo mezi přáteli (skutečné
  * palivo + malý příspěvek na opotřebení auta za km). Sazby jsou na akci, ne v kódu.
  */
@@ -180,6 +193,34 @@ export const eventExpenseShare = defineObject({
   list: ["expenseId", "attendeeId"],
   form: [{ label: "@GAB:ExpenseFor", fields: ["expenseId", "attendeeId"] }],
   unique: [["expenseId", "attendeeId"]],
+});
+
+/**
+ * Vzájemné platby vyúčtování (akce s placením Vzájemně): kdo komu kolik pošle — nejmenší počet převodů z rozdílů
+ * účastníků. Potvrzený převod (stránka pozvánky nebo organizátor) se zapíše do deníku plateb akce jako zápočet
+ * pohledávky plátce se závazkem příjemce.
+ */
+export const eventTransfer = defineObject({
+  id: "gab.eventTransfer",
+  table: "gab_event_transfer",
+  label: "@GAB:Transfer",
+  labelPlural: "@GAB:Transfers",
+  scope: "company",
+  systemOnly: true,
+  fields: {
+    eventId: { edt: refEdt("gab.event", "@GAB:Event"), mandatory: true },
+    fromId: { edt: refEdt("gab.eventAttendee", "@GAB:TransferFrom"), mandatory: true },
+    toId: { edt: refEdt("gab.eventAttendee", "@GAB:TransferTo"), mandatory: true },
+    amount: { edt: Edts.Amount, mandatory: true },
+    paidAt: { edt: Edts.DateTime, label: "@GAB:TransferPaidAt", readOnly: true },
+    /** kdo platbu potvrdil: plátce, příjemce, organizátor (jméno uživatele) */
+    confirmedBy: { edt: Edts.Description, label: "@GAB:TransferConfirmedBy", readOnly: true },
+    journalId: { edt: refEdt("gl.journal", "@GL:Journal"), readOnly: true, optionalRef: true, module: "gl" },
+  },
+  titleField: "amount",
+  list: ["eventId", "fromId", "toId", "amount", "paidAt", "confirmedBy", "journalId"],
+  form: [{ label: "@GAB:Transfer", fields: ["eventId", "fromId", "toId", "amount", "paidAt", "confirmedBy", "journalId"] }],
+  actions: [{ id: "confirmPaid", label: "@GAB:TransferConfirm", icon: "approve", bulk: true, when: { field: "paidAt", in: [null] } }],
 });
 
 const day = (v: unknown) => String(v ?? "").slice(0, 10);

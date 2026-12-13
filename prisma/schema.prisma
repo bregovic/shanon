@@ -391,6 +391,7 @@ model SysCompany {
   gabEventExpense_company          GabEventExpense[]          @relation("GabEventExpense_company")
   gabEventExpenseShare_company     GabEventExpenseShare[]     @relation("GabEventExpenseShare_company")
   gabEventExpenseItem_company      GabEventExpenseItem[]      @relation("GabEventExpenseItem_company")
+  gabEventTransfer_company         GabEventTransfer[]         @relation("GabEventTransfer_company")
   gabMailingList_company           GabMailingList[]           @relation("GabMailingList_company")
   gabMailingListMember_company     GabMailingListMember[]     @relation("GabMailingListMember_company")
   gabParameters_company            GabParameters[]            @relation("GabParameters_company")
@@ -1457,9 +1458,11 @@ model GabEvent {
   expensePortal    String    @default("none") @map("expense_portal") @db.VarChar(40)
   travelMode       String?   @map("travel_mode") @db.VarChar(40)
   settleType       String?   @map("settle_type") @db.VarChar(40)
+  settlePayment    String?   @map("settle_payment") @db.VarChar(40)
   settledAt        DateTime? @map("settled_at")
   settlementSentAt DateTime? @map("settlement_sent_at")
   settleJournalId  String?   @map("settle_journal_id") @db.Uuid
+  mutualJournalId  String?   @map("mutual_journal_id") @db.Uuid
   carRate          Decimal?  @map("car_rate") @db.Decimal(18, 2)
   wearRate         Decimal?  @map("wear_rate") @db.Decimal(18, 2)
   fuelPrice        Decimal?  @map("fuel_price") @db.Decimal(18, 2)
@@ -1483,10 +1486,12 @@ model GabEvent {
   list                   GabMailingList?    @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
   parent                 GabEvent?          @relation("GabEvent_parent", fields: [parentId], references: [id], onDelete: Restrict)
   settleJournal          GlJournal?         @relation("GabEvent_settleJournal", fields: [settleJournalId], references: [id], onDelete: Restrict)
+  mutualJournal          GlJournal?         @relation("GabEvent_mutualJournal", fields: [mutualJournalId], references: [id], onDelete: Restrict)
   offsetJournal          GlJournal?         @relation("GabEvent_offsetJournal", fields: [offsetJournalId], references: [id], onDelete: Restrict)
   gabEvent_parent        GabEvent[]         @relation("GabEvent_parent")
   gabEventAttendee_event GabEventAttendee[] @relation("GabEventAttendee_event")
   gabEventExpense_event  GabEventExpense[]  @relation("GabEventExpense_event")
+  gabEventTransfer_event GabEventTransfer[] @relation("GabEventTransfer_event")
   intDocument_event      IntDocument[]      @relation("IntDocument_event")
 
   @@index([tenantId, companyId])
@@ -1495,6 +1500,7 @@ model GabEvent {
   @@index([listId])
   @@index([parentId])
   @@index([settleJournalId])
+  @@index([mutualJournalId])
   @@index([offsetJournalId])
   @@map("gab_event")
 }
@@ -1537,6 +1543,8 @@ model GabEventAttendee {
   claimInvoice                  ArInvoice?             @relation("GabEventAttendee_claimInvoice", fields: [claimInvoiceId], references: [id], onDelete: Restrict)
   gabEventExpense_payer         GabEventExpense[]      @relation("GabEventExpense_payer")
   gabEventExpenseShare_attendee GabEventExpenseShare[] @relation("GabEventExpenseShare_attendee")
+  gabEventTransfer_from         GabEventTransfer[]     @relation("GabEventTransfer_from")
+  gabEventTransfer_to           GabEventTransfer[]     @relation("GabEventTransfer_to")
 
   @@index([tenantId, companyId])
   @@index([eventId])
@@ -1646,6 +1654,39 @@ model GabEventExpenseItem {
   @@map("gab_event_expense_item")
 }
 
+/// gab.eventTransfer — generováno z definice objektu
+model GabEventTransfer {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  eventId     String    @map("event_id") @db.Uuid
+  fromId      String    @map("from_id") @db.Uuid
+  toId        String    @map("to_id") @db.Uuid
+  amount      Decimal   @db.Decimal(18, 2)
+  paidAt      DateTime? @map("paid_at")
+  confirmedBy String?   @map("confirmed_by") @db.VarChar(255)
+  journalId   String?   @map("journal_id") @db.Uuid
+  ext         Json      @default("{}")
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?   @map("updated_by") @db.Uuid
+
+  company SysCompany       @relation("GabEventTransfer_company", fields: [companyId], references: [id], onDelete: Restrict)
+  event   GabEvent         @relation("GabEventTransfer_event", fields: [eventId], references: [id], onDelete: Restrict)
+  from    GabEventAttendee @relation("GabEventTransfer_from", fields: [fromId], references: [id], onDelete: Restrict)
+  to      GabEventAttendee @relation("GabEventTransfer_to", fields: [toId], references: [id], onDelete: Restrict)
+  journal GlJournal?       @relation("GabEventTransfer_journal", fields: [journalId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([eventId])
+  @@index([fromId])
+  @@index([toId])
+  @@index([journalId])
+  @@map("gab_event_transfer")
+}
+
 /// gab.mailingList — generováno z definice objektu
 model GabMailingList {
   id          String   @id @default(uuid(7)) @db.Uuid
@@ -1747,30 +1788,37 @@ model GabNameDay {
 
 /// gab.parameters — generováno z definice objektu
 model GabParameters {
-  id                String   @id @default(uuid(7)) @db.Uuid
-  tenantId          String   @map("tenant_id") @db.Uuid
-  companyId         String   @map("company_id") @db.Uuid
-  code              String   @default("ADRESAR") @db.VarChar(20)
-  travelMode        String   @default("law") @map("travel_mode") @db.VarChar(40)
-  carRate           Decimal? @map("car_rate") @db.Decimal(18, 2)
-  wearRate          Decimal? @default(1.00) @map("wear_rate") @db.Decimal(18, 2)
-  fuelPrice         Decimal? @map("fuel_price") @db.Decimal(18, 2)
-  settleType        String   @default("invoice") @map("settle_type") @db.VarChar(40)
-  clearingAccountId String?  @map("clearing_account_id") @db.Uuid
-  bankAccountId     String?  @map("bank_account_id") @db.Uuid
-  ext               Json     @default("{}")
-  version           Int      @default(1)
-  createdAt         DateTime @default(now()) @map("created_at")
-  createdBy         String?  @map("created_by") @db.Uuid
-  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy         String?  @map("updated_by") @db.Uuid
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  companyId          String   @map("company_id") @db.Uuid
+  code               String   @default("ADRESAR") @db.VarChar(20)
+  travelMode         String   @default("law") @map("travel_mode") @db.VarChar(40)
+  carRate            Decimal? @map("car_rate") @db.Decimal(18, 2)
+  wearRate           Decimal? @default(1.00) @map("wear_rate") @db.Decimal(18, 2)
+  fuelPrice          Decimal? @map("fuel_price") @db.Decimal(18, 2)
+  settleType         String   @default("invoice") @map("settle_type") @db.VarChar(40)
+  clearingAccountId  String?  @map("clearing_account_id") @db.Uuid
+  settleReceivableId String?  @map("settle_receivable_id") @db.Uuid
+  settlePayableId    String?  @map("settle_payable_id") @db.Uuid
+  settlePayment      String   @default("org") @map("settle_payment") @db.VarChar(40)
+  bankAccountId      String?  @map("bank_account_id") @db.Uuid
+  ext                Json     @default("{}")
+  version            Int      @default(1)
+  createdAt          DateTime @default(now()) @map("created_at")
+  createdBy          String?  @map("created_by") @db.Uuid
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy          String?  @map("updated_by") @db.Uuid
 
-  company         SysCompany   @relation("GabParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
-  clearingAccount GlAccount?   @relation("GabParameters_clearingAccount", fields: [clearingAccountId], references: [id], onDelete: Restrict)
-  bankAccount     BankAccount? @relation("GabParameters_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
+  company          SysCompany   @relation("GabParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+  clearingAccount  GlAccount?   @relation("GabParameters_clearingAccount", fields: [clearingAccountId], references: [id], onDelete: Restrict)
+  settleReceivable GlAccount?   @relation("GabParameters_settleReceivable", fields: [settleReceivableId], references: [id], onDelete: Restrict)
+  settlePayable    GlAccount?   @relation("GabParameters_settlePayable", fields: [settlePayableId], references: [id], onDelete: Restrict)
+  bankAccount      BankAccount? @relation("GabParameters_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
   @@index([clearingAccountId])
+  @@index([settleReceivableId])
+  @@index([settlePayableId])
   @@index([bankAccountId])
   @@map("gab_parameters")
 }
@@ -1945,11 +1993,14 @@ model GlAccount {
   company                             SysCompany             @relation("GlAccount_company", fields: [companyId], references: [id], onDelete: Restrict)
   itemTaxGroup                        TaxItemGroup?          @relation("GlAccount_itemTaxGroup", fields: [itemTaxGroupId], references: [id], onDelete: Restrict)
   gabParameters_clearingAccount       GabParameters[]        @relation("GabParameters_clearingAccount")
+  gabParameters_settleReceivable      GabParameters[]        @relation("GabParameters_settleReceivable")
+  gabParameters_settlePayable         GabParameters[]        @relation("GabParameters_settlePayable")
   glSystemAccount_account             GlSystemAccount[]      @relation("GlSystemAccount_account")
   glTrans_account                     GlTrans[]              @relation("GlTrans_account")
   glJournalName_offsetAccount         GlJournalName[]        @relation("GlJournalName_offsetAccount")
   glJournal_offsetAccount             GlJournal[]            @relation("GlJournal_offsetAccount")
   glJournalLine_account               GlJournalLine[]        @relation("GlJournalLine_account")
+  glJournalLine_partnerAccount        GlJournalLine[]        @relation("GlJournalLine_partnerAccount")
   glJournalLine_offsetAccount         GlJournalLine[]        @relation("GlJournalLine_offsetAccount")
   taxCode_account                     TaxCode[]              @relation("TaxCode_account")
   taxCode_outputAccount               TaxCode[]              @relation("TaxCode_outputAccount")
@@ -2210,7 +2261,9 @@ model GlJournal {
   offsetBankAccount           BankAccount?          @relation("GlJournal_offsetBankAccount", fields: [offsetBankAccountId], references: [id], onDelete: Restrict)
   offsetCashDesk              CashDesk?             @relation("GlJournal_offsetCashDesk", fields: [offsetCashDeskId], references: [id], onDelete: Restrict)
   gabEvent_settleJournal      GabEvent[]            @relation("GabEvent_settleJournal")
+  gabEvent_mutualJournal      GabEvent[]            @relation("GabEvent_mutualJournal")
   gabEvent_offsetJournal      GabEvent[]            @relation("GabEvent_offsetJournal")
+  gabEventTransfer_journal    GabEventTransfer[]    @relation("GabEventTransfer_journal")
   glJournalLine_journal       GlJournalLine[]       @relation("GlJournalLine_journal")
   glJournalSettlement_journal GlJournalSettlement[] @relation("GlJournalSettlement_journal")
   bankStatement_journal       BankStatement[]       @relation("BankStatement_journal")
@@ -2242,6 +2295,7 @@ model GlJournalLine {
   vendorId            String?   @map("vendor_id") @db.Uuid
   bankAccountId       String?   @map("bank_account_id") @db.Uuid
   cashDeskId          String?   @map("cash_desk_id") @db.Uuid
+  partnerAccountId    String?   @map("partner_account_id") @db.Uuid
   text                String?   @db.VarChar(255)
   debit               Decimal?  @db.Decimal(18, 2)
   credit              Decimal?  @db.Decimal(18, 2)
@@ -2289,6 +2343,7 @@ model GlJournalLine {
   vendor                          ApVendor?             @relation("GlJournalLine_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
   bankAccount                     BankAccount?          @relation("GlJournalLine_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
   cashDesk                        CashDesk?             @relation("GlJournalLine_cashDesk", fields: [cashDeskId], references: [id], onDelete: Restrict)
+  partnerAccount                  GlAccount?            @relation("GlJournalLine_partnerAccount", fields: [partnerAccountId], references: [id], onDelete: Restrict)
   offsetAccount                   GlAccount?            @relation("GlJournalLine_offsetAccount", fields: [offsetAccountId], references: [id], onDelete: Restrict)
   offsetCustomer                  ArCustomer?           @relation("GlJournalLine_offsetCustomer", fields: [offsetCustomerId], references: [id], onDelete: Restrict)
   offsetVendor                    ApVendor?             @relation("GlJournalLine_offsetVendor", fields: [offsetVendorId], references: [id], onDelete: Restrict)
@@ -2308,6 +2363,7 @@ model GlJournalLine {
   @@index([vendorId])
   @@index([bankAccountId])
   @@index([cashDeskId])
+  @@index([partnerAccountId])
   @@index([offsetAccountId])
   @@index([offsetCustomerId])
   @@index([offsetVendorId])

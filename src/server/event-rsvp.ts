@@ -13,6 +13,7 @@ import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
 import { kmRate, participants } from "@/modules/gab/expenses";
 import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
+import { confirmTransfer, saveAttendeeAccount } from "@/modules/gab/settle-transfers";
 import { buildIcs, pragueDay } from "@/modules/gab/ics";
 import { notify } from "@/modules/sys/notify";
 import { prisma, withTenant } from "./db";
@@ -421,6 +422,30 @@ export async function rsvpExpense(
   return null;
 }
 
+/**
+ * Vzájemné platby ze stránky pozvánky: číslo účtu účastníka (uloží se k jeho subjektu, QR ostatním) a potvrzení
+ * převodu, který platí nebo dostává (zaplaceno / přijato). Vrací chybu pro účastníka, null = hotovo.
+ */
+export async function rsvpSettle(tenantId: string, token: string, input: { op: string; account?: string; id?: string }, client: PrismaClient = prisma): Promise<string | null> {
+  const l = await load(tenantId, token, client);
+  if (!l?.ev.settledAt || l.ev.settleType !== "journal" || l.ev.settlePayment !== "mutual") return "Vyúčtování akce se neplatí vzájemně.";
+  // překlady mimo transakci (vlastní dotaz)
+  const t = await getT(l.ctx.lang ?? "cs", l.ctx.tenantId);
+  return inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      if (input.op === "account") return saveAttendeeAccount(api, l.a, String(input.account ?? ""));
+      if (input.op !== "paid") return "Neznámá operace.";
+      const x = input.id ? await api.get("gab.eventTransfer", input.id) : null;
+      if (!x || x.eventId !== l.ev.id || (x.fromId !== l.a.id && x.toId !== l.a.id)) return "Platba nenalezena.";
+      await confirmTransfer(api, String(x.id), `${String(l.a.name || l.a.email || "")} (${x.fromId === l.a.id ? t("@GAB:TransferByPayer") : t("@GAB:TransferByReceiver")})`, t, l.ctx.modules);
+      return null;
+    },
+    client,
+  );
+}
+
 /** Smazat vlastní výdaj (jen dokud akce neskončila a doklad není zpracovaný). */
 export async function rsvpExpenseDelete(tenantId: string, token: string, expenseId: string, client: PrismaClient = prisma): Promise<boolean> {
   const l = await load(tenantId, token, client);
@@ -574,7 +599,7 @@ export async function rsvpIcs(tenantId: string, token: string, client: PrismaCli
 export async function rsvpImage(tenantId: string, token: string, kind: string, client: PrismaClient = prisma): Promise<{ data: Buffer; mime: string } | null> {
   const l = await load(tenantId, token, client);
   // QR platba doplatku z vyúčtování (obrázek do e-mailu s vyúčtováním)
-  if (kind === "qr") {
+  if (kind === "qr" || kind.startsWith("qr-")) {
     if (!l?.ev.settledAt) return null;
     const qr = await inTenant(
       l.ctx,
@@ -582,7 +607,8 @@ export async function rsvpImage(tenantId: string, token: string, kind: string, c
         const api = s.sys().api();
         const base = await accountingCurrencyId(api, l.ctx.companyId ?? null);
         const cur = base ? await api.get("sys.currency", base) : null;
-        return (await settlementReport(api, l.ev, l.a, String(cur?.code ?? "CZK"))).qr;
+        const r = await settlementReport(api, l.ev, l.a, String(cur?.code ?? "CZK"));
+        return kind === "qr" ? r.qr : (r.transfers.find((x) => `qr-${x.id}` === kind)?.qr ?? null);
       },
       client,
     );

@@ -2,16 +2,18 @@
  * Vyúčtování akce deníkem (typ vyúčtování Deník — soukromé osoby, bez faktur): po rozúčtování má každý účastník
  * čistý rozdíl (zaplatil − podíl, jako Settle Up). Deník akce dá každému jedinou položku salda proti vnitřnímu
  * zúčtování (Parametry adresáře, 395): kdo doplácí = pohledávka (odběratel), komu se vrací = závazek (dodavatel).
- * Platby jdou přes účet organizace: řádek nese variabilní symbol účastníka, výpis ho spáruje sám.
+ * Saldo účastníků na jiných pohledávkách / závazcích (378 / 379 z Parametrů adresáře), ne na obchodních 311 / 321.
+ * Platby přes organizaci: řádek nese variabilní symbol účastníka, výpis ho spáruje sám. Vzájemně: převody mezi
+ * účastníky (`settle-transfers.ts`), potvrzené se zapíšou zápočtem.
  * Nezaúčtovaný deník se při dalším Vyúčtovat sestaví znovu; zaúčtovaný už ne.
  */
 import { czIban, spayd } from "@/core/print";
 import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
-import { postingAccount } from "@/modules/gl/setup";
 import { attendeePartners } from "./attendees";
 import { settleEvent } from "./expenses";
-import { gabParams } from "./parameters";
+import { gabParams, settleAccounts } from "./parameters";
+import { planTransfers, subjectAccounts } from "./settle-transfers";
 
 type T = (r: string, p?: Record<string, string>) => string;
 const zero = BigInt(0);
@@ -42,8 +44,8 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
   await settleEvent(data, eventId);
   await attendeePartners(data, eventId, modules);
   const att = (await data.find("gab.eventAttendee", { eventId }, { take: 5000 })).filter((a) => toCents(a.expBalance ?? 0) !== zero);
-  const p = await gabParams(data);
-  const clearing = p?.clearingAccountId ? String(p.clearingAccountId) : await postingAccount(data, "395");
+  const accs = await settleAccounts(data);
+  const clearing = accs.clearing;
   if (!clearing) throw new UserError("@GAB:ClearingAccountMissing");
   await assignVs(data, att);
   const subj = [...new Set(att.map((a) => String(a.subjectId ?? "")).filter(Boolean))];
@@ -66,23 +68,26 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
     const bal = toCents(a.expBalance ?? 0);
     const text = t("@GAB:SettleJournalLine", { title: String(ev.title), name }).slice(0, 255);
     const base = { journalId: journal!.id, date: today, text, vs: a.settleVs, offsetType: "ledger", offsetAccountId: clearing, ...evDims };
+    // účet salda účastníka: jiné pohledávky / závazky (Parametry adresáře), prázdné = účet skupiny partnera
     if (bal < zero) {
       const cust = custs.find((c) => String(c.subjectId) === String(a.subjectId ?? ""));
       if (!cust) {
         skipped.push(name);
         continue;
       }
-      await data.create("gl.journalLine", { ...base, accountType: "customer", customerId: cust.id, debit: fromCents(-bal), credit: null });
+      await data.create("gl.journalLine", { ...base, accountType: "customer", customerId: cust.id, partnerAccountId: accs.receivable, debit: fromCents(-bal), credit: null });
     } else {
       const vend = vends.find((v) => String(v.subjectId) === String(a.subjectId ?? ""));
       if (!vend) {
         skipped.push(name);
         continue;
       }
-      await data.create("gl.journalLine", { ...base, accountType: "vendor", vendorId: vend.id, credit: fromCents(bal), debit: null });
+      await data.create("gl.journalLine", { ...base, accountType: "vendor", vendorId: vend.id, partnerAccountId: accs.payable, credit: fromCents(bal), debit: null });
     }
     lines++;
   }
+  // vzájemné platby: kdo komu kolik (potvrzené převody zůstanou)
+  if (ev.settlePayment === "mutual") await planTransfers(data, eventId, att);
   await data.update("gab.event", eventId, { settledAt: new Date().toISOString(), ...(journal ? { settleJournalId: journal.id } : {}) });
   return { journalId: journal ? String(journal.id) : null, lines, skipped };
 }
@@ -99,6 +104,11 @@ export interface SettlementReport {
   /** doplatek: QR platba (SPAYD) na účet organizace, jinak null */
   qr: string | null;
   account: string | null;
+  /** vzájemné platby: převody účastníka (komu platí / kdo mu pošle), QR na účet příjemce */
+  mutual: boolean;
+  transfers: { id: string; pay: boolean; name: string; amount: string; account: string | null; qr: string | null; paidAt: string | null }[];
+  /** účet účastníka pro vrácení (zadaný na stránce pozvánky) */
+  myAccount: string | null;
 }
 
 /** Bankovní účet pro doplatky: z Parametrů adresáře, jinak výchozí účet firmy, jinak první. */
@@ -122,7 +132,13 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
   const exps = (await data.find("gab.eventExpense", { eventId: ev.id }, { take: 5000 })).sort((x, y) => String(x.date).localeCompare(String(y.date)));
   const total = exps.reduce((s, x) => s + toCents(x.amount ?? 0), zero);
   const bal = toCents(a.expBalance ?? 0);
-  const acc = bal < zero ? await settleAccount(data) : null;
+  const mutual = ev.settlePayment === "mutual" && ev.settleType === "journal";
+  const acc = bal < zero && !mutual ? await settleAccount(data) : null;
+  const tr = mutual ? (await data.find("gab.eventTransfer", { eventId: ev.id }, { take: 5000 })).filter((x) => x.fromId === a.id || x.toId === a.id) : [];
+  const byId = new Map(att.map((x) => [String(x.id), x]));
+  const subj = [a, ...tr.map((x) => byId.get(String(x.fromId === a.id ? x.toId : x.fromId)))].map((x) => String(x?.subjectId ?? "")).filter(Boolean);
+  const accs = await subjectAccounts(data, [...new Set(subj)]);
+  const accOf = (x: RecordData | undefined) => (x?.subjectId ? (accs.get(String(x.subjectId)) ?? null) : null);
   return {
     title: String(ev.title ?? ""),
     currency,
@@ -134,5 +150,22 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
     vs: (a.settleVs as string) || null,
     qr: acc ? spayd({ iban: acc.iban, amount: fromCents(-bal), currency, vs: (a.settleVs as string) || null, message: String(ev.title ?? "").slice(0, 60) }) : null,
     account: acc?.label ?? null,
+    mutual,
+    transfers: tr.map((x) => {
+      const pay = x.fromId === a.id;
+      const other = byId.get(String(pay ? x.toId : x.fromId));
+      const oacc = pay ? accOf(other) : null;
+      const amount = fromCents(toCents(x.amount ?? 0));
+      return {
+        id: String(x.id),
+        pay,
+        name: String(other?.name || other?.email || ""),
+        amount,
+        account: oacc?.label ?? null,
+        qr: oacc && !x.paidAt ? spayd({ iban: oacc.iban, amount, currency, message: `${String(ev.title ?? "")} – ${String(a.name || "")}`.slice(0, 60) }) : null,
+        paidAt: x.paidAt ? String(x.paidAt) : null,
+      };
+    }),
+    myAccount: accOf(a)?.label ?? null,
   };
 }

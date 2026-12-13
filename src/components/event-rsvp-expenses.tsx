@@ -56,8 +56,78 @@ const money = (v: number | string) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-/** Vyúčtování účastníka: souhrn, doplatek s QR platbou (na účet organizace, VS), přehled výdajů akce. */
-function SettlementBox({ r }: { r: SettlementReport }) {
+/** QR platba převodu (z řetězce SPAYD). */
+function QrImg({ code, size = 200 }: { code: string; size?: number }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    void QRCode.toDataURL(code, { margin: 1, width: size }).then(setSrc).catch(() => setSrc(null));
+  }, [code, size]);
+  // eslint-disable-next-line @next/next/no-img-element -- QR z data: URL
+  return src ? <img src={src} alt="QR platba" width={size} height={size} /> : null;
+}
+
+/**
+ * Vzájemné platby: komu pošlu (QR na jeho účet, Zaplaceno), kdo pošle mně (Přijato), moje číslo účtu pro vrácení.
+ * Zápis přes `/api/rsvp/…/settle`.
+ */
+function TransfersBox({ r, action }: { r: SettlementReport; action: string }) {
+  const router = useRouter();
+  const [account, setAccount] = useState(r.myAccount ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const url = action.replace(/\/expense$/, "/settle");
+  async function send(body: Record<string, string>) {
+    setBusy(true);
+    setError("");
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    const j = res ? await res.json().catch(() => null) : null;
+    setBusy(false);
+    if (j?.ok) router.refresh();
+    else setError(j?.error ?? "Nepodařilo se uložit.");
+  }
+  const receives = r.transfers.some((x) => !x.pay);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+      {r.transfers.map((x) => (
+        <div key={x.id} style={{ display: "flex", flexDirection: "column", gap: 4, padding: 8, border: "1px solid rgba(0,0,0,.1)", borderRadius: 6 }}>
+          <Text weight="semibold">
+            {x.pay ? `Pošlete ${money(x.amount)} ${r.currency} · příjemce ${x.name}` : `${x.name} vám pošle ${money(x.amount)} ${r.currency}`}
+          </Text>
+          {x.paidAt ? (
+            <Text style={{ color: tokens.colorPaletteGreenForeground1 }}>Zaplaceno {new Date(x.paidAt).toLocaleDateString("cs-CZ")}</Text>
+          ) : (
+            <>
+              {x.pay && x.qr && (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                  <QrImg code={x.qr} />
+                  <Text>Účet {x.account}</Text>
+                </div>
+              )}
+              {x.pay && !x.account && <Text>{x.name} zatím nezadal(a) číslo účtu, domluvte se spolu.</Text>}
+              <Button disabled={busy} onClick={() => void send({ op: "paid", id: x.id })}>
+                {x.pay ? "Zaplatil(a) jsem" : "Peníze mi přišly"}
+              </Button>
+            </>
+          )}
+        </div>
+      ))}
+      {receives && (
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <Field label="Váš účet pro vrácení" hint="Uloží se a ostatní uvidí QR platbu na váš účet.">
+            <Input value={account} placeholder="123456789/0100" onChange={(_, d) => setAccount(d.value)} />
+          </Field>
+          <Button disabled={busy || !account.trim() || account === r.myAccount} onClick={() => void send({ op: "account", account })}>
+            Uložit účet
+          </Button>
+        </div>
+      )}
+      {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
+    </div>
+  );
+}
+
+/** Vyúčtování účastníka: souhrn, doplatek s QR platbou (na účet organizace, VS) nebo vzájemné převody, přehled výdajů akce. */
+function SettlementBox({ r, action }: { r: SettlementReport; action: string }) {
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     if (r.qr) void QRCode.toDataURL(r.qr, { margin: 1, width: 220 }).then(setQr).catch(() => setQr(null));
@@ -80,7 +150,8 @@ function SettlementBox({ r }: { r: SettlementReport }) {
       {bal < 0 && row("Doplatíte", String(-bal), true)}
       {bal > 0 && row("Dostanete zpět", String(bal), true)}
       {bal === 0 && <Text weight="semibold">Máte vyrovnáno.</Text>}
-      {bal < 0 && (
+      {r.mutual && r.transfers.length > 0 && <TransfersBox r={r} action={action} />}
+      {!r.mutual && bal < 0 && (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, marginTop: 6 }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- QR z data: URL */}
           {qr && <img src={qr} alt="QR platba" width={220} height={220} />}
@@ -92,7 +163,7 @@ function SettlementBox({ r }: { r: SettlementReport }) {
           )}
         </div>
       )}
-      {bal > 0 && <Text>Pošleme vám je na účet{r.vs ? ` (VS ${r.vs})` : ""}.</Text>}
+      {!r.mutual && bal > 0 && <Text>Pošleme vám je na účet{r.vs ? ` (VS ${r.vs})` : ""}.</Text>}
       <details>
         <summary style={{ cursor: "pointer" }}>Výdaje akce ({r.expenses.length})</summary>
         {r.expenses.map((x, i) => (
@@ -167,7 +238,7 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
         <PeopleMoney24Regular />
         <Text weight="semibold">Výdaje za akci</Text>
       </div>
-      {data.settlement && <SettlementBox r={data.settlement} />}
+      {data.settlement && <SettlementBox r={data.settlement} action={action} />}
       {!data.mine.length && !data.settlement && <Text>Zaplatili jste něco za ostatní (nákup, jízdenky, palivo)? Zapište to sem i s fotkou účtenky, rozpočítá se mezi účastníky.</Text>}
       {data.closedReason && <Text className={s.muted}>{data.closedReason}</Text>}
       {!data.closedReason && (

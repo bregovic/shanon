@@ -558,3 +558,86 @@ describe("výdaje akce – účtenka u vyúčtování deníkem", () => {
     expect((await rows("gab.eventExpenseItem", { expenseId: String(exp.id) })).map((x) => x.description)).toEqual(["Rohlíky"]);
   });
 });
+
+describe("výdaje akce – vzájemné platby", () => {
+  it("nejmenší počet převodů", async () => {
+    const { minTransfers } = await import("@/modules/gab/settle-transfers");
+    const c = (n: number) => BigInt(n * 100);
+    const p = minTransfers([
+      { id: "A", cents: c(300) },
+      { id: "B", cents: c(-100) },
+      { id: "C", cents: c(-150) },
+      { id: "D", cents: c(-50) },
+    ]);
+    expect(p.map((x) => `${x.from}>${x.to}:${Number(x.cents) / 100}`).sort()).toEqual(["B>A:100", "C>A:150", "D>A:50"]);
+    expect(minTransfers([{ id: "A", cents: c(0) }])).toEqual([]);
+  });
+
+  it("deník přes 378 / 379, převody, účet a potvrzení na stránce pozvánky → zápočet v deníku plateb", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, getRecord, inTenant } = await import("@/server/data");
+    const { settlementReport } = await import("@/modules/gab/settle-journal");
+    const { rsvpSettle } = await import("@/server/event-rsvp");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-mu-${run}`, name: "M", adminEmail: `mu-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int", "bank"], company: { code: "M", name: "Parta" } })).ctx;
+    const par0 = (await listRecords(T, "gab.parameters", { pageSize: 5 }, client)).rows[0];
+    await saveRecord(T, "gab.parameters", String(par0.id), { settleType: "journal", settlePayment: "mutual" }, undefined, client);
+    const ev = await saveRecord(T, "gab.event", null, { title: "Chata", allDay: true, start: "2027-06-01T00:00:00Z", expensePortal: "company" }, undefined, client);
+    expect(ev.settlePayment).toBe("mutual");
+    const a: Record<string, Record<string, unknown>> = {};
+    for (const n of ["Anna", "Bara", "Cyril"]) a[n] = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, email: `${n.toLowerCase()}-${run}@test.local`, response: "yes" }, undefined, client);
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-06-01", description: "Nákup", amount: "900", payerId: a.Anna.id }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+    // účty 378 / 379 doplní vyúčtování do parametrů
+    const par = (await listRecords(T, "gab.parameters", { pageSize: 5 }, client)).rows[0];
+    const acc = async (id: unknown) => String((await getRecord(T, "gl.account", String(id), client))?.accountNum);
+    expect([await acc(par.settleReceivableId), await acc(par.settlePayableId)]).toEqual(["378000", "379000"]);
+    const evA = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    const lines = (await listRecords(T, "gl.journalLine", { filter: { journalId: String(evA.settleJournalId) }, pageSize: 20 }, client)).rows;
+    expect(lines.filter((l) => l.accountType === "customer").every((l) => l.partnerAccountId === par.settleReceivableId)).toBe(true);
+    expect(lines.find((l) => l.accountType === "vendor")?.partnerAccountId).toBe(par.settlePayableId);
+    // Anna +600, Bára a Cyril −300 → dva převody Anně
+    const tr = (await listRecords(T, "gab.eventTransfer", { filter: { eventId: String(ev.id) }, pageSize: 20 }, client)).rows;
+    expect(tr.map((x) => [x.fromId === a.Bara.id || x.fromId === a.Cyril.id, x.toId === a.Anna.id, Number(x.amount)])).toEqual([
+      [true, true, 300],
+      [true, true, 300],
+    ]);
+    // Anna zadá účet → Bára vidí QR na Annin účet
+    expect(await rsvpSettle(T.tenantId, String(a.Anna.token), { op: "account", account: "abc" }, client)).toMatch(/číslo účtu/);
+    expect(await rsvpSettle(T.tenantId, String(a.Anna.token), { op: "account", account: "19-2000145399/0800" }, client)).toBeNull();
+    const bara = (await getRecord(T, "gab.eventAttendee", String(a.Bara.id), client))!;
+    const rep = await inTenant(T, (s) => settlementReport(s.sys().api(), evA, bara, "CZK"), client);
+    expect([rep.mutual, rep.qr, rep.transfers.length, rep.transfers[0].pay, rep.transfers[0].account]).toEqual([true, null, 1, true, "19-2000145399/0800"]);
+    expect(rep.transfers[0].qr).toContain("AM:300.00");
+    // Bára potvrdí; cizí převod potvrdit nesmí
+    const mine = tr.find((x) => x.fromId === a.Bara.id)!;
+    const other = tr.find((x) => x.fromId === a.Cyril.id)!;
+    expect(await rsvpSettle(T.tenantId, String(a.Bara.token), { op: "paid", id: String(other.id) }, client)).toMatch(/nenalezena/);
+    expect(await rsvpSettle(T.tenantId, String(a.Bara.token), { op: "paid", id: String(mine.id) }, client)).toBeNull();
+    const done = (await getRecord(T, "gab.eventTransfer", String(mine.id), client))!;
+    expect(done.paidAt).toBeTruthy();
+    expect(String(done.confirmedBy)).toContain("Bara");
+    const evB = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    const jl = (await listRecords(T, "gl.journalLine", { filter: { journalId: String(evB.mutualJournalId) }, pageSize: 20 }, client)).rows;
+    expect(jl.map((l) => [l.accountType, Number(l.debit ?? 0), Number(l.credit ?? 0)]).sort()).toEqual([
+      ["customer", 0, 300],
+      ["vendor", 300, 0],
+    ]);
+    // zaúčtovat vyúčtování a zápočet: saldo Báry vyrovnané, Anně zbývá 300 od Cyrila; 395 nulový
+    await runAction(T, "gl.journal", String(evA.settleJournalId), "post", client);
+    await runAction(T, "gl.journal", String(evB.mutualJournalId), "post", client);
+    const open = (await listRecords(T, "ar.trans", { pageSize: 20 }, client)).rows.filter((x) => !x.closed && x.kind === "invoice");
+    expect(open.length).toBe(1);
+    // organizátor potvrdí Cyrilův převod → nový deník plateb (předchozí je zaúčtovaný)
+    await runAction(T, "gab.eventTransfer", String(other.id), "confirmPaid", client);
+    const evC = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    expect(evC.mutualJournalId).not.toBe(evB.mutualJournalId);
+    await runAction(T, "gl.journal", String(evC.mutualJournalId), "post", client);
+    expect((await listRecords(T, "ar.trans", { pageSize: 20 }, client)).rows.filter((x) => !x.closed && x.kind === "invoice").length).toBe(0);
+    expect((await listRecords(T, "ap.trans", { pageSize: 20 }, client)).rows.filter((x) => !x.closed && x.kind === "invoice").length).toBe(0);
+    // potvrzené převody zůstávají
+    expect((await listRecords(T, "gab.eventTransfer", { filter: { eventId: String(ev.id) }, pageSize: 20 }, client)).rows.filter((x) => x.paidAt).length).toBe(2);
+  });
+});

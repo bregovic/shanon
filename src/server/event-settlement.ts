@@ -63,12 +63,23 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     return [
       t("@GAB:SettlementIntro", { title: prep.title }),
       [t("@GAB:SettlementTotal", { v: m(r.total) }), t("@GAB:SettlementShare", { v: m(r.share) }), t("@GAB:SettlementPaid", { v: m(r.paid) })].join("\n"),
-      bal < 0
-        ? t("@GAB:SettlementOwe", { v: m(String(-bal)), account: r.account ?? "–", vs: r.vs ?? "–" })
-        : bal > 0
-          ? t("@GAB:SettlementBack", { v: m(r.balance) })
-          : t("@GAB:SettlementEven"),
-      ...(bal < 0 && r.qr ? [`![QR](${u}/img/qr?v=${r.vs ?? ""}${Math.round(-bal * 100)})`] : []),
+      ...(r.mutual && r.transfers.length
+        ? // vzájemné platby: každý převod zvlášť, kdo platí, má QR na účet příjemce
+          r.transfers.map((x) =>
+            [
+              x.pay ? t("@GAB:SettlementPayTo", { v: m(x.amount), name: x.name, account: x.account ?? t("@GAB:SettlementNoAccount") }) : t("@GAB:SettlementFrom", { v: m(x.amount), name: x.name }),
+              ...(x.pay && x.qr ? [`![QR](${u}/img/qr-${x.id}?v=${Math.round(Number(x.amount) * 100)})`] : []),
+            ].join("\n\n"),
+          )
+        : [
+            bal < 0
+              ? t("@GAB:SettlementOwe", { v: m(String(-bal)), account: r.account ?? "–", vs: r.vs ?? "–" })
+              : bal > 0
+                ? t("@GAB:SettlementBack", { v: m(r.balance) })
+                : t("@GAB:SettlementEven"),
+            ...(bal < 0 && r.qr ? [`![QR](${u}/img/qr?v=${r.vs ?? ""}${Math.round(-bal * 100)})`] : []),
+          ]),
+      ...(r.mutual && r.transfers.some((x) => !x.pay) && !r.myAccount ? [t("@GAB:SettlementGiveAccount")] : []),
       `${t("@GAB:SettlementExpenses")}\n${r.expenses.map((e) => `${day(e.date, lang)} ${e.description}${e.payer ? ` (${e.payer})` : ""}: ${m(e.amount)}`).join("\n")}`,
       `[${t("@GAB:SettlementOpen")}](${u})`,
     ].join("\n\n");

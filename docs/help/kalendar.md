@@ -149,13 +149,22 @@ vrátil za ostatní, zapíše vrácené zálohy jako výdaj se zápornou částk
 zápočet). **Deník** = soukromé osoby bez faktur: jízdy ani nahrané účtenky nezakládají doklady, **Vyúčtovat** sestaví
 jeden deník akce — každý účastník jedním řádkem se svým čistým rozdílem (kdo doplácí = odběratel Má dáti, komu se vrací
 = dodavatel Dal) proti účtu vnitřního zúčtování (395, Parametry adresáře) a s vlastním variabilním symbolem. Chybějící
-odběratele a dodavatele založí samo. Deník zkontrolujte a zaúčtujte; nezaúčtovaný se dalším Vyúčtovat sestaví znovu.
+odběratele a dodavatele založí samo. Saldo účastníků jde na jiné pohledávky a závazky (378 / 379, Parametry adresáře),
+ne mezi obchodní partnery. Deník zkontrolujte a zaúčtujte; nezaúčtovaný se dalším Vyúčtovat sestaví znovu.
 Od Vyúčtovat se podíly samy nepřepočítávají a výdaje ze stránky pozvánky nejdou zapsat.
 
 **Poslat vyúčtování** pošle každému účastníkovi s podílem e-mail: výdaje akce, jeho podíl, co zaplatil, a buď doplatek
 s QR platbou na účet organizace (Parametry adresáře → Účet pro doplatky, jinak výchozí účet firmy) s jeho variabilním
 symbolem, nebo částku, kterou dostane zpět. Stejné vyúčtování vidí na stránce pozvánky. Platby z výpisu se spárují
 podle variabilního symbolu, vrácení zaplatíte platebním příkazem (Navrhnout úhrady).
+
+**Placení vyúčtování** (u Deníku, výchozí v Parametrech adresáře): **Přes organizaci** = postup výše. **Vzájemně** =
+peníze jdou přímo mezi účastníky: Vyúčtovat navrhne nejmenší počet převodů (záložka Vzájemné platby — kdo komu kolik).
+Kdo dostává peníze, zadá na stránce pozvánky číslo účtu (uloží se k jeho kartě v adresáři); kdo platí, vidí QR platbu
+na jeho účet. Zaplacení potvrdí plátce nebo příjemce tlačítkem na stránce pozvánky, případně organizátor akcí
+**Potvrdit platbu** u převodu. Potvrzený převod se zapíše do deníku vzájemných plateb akce jako zápočet (závazek příjemce
+proti pohledávce plátce přes 395) — zaúčtujte ho po deníku vyúčtování. Další Vyúčtovat potvrzené převody ponechá
+a zbytek rozdělí znovu.
 
 ## Export a import .ics
 
