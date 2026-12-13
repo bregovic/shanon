@@ -286,7 +286,7 @@ export function ObjectListView(p: ObjectListProps) {
           </Button>
         )}
         {p.canCreate && (
-          <Button appearance={p.quickEntry ? "secondary" : "primary"} icon={<Add24Regular />} title={`${p.labels.actions.new} (Shift+N)`} onClick={() => open(null)}>
+          <Button data-main appearance={p.quickEntry ? "secondary" : "primary"} icon={<Add24Regular />} title={`${p.labels.actions.new} (Shift+N)`} onClick={() => open(null)}>
             {p.labels.actions.new}
           </Button>
         )}

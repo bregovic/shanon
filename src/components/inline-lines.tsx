@@ -296,7 +296,8 @@ export function InlineLines({
   // po otevření dokladu: kurzor do posledního řádku na první pole, které se neplní samo (deník: Druh účtu)
   const firstCol = useMemo(() => Math.max(0, columns.findIndex((c) => !autoCols.has(c.key) && !c.fields.some((f) => f.readOnly))), [columns, autoCols]);
   useEffect(() => {
-    if (readOnly) return;
+    // dotykový telefon: ne (stránka by odskočila k řádkům a vyjela by klávesnice)
+    if (readOnly || window.matchMedia("(max-width: 768px), (pointer: coarse)").matches) return;
     const t = setTimeout(() => {
       const trs = tbody.current?.querySelectorAll("tr[data-row]");
       const el = trs?.[trs.length - 1]?.querySelectorAll("td")[firstCol + 1]?.querySelector<HTMLElement>("input:not([type=checkbox]), select");

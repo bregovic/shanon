@@ -32,8 +32,8 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     fontSize: tokens.fontSizeBase200,
   },
-  two: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" },
-  money: { display: "grid", gridTemplateColumns: "1fr 110px", gap: "10px" },
+  two: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "10px" },
+  money: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 96px", gap: "10px" },
   form: { display: "flex", flexDirection: "column", gap: "12px" },
   people: {
     display: "grid",
@@ -70,8 +70,20 @@ type Kind = "expense" | "car";
 export function RsvpExpensesBox({ action, data, openExpense = false }: { action: string; data: RsvpExpenses; openExpense?: boolean }) {
   const s = useStyles();
   const router = useRouter();
-  // z tlačítka Zadat výdaj v pozvánce: dialog hned otevřený (jen když výdaje jde zapisovat)
-  const [kind, setKind] = useState<Kind | null>(openExpense && !data.closedReason ? "expense" : null);
+  const [kind, setKind] = useState<Kind | null>(null);
+  // z tlačítka Zadat výdaj v pozvánce: dialog otevřít až po načtení stránky (otevřený už při vykreslení na serveru
+  // zůstal průhledný a bez odezvy) a jen jednou — `vydaj` z adresy pryč, ať se po potvrzení účasti neotevře znovu
+  const wantOpen = useRef<boolean | null>(null);
+  useEffect(() => {
+    wantOpen.current ??= openExpense && !data.closedReason && new URLSearchParams(window.location.search).has("vydaj");
+    if (!wantOpen.current) return;
+    const u = new URL(window.location.href);
+    u.searchParams.delete("vydaj");
+    window.history.replaceState(null, "", u.toString());
+    const t = setTimeout(() => setKind("expense"), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- jednou po načtení
+  }, []);
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
   const [install, setInstall] = useState<InstallPrompt | null>(null);

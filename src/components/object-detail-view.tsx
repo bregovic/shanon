@@ -58,7 +58,7 @@ import { LinePickButton, type LinePickSpec } from "./line-pick";
 import { SettleDialog } from "./settle-dialog";
 import { MarkSettleDialog } from "./mark-settle-dialog";
 import { StationDiag } from "./station-diag";
-import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
+import { ActionBar, Crumbs, PageContent, Spacer, compactButtons } from "./page";
 import { RecordDrawer } from "./record-drawer";
 import { RecordForm, type FormGroup, type Values } from "./record-form";
 import { useShortcuts } from "./shortcuts";
@@ -167,7 +167,7 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusMedium,
     padding: "20px 24px",
   },
-  linesHead: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" },
+  linesHead: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", "@media (max-width: 768px)": { flexWrap: "wrap", gap: "4px", ...compactButtons } },
   // lišta akcí se záložkami pod hlavní lištou
   pane: {
     backgroundColor: tokens.colorNeutralBackground1,
@@ -659,7 +659,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
           <Button appearance="subtle" icon={<ArrowClockwise24Regular />} title={`${p.labels.actions.refresh} (Shift+R)`} aria-label={p.labels.actions.refresh} disabled={busy} onClick={refresh} />
         )}
         {(!p.readOnly || p.id) && (
-          <Button appearance="primary" icon={<Save24Regular />} title={`${p.labels.actions.save} (Shift+S)`} disabled={busy || p.readOnly} onClick={() => save()}>
+          <Button data-main appearance="primary" icon={<Save24Regular />} title={`${p.labels.actions.save} (Shift+S)`} disabled={busy || p.readOnly} onClick={() => save()}>
             {p.labels.actions.save}
           </Button>
         )}

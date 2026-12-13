@@ -282,7 +282,7 @@ export function CalendarMonth({
       <ActionBar>
         <Crumbs items={crumbs} />
         <Spacer />
-        <Button appearance="primary" icon={<Add20Regular />} onClick={() => router.push("/gab/event/new")}>
+        <Button data-main appearance="primary" icon={<Add20Regular />} onClick={() => router.push("/gab/event/new")}>
           {L.add}
         </Button>
       </ActionBar>

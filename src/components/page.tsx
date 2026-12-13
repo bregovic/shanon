@@ -5,6 +5,16 @@ import { useRouter } from "next/navigation";
 import { Breadcrumb, BreadcrumbButton, BreadcrumbDivider, BreadcrumbItem, makeStyles, tokens } from "@fluentui/react-components";
 import { Fragment } from "react";
 
+/**
+ * Mobil: lišta tlačítek nezabere půl obrazovky — nedostupná tlačítka se schovají a ostatní s ikonou jsou jen ikonou
+ * (popis zůstane v title / pro čtečky), text má jen hlavní tlačítko (`data-main`: Nový, Uložit). Pro ActionBar
+ * i hlavičky sekcí s tlačítky (`...compactButtons` v makeStyles).
+ */
+export const compactButtons = {
+  "& button.fui-Button:disabled": { display: "none" },
+  "& button.fui-Button:has(.fui-Button__icon):not([data-main])": { fontSize: 0, columnGap: 0, minWidth: "36px", paddingLeft: "6px", paddingRight: "6px" },
+} as const;
+
 const useStyles = makeStyles({
   bar: {
     // ukotvená pod hlavičkou aplikace (56 px, app-shell): Uložit a drobečky zůstanou vidět i u dlouhého formuláře
@@ -22,8 +32,16 @@ const useStyles = makeStyles({
     overflowX: "auto",
     scrollbarWidth: "none",
     whiteSpace: "nowrap",
-    // mobil: tlačítka se zalomí pod drobečky (posun lišty do strany nikdo nečeká – Nový nebyl vidět)
-    "@media (max-width: 768px)": { padding: "6px 12px", flexWrap: "wrap", overflowX: "visible", whiteSpace: "normal", rowGap: "4px" },
+    // mobil: tlačítka se zalomí pod drobečky (posun lišty do strany nikdo nečeká – Nový nebyl vidět), kompaktně
+    "@media (max-width: 768px)": {
+      padding: "6px 12px",
+      flexWrap: "wrap",
+      overflowX: "visible",
+      whiteSpace: "normal",
+      rowGap: "4px",
+      columnGap: "4px",
+      ...compactButtons,
+    },
   },
   crumbs: { "@media (max-width: 768px)": { flexBasis: "100%", minWidth: 0 } },
   content: {
