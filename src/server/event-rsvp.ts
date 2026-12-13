@@ -15,7 +15,11 @@ import { buildIcs, pragueDay } from "@/modules/gab/ics";
 import { notify } from "@/modules/sys/notify";
 import { prisma, withTenant } from "./db";
 import { inTenant, type Ctx } from "./data";
-import { readFile } from "./docuref";
+import { addFile, readFile } from "./docuref";
+import { extractDocument } from "./doc-import";
+import { PORTAL_CAPS, sniffPortalFile } from "@/modules/int/portal";
+import { accountingCurrencyId } from "@/modules/gl/posting";
+import { fromCents, toCents } from "@/core/money";
 import { getT } from "./i18n";
 import { sendMail } from "./mail";
 import { companyModules } from "./modules";
@@ -46,18 +50,80 @@ export interface RsvpInfo {
   background: string | null;
   /** Portál pro výdaje akce (`/p/<kód>?akce=<klíč>`), jinak null */
   portal: string | null;
+  /** výdaje přímo na stránce pozvánky (akce má Portál pro výdaje), jinak null */
+  expenses: RsvpExpenses | null;
 }
+
+export interface RsvpExpense {
+  id: string;
+  date: string;
+  description: string;
+  amount: string;
+  /** jízda autem: „134 km“ */
+  ride: string | null;
+  /** cizí měna: „12,50 EUR“, jinak null */
+  foreign: string | null;
+  forAll: boolean;
+  /** za koho (jen u výdaje za vybrané) */
+  people: string[];
+  files: number;
+  /** jde ještě smazat (doklad nezpracovaný) */
+  removable: boolean;
+}
+
+export interface RsvpExpenses {
+  me: string;
+  attendees: { id: string; name: string }[];
+  currencies: { id: string; code: string }[];
+  baseCurrency: string;
+  /** dny akce (datum výdaje / jízdy) */
+  days: string[];
+  /** jízdy autem: sazba za km a cena paliva z akce; bez sazby jízdy nejdou */
+  carRate: number | null;
+  fuelPrice: number | null;
+  mine: RsvpExpense[];
+}
+
+/** Výdaj zapsaný na stránce pozvánky. */
+export interface RsvpExpenseInput {
+  /** expense = výdaj, car = jízda autem */
+  kind?: string;
+  /** den výdaje / jízdy (RRRR-MM-DD), jinak dnes */
+  date?: string | null;
+  description: string;
+  amount: string;
+  km?: string;
+  consumption?: string;
+  fuelPrice?: string;
+  currencyId?: string | null;
+  forAll: boolean;
+  attendeeIds: string[];
+}
+
+const expensesOn = (ev: RecordData) =>
+  !!ev.expensePortal && ev.expensePortal !== "none" && !ev.cancelled;
 
 async function load(tenantId: string, token: string, client: PrismaClient) {
   if (!UUID.test(tenantId) || !TOKEN.test(token)) return null;
-  const tenant = await client.sysTenant.findUnique({ where: { id: tenantId }, include: { modules: true, users: { where: { role: "admin" }, take: 1 } } });
+  const tenant = await client.sysTenant.findUnique({
+    where: { id: tenantId },
+    include: { modules: true, users: { where: { role: "admin" }, take: 1 } },
+  });
   if (!tenant) return null;
   const row = await withTenant(
     tenantId,
     async (tx) => {
-      const a = await (tx as unknown as { gabEventAttendee: { findFirst(a: unknown): Promise<Record<string, unknown> | null> } }).gabEventAttendee.findFirst({ where: { tenantId, token } });
+      const a = await (
+        tx as unknown as {
+          gabEventAttendee: {
+            findFirst(a: unknown): Promise<Record<string, unknown> | null>;
+          };
+        }
+      ).gabEventAttendee.findFirst({ where: { tenantId, token } });
       if (!a) return null;
-      const c = await tx.sysCompany.findFirst({ where: { id: String(a.companyId), tenantId } });
+      const c = await tx.sysCompany.findFirst({
+        where: { id: String(a.companyId), tenantId },
+      });
       return c ? { a, company: c } : null;
     },
     client,
@@ -70,7 +136,12 @@ async function load(tenantId: string, token: string, client: PrismaClient) {
     userName: "Pozvánka",
     role: "admin",
     perms: ADMIN,
-    modules: await companyModules(tenantId, String(row.a.companyId), tenant.modules.map((m) => m.moduleId), client),
+    modules: await companyModules(
+      tenantId,
+      String(row.a.companyId),
+      tenant.modules.map((m) => m.moduleId),
+      client,
+    ),
     extensions: new Set(),
     lang: "cs",
   };
@@ -80,18 +151,27 @@ async function load(tenantId: string, token: string, client: PrismaClient) {
       const api = s.sys().api();
       const a = await api.get("gab.eventAttendee", String(row.a.id));
       const ev = a ? await api.get("gab.event", String(a.eventId)) : null;
-      const cal = ev?.calendarId ? await api.get("gab.calendar", String(ev.calendarId)) : null;
+      const cal = ev?.calendarId
+        ? await api.get("gab.calendar", String(ev.calendarId))
+        : null;
       return a && ev ? { a, ev, cal } : null;
     },
     client,
   );
-  return found ? { ctx, company: row.company.name, tenantCode: tenant.code, ...found } : null;
+  return found
+    ? { ctx, company: row.company.name, tenantCode: tenant.code, ...found }
+    : null;
 }
 
 /** konec akce (u opakované konec řady), po něm odpověď nejde změnit */
 function closed(ev: RecordData): boolean {
   if (ev.cancelled) return true;
-  const until = ev.repeat && ev.repeat !== "none" ? (ev.repeatUntil ? new Date(`${String(ev.repeatUntil).slice(0, 10)}T23:59:59Z`) : null) : new Date(String(ev.end || ev.start));
+  const until =
+    ev.repeat && ev.repeat !== "none"
+      ? ev.repeatUntil
+        ? new Date(`${String(ev.repeatUntil).slice(0, 10)}T23:59:59Z`)
+        : null
+      : new Date(String(ev.end || ev.start));
   return !!until && until.getTime() < Date.now() - 86400_000;
 }
 
@@ -109,9 +189,371 @@ function eventDays(ev: RecordData): string[] {
   return out;
 }
 
-const imgUrl = (tenantId: string, token: string, kind: string, ref: unknown) => (ref ? `/rsvp/${tenantId}/${token}/img/${kind}?v=${ref}` : null);
+const imgUrl = (tenantId: string, token: string, kind: string, ref: unknown) =>
+  ref ? `/rsvp/${tenantId}/${token}/img/${kind}?v=${ref}` : null;
 
-export async function rsvpInfo(tenantId: string, token: string, client: PrismaClient = prisma): Promise<RsvpInfo | null> {
+/** Výdaje akce pro stránku pozvánky: účastníci, měny a výdaje, které zaplatil tento účastník. */
+async function rsvpExpenses(
+  l: NonNullable<Awaited<ReturnType<typeof load>>>,
+  client: PrismaClient,
+): Promise<RsvpExpenses | null> {
+  if (!expensesOn(l.ev)) return null;
+  return inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const all = await api.find(
+        "gab.eventAttendee",
+        { eventId: l.ev.id },
+        { take: 2000 },
+      );
+      const name = (a: RecordData) => String(a.name || a.email || "");
+      const curs = await api.find("sys.currency", {}, { take: 200 });
+      const baseId = l.ctx.modules.has("gl")
+        ? await accountingCurrencyId(api, l.ctx.companyId)
+        : null;
+      const base =
+        curs.find((c) => String(c.id) === baseId) ??
+        curs.find((c) => c.code === "CZK");
+      const mine = await api.find(
+        "gab.eventExpense",
+        { eventId: l.ev.id, payerId: l.a.id },
+        { take: 500 },
+      );
+      const ids = mine.map((x) => String(x.id));
+      const shares = ids.length
+        ? await api.find(
+            "gab.eventExpenseShare",
+            { expenseId: { in: ids } },
+            { take: 10_000 },
+          )
+        : [];
+      const docIds = mine
+        .map((x) => x.documentId)
+        .filter(Boolean)
+        .map(String);
+      const docs =
+        docIds.length && l.ctx.modules.has("int")
+          ? await api.find(
+              "int.document",
+              { id: { in: docIds } },
+              { take: docIds.length },
+            )
+          : [];
+      const files =
+        ids.length || docIds.length
+          ? await s.tx.sysDocuRef.groupBy({
+              by: ["recordId"],
+              where: {
+                tenantId: l.ctx.tenantId,
+                recordId: { in: [...ids, ...docIds] },
+                kind: "file",
+              },
+              _count: { _all: true },
+            })
+          : [];
+      const fileCount = (id: unknown) =>
+        id
+          ? (files.find((f: { recordId: string }) => f.recordId === String(id))
+              ?._count._all ?? 0)
+          : 0;
+      const byId = new Map(all.map((a) => [String(a.id), name(a)]));
+      return {
+        me: String(l.a.id),
+        attendees: all
+          .map((a) => ({ id: String(a.id), name: name(a) }))
+          .sort((x, y) => x.name.localeCompare(y.name, "cs")),
+        currencies: [...curs]
+          .sort((a, b) =>
+            a === base
+              ? -1
+              : b === base
+                ? 1
+                : String(a.code).localeCompare(String(b.code)),
+          )
+          .map((c) => ({ id: String(c.id), code: String(c.code) })),
+        baseCurrency: String(base?.code ?? "CZK"),
+        days: eventDays(l.ev),
+        carRate: Number(l.ev.carRate ?? 0) > 0 ? Number(l.ev.carRate) : null,
+        fuelPrice:
+          Number(l.ev.fuelPrice ?? 0) > 0 ? Number(l.ev.fuelPrice) : null,
+        mine: mine
+          .sort(
+            (a, b) =>
+              String(b.date).localeCompare(String(a.date)) ||
+              String(b.createdAt ?? "").localeCompare(
+                String(a.createdAt ?? ""),
+              ),
+          )
+          .map((x) => {
+            const cur =
+              x.currencyId && String(x.currencyId) !== String(base?.id)
+                ? curs.find((c) => String(c.id) === String(x.currencyId))
+                : null;
+            const doc = docs.find((d) => String(d.id) === String(x.documentId));
+            return {
+              id: String(x.id),
+              date: String(x.date ?? "").slice(0, 10),
+              description: String(x.description ?? ""),
+              amount: String(x.amount ?? "0"),
+              ride:
+                x.kind === "car"
+                  ? `${Number(x.km ?? 0).toLocaleString("cs-CZ")} km`
+                  : null,
+              foreign:
+                cur && x.amountCur
+                  ? `${String(x.amountCur)} ${String(cur.code)}`
+                  : null,
+              forAll: x.forAll !== false,
+              people:
+                x.forAll !== false
+                  ? []
+                  : shares
+                      .filter((h) => String(h.expenseId) === String(x.id))
+                      .map((h) => byId.get(String(h.attendeeId)) ?? ""),
+              files: fileCount(x.id) + fileCount(x.documentId),
+              removable: !closed(l.ev) && (!doc || doc.status !== "listed"),
+            };
+          }),
+      };
+    },
+    client,
+  );
+}
+
+/** nejvýš souborů k jednomu výdaji a výdajů účastníka za den (stránka bez přihlášení) */
+const EXPENSE_FILES = 10;
+const EXPENSES_PER_DAY = 40;
+
+/**
+ * Výdaj zapsaný účastníkem na stránce pozvánky: platil on, za všechny nebo za vybrané, částka (cizí měna kurzem ke dni).
+ * Soubory: má-li účastník dodavatele (Založit účastníkům dodavatele), vznikne doklad ke zpracování na něj
+ * (jako z Portálu, vytěží se), jinak jsou přílohou výdaje. Vrací chybu jako text, nebo null.
+ */
+export async function rsvpExpense(
+  tenantId: string,
+  token: string,
+  input: RsvpExpenseInput,
+  files: { name: string; type: string; data: Buffer }[],
+  client: PrismaClient = prisma,
+): Promise<string | null> {
+  const l = await load(tenantId, token, client);
+  if (!l || !expensesOn(l.ev) || closed(l.ev))
+    return "Výdaje k této akci už nejde zapisovat.";
+  const num = (v: unknown) =>
+    Number(
+      String(v ?? "")
+        .replace(/\s/g, "")
+        .replace(",", "."),
+    );
+  const car = input.kind === "car";
+  const description = input.description.trim().slice(0, 255);
+  const amount = num(input.amount);
+  const km = num(input.km);
+  const cons = input.consumption ? num(input.consumption) : 0;
+  const fuel = input.fuelPrice ? num(input.fuelPrice) : 0;
+  if (!description)
+    return car ? "Doplňte trasu." : "Doplňte, za co jste platili.";
+  if (car) {
+    if (!(Number(l.ev.carRate ?? 0) > 0))
+      return "Jízdy autem u této akce organizátor nezapnul.";
+    if (!(km > 0 && km < 100_000)) return "Zadejte ujeté kilometry.";
+    if (!(cons >= 0 && cons <= 100) || !(fuel >= 0 && fuel < 1000))
+      return "Zkontrolujte spotřebu a cenu paliva.";
+    if (cons > 0 && !(fuel > 0) && !(Number(l.ev.fuelPrice ?? 0) > 0))
+      return "Zadejte cenu paliva.";
+  } else if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e9)
+    return "Zadejte částku.";
+  if (car && files.length) return "K jízdě se účtenky nepřikládají.";
+  if (files.length > EXPENSE_FILES)
+    return `Najednou nejvýš ${EXPENSE_FILES} souborů.`;
+  for (const f of files) {
+    if (f.data.length > PORTAL_CAPS.maxFileMb * 1024 * 1024)
+      return `Soubor ${f.name} je větší než ${PORTAL_CAPS.maxFileMb} MB.`;
+    if (!sniffPortalFile(f.name, f.data))
+      return `Soubor ${f.name} není PDF ani obrázek.`;
+  }
+  const days = eventDays(l.ev);
+  const now = new Date().toISOString().slice(0, 10);
+  // den výdaje: zadaný (dny akce, týden před ní a po ní), jinak dnes
+  const lo = new Date(Date.parse(`${days[0]}T00:00:00Z`) - 7 * 86400_000)
+    .toISOString()
+    .slice(0, 10);
+  const hi = new Date(Date.parse(`${days.at(-1)}T00:00:00Z`) + 7 * 86400_000)
+    .toISOString()
+    .slice(0, 10);
+  const today =
+    input.date && DAY.test(input.date) && input.date >= lo && input.date <= hi
+      ? input.date
+      : now;
+  const made = await inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const all = await api.find(
+        "gab.eventAttendee",
+        { eventId: l.ev.id },
+        { take: 2000 },
+      );
+      const ids = input.forAll
+        ? []
+        : [...new Set(input.attendeeIds)].filter((id) =>
+            all.some((a) => String(a.id) === id),
+          );
+      if (!input.forAll && !ids.length) return "Vyberte, za koho jste platili.";
+      const recent = await api.find(
+        "gab.eventExpense",
+        {
+          eventId: l.ev.id,
+          payerId: l.a.id,
+          createdAt: { gte: new Date(Date.now() - 86400_000).toISOString() },
+        },
+        { take: EXPENSES_PER_DAY + 1 },
+      );
+      if (recent.length >= EXPENSES_PER_DAY)
+        return "Dnes už jste zapsali hodně výdajů, zkuste to zítra.";
+      const curs = await api.find("sys.currency", {}, { take: 200 });
+      const cur = input.currencyId
+        ? curs.find((c) => String(c.id) === input.currencyId)
+        : null;
+      const baseId = l.ctx.modules.has("gl")
+        ? await accountingCurrencyId(api, l.ctx.companyId)
+        : null;
+      const foreign = !car && cur && String(cur.id) !== baseId;
+      if (foreign && !l.ctx.modules.has("gl"))
+        return "Zadejte částku v korunách.";
+      const money = car ? "0" : fromCents(toCents(amount.toFixed(2)));
+      // doklad ke zpracování jen pro účastníka s dodavatelem (proplacení přes saldo), jinak soubory k výdaji
+      const vendor =
+        files.length &&
+        l.ctx.modules.has("int") &&
+        l.ctx.modules.has("ap") &&
+        l.a.subjectId
+          ? (
+              await api.find(
+                "ap.vendor",
+                { subjectId: l.a.subjectId },
+                { take: 1 },
+              )
+            )[0]
+          : null;
+      const doc = vendor
+        ? await api.create("int.document", {
+            fileName:
+              files[0].name.replace(/[\\/]/g, "_").slice(0, 200) || "doklad",
+            target: "apInvoice",
+            source: "app",
+            senderName: String(l.a.name || l.a.email || "").slice(0, 120),
+            senderEmail: (l.a.email as string) || null,
+            senderNote: description,
+            docType: "receipt",
+            paymentState: "employee",
+            payerVendorId: vendor.id,
+            eventId: l.ev.id,
+            ...Object.fromEntries(
+              [1, 2, 3, 4, 5, 6]
+                .map((n) => [`dim${n}`, l.ev[`dim${n}`]])
+                .filter(([, v]) => v),
+            ),
+          } as RecordData)
+        : null;
+      const x = await api.create("gab.eventExpense", {
+        eventId: l.ev.id,
+        payerId: l.a.id,
+        date: today,
+        description,
+        ...(car
+          ? {
+              kind: "car",
+              km: String(km),
+              consumption: cons ? String(cons) : null,
+              fuelPrice: fuel ? String(fuel) : null,
+            }
+          : foreign
+            ? { currencyId: cur!.id, amountCur: money }
+            : {
+                amount: money,
+                ...(cur ? { currencyId: cur.id, amountCur: money } : {}),
+              }),
+        forAll: !!input.forAll,
+        documentId: doc ? doc.id : null,
+      } as RecordData);
+      for (const id of ids)
+        await api.create("gab.eventExpenseShare", {
+          expenseId: x.id,
+          attendeeId: id,
+        });
+      return { expenseId: String(x.id), docId: doc ? String(doc.id) : null };
+    },
+    client,
+  );
+  if (typeof made === "string") return made;
+  // soubory mimo transakci; doklad se vytěží na pozadí
+  for (const f of files) {
+    const name = f.name.replace(/[\\/]/g, "_").slice(0, 200) || "doklad";
+    await addFile(
+      l.ctx,
+      made.docId ? "int.document" : "gab.eventExpense",
+      made.docId ?? made.expenseId,
+      { name, type: f.type || "application/octet-stream", data: f.data },
+      client,
+    ).catch((e) => {
+      if (!(e instanceof UserError)) throw e;
+    });
+  }
+  if (made.docId)
+    void extractDocument(l.ctx, made.docId, client).catch(() => undefined);
+  return null;
+}
+
+/** Smazat vlastní výdaj (jen dokud akce neskončila a doklad není zpracovaný). */
+export async function rsvpExpenseDelete(
+  tenantId: string,
+  token: string,
+  expenseId: string,
+  client: PrismaClient = prisma,
+): Promise<boolean> {
+  const l = await load(tenantId, token, client);
+  if (!l || !UUID.test(expenseId) || closed(l.ev)) return false;
+  // jízda se zaúčtovanou fakturou řidiči: obsluha výdaje smazání odmítne
+  return inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const x = await api.get("gab.eventExpense", expenseId);
+      if (
+        !x ||
+        String(x.payerId) !== String(l.a.id) ||
+        String(x.eventId) !== String(l.ev.id)
+      )
+        return false;
+      const doc =
+        x.documentId && l.ctx.modules.has("int")
+          ? await api.get("int.document", String(x.documentId))
+          : null;
+      if (doc?.status === "listed") return false;
+      for (const h of await api.find(
+        "gab.eventExpenseShare",
+        { expenseId },
+        { take: 2000 },
+      ))
+        await api.remove("gab.eventExpenseShare", String(h.id));
+      await api.remove("gab.eventExpense", expenseId);
+      if (doc) await api.remove("int.document", String(doc.id));
+      return true;
+    },
+    client,
+  ).catch((e) => {
+    if (e instanceof UserError) return false;
+    throw e;
+  });
+}
+
+export async function rsvpInfo(
+  tenantId: string,
+  token: string,
+  client: PrismaClient = prisma,
+): Promise<RsvpInfo | null> {
   const l = await load(tenantId, token, client);
   if (!l) return null;
   const ce = toCalEvent(l.ev);
@@ -131,7 +573,8 @@ export async function rsvpInfo(tenantId: string, token: string, client: PrismaCl
     google: googleCalendarLink(ce),
     logo: imgUrl(tenantId, token, "logo", l.ev.logo),
     background: imgUrl(tenantId, token, "bg", l.ev.backgroundImage),
-    portal: l.ev.expensePortal && l.ev.expensePortal !== "none" && !l.ev.cancelled ? `/p/${l.tenantCode}?akce=${token}` : null,
+    portal: expensesOn(l.ev) ? `/p/${l.tenantCode}?akce=${token}` : null,
+    expenses: await rsvpExpenses(l, client),
   };
 }
 
@@ -143,22 +586,47 @@ export interface RsvpInput {
 }
 
 /** Zápis odpovědi; `false` = neplatný odkaz, akce skončila nebo dny mimo akci. Organizátorovi upozornění (a e-mail). */
-export async function rsvpAnswer(tenantId: string, token: string, input: RsvpInput, client: PrismaClient = prisma): Promise<boolean> {
+export async function rsvpAnswer(
+  tenantId: string,
+  token: string,
+  input: RsvpInput,
+  client: PrismaClient = prisma,
+): Promise<boolean> {
   const answer = input.answer;
   if (!(RSVP_ANSWERS as readonly string[]).includes(answer)) return false;
   const l = await load(tenantId, token, client);
   if (!l || closed(l.ev)) return false;
   const days = eventDays(l.ev);
-  const day = (v: unknown) => (typeof v === "string" && DAY.test(v) && days.includes(v) ? v : null);
+  const day = (v: unknown) =>
+    typeof v === "string" && DAY.test(v) && days.includes(v) ? v : null;
   const arrive = answer === "partial" ? day(input.arrive) : null;
   const leave = answer === "partial" ? day(input.leave) : null;
-  if ((input.arrive && answer === "partial" && !arrive) || (input.leave && answer === "partial" && !leave) || (arrive && leave && leave < arrive)) return false;
-  const note = String(input.note ?? "").trim().slice(0, 255) || null;
-  const same = l.a.response === answer && (l.a.responseNote ?? null) === note && String(l.a.arriveDate ?? "").slice(0, 10) === (arrive ?? "") && String(l.a.leaveDate ?? "").slice(0, 10) === (leave ?? "");
+  if (
+    (input.arrive && answer === "partial" && !arrive) ||
+    (input.leave && answer === "partial" && !leave) ||
+    (arrive && leave && leave < arrive)
+  )
+    return false;
+  const note =
+    String(input.note ?? "")
+      .trim()
+      .slice(0, 255) || null;
+  const same =
+    l.a.response === answer &&
+    (l.a.responseNote ?? null) === note &&
+    String(l.a.arriveDate ?? "").slice(0, 10) === (arrive ?? "") &&
+    String(l.a.leaveDate ?? "").slice(0, 10) === (leave ?? "");
   if (same) return true; // stejná odpověď znovu (obnovení stránky) — nic nového, nic neposílat
   const t = await getT("cs", tenantId);
-  const label = t(answer === "yes" ? "@GAB:AttYes" : answer === "partial" ? "@GAB:AttPartial" : "@GAB:AttNo");
-  const fmt = (d: string | null) => (d ? `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.` : "");
+  const label = t(
+    answer === "yes"
+      ? "@GAB:AttYes"
+      : answer === "partial"
+        ? "@GAB:AttPartial"
+        : "@GAB:AttNo",
+  );
+  const fmt = (d: string | null) =>
+    d ? `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.` : "";
   const span = arrive || leave ? ` (${fmt(arrive)}–${fmt(leave)})` : "";
   const who = String(l.a.name || l.a.email || "");
   const notifyTo = String(l.cal?.notifyEmail ?? "").trim();
@@ -166,12 +634,49 @@ export async function rsvpAnswer(tenantId: string, token: string, input: RsvpInp
     l.ctx,
     async (s) => {
       const api = s.sys().api();
-      await api.update("gab.eventAttendee", String(l.a.id), { response: answer, responseNote: note, arriveDate: arrive, leaveDate: leave, respondedAt: new Date().toISOString() });
-      const params = { name: who, answer: `${label}${span}`, title: String(l.ev.title) };
-      if (l.ev.organizer) await notify(api, { kind: "info", title: "@GAB:AttNotice", params, message: note, href: `/gab/event/${l.ev.id}`, userId: String(l.ev.organizer), key: `rsvp:${l.a.id}:${answer}:${arrive}:${leave}`, dedupeHours: 1 });
+      await api.update("gab.eventAttendee", String(l.a.id), {
+        response: answer,
+        responseNote: note,
+        arriveDate: arrive,
+        leaveDate: leave,
+        respondedAt: new Date().toISOString(),
+      });
+      const params = {
+        name: who,
+        answer: `${label}${span}`,
+        title: String(l.ev.title),
+      };
+      if (l.ev.organizer)
+        await notify(api, {
+          kind: "info",
+          title: "@GAB:AttNotice",
+          params,
+          message: note,
+          href: `/gab/event/${l.ev.id}`,
+          userId: String(l.ev.organizer),
+          key: `rsvp:${l.a.id}:${answer}:${arrive}:${leave}`,
+          dedupeHours: 1,
+        });
       if (!notifyTo || !l.ctx.modules.has("int")) return null;
-      const body = [t("@GAB:AttNoticeBody", params), note ? `${t("@GAB:AttResponseNote")}: ${note}` : ""].filter(Boolean).join("\n\n");
-      return String((await api.create("int.mail", { mailTo: notifyTo, subject: t("@GAB:AttNoticeSubject", params).slice(0, 250), body, status: "draft", reference: String(l.ev.title).slice(0, 200), sourceObject: "gab.event", sourceId: String(l.ev.id) } as RecordData)).id);
+      const body = [
+        t("@GAB:AttNoticeBody", params),
+        note ? `${t("@GAB:AttResponseNote")}: ${note}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      return String(
+        (
+          await api.create("int.mail", {
+            mailTo: notifyTo,
+            subject: t("@GAB:AttNoticeSubject", params).slice(0, 250),
+            body,
+            status: "draft",
+            reference: String(l.ev.title).slice(0, 200),
+            sourceObject: "gab.event",
+            sourceId: String(l.ev.id),
+          } as RecordData)
+        ).id,
+      );
     },
     client,
   );
@@ -181,15 +686,24 @@ export async function rsvpAnswer(tenantId: string, token: string, input: RsvpInp
 }
 
 /** Pozvánka .ics pro účastníka (řada i upravené výskyty). */
-export async function rsvpIcs(tenantId: string, token: string, client: PrismaClient = prisma): Promise<{ name: string; data: string } | null> {
+export async function rsvpIcs(
+  tenantId: string,
+  token: string,
+  client: PrismaClient = prisma,
+): Promise<{ name: string; data: string } | null> {
   const l = await load(tenantId, token, client);
   if (!l) return null;
   const data = await inTenant(
     l.ctx,
     async (s) => {
       const api = s.sys().api();
-      const kids = (await api.find("gab.event", { parentId: l.ev.id }, { take: 1000 })).filter((k) => !k.cancelled);
-      return buildIcs([...(await withSkips(api, [l.ev])), ...kids.map(toCalEvent)], { holidays: await companyHolidays(api) });
+      const kids = (
+        await api.find("gab.event", { parentId: l.ev.id }, { take: 1000 })
+      ).filter((k) => !k.cancelled);
+      return buildIcs(
+        [...(await withSkips(api, [l.ev])), ...kids.map(toCalEvent)],
+        { holidays: await companyHolidays(api) },
+      );
     },
     client,
   );
@@ -197,13 +711,26 @@ export async function rsvpIcs(tenantId: string, token: string, client: PrismaCli
 }
 
 /** Logo a pozadí stránky akce (jen obrázky). */
-export async function rsvpImage(tenantId: string, token: string, kind: string, client: PrismaClient = prisma): Promise<{ data: Buffer; mime: string } | null> {
+export async function rsvpImage(
+  tenantId: string,
+  token: string,
+  kind: string,
+  client: PrismaClient = prisma,
+): Promise<{ data: Buffer; mime: string } | null> {
   const l = await load(tenantId, token, client);
-  const ref = !l ? null : kind === "logo" ? l.ev.logo : kind === "bg" ? l.ev.backgroundImage : null;
+  const ref = !l
+    ? null
+    : kind === "logo"
+      ? l.ev.logo
+      : kind === "bg"
+        ? l.ev.backgroundImage
+        : null;
   if (!l || !ref) return null;
   try {
     const f = await readFile(l.ctx, String(ref), client);
-    return /^image\/(png|jpeg|webp|gif)$/.test(f.mime) ? { data: f.data, mime: f.mime } : null;
+    return /^image\/(png|jpeg|webp|gif)$/.test(f.mime)
+      ? { data: f.data, mime: f.mime }
+      : null;
   } catch (e) {
     if (e instanceof UserError) return null;
     throw e;
@@ -226,7 +753,11 @@ export interface EventPortalEntry {
   background: string | null;
 }
 
-export async function eventPortalEntry(tenantId: string, token: string, client: PrismaClient = prisma): Promise<EventPortalEntry | null> {
+export async function eventPortalEntry(
+  tenantId: string,
+  token: string,
+  client: PrismaClient = prisma,
+): Promise<EventPortalEntry | null> {
   const l = await load(tenantId, token, client);
   if (!l || !l.ev.expensePortal || l.ev.expensePortal === "none") return null;
   const own = l.ev.expensePortal === "event";
@@ -238,6 +769,8 @@ export async function eventPortalEntry(tenantId: string, token: string, client: 
     email: String(l.a.email ?? ""),
     own,
     logo: own ? imgUrl(tenantId, token, "logo", l.ev.logo) : null,
-    background: own ? imgUrl(tenantId, token, "bg", l.ev.backgroundImage) : null,
+    background: own
+      ? imgUrl(tenantId, token, "bg", l.ev.backgroundImage)
+      : null,
   };
 }

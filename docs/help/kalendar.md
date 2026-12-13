@@ -96,6 +96,13 @@ V události v sekci **Výdaje a vyúčtování** nastavíte:
 Pozvánka pak obsahuje tlačítko **Zadat výdaj**. Odkaz otevře Portál s předvyplněným e-mailem účastníka. Po kliknutí na
 Poslat odkaz přijde e-mail s odkazem a šestimístným kódem; kód stačí opsat do Portálu.
 
+**Přímo na stránce pozvánky** (odkaz z e-mailu, bez přihlášení) účastník po potvrzení účasti zapíše **výdaj** (za co,
+den, částka, měna, účtenky — i víc souborů najednou) nebo **jízdu autem** (trasa, km, spotřeba z technického průkazu,
+cena paliva — předvyplní se cena z akce, jde přepsat skutečnou z účtenky). **Za koho** vybere v zaškrtávacím seznamu.
+Výdaj v cizí měně se přepočte kurzem ČNB ke dni výdaje. Účtenky účastníka s dodavatelem se stanou dokladem ke zpracování
+(jako z Portálu), jinak jsou přílohou výdaje. Své výdaje vidí v přehledu a dokud je organizátor nezpracuje, může je
+smazat. Stránku si přidá na plochu telefonu a vrací se k ní jedním klepnutím.
+
 V Portálu účastník vybere akci, zadá částku, za co a **za koho** platil: za všechny účastníky, nebo jen za vybrané.
 Přiloží sken dokladu. Vznikne doklad ke zpracování, který se zalistuje na dodavatele účastníka k proplacení, a výdaj
 v záložce **Výdaje** akce. Výdaje může zapsat i pořadatel ručně (bez plátce = zaplatila organizace).

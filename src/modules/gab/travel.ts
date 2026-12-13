@@ -8,6 +8,7 @@
 import { fromCents, mulCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData, type ValidationErrors } from "@/core/module";
 import { postingAccount } from "@/modules/gl/setup";
+import { accountingCurrencyId, convertPrice } from "@/modules/gl/posting";
 
 /** Náhrada v haléřích: km × sazba + km × spotřeba / 100 × cena paliva (každá část na haléře). */
 export function travelCents(km: unknown, rate: unknown, consumption: unknown, fuelPrice: unknown): bigint {
@@ -79,6 +80,12 @@ export const travelHandlers: Record<string, ObjectHandlers> = {
   "gab.eventExpense": {
     async beforeSave(ctx, d): Promise<ValidationErrors | void> {
       if ((d.kind ?? "expense") !== "car") {
+        // cizí měna: částka v měně → účetní měna kurzem ke dni výdaje (bez Hlavní knihy jen účetní měna)
+        if (d.currencyId && d.amountCur !== null && d.amountCur !== undefined && d.amountCur !== "" && (!ctx.modules || ctx.modules.has("gl"))) {
+          const base = await accountingCurrencyId(ctx.data, ctx.companyId ?? null);
+          if (String(d.currencyId) === base) d.amount = d.amountCur;
+          else d.amount = await convertPrice(ctx.data, ctx.companyId ?? null, d.amountCur, String(d.currencyId), base, String(d.date ?? new Date().toISOString()).slice(0, 10));
+        }
         if (d.amount === null || d.amount === undefined || d.amount === "") return { amount: "@SYS:Required" };
         return;
       }
@@ -86,7 +93,7 @@ export const travelHandlers: Record<string, ObjectHandlers> = {
       if (!ev) return { eventId: "@SYS:Required" };
       if (!(num(d.km) > 0)) return { km: "@SYS:Required" };
       if (!(num(ev.carRate) > 0)) throw new UserError("@GAB:TravelNoRate");
-      d.amount = fromCents(travelCents(d.km, ev.carRate, d.consumption, ev.fuelPrice));
+      d.amount = fromCents(travelCents(d.km, ev.carRate, d.consumption, num(d.fuelPrice) > 0 ? d.fuelPrice : ev.fuelPrice));
       const text = ctx.t("@GAB:TravelLine", { route: String(d.description ?? ""), km: String(num(d.km)) }).slice(0, 255);
       await travelInvoice(ctx.data, d, ev, text, ctx.modules);
     },

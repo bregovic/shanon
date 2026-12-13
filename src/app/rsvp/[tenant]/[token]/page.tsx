@@ -4,12 +4,36 @@ import { EventRsvp } from "@/components/event-rsvp";
 import { rsvpInfo } from "@/server/event-rsvp";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Pozvánka", robots: { index: false, follow: false } };
+const META = { title: "Pozvánka", robots: { index: false, follow: false } };
 
-export default async function RsvpPage({ params, searchParams }: { params: Promise<{ tenant: string; token: string }>; searchParams: Promise<{ r?: string }> }) {
+/** manifest této pozvánky: na ploše telefonu se otevře rovnou ona (výdaje za akci) */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ tenant: string; token: string }>;
+}) {
+  const { tenant, token } = await params;
+  return { ...META, manifest: `/rsvp/${tenant}/${token}/manifest` };
+}
+
+export default async function RsvpPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ tenant: string; token: string }>;
+  searchParams: Promise<{ r?: string }>;
+}) {
   const { tenant, token } = await params;
   const { r } = await searchParams;
   const info = await rsvpInfo(tenant, token);
   if (!info) notFound();
-  return <EventRsvp action={`/api/rsvp/${tenant}/${token}`} ics={`/rsvp/${tenant}/${token}/ics`} info={info} preset={r === "yes" || r === "partial" || r === "no" ? r : null} />;
+  return (
+    <EventRsvp
+      action={`/api/rsvp/${tenant}/${token}`}
+      expenseAction={`/api/rsvp/${tenant}/${token}/expense`}
+      ics={`/rsvp/${tenant}/${token}/ics`}
+      info={info}
+      preset={r === "yes" || r === "partial" || r === "no" ? r : null}
+    />
+  );
 }

@@ -606,6 +606,7 @@ model SysCurrency {
 
   sysExchangeRate_currency        SysExchangeRate[]      @relation("SysExchangeRate_currency")
   gabBankAccount_currency         GabBankAccount[]       @relation("GabBankAccount_currency")
+  gabEventExpense_currency        GabEventExpense[]      @relation("GabEventExpense_currency")
   glParameters_accountingCurrency GlParameters[]         @relation("GlParameters_accountingCurrency")
   glParameters_reportingCurrency  GlParameters[]         @relation("GlParameters_reportingCurrency")
   glTrans_currency                GlTrans[]              @relation("GlTrans_currency")
@@ -1546,7 +1547,10 @@ model GabEventExpense {
   kind        String   @default("expense") @db.VarChar(40)
   km          Decimal? @db.Decimal(18, 4)
   consumption Decimal? @db.Decimal(18, 4)
+  fuelPrice   Decimal? @map("fuel_price") @db.Decimal(18, 2)
   amount      Decimal? @db.Decimal(18, 2)
+  currencyId  String?  @map("currency_id") @db.Uuid
+  amountCur   Decimal? @map("amount_cur") @db.Decimal(18, 2)
   forAll      Boolean  @default(true) @map("for_all")
   splitMode   String   @default("event") @map("split_mode") @db.VarChar(40)
   documentId  String?  @map("document_id") @db.Uuid
@@ -1561,6 +1565,7 @@ model GabEventExpense {
   company                      SysCompany             @relation("GabEventExpense_company", fields: [companyId], references: [id], onDelete: Restrict)
   event                        GabEvent               @relation("GabEventExpense_event", fields: [eventId], references: [id], onDelete: Restrict)
   payer                        GabEventAttendee?      @relation("GabEventExpense_payer", fields: [payerId], references: [id], onDelete: Restrict)
+  currency                     SysCurrency?           @relation("GabEventExpense_currency", fields: [currencyId], references: [id], onDelete: Restrict)
   document                     IntDocument?           @relation("GabEventExpense_document", fields: [documentId], references: [id], onDelete: Restrict)
   apInvoice                    ApInvoice?             @relation("GabEventExpense_apInvoice", fields: [apInvoiceId], references: [id], onDelete: Restrict)
   gabEventExpenseShare_expense GabEventExpenseShare[] @relation("GabEventExpenseShare_expense")
@@ -1568,6 +1573,7 @@ model GabEventExpense {
   @@index([tenantId, companyId])
   @@index([eventId])
   @@index([payerId])
+  @@index([currencyId])
   @@index([documentId])
   @@index([apInvoiceId])
   @@map("gab_event_expense")

@@ -70,8 +70,13 @@ export const eventExpense = defineObject({
     /** jízda autem: ujeté km a spotřeba auta (l/100 km); částku spočte obsluha ze sazeb akce */
     km: { edt: Edts.Qty, label: "@GAB:ExpenseKm", visibleWhen: { field: "kind", in: ["car"] } },
     consumption: { edt: Edts.Qty, label: "@GAB:ExpenseConsumption", help: "@GAB:ExpenseConsumptionHelp", visibleWhen: { field: "kind", in: ["car"] } },
+    /** skutečná cena paliva z účtenky (Kč/l); prázdná = cena z akce */
+    fuelPrice: { edt: Edts.Price, label: "@GAB:EventFuelPrice", help: "@GAB:ExpenseFuelPriceHelp", visibleWhen: { field: "kind", in: ["car"] } },
     /** povinná u výdaje (kontrola v obsluze), u jízdy ji spočte obsluha */
     amount: { edt: Edts.Amount, help: "@GAB:ExpenseAmountHelp" },
+    /** výdaj v cizí měně: částka v měně, `amount` = přepočet kurzem ČNB ke dni výdaje (obsluha) */
+    currencyId: { edt: refEdt("sys.currency", "@SYS:Currency"), visibleWhen: { field: "kind", in: ["expense"] } },
+    amountCur: { edt: Edts.AmountCur, visibleWhen: { field: "kind", in: ["expense"] } },
     /** za všechny účastníky (výchozí), jinak jen za vybrané (řádky Za koho) */
     forAll: { edt: Edts.NoYes, label: "@GAB:ExpenseForAll", default: true, help: "@GAB:ExpenseForAllHelp" },
     /** jídlo podle dnů nebo dne nákupu, jízdenka rovným dílem */
@@ -83,7 +88,7 @@ export const eventExpense = defineObject({
   },
   titleField: "description",
   list: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "splitMode", "documentId", "apInvoiceId"],
-  form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "amount", "payerId", "forAll", "splitMode", "documentId", "apInvoiceId"] }],
+  form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "documentId", "apInvoiceId"] }],
   lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" } } }],
   defaultSort: { field: "date", dir: "desc" },
 });

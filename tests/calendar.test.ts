@@ -245,6 +245,28 @@ describe("kalendář – databáze", () => {
     const notices = (await listRecords(T, "int.mail", { filter: { mailTo: "vedouci@oddil.cz" }, pageSize: 50 }, client)).rows;
     expect(notices.map((m) => String(m.subject).split(" – ")[1]).sort()).toEqual(["Účast", "Částečná účast (" + [days3[1], days3[2]].map((d) => `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.`).join("–") + ")"].sort());
 
+    // výdaje přímo na stránce pozvánky: výdaj s účtenkou za všechny, jízda autem za vybrané, smazání vlastního
+    const { rsvpExpense, rsvpExpenseDelete } = await import("@/server/event-rsvp");
+    const jt = String(ca["jana@oddil.cz"].token);
+    const pt = String(ca["petr@oddil.cz"].token);
+    expect((await rsvpInfo(T.tenantId, jt, client))!.expenses).toBeNull();
+    expect(await rsvpExpense(T.tenantId, jt, { description: "Nákup", amount: "300", forAll: true, attendeeIds: [] }, [], client)).toMatch(/nejde/);
+    await saveRecord(T, "gab.event", String(camp.id), { expensePortal: "company", carRate: "5.90", fuelPrice: "44.50" }, undefined, client);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+    expect(await rsvpExpense(T.tenantId, jt, { description: "", amount: "300", forAll: true, attendeeIds: [] }, [], client)).toMatch(/Doplňte/);
+    expect(await rsvpExpense(T.tenantId, jt, { description: "Nákup", amount: "300", forAll: true, attendeeIds: [] }, [{ name: "x.exe", type: "", data: Buffer.from("MZ") }], client)).toMatch(/není PDF/);
+    expect(await rsvpExpense(T.tenantId, jt, { description: "Nákup jídla", amount: "300,50", forAll: true, attendeeIds: [], date: days3[0] }, [{ name: "a.png", type: "image/png", data: png }, { name: "b.png", type: "image/png", data: png }], client)).toBeNull();
+    expect(await rsvpExpense(T.tenantId, pt, { kind: "car", description: "Praha – tábor", amount: "", km: "100", consumption: "7", fuelPrice: "40", forAll: false, attendeeIds: [String(ca["jana@oddil.cz"].id), String(ca["petr@oddil.cz"].id), "cizi"] }, [], client)).toBeNull();
+    expect(await rsvpExpense(T.tenantId, pt, { kind: "car", description: "Zpět", amount: "", km: "0", forAll: true, attendeeIds: [] }, [], client)).toMatch(/kilometry/);
+    const je = (await rsvpInfo(T.tenantId, jt, client))!.expenses!;
+    expect(je.mine.map((x) => [x.description, x.amount, x.date, x.forAll, x.files])).toEqual([["Nákup jídla", "300.50", days3[0], true, 2]]);
+    const pe = (await rsvpInfo(T.tenantId, pt, client))!.expenses!;
+    // 100 × 5,90 + 100 × 7 / 100 × 40 (skutečná cena paliva) = 590 + 280
+    expect(pe.mine.map((x) => [x.ride, Number(x.amount), x.forAll, x.people.sort()])).toEqual([["100 km", 870, false, ["jana@oddil.cz", "petr@oddil.cz"]]]);
+    expect(await rsvpExpenseDelete(T.tenantId, pt, je.mine[0].id, client)).toBe(false); // cizí výdaj
+    expect(await rsvpExpenseDelete(T.tenantId, jt, je.mine[0].id, client)).toBe(true);
+    expect((await rsvpInfo(T.tenantId, jt, client))!.expenses!.mine).toEqual([]);
+
     // změna akce po rozeslání: vyšší verze, všichni Změna k odeslání, pošle se jim aktualizace; odpovědi zůstanou
     await saveRecord(T, "gab.event", String(camp.id), { location: "Louka u lesa" }, undefined, client);
     expect(Number((await getRecord(T, "gab.event", String(camp.id), client))!.sequence)).toBe(1);
