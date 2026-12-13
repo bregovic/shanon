@@ -50,8 +50,11 @@ async function travelInvoice(data: DataApi, d: RecordData, ev: RecordData, text:
   const [vendor] = att?.subjectId ? await data.find("ap.vendor", { subjectId: att.subjectId }, { take: 1 }) : [];
   if (!vendor) return;
   const dims = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dim${n}`, ev[`dim${n}`] ?? null]).filter(([, v]) => v));
+  // číslo dokladu dodavatele (řidič žádné nemá): workflow i kontrola duplicit ho chtějí, jedinečné u řidiče
+  const externalNum = `JZD${String(d.date ?? "").slice(2, 10).replace(/-/g, "")}${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`;
   const created = await data.create("ap.invoice", {
     vendorId: vendor.id,
+    externalNum,
     docType: "invoice",
     paymentState: "employee",
     invoiceDate: d.date,
@@ -106,6 +109,16 @@ export const travelHandlers: Record<string, ObjectHandlers> = {
     async beforeSave(ctx, d): Promise<ValidationErrors | void> {
       // dělení: prázdné = výchozí z akce (rovným dílem / podle dnů)
       if (!d.splitMode && d.eventId) d.splitMode = (await ctx.data.get("gab.event", String(d.eventId)))?.splitMode ?? "equal";
+      // plátce musí být účastník téže akce (výběr bez akce nabízel účastníky všech akcí): stejná osoba se přemapuje
+      if (d.payerId && d.eventId) {
+        const p = await ctx.data.get("gab.eventAttendee", String(d.payerId));
+        if (p && String(p.eventId) !== String(d.eventId)) {
+          const here = await ctx.data.find("gab.eventAttendee", { eventId: d.eventId }, { take: 5000 });
+          const same = here.filter((a) => (p.subjectId && a.subjectId === p.subjectId) || (!p.subjectId && String(a.name ?? "").trim() === String(p.name ?? "").trim()));
+          if (same.length !== 1) return { payerId: "@GAB:PayerOtherEvent" };
+          d.payerId = same[0].id;
+        }
+      }
       if ((d.kind ?? "expense") !== "car") {
         // cizí měna: částka v měně → účetní měna kurzem ke dni výdaje (bez Hlavní knihy jen účetní měna)
         if (d.currencyId && d.amountCur !== null && d.amountCur !== undefined && d.amountCur !== "" && (!ctx.modules || ctx.modules.has("gl"))) {

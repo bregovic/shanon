@@ -380,3 +380,25 @@ describe("výdaje akce – vyúčtování deníkem", () => {
     expect((await getRecord(T, "gab.event", String(ev.id), client))?.settlementSentAt).toBeTruthy();
   });
 });
+
+describe("výdaje akce – plátce a faktura za jízdu", () => {
+  it("plátce z jiné akce se přemapuje na tutéž osobu této akce, faktura řidiči má číslo dokladu", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, listRecords } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-pe-${run}`, name: "P", adminEmail: `pe-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap"], company: { code: "P", name: "Oddíl" } })).ctx;
+    const subj = await saveRecord(T, "gab.subject", null, { name: "Tomáš Řidič", subjectType: "person" }, undefined, client);
+    await saveRecord(T, "ap.vendor", null, { subjectId: subj.id }, undefined, client);
+    const ev1 = await saveRecord(T, "gab.event", null, { title: "Stará", allDay: true, start: "2027-04-01T00:00:00Z", carRate: "5" }, undefined, client);
+    const ev2 = await saveRecord(T, "gab.event", null, { title: "Nová", allDay: true, start: "2027-05-01T00:00:00Z", carRate: "5" }, undefined, client);
+    const old = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev1.id, subjectId: subj.id, name: "Tomáš Řidič", response: "yes" }, undefined, client);
+    const now = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev2.id, subjectId: subj.id, name: "Tomáš Řidič", response: "yes" }, undefined, client);
+    const x = await saveRecord(T, "gab.eventExpense", null, { eventId: ev2.id, date: "2027-05-01", description: "Nákup", amount: "100", payerId: old.id }, undefined, client);
+    expect(x.payerId).toBe(now.id);
+    const ride = await saveRecord(T, "gab.eventExpense", null, { eventId: ev2.id, kind: "car", date: "2027-05-01", description: "Tam", km: "10", payerId: now.id }, undefined, client);
+    const inv = (await listRecords(T, "ap.invoice", { filter: { id: String(ride.apInvoiceId) }, pageSize: 1 }, client)).rows[0];
+    expect(String(inv.externalNum)).toMatch(/^JZD270501\d{4}$/);
+  });
+});
