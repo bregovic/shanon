@@ -24,7 +24,7 @@ import { triggersPreview } from "./use-preview";
 import type { FieldMeta } from "@/lib/meta";
 import { formatDateInput, formatDateTimeInput } from "@/lib/date-input";
 import { DateInput } from "./date-input";
-import { RecordForm, RefCombobox, type Values } from "./record-form";
+import { lookupWhere, RecordForm, RefCombobox, type Values } from "./record-form";
 
 type Row = Record<string, unknown>;
 
@@ -296,6 +296,12 @@ export function InlineLines({
     return out;
   }, [metas, parentField]);
 
+  // omezení výběru odkazu (lookupFilter) z hodnot řádku, prázdné z hlavičky (inherit) — jinak nabídka ze všech záznamů
+  const withDefaults = (values: Values): Values => {
+    const out: Values = { ...values };
+    for (const [k, v] of Object.entries(defaults)) if (out[k] === null || out[k] === undefined || out[k] === "") out[k] = v;
+    return out;
+  };
   // pole, která se plní sama (číslo dokladu, datum z hlavičky): Tab je přeskočí
   const autoCols = useMemo(() => new Set([balance?.group, ...Object.keys(defaults).filter((k) => k === "date")].filter(Boolean) as string[]), [balance, defaults]);
   // Enter skočí na další řádek do prvního sloupce, který se nepřebírá
@@ -628,7 +634,7 @@ export function InlineLines({
       case "ref":
         return (
           <div onKeyDown={common.onKeyDown} title={row.titles[f.name] ?? undefined}>
-            <RefCombobox compact f={f} value={String(v ?? "")} title={gridTitle(f, row.titles[f.name] ?? "")} disabled={false} openLabel={labels.open} onBeforeOpen={() => (row.dirty ? save(row.key) : undefined)} onChange={(_, value, title) => set(value, title)} />
+            <RefCombobox compact f={f} where={lookupWhere(f, withDefaults(row.values))} value={String(v ?? "")} title={gridTitle(f, row.titles[f.name] ?? "")} disabled={false} openLabel={labels.open} onBeforeOpen={() => (row.dirty ? save(row.key) : undefined)} onChange={(_, value, title) => set(value, title)} />
           </div>
         );
       case "bool":
