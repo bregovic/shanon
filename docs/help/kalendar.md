@@ -115,8 +115,12 @@ V Portálu účastník vybere akci, zadá částku, za co a **za koho** platil: 
 Přiloží sken dokladu. Vznikne doklad ke zpracování, který se zalistuje na dodavatele účastníka k proplacení, a výdaj
 v záložce **Výdaje** akce. Výdaje může zapsat i pořadatel ručně (bez plátce = zaplatila organizace).
 
-Výdaj jen za někoho: v detailu výdaje tlačítko **Vybrat…** nad Za koho otevře seznam účastníků akce se zaškrtnutím
-(Vše / Nic); uložení doplní a odebere řádky a zruší Za všechny. **Dělení** u výdaje: podle akce, rovným dílem (jízdenka),
+Výdaj jen za někoho: v detailu akce vyberte výdaj a klikněte **Za koho…** (nebo v detailu výdaje **Vybrat…**) — seznam
+účastníků akce se zaškrtnutím (Vše / Nic; kdo má Neúčast, se nenabízí); uložení doplní a odebere řádky a zruší Za všechny.
+
+**Koeficient nákladů** u účastníka (záložka Účastníci) říká, jakou část výdajů nese: 1 = celou, student 0,75, dítě
+6–15 let 0,5, do 6 let 0,25. Jídlo, pití a palivo se dělí podle koeficientů; jízdenky a vstupné označte u výdaje
+**Všichni stejně** (na stránce pozvánky zaškrtávátko v dialogu) a zaplatí je každý stejně. **Dělení** u výdaje: podle akce, rovným dílem (jízdenka),
 podle dnů účasti (strava na celou akci), nebo jen přítomní v den výdaje (nákup na jeden den). Účast vybraným najednou
 nastaví **Potvrdit účast** / **Nebyl(a)** v záložce Účastníci; prázdný příjezd a odjezd se doplní z akce.
 

@@ -215,6 +215,7 @@ function ExpenseDialog({ kind, action, data, onClose }: { kind: Kind; action: st
   const [consumption, setConsumption] = useState("");
   const [fuelPrice, setFuelPrice] = useState(data.fuelPrice ? String(data.fuelPrice).replace(".", ",") : "");
   const [forAll, setForAll] = useState(!car);
+  const [equalShare, setEqualShare] = useState(false);
   const [ids, setIds] = useState<string[]>([data.me]);
   const [picking, setPicking] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -247,6 +248,7 @@ function ExpenseDialog({ kind, action, data, onClose }: { kind: Kind; action: st
     fd.set("date", date);
     fd.set("description", description);
     fd.set("forAll", forAll ? "1" : "0");
+    if (equalShare) fd.set("equalShare", "1");
     if (!forAll) for (const id of ids) fd.append("attendeeIds", id);
     if (car) {
       fd.set("km", km);
@@ -344,6 +346,9 @@ function ExpenseDialog({ kind, action, data, onClose }: { kind: Kind; action: st
                 )}
               </div>
             </Field>
+            {data.weights && !car && (
+              <Checkbox checked={equalShare} onChange={(_, d) => setEqualShare(!!d.checked)} label="Všichni stejně (jízdenky, vstupné), bez slevy pro studenty a děti" />
+            )}
             {!car && (
               <Field label="Účtenky a doklady" hint="Fotky nebo PDF, můžete jich vybrat víc najednou.">
                 <div className={s.files}>

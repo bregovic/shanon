@@ -39,6 +39,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tenant:
       amount: String(form.get("amount") ?? ""),
       currencyId: (form.get("currencyId") as string) || null,
       forAll: form.get("forAll") === "1",
+      equalShare: form.get("equalShare") === "1",
       attendeeIds: form.getAll("attendeeIds").map(String),
     },
     files,

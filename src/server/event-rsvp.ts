@@ -87,6 +87,8 @@ export interface RsvpExpenses {
   carRate: number | null;
   /** jízdné mezi přáteli: sazba = opotřebení auta */
   friends: boolean;
+  /** někdo z účastníků má koeficient nákladů ≠ 1 (nabídnout Všichni stejně) */
+  weights: boolean;
   fuelPrice: number | null;
   mine: RsvpExpense[];
 }
@@ -104,6 +106,8 @@ export interface RsvpExpenseInput {
   fuelPrice?: string;
   currencyId?: string | null;
   forAll: boolean;
+  /** jízdenky, vstupné: bez koeficientů nákladů účastníků */
+  equalShare?: boolean;
   attendeeIds: string[];
 }
 
@@ -244,6 +248,7 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
         days: eventDays(l.ev),
         carRate: kmRate(l.ev) > 0 ? kmRate(l.ev) : null,
         friends: l.ev.travelMode === "friends",
+        weights: all.some((a) => Number(a.costWeight ?? 1) !== 1),
         fuelPrice: Number(l.ev.fuelPrice ?? 0) > 0 ? Number(l.ev.fuelPrice) : null,
         mine: mine
           .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
@@ -379,6 +384,7 @@ export async function rsvpExpense(
                 ...(cur ? { currencyId: cur.id, amountCur: money } : {}),
               }),
         forAll: !!input.forAll,
+        equalShare: !!input.equalShare,
         documentId: doc ? doc.id : null,
       } as RecordData);
       for (const id of ids)

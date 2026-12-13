@@ -1509,6 +1509,7 @@ model GabEventAttendee {
   respondedAt    DateTime? @map("responded_at")
   attended       String    @default("unknown") @db.VarChar(40)
   note           String?   @db.VarChar(255)
+  costWeight     Decimal   @default(1.00) @map("cost_weight") @db.Decimal(5, 2)
   invitedAt      DateTime? @map("invited_at")
   token          String?   @db.VarChar(40)
   expPaid        Decimal?  @map("exp_paid") @db.Decimal(18, 2)
@@ -1555,6 +1556,7 @@ model GabEventExpense {
   currencyId  String?  @map("currency_id") @db.Uuid
   amountCur   Decimal? @map("amount_cur") @db.Decimal(18, 2)
   forAll      Boolean  @default(true) @map("for_all")
+  equalShare  Boolean  @default(false) @map("equal_share")
   splitMode   String   @default("event") @map("split_mode") @db.VarChar(40)
   documentId  String?  @map("document_id") @db.Uuid
   apInvoiceId String?  @map("ap_invoice_id") @db.Uuid

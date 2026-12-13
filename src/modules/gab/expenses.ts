@@ -95,6 +95,8 @@ export const eventExpense = defineObject({
     amountCur: { edt: Edts.AmountCur, visibleWhen: { field: "kind", in: ["expense"] } },
     /** za všechny účastníky (výchozí), jinak jen za vybrané (řádky Za koho) */
     forAll: { edt: Edts.NoYes, label: "@GAB:ExpenseForAll", default: true, help: "@GAB:ExpenseForAllHelp" },
+    /** jízdenky, vstupné: dělí se rovným dílem bez koeficientů účastníků (jídlo, pití, palivo podle koeficientů) */
+    equalShare: { edt: Edts.NoYes, label: "@GAB:ExpenseEqualShare", help: "@GAB:ExpenseEqualShareHelp" },
     /** jídlo podle dnů nebo dne nákupu, jízdenka rovným dílem */
     splitMode: { edt: enumEdt(ExpenseSplit), mandatory: true, default: "event", help: "@GAB:ExpenseSplitHelp" },
     /** sken z Portálu → doklad ke zpracování (přijatá faktura účastníka) */
@@ -104,7 +106,7 @@ export const eventExpense = defineObject({
   },
   titleField: "description",
   list: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "splitMode", "documentId", "apInvoiceId"],
-  form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "documentId", "apInvoiceId"] }],
+  form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "equalShare", "documentId", "apInvoiceId"] }],
   lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" }, only: (o) => participants(o) } }],
   defaultSort: { field: "date", dir: "desc" },
 });
@@ -222,7 +224,10 @@ export async function settleEvent(data: DataApi, eventId: string): Promise<{ row
       const here = who.filter((id) => presentOn(byId.get(id)!, ev, day(e.date)));
       if (here.length) who.splice(0, who.length, ...here);
     }
-    const w = who.map((id) => (mode === "days" ? attendeeDays(byId.get(id)!, ev) : 1));
+    // koeficient nákladů účastníka (setiny; student 0,75 = 75), u „Všichni stejně“ (jízdenky, vstupné) ne
+    const k = (id: string) => (e.equalShare ? 100 : Math.max(0, Math.round((Number(byId.get(id)!.costWeight ?? 1) || 0) * 100)));
+    let w = who.map((id) => (mode === "days" ? attendeeDays(byId.get(id)!, ev) : 1) * k(id));
+    if (!w.some((x) => x > 0)) w = who.map(() => 1);
     const sum = w.reduce((a, b) => a + b, 0);
     let rest = cents;
     const parts = who.map((id, i) => {

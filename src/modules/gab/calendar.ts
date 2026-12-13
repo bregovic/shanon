@@ -153,7 +153,7 @@ export const event = defineObject({
   // upravené výskyty řady: smažou se s ní
   lines: [
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
-    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
+    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, columns: ["subjectId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
     { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "documentId", "apInvoiceId"] },
     { object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] },
   ],

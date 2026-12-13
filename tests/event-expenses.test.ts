@@ -273,3 +273,24 @@ describe("výdaje akce – Za koho zaškrtávacím seznamem", () => {
     expect((await pickOptions(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare")).map((o) => o.title)).toEqual(["Anna", "Bohouš"]);
   });
 });
+
+describe("výdaje akce – koeficient nákladů", () => {
+  it("jídlo podle koeficientů (student 0,75), jízdenky Všichni stejně", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-cw-${run}`, name: "K", adminEmail: `cw-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "K", name: "Oddíl" } })).ctx;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", end: "2027-05-02T21:59:59Z" }, undefined, client);
+    const id: Record<string, string> = {};
+    for (const [n, w] of [["Anna", "1"], ["Bohouš", "1"], ["Martin", "0.75"]]) id[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, response: "yes", costWeight: w }, undefined, client)).id);
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Jídlo", amount: "275", payerId: id.Anna }, undefined, client);
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Vlak", amount: "300", payerId: id.Anna, equalShare: true }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+    const rows = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    const share = Object.fromEntries(rows.map((r) => [String(r.name), Number(r.expShare)]));
+    // jídlo 275 : 1 + 1 + 0,75 → 100 / 100 / 75; vlak 300 → 100 každý
+    expect(share).toEqual({ Anna: 200, Bohouš: 200, Martin: 175 });
+  });
+});
