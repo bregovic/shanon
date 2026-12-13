@@ -63,7 +63,10 @@ async function vendorEvents(api: DataApi, identity: PortalIdentity, c: PortalCom
   );
   if (!events.length) return [];
   const all = await api.find("gab.eventAttendee", { eventId: { in: events.map((e) => String(e.id)) } }, { take: 10_000 });
+  // vyúčtovaná akce (vystavené pohledávky účastníkům) už výdaje nebere — podíly by nesouhlasily s vystavenými fakturami
+  const settled = new Set(all.filter((a) => a.claimInvoiceId).map((a) => String(a.eventId)));
   return events
+    .filter((e) => !settled.has(String(e.id)))
     .sort((a, b) => String(b.start).localeCompare(String(a.start)))
     .map((e) => ({
       id: String(e.id),

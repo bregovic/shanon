@@ -5,23 +5,8 @@
  * (poděkování); Částečná účast = výběr dne příjezdu a odjezdu (vícedenní akce) a poznámka. Logo a pozadí z akce.
  */
 import { useEffect, useRef, useState } from "react";
-import {
-  Button,
-  Field,
-  makeStyles,
-  mergeClasses,
-  Select,
-  Spinner,
-  Text,
-  Textarea,
-  tokens,
-} from "@fluentui/react-components";
-import {
-  CalendarAdd24Regular,
-  CheckmarkCircle24Filled,
-  DismissCircle24Filled,
-  QuestionCircle24Filled,
-} from "@fluentui/react-icons";
+import { Button, Field, makeStyles, mergeClasses, Select, Spinner, Text, Textarea, tokens } from "@fluentui/react-components";
+import { CalendarAdd24Regular, CheckmarkCircle24Filled, DismissCircle24Filled, QuestionCircle24Filled } from "@fluentui/react-icons";
 import type { RsvpInfo } from "@/server/event-rsvp";
 import { RsvpExpensesBox } from "./event-rsvp-expenses";
 
@@ -131,27 +116,17 @@ const ANSWERS = [
   {
     value: "yes",
     label: "Přijdu",
-    icon: (
-      <CheckmarkCircle24Filled
-        primaryFill={tokens.colorPaletteGreenForeground1}
-      />
-    ),
+    icon: <CheckmarkCircle24Filled primaryFill={tokens.colorPaletteGreenForeground1} />,
   },
   {
     value: "partial",
     label: "Jen část",
-    icon: (
-      <QuestionCircle24Filled
-        primaryFill={tokens.colorPaletteMarigoldForeground1}
-      />
-    ),
+    icon: <QuestionCircle24Filled primaryFill={tokens.colorPaletteMarigoldForeground1} />,
   },
   {
     value: "no",
     label: "Nepřijdu",
-    icon: (
-      <DismissCircle24Filled primaryFill={tokens.colorPaletteRedForeground1} />
-    ),
+    icon: <DismissCircle24Filled primaryFill={tokens.colorPaletteRedForeground1} />,
   },
 ] as const;
 const SAVED = {
@@ -166,30 +141,14 @@ const dayLabel = (d: string) =>
     month: "numeric",
   });
 
-export function EventRsvp({
-  action,
-  expenseAction,
-  ics,
-  info,
-  preset,
-}: {
-  action: string;
-  expenseAction: string;
-  ics: string;
-  info: RsvpInfo;
-  preset: "yes" | "partial" | "no" | null;
-}) {
+export function EventRsvp({ action, expenseAction, ics, info, preset }: { action: string; expenseAction: string; ics: string; info: RsvpInfo; preset: "yes" | "partial" | "no" | null }) {
   const s = useStyles();
   const multi = info.days.length > 1;
-  const [answer, setAnswer] = useState<string>(
-    preset ?? (info.response !== "none" ? info.response : ""),
-  );
+  const [answer, setAnswer] = useState<string>(preset ?? (info.response !== "none" ? info.response : ""));
   const [note, setNote] = useState(info.note);
   const [arrive, setArrive] = useState(info.arrive ?? info.days[0] ?? "");
   const [leave, setLeave] = useState(info.leave ?? info.days.at(-1) ?? "");
-  const [saved, setSaved] = useState<string>(
-    info.response !== "none" ? info.response : "",
-  );
+  const [saved, setSaved] = useState<string>(info.response !== "none" ? info.response : "");
   const [editing, setEditing] = useState(!saved || preset === "partial");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -221,8 +180,7 @@ export function EventRsvp({
   // Účast / Neúčast z tlačítka v e-mailu: zapsat hned (jen jednou, v prohlížeči — ne kontrolou pošty)
   const auto = useRef(false);
   useEffect(() => {
-    if (auto.current || info.closed || (preset !== "yes" && preset !== "no"))
-      return;
+    if (auto.current || info.closed || (preset !== "yes" && preset !== "no")) return;
     auto.current = true;
     void send(preset);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- jednorázově po načtení
@@ -234,14 +192,7 @@ export function EventRsvp({
   };
 
   return (
-    <main
-      className={s.page}
-      style={
-        info.background
-          ? { backgroundImage: `url(${info.background})` }
-          : undefined
-      }
-    >
+    <main className={s.page} style={info.background ? { backgroundImage: `url(${info.background})` } : undefined}>
       <div className={s.card}>
         {/* eslint-disable-next-line @next/next/no-img-element -- logo z přílohy akce, bez optimalizace */}
         {info.logo && <img src={info.logo} alt="" className={s.logo} />}
@@ -263,9 +214,7 @@ export function EventRsvp({
             </>
           )}
         </div>
-        {info.description && (
-          <Text style={{ whiteSpace: "pre-wrap" }}>{info.description}</Text>
-        )}
+        {info.description && <Text style={{ whiteSpace: "pre-wrap" }}>{info.description}</Text>}
 
         {busy && !editing && <Spinner size="small" label="Ukládám odpověď…" />}
         {saved && !editing && !busy && (
@@ -279,9 +228,7 @@ export function EventRsvp({
                 flexGrow: 1,
               }}
             >
-              <Text weight="semibold">
-                Děkujeme, máte zapsáno: {SAVED[saved]}
-              </Text>
+              <Text weight="semibold">Děkujeme, máte zapsáno: {SAVED[saved]}</Text>
               {saved === "partial" && multi && (
                 <Text className={s.muted}>
                   {dayLabel(arrive)} – {dayLabel(leave)}
@@ -289,11 +236,7 @@ export function EventRsvp({
               )}
             </div>
             {!info.closed && (
-              <Button
-                appearance="subtle"
-                size="small"
-                onClick={() => setEditing(true)}
-              >
+              <Button appearance="subtle" size="small" onClick={() => setEditing(true)}>
                 Změnit
               </Button>
             )}
@@ -301,20 +244,12 @@ export function EventRsvp({
         )}
 
         {/* účastník: výdaje za akci přímo tady (stránka jde přidat na plochu telefonu) */}
-        {info.expenses &&
-          (saved === "yes" ||
-            saved === "partial" ||
-            info.attended === "yes" ||
-            info.attended === "partial") &&
-          !editing &&
-          !busy && (
-            <RsvpExpensesBox action={expenseAction} data={info.expenses} />
-          )}
+        {info.expenses && (saved === "yes" || saved === "partial" || info.attended === "yes" || info.attended === "partial") && !editing && !busy && (
+          <RsvpExpensesBox action={expenseAction} data={info.expenses} />
+        )}
 
         {info.closed ? (
-          <Text className={s.muted}>
-            Akce už proběhla, odpověď nejde změnit.
-          </Text>
+          <Text className={s.muted}>Akce už proběhla, odpověď nejde změnit.</Text>
         ) : (
           editing && (
             <>
@@ -329,10 +264,7 @@ export function EventRsvp({
                     role="radio"
                     aria-checked={answer === a.value}
                     disabled={busy}
-                    className={mergeClasses(
-                      s.choice,
-                      answer === a.value && s[a.value],
-                    )}
+                    className={mergeClasses(s.choice, answer === a.value && s[a.value])}
                     onClick={() => pick(a.value)}
                   >
                     {a.icon}
@@ -345,13 +277,7 @@ export function EventRsvp({
                   {multi && (
                     <div className={s.days}>
                       <Field label="Přijedu">
-                        <Select
-                          value={arrive}
-                          onChange={(_, d) => (
-                            setArrive(d.value),
-                            d.value > leave && setLeave(d.value)
-                          )}
-                        >
+                        <Select value={arrive} onChange={(_, d) => (setArrive(d.value), d.value > leave && setLeave(d.value))}>
                           {info.days.map((d) => (
                             <option key={d} value={d}>
                               {dayLabel(d)}
@@ -360,10 +286,7 @@ export function EventRsvp({
                         </Select>
                       </Field>
                       <Field label="Odjedu">
-                        <Select
-                          value={leave}
-                          onChange={(_, d) => setLeave(d.value)}
-                        >
+                        <Select value={leave} onChange={(_, d) => setLeave(d.value)}>
                           {info.days
                             .filter((d) => d >= arrive)
                             .map((d) => (
@@ -376,51 +299,25 @@ export function EventRsvp({
                     </div>
                   )}
                   <Field label={multi ? "Poznámka" : "Kdy přijdete / odejdete"}>
-                    <Textarea
-                      value={note}
-                      maxLength={255}
-                      resize="vertical"
-                      onChange={(_, d) => setNote(d.value)}
-                    />
+                    <Textarea value={note} maxLength={255} resize="vertical" onChange={(_, d) => setNote(d.value)} />
                   </Field>
                   <div className={s.row}>
-                    <Button
-                      appearance="primary"
-                      disabled={busy}
-                      onClick={() => void send("partial")}
-                      icon={busy ? <Spinner size="tiny" /> : undefined}
-                    >
+                    <Button appearance="primary" disabled={busy} onClick={() => void send("partial")} icon={busy ? <Spinner size="tiny" /> : undefined}>
                       Odeslat
                     </Button>
                   </div>
                 </>
               )}
-              {error && (
-                <Text style={{ color: tokens.colorPaletteRedForeground1 }}>
-                  {error}
-                </Text>
-              )}
+              {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
             </>
           )
         )}
 
         <div className={mergeClasses(s.row, s.foot)}>
-          <Button
-            as="a"
-            href={ics}
-            icon={<CalendarAdd24Regular />}
-            size="small"
-          >
+          <Button as="a" href={ics} icon={<CalendarAdd24Regular />} size="small">
             Přidat do kalendáře
           </Button>
-          <Button
-            as="a"
-            href={info.google}
-            target="_blank"
-            rel="noopener noreferrer"
-            appearance="subtle"
-            size="small"
-          >
+          <Button as="a" href={info.google} target="_blank" rel="noopener noreferrer" appearance="subtle" size="small">
             Google kalendář
           </Button>
         </div>

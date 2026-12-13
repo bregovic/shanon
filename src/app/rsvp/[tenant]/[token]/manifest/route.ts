@@ -3,10 +3,7 @@ import { rsvpInfo } from "@/server/event-rsvp";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ tenant: string; token: string }> },
-) {
+export async function GET(_req: Request, { params }: { params: Promise<{ tenant: string; token: string }> }) {
   const { tenant, token } = await params;
   const info = await rsvpInfo(tenant, token);
   if (!info) return new Response(null, { status: 404 });

@@ -119,6 +119,44 @@ describe("výdaje akce – databáze", () => {
   }, 180_000);
 });
 
+describe("výdaje akce – částka z faktury a uzavření po vyúčtování", () => {
+  it("rozděluje se částka zpracované faktury; po pohledávkách výdaje ze stránky pozvánky nejdou", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, inTenant, runAction, getRecord } = await import("@/server/data");
+    const { rsvpExpense, rsvpInfo } = await import("@/server/event-rsvp");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-exs-${run}`, name: "E", adminEmail: `exs-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "E", name: "Oddíl" } })).ctx;
+    const start = new Date(Date.now() - 3 * 86400_000);
+    const ev = await saveRecord(T, "gab.event", null, { title: "Víkend", allDay: true, start: start.toISOString(), end: new Date(start.getTime() + 86400_000).toISOString(), expensePortal: "company" }, undefined, client);
+    const a = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: "Anna Malá", email: "anna@oddil.cz", response: "yes" }, undefined, client);
+    await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: "Bohouš Velký", email: "bohous@oddil.cz", response: "yes" }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "attendeePartners", client);
+    const one = async (obj: string, f: Record<string, unknown>) => (await inTenant(T, (s) => s.sys().api().find(obj, f, { take: 1 }), client))[0];
+    const subj = (await getRecord(T, "gab.eventAttendee", String(a.id), client))!.subjectId;
+    const vendor = (await one("ap.vendor", { subjectId: subj }))!;
+    // Anna napsala 300, zpracovaná účtenka (přijatá faktura) má 312 → dělí se 312
+    const inv = await saveRecord(T, "ap.invoice", null, { vendorId: vendor.id, externalNum: "U-1" }, undefined, client);
+    await saveRecord(T, "ap.invoiceLine", null, { invoiceId: inv.id, description: "Nákup", qty: "1", unitPrice: "312", taxCodeId: (await one("tax.taxCode", { code: "P0" }))?.id ?? null }, undefined, client);
+    const doc = await inTenant(T, (s) => s.sys().api().create("int.document", { fileName: "u.pdf", eventId: ev.id, resultObject: "ap.invoice", resultId: inv.id, status: "listed" }), client);
+    const x = await inTenant(T, (s) => s.sys().api().create("gab.eventExpense", { eventId: ev.id, payerId: a.id, date: start.toISOString().slice(0, 10), description: "Nákup", amount: "300", documentId: doc.id }), client);
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+    expect(Number((await getRecord(T, "gab.eventExpense", String(x.id), client))!.amount)).toBe(312);
+    expect(Number((await getRecord(T, "gab.eventAttendee", String(a.id), client))!.expPaid)).toBe(312);
+
+    // akce skončila před 2 dny: výdaj ze stránky pozvánky jde (účtenky chodí později)
+    const token = String((await getRecord(T, "gab.eventAttendee", String(a.id), client))!.token);
+    expect(await rsvpExpense(T.tenantId, token, { description: "Benzín", amount: "50", forAll: true, attendeeIds: [] }, [], client)).toBeNull();
+    // po vystavení pohledávek už ne (podíly by nesouhlasily s fakturami)
+    await runAction(T, "gab.event", String(ev.id), "claims", client);
+    expect(await rsvpExpense(T.tenantId, token, { description: "Pozdě", amount: "50", forAll: true, attendeeIds: [] }, [], client)).toMatch(/vyúčtovaná/);
+    const info = (await rsvpInfo(T.tenantId, token, client))!;
+    expect(info.expenses!.closedReason).toMatch(/vyúčtovaná/);
+    expect(info.expenses!.mine.every((m) => !m.removable)).toBe(true);
+  }, 120_000);
+});
+
 describe("výdaje akce – jízda autem (cestovní náhrada)", () => {
   it("výpočet: km × sazba + km × spotřeba / 100 × cena paliva", async () => {
     const { travelCents } = await import("@/modules/gab/travel");

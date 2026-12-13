@@ -7,22 +7,12 @@ export const dynamic = "force-dynamic";
 const META = { title: "Pozvánka", robots: { index: false, follow: false } };
 
 /** manifest této pozvánky: na ploše telefonu se otevře rovnou ona (výdaje za akci) */
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ tenant: string; token: string }>;
-}) {
+export async function generateMetadata({ params }: { params: Promise<{ tenant: string; token: string }> }) {
   const { tenant, token } = await params;
   return { ...META, manifest: `/rsvp/${tenant}/${token}/manifest` };
 }
 
-export default async function RsvpPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ tenant: string; token: string }>;
-  searchParams: Promise<{ r?: string }>;
-}) {
+export default async function RsvpPage({ params, searchParams }: { params: Promise<{ tenant: string; token: string }>; searchParams: Promise<{ r?: string }> }) {
   const { tenant, token } = await params;
   const { r } = await searchParams;
   const info = await rsvpInfo(tenant, token);

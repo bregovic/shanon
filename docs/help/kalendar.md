@@ -101,7 +101,11 @@ den, částka, měna, účtenky — i víc souborů najednou) nebo **jízdu aute
 cena paliva — předvyplní se cena z akce, jde přepsat skutečnou z účtenky). **Za koho** vybere v zaškrtávacím seznamu.
 Výdaj v cizí měně se přepočte kurzem ČNB ke dni výdaje. Účtenky účastníka s dodavatelem se stanou dokladem ke zpracování
 (jako z Portálu), jinak jsou přílohou výdaje. Své výdaje vidí v přehledu a dokud je organizátor nezpracuje, může je
-smazat. Stránku si přidá na plochu telefonu a vrací se k ní jedním klepnutím.
+smazat. Stránku si přidá na plochu telefonu a vrací se k ní jedním klepnutím. Výdaje jde zapisovat i po akci (do 90 dnů),
+dokud organizátor nevystaví **pohledávky** vyúčtování — pak už je nebere ani stránka pozvánky, ani Portál.
+
+Při vyúčtování se u výdaje se zpracovanou účtenkou (přijatá faktura) dělí **částka faktury**, ne ručně napsaná — proplácí
+se totiž faktura.
 
 V Portálu účastník vybere akci, zadá částku, za co a **za koho** platil: za všechny účastníky, nebo jen za vybrané.
 Přiloží sken dokladu. Vznikne doklad ke zpracování, který se zalistuje na dodavatele účastníka k proplacení, a výdaj

@@ -145,6 +145,32 @@ export interface SettleRow {
 }
 
 /**
+ * Účtenka zpracovaná na přijatou fakturu: proplácí se částka faktury, ne ta, kterou účastník napsal ručně (překlep,
+ * zaokrouhlení). Rozdělí se tedy částka faktury — výdaj ji převezme (jen faktura v účetní měně; bez modulů nic).
+ */
+async function syncInvoiceAmounts(data: DataApi, expenses: RecordData[], ev: RecordData): Promise<void> {
+  const docIds = expenses.filter((e) => e.documentId && (e.kind ?? "expense") === "expense").map((e) => String(e.documentId));
+  if (!docIds.length) return;
+  let docs: RecordData[];
+  let invs: RecordData[];
+  try {
+    docs = (await data.find("int.document", { id: { in: docIds } }, { take: docIds.length })).filter((d) => d.resultObject === "ap.invoice" && d.resultId);
+    invs = docs.length ? await data.find("ap.invoice", { id: { in: docs.map((d) => String(d.resultId)) } }, { take: docs.length }) : [];
+  } catch {
+    return; // Integrace / Dodavatelé ve firmě nejsou
+  }
+  const base = await accountingCurrencyId(data, ev.companyId ? String(ev.companyId) : null);
+  for (const e of expenses) {
+    const doc = docs.find((d) => String(d.id) === String(e.documentId));
+    const inv = doc ? invs.find((i) => String(i.id) === String(doc.resultId)) : null;
+    if (!inv || (inv.currencyId && String(inv.currencyId) !== base) || inv.amountGross === null || inv.amountGross === undefined) continue;
+    if (toCents(inv.amountGross) === toCents(e.amount ?? 0)) continue;
+    await data.update("gab.eventExpense", String(e.id), { amount: String(inv.amountGross), currencyId: null, amountCur: null });
+    e.amount = inv.amountGross;
+  }
+}
+
+/**
  * Rozúčtování: podíl každého výdaje mezi účastníky výdaje (za všechny = účastníci akce), rovným dílem nebo podle
  * dnů; zaokrouhlení na haléře, zbytek dostane první (součet podílů = výdaj). Zapíše na účastníky Zaplatil / Podíl /
  * Rozdíl a vrátí řádky.
@@ -155,6 +181,7 @@ export async function settleEvent(data: DataApi, eventId: string): Promise<{ row
   const att = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
   const all = participants(att);
   const expenses = await data.find("gab.eventExpense", { eventId }, { take: 5000 });
+  await syncInvoiceAmounts(data, expenses, ev);
   const shares = expenses.length ? await data.find("gab.eventExpenseShare", { expenseId: { in: expenses.map((e) => String(e.id)) } }, { take: 50_000 }) : [];
   const forOf = new Map<string, string[]>();
   for (const s of shares) forOf.set(String(s.expenseId), [...(forOf.get(String(s.expenseId)) ?? []), String(s.attendeeId)]);

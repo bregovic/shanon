@@ -9,24 +9,14 @@ export const dynamic = "force-dynamic";
 /** celkem jako jinde v aplikaci (proxyClientMaxBodySize) */
 const MAX_BODY = 30 * 1024 * 1024;
 
-export async function POST(
-  req: Request,
-  { params }: { params: Promise<{ tenant: string; token: string }> },
-) {
+export async function POST(req: Request, { params }: { params: Promise<{ tenant: string; token: string }> }) {
   const { tenant, token } = await params;
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY)
-    return Response.json(
-      { ok: false, error: "Soubory jsou příliš velké." },
-      { status: 413 },
-    );
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return Response.json({ ok: false, error: "Soubory jsou příliš velké." }, { status: 413 });
   let form: FormData;
   try {
     form = await req.formData();
   } catch {
-    return Response.json(
-      { ok: false, error: "Výdaj se nepodařilo odeslat." },
-      { status: 400 },
-    );
+    return Response.json({ ok: false, error: "Výdaj se nepodařilo odeslat." }, { status: 400 });
   }
   const files: { name: string; type: string; data: Buffer }[] = [];
   for (const v of form.getAll("files"))
@@ -56,15 +46,8 @@ export async function POST(
   return Response.json({ ok: !error, error }, { status: error ? 400 : 200 });
 }
 
-export async function DELETE(
-  req: Request,
-  { params }: { params: Promise<{ tenant: string; token: string }> },
-) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ tenant: string; token: string }> }) {
   const { tenant, token } = await params;
-  const ok = await rsvpExpenseDelete(
-    tenant,
-    token,
-    new URL(req.url).searchParams.get("id") ?? "",
-  );
+  const ok = await rsvpExpenseDelete(tenant, token, new URL(req.url).searchParams.get("id") ?? "");
   return Response.json({ ok }, { status: ok ? 200 : 400 });
 }
