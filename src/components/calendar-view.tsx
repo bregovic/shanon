@@ -132,7 +132,8 @@ const useStyles = makeStyles({
   num: { fontSize: "13px", fontWeight: 600, minWidth: "26px", height: "26px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", flexShrink: 0 },
   numFree: { color: tokens.colorPaletteRedForeground1 },
   numToday: { backgroundColor: tokens.colorBrandBackground, color: tokens.colorNeutralForegroundOnBrand },
-  holiday: { fontSize: "11px", fontWeight: 600, color: tokens.colorPaletteRedForeground1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  // telefon: název svátku se do buňky nevejde (zbylo by „Š.“), svátek pozná podle červené barvy
+  holiday: { fontSize: "11px", fontWeight: 600, color: tokens.colorPaletteRedForeground1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", "@media (max-width: 600px)": { display: "none" } },
   // celodenní / vícedenní akce = plný pruh barvy kalendáře, akce s časem = tečka + čas
   bar: {
     display: "block",

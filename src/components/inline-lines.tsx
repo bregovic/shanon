@@ -12,6 +12,7 @@
  * uložit a na další řádek (první pole, které se nepřebírá), šipky ↑/↓ = o řádek
  * výš/níž ve stejném sloupci, Tab přeskakuje pole, která se plní sama.
  */
+import { compactButtons } from "./page";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Checkbox, Input, makeStyles, Select, Tab, TabList, Text, Tooltip, tokens } from "@fluentui/react-components";
 import { Add20Regular, Delete20Regular, Tag20Regular } from "@fluentui/react-icons";
@@ -47,6 +48,8 @@ export interface LineBalance {
 }
 
 const useStyles = makeStyles({
+  // záložky řádků + tlačítka: na mobilu se zalomí a tlačítka jsou jen ikonou (nepřetečou do strany)
+  tabsBar: { display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap", rowGap: "4px", "@media (max-width: 768px)": { gap: "4px", ...compactButtons } },
   wrap: { overflow: "auto", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, backgroundColor: tokens.colorNeutralBackground1 },
   // pevné rozvržení: krátké sloupce drží svou šířku, zbylé místo dostane text
   table: {
@@ -106,6 +109,8 @@ const useStyles = makeStyles({
   warn: { color: tokens.colorPaletteDarkOrangeForeground1, fontWeight: tokens.fontWeightRegular },
   ok: { color: tokens.colorPaletteGreenForeground1, fontWeight: tokens.fontWeightRegular },
   hint: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase100, padding: "4px 8px" },
+  // nápověda kláves: na dotykovém telefonu k ničemu
+  keys: { "@media (max-width: 768px), (pointer: coarse)": { display: "none" } },
   picked: { backgroundColor: tokens.colorNeutralBackground1Selected },
   current: { outline: `1px solid ${tokens.colorBrandStroke2}`, outlineOffset: "-1px" },
   details: { marginTop: "8px", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, backgroundColor: tokens.colorNeutralBackground1, padding: "4px 12px 12px" },
@@ -640,7 +645,7 @@ export function InlineLines({
   const groupOpen = (r: EditRow) => !!balance && !!r.id && (diffs.get(String(r.values[balance.group] ?? "")) ?? 0) !== 0;
 
   const tabsBar = (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+    <div className={s.tabsBar}>
       <TabList selectedValue={tab} onTabSelect={(_, d) => openTab(String(d.value))}>
         <Tab value="lines">{labels.linesTab ?? "Řádky"}</Tab>
         {(details ?? []).map((d, i) => (
@@ -861,7 +866,7 @@ export function InlineLines({
       {balance && rows.some((r) => r.id) && (
         <div className={s.hint}>
           {/* vyrovnanost hlídá Ověřit a Zaúčtovat; dole jen nápověda kláves */}
-          {!readOnly && labels.keys ? <span>{labels.keys}</span> : null}
+          {!readOnly && labels.keys ? <span className={s.keys}>{labels.keys}</span> : null}
         </div>
       )}
       {!readOnly && rows.some((r) => r.id) && !rows.some((r) => !r.id) && (

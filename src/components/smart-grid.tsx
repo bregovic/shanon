@@ -5,6 +5,7 @@
  * a řazením, výběr řádků, dvojklik otevře záznam). Filtrování, řazení
  * a stránkování ale běží na serveru (listAction), takže zvládne i velké tabulky.
  */
+import { useNarrow } from "./portal-theme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Badge,
@@ -94,6 +95,8 @@ interface Props {
   /** klíč pro zapamatování filtrů v rámci relace prohlížeče */
   storageKey?: string;
   maxHeight?: string;
+  /** na celou šířku (řádky v detailu: lícují s mřížkou nad nimi) */
+  fill?: boolean;
   /** aktuální filtry a řazení (pro export) */
   onViewChange?: (view: { filters: Record<string, string>; sort?: string; dir: "asc" | "desc" }) => void;
 }
@@ -354,6 +357,7 @@ export function SmartGrid({
   reloadKey = 0,
   storageKey,
   maxHeight = "calc(100vh - 190px)",
+  fill,
   onViewChange,
 }: Props) {
   const s = useStyles();
@@ -468,6 +472,8 @@ export function SmartGrid({
     });
   // šířka sloupců podle obsahu: nejdelší hodnota (a nadpis) v načtených řádcích, s minimem a maximem;
   // nejširší textový sloupec (název) dostane zbytek místa
+  // telefon: menší rezerva na nadpis a okraje a nižší maximum — vejde se víc sloupců
+  const narrow = useNarrow();
   const widths = useMemo(() => {
     const sample = rows.slice(0, 200);
     const w: Record<string, number> = {};
@@ -477,21 +483,21 @@ export function SmartGrid({
         continue;
       }
       // nadpis: text + ikona menu sloupce; hodnoty: šířka podle druhu znaků, odkaz (titleField) tučně
-      let px = textPx(c.label.slice(0, 22)) + 52;
+      let px = narrow ? textPx(c.label.slice(0, 12)) + 46 : textPx(c.label.slice(0, 22)) + 52;
       const bold = c.name === titleField ? 1.08 : 1;
-      for (const r of sample) px = Math.max(px, textPx(displayValue(c, r, lang)) * bold + 32);
-      const min = c.kind === "bool" ? 72 : 64;
-      w[c.name] = Math.min(Math.max(Math.round(px), min), c.kind === "text" ? 420 : 360);
+      for (const r of sample) px = Math.max(px, textPx(displayValue(c, r, lang)) * bold + (narrow ? 24 : 32));
+      const min = c.kind === "bool" ? (narrow ? 56 : 72) : narrow ? 52 : 64;
+      w[c.name] = Math.min(Math.max(Math.round(px), min), narrow ? 220 : c.kind === "text" ? 420 : 360);
     }
     return w;
-  }, [rows, columns, lang, titleField]);
+  }, [rows, columns, lang, titleField, narrow]);
   const flexCol = useMemo(() => {
     const texts = columns.filter((c) => (c.kind === "string" || c.kind === "text") && c.name !== titleField);
     return texts.sort((a, b) => (widths[b.name] ?? 0) - (widths[a.name] ?? 0))[0]?.name;
   }, [columns, widths, titleField]);
   const minTableWidth = columns.reduce((a, c) => a + (widths[c.name] ?? 120), selectable ? 44 : 0);
   // tabulka se roztáhne nejvýš o 60 % šířky pružného sloupce (název); zbytek místa zůstane volný vpravo
-  const maxTableWidth = minTableWidth + Math.round((flexCol ? widths[flexCol] ?? 0 : 0) * 0.6);
+  const maxTableWidth = fill ? Number.MAX_SAFE_INTEGER : minTableWidth + Math.round((flexCol ? widths[flexCol] ?? 0 : 0) * 0.6);
   const allSelected = rows.length > 0 && selected.size === rows.length;
   const filterCount = Object.keys(view.filters).length;
 

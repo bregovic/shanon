@@ -357,6 +357,7 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
         />
       ) : (
       <SmartGrid
+        fill
         objectId={spec.objectId}
         columns={spec.columns}
         lang={lang}
