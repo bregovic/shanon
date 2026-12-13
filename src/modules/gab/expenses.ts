@@ -106,6 +106,8 @@ export const ItemSplit = defineEnum({
     { value: "payer", label: "@GAB:ItemSplitPayer" },
     { value: "selected", label: "@GAB:ItemSplitSelected" },
     { value: "deposit", label: "@GAB:ItemSplitDeposit" },
+    /** z nákupního seznamu: osobní žádanka — platí jen ten, kdo ji zadal */
+    { value: "requester", label: "@GAB:ItemSplitRequester" },
   ],
 });
 
@@ -151,7 +153,7 @@ export const eventExpense = defineObject({
   form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "equalShare", "documentId", "apInvoiceId", "parentId"] }],
   lines: [
     { object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" }, only: (o) => participants(o), visibleWhen: { field: "forAll", in: [false] } } },
-    { object: "gab.eventExpenseItem", field: "expenseId", label: "@GAB:ExpenseItems", inline: true, columns: ["description", "amount", "split"] },
+    { object: "gab.eventExpenseItem", field: "expenseId", label: "@GAB:ExpenseItems", inline: true, columns: ["description", "amount", "split", "attendeeId"] },
   ],
   actions: [
     { id: "loadItems", label: "@GAB:LoadReceiptItems", icon: "scan", when: { field: "kind", in: ["expense"] } },
@@ -173,10 +175,13 @@ export const eventExpenseItem = defineObject({
     /** cena s DPH (kolik se za položku zaplatilo) */
     amount: { edt: Edts.Amount, mandatory: true },
     split: { edt: enumEdt(ItemSplit), mandatory: true, default: "all" },
+    /** Jen žadatel: za koho (z žádanky nákupního seznamu, jde i ručně) */
+    attendeeId: { edt: refEdt("gab.eventAttendee", "@GAB:ItemFor"), visibleWhen: { field: "split", in: ["requester"] } },
+    requestId: { edt: refEdt("gab.eventRequest", "@GAB:Request"), readOnly: true },
   },
   titleField: "description",
-  list: ["expenseId", "description", "amount", "split"],
-  form: [{ label: "@GAB:ExpenseItem", fields: ["expenseId", "description", "amount", "split"] }],
+  list: ["expenseId", "description", "amount", "split", "attendeeId", "requestId"],
+  form: [{ label: "@GAB:ExpenseItem", fields: ["expenseId", "description", "amount", "split", "attendeeId", "requestId"] }],
 });
 
 export const eventExpenseShare = defineObject({

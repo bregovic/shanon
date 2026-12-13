@@ -1,7 +1,7 @@
 ---
 title: Kalendář a pozvánky
 module: gab
-objects: gab.calendar, gab.event, gab.eventAttendee, gab.eventExpense, gab.holiday, gab.nameDay
+objects: gab.calendar, gab.event, gab.eventAttendee, gab.eventExpense, gab.eventShop, gab.eventRequest, gab.eventTransfer, gab.holiday, gab.nameDay
 order: 30
 summary: Firemní kalendář v Adresáři – události s opakováním, nejbližší akce v Přehledu, pozvánka e-mailem s přílohou do kalendáře, export a import .ics.
 ---
@@ -136,6 +136,15 @@ přijaté faktury k proplacení (účet 512, bez DPH), se kterou počítá i zá
 Výdaj za všechny se dělí mezi účastníky se skutečnou účastí Byl / Byl částečně; dokud účast nikdo nezadal, podle
 odpovědi na pozvánku. **Vystavit pohledávky** založí každému účastníkovi s podílem koncept vydané faktury na jeho podíl.
 Fakturu zkontrolujte, zaúčtujte a pošlete e-mailem s QR platbou.
+
+**Nákupní seznam** (u akce zapnout Nákupní seznam; potřebuje výdaje na stránce pozvánky): účastníci na stránce pozvánky
+zapisují, co koupit — co, kolik, jednotka, kde (obchod ze seznamu, nový obchod nebo Kdekoli) a případně **Jen pro mě**
+(osobní věc, zaplatí si ji sám). Žádanky se skládají do seznamů podle obchodu (v detailu akce Nákupní seznamy a Žádanky),
+ke společné položce jde přidat **+1**. Kdo jde nakupovat, se u obchodu přihlásí **Koupím to**, odškrtává a nahraje
+**účtenku k seznamu**. Po vytěžení se položky účtenky samy spárují s žádankami podle textu: osobní žádanka dá položce
+dělení **Jen žadatel** (Rozdělit podle položek pak udělá výdaj jen za něj), co na účtence chybí, je **Na účtence není**.
+Párování jde zopakovat akcí **Spárovat s účtenkou** u obchodu. U skutečného dodavatele (řeznictví na objednávku) vyplňte
+u obchodu Dodavatele a **Vytvořit objednávku** založí objednávku v nákupu s řádky žádanek (ceny doplňte).
 
 **Položky účtenky** (v detailu výdaje): **Načíst položky účtenky** převezme řádky vytěžené účtenky s cenou včetně DPH
 (zálohy na obaly a vratné lahve se poznají samy); bez vytěžení je jde zapsat ručně. U akce s vyúčtováním Deníkem se

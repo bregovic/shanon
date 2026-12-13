@@ -641,3 +641,78 @@ describe("výdaje akce – vzájemné platby", () => {
     expect((await listRecords(T, "gab.eventTransfer", { filter: { eventId: String(ev.id) }, pageSize: 20 }, client)).rows.filter((x) => x.paidAt).length).toBe(2);
   });
 });
+
+describe("výdaje akce – nákupní seznam", () => {
+  it("párování textu žádanky s položkou účtenky", async () => {
+    const { matchScore } = await import("@/modules/gab/shopping");
+    expect(matchScore("Rohlíky", "ROHLIK TUK.")).toBe(1);
+    expect(matchScore("pivo Plzeň", "PLZEN 12 0,5L")).toBe(1);
+    expect(matchScore("Sýr", "ROHLIK")).toBe(0);
+  });
+
+  it("žádanky ze stránky pozvánky → seznam podle obchodu, účtenka k seznamu, spárování, osobní položka za žadatele, objednávka", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, getRecord } = await import("@/server/data");
+    const { rsvpShopping, rsvpExpense, rsvpInfo } = await import("@/server/event-rsvp");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-ns-${run}`, name: "N", adminEmail: `ns-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "N", name: "Parta" } })).ctx;
+    const rows = async (o: string, filter: Record<string, string>) => (await listRecords(T, o, { filter, pageSize: 200 }, client)).rows;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Chata", allDay: true, start: "2099-06-01T00:00:00Z", settleType: "journal", expensePortal: "company", shoppingList: true }, undefined, client);
+    const a: Record<string, Record<string, unknown>> = {};
+    for (const n of ["Anna", "Bara"]) a[n] = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, email: `${n.toLowerCase()}-${run}@test.local`, response: "yes" }, undefined, client);
+    const A = String(a.Anna.token);
+    const B = String(a.Bara.token);
+    expect(await rsvpShopping(T.tenantId, B, { op: "add", description: "Rohlíky", qty: "10", unit: "ks", shopName: "Tesco" }, client)).toBeNull();
+    const [tesco] = await rows("gab.eventShop", { eventId: String(ev.id) });
+    expect(tesco.name).toBe("Tesco");
+    expect(await rsvpShopping(T.tenantId, B, { op: "add", description: "Pivo Plzeň", qty: "2", shopId: String(tesco.id), personal: true }, client)).toBeNull();
+    expect(await rsvpShopping(T.tenantId, A, { op: "add", description: "Sýr", shopName: "tesco" }, client)).toBeNull();
+    expect(await rsvpShopping(T.tenantId, A, { op: "add", description: "", shopId: String(tesco.id) }, client)).toMatch(/co koupit/);
+    expect((await rows("gab.eventShop", { eventId: String(ev.id) })).length).toBe(1);
+    const reqs = await rows("gab.eventRequest", { eventId: String(ev.id) });
+    const rohl = reqs.find((r) => r.description === "Rohlíky")!;
+    const pivo = reqs.find((r) => r.description === "Pivo Plzeň")!;
+    // +1 jen ke společné; cizí smazat nejde
+    expect(await rsvpShopping(T.tenantId, A, { op: "plus", id: String(rohl.id) }, client)).toBeNull();
+    expect(await rsvpShopping(T.tenantId, A, { op: "plus", id: String(pivo.id) }, client)).toMatch(/nejde/);
+    expect(await rsvpShopping(T.tenantId, A, { op: "remove", id: String(rohl.id) }, client)).toMatch(/nejde/);
+    // Anna nakupuje; Bára se už přihlásit nemůže
+    expect(await rsvpShopping(T.tenantId, A, { op: "buyer", shopId: String(tesco.id) }, client)).toBeNull();
+    expect(await rsvpShopping(T.tenantId, B, { op: "buyer", shopId: String(tesco.id) }, client)).toMatch(/někdo jiný/);
+    const info = await rsvpInfo(T.tenantId, B, client);
+    expect(info?.expenses?.shopping?.shops[0]).toMatchObject({ name: "Tesco", buyer: "Anna", mine: false });
+    expect(info?.expenses?.shopping?.requests.find((r) => r.description === "Rohlíky")?.qty).toBe("11");
+    // účtenka k seznamu (u Deníku jen vytěžit): seznam nakoupený, výdaj navázaný
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+    expect(await rsvpExpense(T.tenantId, A, { description: "Nákup Tesco", amount: "250", forAll: true, attendeeIds: [], shopId: String(tesco.id) }, [{ name: "u.png", type: "image/png", data: png }], client)).toBeNull();
+    const shop = (await getRecord(T, "gab.eventShop", String(tesco.id), client))!;
+    expect([shop.status, !!shop.expenseId]).toEqual(["bought", true]);
+    const exp = (await getRecord(T, "gab.eventExpense", String(shop.expenseId), client))!;
+    // vytěžení (ručně): rohlíky, pivo, chleba
+    for (const [i, d, n] of [[1, "ROHLIK TUK.", "100"], [2, "PLZEN 12 0,5L", "60"], [3, "CHLEB KMIN", "50"]] as const)
+      await saveRecord(T, "int.documentLine", null, { documentId: exp.documentId, lineNum: i, description: d, amountNet: n, taxRate: "0" }, undefined, client);
+    await runAction(T, "gab.eventExpense", String(exp.id), "loadItems", client);
+    await runAction(T, "gab.eventShop", String(tesco.id), "matchReceipt", client);
+    const items = await rows("gab.eventExpenseItem", { expenseId: String(exp.id) });
+    expect(items.find((x) => x.description === "PLZEN 12 0,5L")).toMatchObject({ split: "requester", attendeeId: a.Bara.id });
+    expect(items.find((x) => x.description === "ROHLIK TUK.")).toMatchObject({ split: "all", requestId: rohl.id });
+    const after = await rows("gab.eventRequest", { eventId: String(ev.id) });
+    expect(Object.fromEntries(after.map((r) => [r.description, r.status]))).toEqual({ Rohlíky: "bought", "Pivo Plzeň": "bought", Sýr: "missing" });
+    // Rozdělit podle položek: pivo jen Báře
+    await runAction(T, "gab.eventExpense", String(exp.id), "splitItems", client);
+    const parts = await rows("gab.eventExpense", { parentId: String(exp.id) });
+    expect(parts.map((x) => [x.description, Number(x.amount)])).toEqual([["Nákup Tesco – Bara", 60]]);
+    expect((await rows("gab.eventExpenseShare", { expenseId: String(parts[0].id) })).map((x) => x.attendeeId)).toEqual([a.Bara.id]);
+    expect(Number((await getRecord(T, "gab.eventExpense", String(exp.id), client))!.amount)).toBe(190);
+    // objednávka u skutečného dodavatele
+    const subj = await saveRecord(T, "gab.subject", null, { name: "Řeznictví", subjectType: "company" }, undefined, client);
+    const vend = await saveRecord(T, "ap.vendor", null, { subjectId: subj.id }, undefined, client);
+    const rez = await saveRecord(T, "gab.eventShop", null, { eventId: ev.id, name: "Řeznictví", vendorId: vend.id }, undefined, client);
+    await saveRecord(T, "gab.eventRequest", null, { eventId: ev.id, shopId: rez.id, description: "Krkovice", qty: "2", unit: "kg" }, undefined, client);
+    await runAction(T, "gab.eventShop", String(rez.id), "createOrder", client);
+    const rez2 = (await getRecord(T, "gab.eventShop", String(rez.id), client))!;
+    expect((await rows("ap.orderLine", { orderId: String(rez2.orderId) })).map((x) => [x.description, Number(x.qty)])).toEqual([["Krkovice (kg)", 2]]);
+  });
+});

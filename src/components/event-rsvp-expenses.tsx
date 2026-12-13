@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, Select, Spinner, Text, tokens } from "@fluentui/react-components";
 import { Attach16Regular, Delete16Regular, Dismiss16Regular, PeopleMoney24Regular, PhoneAdd24Regular, Receipt24Regular, VehicleCar24Regular } from "@fluentui/react-icons";
 import type { RsvpExpenses } from "@/server/event-rsvp";
+import { ShoppingBox } from "./event-rsvp-shopping";
 
 const useStyles = makeStyles({
   box: {
@@ -213,6 +214,8 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
   }, []);
   const [done, setDone] = useState("");
   const [error, setError] = useState("");
+  // účtenka k nákupnímu seznamu obchodu
+  const [shop, setShop] = useState<{ id: string; name: string } | null>(null);
   const [install, setInstall] = useState<InstallPrompt | null>(null);
 
   // Android / Chrome: tlačítko Přidat na plochu (iPhone: Sdílet → Přidat na plochu)
@@ -238,6 +241,7 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
         <PeopleMoney24Regular />
         <Text weight="semibold">Výdaje za akci</Text>
       </div>
+      {data.shopping && <ShoppingBox data={data.shopping} action={action} onReceipt={(x) => (setDone(""), setShop(x), setKind("expense"))} />}
       {data.settlement && <SettlementBox r={data.settlement} action={action} />}
       {!data.mine.length && !data.settlement && <Text>Zaplatili jste něco za ostatní (nákup, jízdenky, palivo)? Zapište to sem i s fotkou účtenky, rozpočítá se mezi účastníky.</Text>}
       {data.closedReason && <Text className={s.muted}>{data.closedReason}</Text>}
@@ -317,8 +321,10 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
           kind={kind}
           action={action}
           data={data}
+          shop={shop}
           onClose={(ok) => {
             setKind(null);
+            setShop(null);
             if (ok) {
               setDone(kind === "car" ? "Jízda je zapsaná. Děkujeme!" : "Výdaj je zapsaný. Děkujeme!");
               router.refresh();
@@ -330,12 +336,12 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
   );
 }
 
-function ExpenseDialog({ kind, action, data, onClose }: { kind: Kind; action: string; data: RsvpExpenses; onClose: (ok: boolean) => void }) {
+function ExpenseDialog({ kind, action, data, shop, onClose }: { kind: Kind; action: string; data: RsvpExpenses; shop?: { id: string; name: string } | null; onClose: (ok: boolean) => void }) {
   const s = useStyles();
   const car = kind === "car";
   const inEvent = data.days.includes(todayIso());
   const [date, setDate] = useState(inEvent ? todayIso() : todayIso() < data.days[0] ? data.days[0] : (data.days.at(-1) ?? todayIso()));
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(shop ? `Nákup ${shop.name}` : "");
   const [amount, setAmount] = useState("");
   const [currencyId, setCurrencyId] = useState(data.currencies[0]?.id ?? "");
   const [km, setKm] = useState("");
@@ -375,6 +381,7 @@ function ExpenseDialog({ kind, action, data, onClose }: { kind: Kind; action: st
     fd.set("date", date);
     fd.set("description", description);
     fd.set("forAll", forAll ? "1" : "0");
+    if (shop) fd.set("shopId", shop.id);
     if (equalShare) fd.set("equalShare", "1");
     if (!forAll) for (const id of ids) fd.append("attendeeIds", id);
     if (car) {

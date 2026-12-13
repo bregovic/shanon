@@ -41,6 +41,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ tenant:
       forAll: form.get("forAll") === "1",
       equalShare: form.get("equalShare") === "1",
       attendeeIds: form.getAll("attendeeIds").map(String),
+      shopId: (form.get("shopId") as string) || null,
     },
     files,
   );

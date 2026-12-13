@@ -2,6 +2,7 @@
  * Položky účtenky výdaje akce a jejich dělení: Načíst položky účtenky (z vytěženého dokladu, cena s DPH; zálohy na
  * obaly se poznají samy) a Rozdělit podle položek — co není „za všechny“, jde do odděleného výdaje se stejnou účtenkou:
  * osobní nákup a zálohy na obaly jen za plátce, „vybraní“ s prázdným Za koho k doplnění. Původní výdaj se o ně zmenší.
+ * Jen žadatel (osobní žádanka z nákupního seznamu): oddělený výdaj za každého žadatele zvlášť.
  * Smazání odděleného výdaje rozdělení vrátí (částka i položky zpět do původního).
  */
 import { fromCents, toCents } from "@/core/money";
@@ -21,7 +22,7 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
       const parent = await ctx.data.get("gab.eventExpense", String(d.parentId));
       if (!parent) return;
       for (const it of await ctx.data.find("gab.eventExpenseItem", { expenseId: d.id }, { take: 1000 }))
-        await ctx.data.update("gab.eventExpenseItem", String(it.id), { expenseId: parent.id, split: "all" });
+        await ctx.data.update("gab.eventExpenseItem", String(it.id), { expenseId: parent.id, split: it.split === "requester" ? "requester" : "all" });
       await ctx.data.update("gab.eventExpense", String(parent.id), { amount: fromCents(toCents(parent.amount ?? 0) + toCents(d.amount ?? 0)) });
     },
     actions: {
@@ -47,13 +48,18 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
         if (e.currencyId && e.amountCur) throw new UserError("@GAB:ItemsForeignCurrency");
         const items = await ctx.data.find("gab.eventExpenseItem", { expenseId: e.id }, { take: 1000 });
         const by = new Map<string, RecordData[]>();
-        for (const it of items) if (it.split && it.split !== "all") by.set(String(it.split), [...(by.get(String(it.split)) ?? []), it]);
+        // Jen žadatel: skupina za každého účastníka (requester:<id>)
+        const key = (it: RecordData) => (it.split === "requester" ? `requester:${String(it.attendeeId ?? "")}` : String(it.split));
+        for (const it of items) if (it.split && it.split !== "all") by.set(key(it), [...(by.get(key(it)) ?? []), it]);
         if (!by.size) throw new UserError("@GAB:ItemsNothingToSplit");
+        if (by.has("requester:")) throw new UserError("@GAB:ItemsNeedRequester");
+        const att = new Map((await ctx.data.find("gab.eventAttendee", { eventId: e.eventId }, { take: 5000 })).map((a) => [String(a.id), String(a.name || a.email || "")]));
         if ((by.has("payer") || by.has("deposit")) && !e.payerId) throw new UserError("@GAB:ItemsNeedPayer");
         let moved = BigInt(0);
         let made = 0;
-        for (const g of GROUPS) {
+        for (const g of [...GROUPS, ...[...by.keys()].filter((k) => k.startsWith("requester:"))]) {
           const list = by.get(g);
+          const who = g.startsWith("requester:") ? g.slice(10) : null;
           if (!list?.length) continue;
           const sum = list.reduce((s, it) => s + toCents(it.amount ?? 0), BigInt(0));
           const part = await ctx.data.create("gab.eventExpense", {
@@ -61,7 +67,7 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
             payerId: e.payerId ?? null,
             date: e.date,
             kind: "expense",
-            description: `${String(e.description ?? "")} – ${ctx.t(`@GAB:ItemPart_${g}`)}`.slice(0, 255),
+            description: `${String(e.description ?? "")} – ${who ? (att.get(who) ?? "") : ctx.t(`@GAB:ItemPart_${g}`)}`.slice(0, 255),
             amount: fromCents(sum),
             forAll: false,
             splitMode: e.splitMode ?? null,
@@ -69,7 +75,7 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
             documentId: e.documentId ?? null,
             parentId: e.id,
           });
-          if (g !== "selected") await ctx.data.create("gab.eventExpenseShare", { expenseId: part.id, attendeeId: e.payerId });
+          if (g !== "selected") await ctx.data.create("gab.eventExpenseShare", { expenseId: part.id, attendeeId: who ?? e.payerId });
           for (const it of list) await ctx.data.update("gab.eventExpenseItem", String(it.id), { expenseId: part.id });
           moved += sum;
           made++;

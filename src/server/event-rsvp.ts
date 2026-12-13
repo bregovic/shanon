@@ -7,13 +7,14 @@
  */
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { UserError, type RecordData } from "@/core/module";
+import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
 import { kmRate, participants } from "@/modules/gab/expenses";
 import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
 import { confirmTransfer, saveAttendeeAccount } from "@/modules/gab/settle-transfers";
+import { matchShop } from "@/modules/gab/shopping";
 import { buildIcs, pragueDay } from "@/modules/gab/ics";
 import { notify } from "@/modules/sys/notify";
 import { prisma, withTenant } from "./db";
@@ -96,6 +97,16 @@ export interface RsvpExpenses {
   mine: RsvpExpense[];
   /** vyúčtování účastníka (po Vyúčtovat deníkem): výdaje, podíl, rozdíl, QR na doplatek */
   settlement: SettlementReport | null;
+  /** nákupní seznam akce (zapnutý u akce) */
+  shopping: RsvpShopping | null;
+}
+
+/** Nákupní seznam pro stránku pozvánky: seznamy podle obchodu a žádanky všech účastníků. */
+export interface RsvpShopping {
+  /** po vyúčtování jen ke čtení */
+  open: boolean;
+  shops: { id: string; name: string; buyer: string | null; mine: boolean; bought: boolean; receipt: boolean }[];
+  requests: { id: string; shopId: string | null; description: string; qty: string; unit: string; who: string; mine: boolean; personal: boolean; status: string }[];
 }
 
 /** Výdaj zapsaný na stránce pozvánky. */
@@ -114,6 +125,8 @@ export interface RsvpExpenseInput {
   /** jízdenky, vstupné: bez koeficientů nákladů účastníků */
   equalShare?: boolean;
   attendeeIds: string[];
+  /** účtenka k nákupnímu seznamu obchodu (spáruje se s žádankami) */
+  shopId?: string | null;
 }
 
 const expensesOn = (ev: RecordData) => !!ev.expensePortal && ev.expensePortal !== "none" && !ev.cancelled;
@@ -256,6 +269,7 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
         friends: l.ev.travelMode === "friends",
         weights: all.some((a) => Number(a.costWeight ?? 1) !== 1),
         fuelPrice: Number(l.ev.fuelPrice ?? 0) > 0 ? Number(l.ev.fuelPrice) : null,
+        shopping: l.ev.shoppingList ? await shoppingOf(api, l.ev, l.a, all) : null,
         settlement: l.ev.settledAt ? await settlementReport(api, l.ev, all.find((a) => a.id === l.a.id) ?? l.a, String(base?.code ?? "CZK")) : null,
         mine: mine
           .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
@@ -276,6 +290,118 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
             };
           }),
       };
+    },
+    client,
+  );
+}
+
+/** Nákupní seznam akce pro účastníka (3 dotazy bez ohledu na počet žádanek). */
+async function shoppingOf(api: DataApi, ev: RecordData, me: RecordData, all: RecordData[]): Promise<RsvpShopping> {
+  const [shops, reqs] = await Promise.all([api.find("gab.eventShop", { eventId: ev.id }, { take: 200 }), api.find("gab.eventRequest", { eventId: ev.id }, { take: 2000 })]);
+  const name = new Map(all.map((a) => [String(a.id), String(a.name || a.email || "")]));
+  return {
+    open: !ev.settledAt && !ev.cancelled,
+    shops: shops
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), "cs"))
+      .map((x) => ({ id: String(x.id), name: String(x.name), buyer: x.buyerId ? (name.get(String(x.buyerId)) ?? null) : null, mine: x.buyerId === me.id, bought: x.status === "bought", receipt: !!x.expenseId })),
+    requests: reqs
+      .sort((a, b) => String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")))
+      .map((r) => ({
+        id: String(r.id),
+        shopId: r.shopId ? String(r.shopId) : null,
+        description: String(r.description ?? ""),
+        qty: String(Number(r.qty ?? 1)),
+        unit: String(r.unit ?? ""),
+        who: r.attendeeId ? (name.get(String(r.attendeeId)) ?? "") : "",
+        mine: r.attendeeId === me.id,
+        personal: !!r.personal,
+        status: String(r.status ?? "requested"),
+      })),
+  };
+}
+
+/** žádanek účastníka za den (stránka bez přihlášení) */
+const REQUESTS_PER_DAY = 100;
+
+/**
+ * Nákupní seznam ze stránky pozvánky. Úkony: add (co, kolik, MJ, obchod podle id nebo nový názvem, jen pro mě),
+ * plus (+1 ke společné žádance), remove (vlastní, dokud není koupená), buyer (Koupím to / už ne), bought (odškrtnout
+ * koupené – kdo nakupuje v obchodě nebo žadatel). Vrací chybu pro účastníka, null = hotovo.
+ */
+export async function rsvpShopping(
+  tenantId: string,
+  token: string,
+  input: { op: string; id?: string; description?: string; qty?: string; unit?: string; shopId?: string; shopName?: string; personal?: boolean; on?: boolean },
+  client: PrismaClient = prisma,
+): Promise<string | null> {
+  const l = await load(tenantId, token, client);
+  if (!l?.ev.shoppingList || l.ev.settledAt || l.ev.cancelled) return "Nákupní seznam už nejde měnit.";
+  return inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const shopOf = async (id: unknown) => {
+        const x = id ? await api.get("gab.eventShop", String(id)) : null;
+        return x && x.eventId === l.ev.id ? x : null;
+      };
+      const reqOf = async (id: unknown) => {
+        const x = id ? await api.get("gab.eventRequest", String(id)) : null;
+        return x && x.eventId === l.ev.id ? x : null;
+      };
+      switch (input.op) {
+        case "add": {
+          const description = String(input.description ?? "").trim().slice(0, 255);
+          if (!description) return "Napište, co koupit.";
+          const qty = Number(String(input.qty ?? "1").replace(",", "."));
+          if (!(qty > 0 && qty < 100000)) return "Zadejte množství.";
+          const recent = await api.find("gab.eventRequest", { eventId: l.ev.id, attendeeId: l.a.id, createdAt: { gte: new Date(Date.now() - 86400_000).toISOString() } }, { take: REQUESTS_PER_DAY + 1 });
+          if (recent.length >= REQUESTS_PER_DAY) return "Dnes už jste toho zapsali hodně, zkuste to zítra.";
+          let shop = input.shopId ? await shopOf(input.shopId) : null;
+          const newName = String(input.shopName ?? "").trim().slice(0, 100);
+          if (!shop && newName) {
+            const same = (await api.find("gab.eventShop", { eventId: l.ev.id }, { take: 200 })).find((x) => String(x.name).toLowerCase() === newName.toLowerCase());
+            shop = same ?? (await api.create("gab.eventShop", { eventId: l.ev.id, name: newName }));
+          }
+          await api.create("gab.eventRequest", {
+            eventId: l.ev.id,
+            shopId: shop?.id ?? null,
+            attendeeId: l.a.id,
+            description,
+            qty: String(qty),
+            unit: String(input.unit ?? "").trim().slice(0, 10) || null,
+            personal: !!input.personal,
+          });
+          return null;
+        }
+        case "plus": {
+          const r = await reqOf(input.id);
+          if (!r || r.personal || r.status !== "requested") return "Tuhle položku už nejde přidat.";
+          await api.update("gab.eventRequest", String(r.id), { qty: String(Number(r.qty ?? 1) + 1) });
+          return null;
+        }
+        case "remove": {
+          const r = await reqOf(input.id);
+          if (!r || r.attendeeId !== l.a.id || r.status === "bought") return "Tuhle položku už nejde smazat.";
+          await api.remove("gab.eventRequest", String(r.id));
+          return null;
+        }
+        case "buyer": {
+          const x = await shopOf(input.shopId);
+          if (!x) return "Obchod nenalezen.";
+          if (x.buyerId && x.buyerId !== l.a.id) return "Tady už nakupuje někdo jiný.";
+          await api.update("gab.eventShop", String(x.id), { buyerId: x.buyerId ? null : l.a.id });
+          return null;
+        }
+        case "bought": {
+          const r = await reqOf(input.id);
+          if (!r || r.expenseItemId) return "Položka je už spárovaná s účtenkou.";
+          const shop = await shopOf(r.shopId);
+          if (r.attendeeId !== l.a.id && shop?.buyerId !== l.a.id) return "Odškrtávat může ten, kdo nakupuje.";
+          await api.update("gab.eventRequest", String(r.id), { status: input.on ? "bought" : "requested" });
+          return null;
+        }
+      }
+      return "Neznámá operace.";
     },
     client,
   );
@@ -402,7 +528,11 @@ export async function rsvpExpense(
           expenseId: x.id,
           attendeeId: id,
         });
-      return { expenseId: String(x.id), docId: doc ? String(doc.id) : null, extractOnly: !vendor && !!doc };
+      // účtenka k nákupnímu seznamu obchodu: seznam je nakoupený, položky se po vytěžení spárují s žádankami
+      const shop = input.shopId && l.ev.shoppingList && !car ? await api.get("gab.eventShop", input.shopId) : null;
+      const shopId = shop && shop.eventId === l.ev.id && !shop.expenseId ? String(shop.id) : null;
+      if (shopId) await api.update("gab.eventShop", shopId, { expenseId: x.id, status: "bought", buyerId: shop!.buyerId ?? l.a.id });
+      return { expenseId: String(x.id), docId: doc ? String(doc.id) : null, extractOnly: !vendor && !!doc, shopId };
     },
     client,
   );
@@ -416,8 +546,20 @@ export async function rsvpExpense(
   }
   if (made.docId)
     void extractDocument(l.ctx, made.docId, client)
-      // jen vytěžit: položky účtenky rovnou k výdaji (dělení nastaví pořadatel)
-      .then(() => (made.extractOnly ? inTenant(l.ctx, (s) => s.sys().action("gab.eventExpense", made.expenseId, "loadItems"), client) : undefined))
+      // jen vytěžit / nákupní seznam: položky účtenky rovnou k výdaji, u seznamu spárovat s žádankami
+      .then(() =>
+        made.extractOnly || made.shopId
+          ? inTenant(
+              l.ctx,
+              async (s) => {
+                await s.sys().action("gab.eventExpense", made.expenseId, "loadItems");
+                const shop = made.shopId ? await s.sys().api().get("gab.eventShop", made.shopId) : null;
+                if (shop) await matchShop(s.sys().api(), shop);
+              },
+              client,
+            )
+          : undefined,
+      )
       .catch(() => undefined);
   return null;
 }

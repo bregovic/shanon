@@ -131,6 +131,8 @@ export const event = defineObject({
     // výdaje a vyúčtování akce: dělení výdajů, Portál pro účastníky, výchozí dimenze dokladů akce
     splitMode: { edt: enumEdt(EventSplit), mandatory: true, default: "equal", help: "@GAB:EventSplitHelp" },
     expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
+    /** nákupní seznam na stránce pozvánky (žádanky, seznamy podle obchodů) */
+    shoppingList: { edt: Edts.NoYes, label: "@GAB:ShoppingList", help: "@GAB:ShoppingListHelp" },
     /** cestovní náhrady (jízda vlastním autem): výpočet z Parametrů adresáře, sazby a palivo naposledy zadané, jinak z parametrů */
     travelMode: { edt: enumEdt(TravelMode), help: "@GAB:TravelModeHelp" },
     /** Faktura / Deník (soukromé osoby); výchozí z Parametrů adresáře */
@@ -158,7 +160,7 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
-    { label: "@GAB:EventExpenses", fields: ["settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
+    { label: "@GAB:EventExpenses", fields: ["settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "shoppingList", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
@@ -166,6 +168,8 @@ export const event = defineObject({
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
     { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, details: [{ label: "@GAB:AttSubject", fields: ["subjectId"] }], columns: ["name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
     { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "documentId", "apInvoiceId"] },
+    { object: "gab.eventShop", field: "eventId", label: "@GAB:Shops", columns: ["name", "buyerId", "status", "vendorId", "expenseId", "orderId"] },
+    { object: "gab.eventRequest", field: "eventId", label: "@GAB:Requests", columns: ["shopId", "description", "qty", "unit", "attendeeId", "personal", "status"] },
     { object: "gab.eventTransfer", field: "eventId", label: "@GAB:Transfers", columns: ["fromId", "toId", "amount", "paidAt", "confirmedBy", "journalId"] },
     { object: "gab.event", field: "parentId", label: "@GAB:EventOccurrences", columns: ["occurrenceDate", "start", "end", "title", "cancelled"] },
   ],

@@ -392,6 +392,8 @@ model SysCompany {
   gabEventExpenseShare_company     GabEventExpenseShare[]     @relation("GabEventExpenseShare_company")
   gabEventExpenseItem_company      GabEventExpenseItem[]      @relation("GabEventExpenseItem_company")
   gabEventTransfer_company         GabEventTransfer[]         @relation("GabEventTransfer_company")
+  gabEventShop_company             GabEventShop[]             @relation("GabEventShop_company")
+  gabEventRequest_company          GabEventRequest[]          @relation("GabEventRequest_company")
   gabMailingList_company           GabMailingList[]           @relation("GabMailingList_company")
   gabMailingListMember_company     GabMailingListMember[]     @relation("GabMailingListMember_company")
   gabParameters_company            GabParameters[]            @relation("GabParameters_company")
@@ -1456,6 +1458,7 @@ model GabEvent {
   backgroundImage  String?   @map("background_image") @db.VarChar(36)
   splitMode        String    @default("equal") @map("split_mode") @db.VarChar(40)
   expensePortal    String    @default("none") @map("expense_portal") @db.VarChar(40)
+  shoppingList     Boolean   @default(false) @map("shopping_list")
   travelMode       String?   @map("travel_mode") @db.VarChar(40)
   settleType       String?   @map("settle_type") @db.VarChar(40)
   settlePayment    String?   @map("settle_payment") @db.VarChar(40)
@@ -1492,6 +1495,8 @@ model GabEvent {
   gabEventAttendee_event GabEventAttendee[] @relation("GabEventAttendee_event")
   gabEventExpense_event  GabEventExpense[]  @relation("GabEventExpense_event")
   gabEventTransfer_event GabEventTransfer[] @relation("GabEventTransfer_event")
+  gabEventShop_event     GabEventShop[]     @relation("GabEventShop_event")
+  gabEventRequest_event  GabEventRequest[]  @relation("GabEventRequest_event")
   intDocument_event      IntDocument[]      @relation("IntDocument_event")
 
   @@index([tenantId, companyId])
@@ -1543,8 +1548,11 @@ model GabEventAttendee {
   claimInvoice                  ArInvoice?             @relation("GabEventAttendee_claimInvoice", fields: [claimInvoiceId], references: [id], onDelete: Restrict)
   gabEventExpense_payer         GabEventExpense[]      @relation("GabEventExpense_payer")
   gabEventExpenseShare_attendee GabEventExpenseShare[] @relation("GabEventExpenseShare_attendee")
+  gabEventExpenseItem_attendee  GabEventExpenseItem[]  @relation("GabEventExpenseItem_attendee")
   gabEventTransfer_from         GabEventTransfer[]     @relation("GabEventTransfer_from")
   gabEventTransfer_to           GabEventTransfer[]     @relation("GabEventTransfer_to")
+  gabEventShop_buyer            GabEventShop[]         @relation("GabEventShop_buyer")
+  gabEventRequest_attendee      GabEventRequest[]      @relation("GabEventRequest_attendee")
 
   @@index([tenantId, companyId])
   @@index([eventId])
@@ -1594,6 +1602,7 @@ model GabEventExpense {
   gabEventExpense_parent       GabEventExpense[]      @relation("GabEventExpense_parent")
   gabEventExpenseShare_expense GabEventExpenseShare[] @relation("GabEventExpenseShare_expense")
   gabEventExpenseItem_expense  GabEventExpenseItem[]  @relation("GabEventExpenseItem_expense")
+  gabEventShop_expense         GabEventShop[]         @relation("GabEventShop_expense")
 
   @@index([tenantId, companyId])
   @@index([eventId])
@@ -1639,6 +1648,8 @@ model GabEventExpenseItem {
   description String   @db.VarChar(255)
   amount      Decimal  @db.Decimal(18, 2)
   split       String   @default("all") @db.VarChar(40)
+  attendeeId  String?  @map("attendee_id") @db.Uuid
+  requestId   String?  @map("request_id") @db.Uuid
   ext         Json     @default("{}")
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @map("created_at")
@@ -1646,11 +1657,16 @@ model GabEventExpenseItem {
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy   String?  @map("updated_by") @db.Uuid
 
-  company SysCompany      @relation("GabEventExpenseItem_company", fields: [companyId], references: [id], onDelete: Restrict)
-  expense GabEventExpense @relation("GabEventExpenseItem_expense", fields: [expenseId], references: [id], onDelete: Restrict)
+  company                     SysCompany        @relation("GabEventExpenseItem_company", fields: [companyId], references: [id], onDelete: Restrict)
+  expense                     GabEventExpense   @relation("GabEventExpenseItem_expense", fields: [expenseId], references: [id], onDelete: Restrict)
+  attendee                    GabEventAttendee? @relation("GabEventExpenseItem_attendee", fields: [attendeeId], references: [id], onDelete: Restrict)
+  request                     GabEventRequest?  @relation("GabEventExpenseItem_request", fields: [requestId], references: [id], onDelete: Restrict)
+  gabEventRequest_expenseItem GabEventRequest[] @relation("GabEventRequest_expenseItem")
 
   @@index([tenantId, companyId])
   @@index([expenseId])
+  @@index([attendeeId])
+  @@index([requestId])
   @@map("gab_event_expense_item")
 }
 
@@ -1685,6 +1701,80 @@ model GabEventTransfer {
   @@index([toId])
   @@index([journalId])
   @@map("gab_event_transfer")
+}
+
+/// gab.eventShop — generováno z definice objektu
+model GabEventShop {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  eventId   String   @map("event_id") @db.Uuid
+  name      String   @db.VarChar(120)
+  vendorId  String?  @map("vendor_id") @db.Uuid
+  buyerId   String?  @map("buyer_id") @db.Uuid
+  status    String   @default("open") @db.VarChar(40)
+  expenseId String?  @map("expense_id") @db.Uuid
+  orderId   String?  @map("order_id") @db.Uuid
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company              SysCompany        @relation("GabEventShop_company", fields: [companyId], references: [id], onDelete: Restrict)
+  event                GabEvent          @relation("GabEventShop_event", fields: [eventId], references: [id], onDelete: Restrict)
+  vendor               ApVendor?         @relation("GabEventShop_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  buyer                GabEventAttendee? @relation("GabEventShop_buyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  expense              GabEventExpense?  @relation("GabEventShop_expense", fields: [expenseId], references: [id], onDelete: Restrict)
+  order                ApOrder?          @relation("GabEventShop_order", fields: [orderId], references: [id], onDelete: Restrict)
+  gabEventRequest_shop GabEventRequest[] @relation("GabEventRequest_shop")
+
+  @@unique([tenantId, companyId, eventId, name])
+  @@index([tenantId, companyId])
+  @@index([eventId])
+  @@index([vendorId])
+  @@index([buyerId])
+  @@index([expenseId])
+  @@index([orderId])
+  @@map("gab_event_shop")
+}
+
+/// gab.eventRequest — generováno z definice objektu
+model GabEventRequest {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  eventId       String   @map("event_id") @db.Uuid
+  shopId        String?  @map("shop_id") @db.Uuid
+  attendeeId    String?  @map("attendee_id") @db.Uuid
+  description   String   @db.VarChar(255)
+  qty           Decimal? @default(1) @db.Decimal(18, 4)
+  unit          String?  @db.VarChar(10)
+  personal      Boolean  @default(false)
+  status        String   @default("requested") @db.VarChar(40)
+  expenseItemId String?  @map("expense_item_id") @db.Uuid
+  ext           Json     @default("{}")
+  version       Int      @default(1)
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy     String?  @map("updated_by") @db.Uuid
+
+  company                     SysCompany            @relation("GabEventRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
+  event                       GabEvent              @relation("GabEventRequest_event", fields: [eventId], references: [id], onDelete: Restrict)
+  shop                        GabEventShop?         @relation("GabEventRequest_shop", fields: [shopId], references: [id], onDelete: Restrict)
+  attendee                    GabEventAttendee?     @relation("GabEventRequest_attendee", fields: [attendeeId], references: [id], onDelete: Restrict)
+  expenseItem                 GabEventExpenseItem?  @relation("GabEventRequest_expenseItem", fields: [expenseItemId], references: [id], onDelete: Restrict)
+  gabEventExpenseItem_request GabEventExpenseItem[] @relation("GabEventExpenseItem_request")
+
+  @@index([tenantId, companyId])
+  @@index([eventId])
+  @@index([shopId])
+  @@index([attendeeId])
+  @@index([expenseItemId])
+  @@index([tenantId, companyId, eventId, shopId])
+  @@map("gab_event_request")
 }
 
 /// gab.mailingList — generováno z definice objektu
@@ -3831,6 +3921,7 @@ model ApVendor {
   paymentMethod                 BankPaymentMethod?     @relation("ApVendor_paymentMethod", fields: [paymentMethodId], references: [id], onDelete: Restrict)
   postingProfile                ApPostingProfile?      @relation("ApVendor_postingProfile", fields: [postingProfileId], references: [id], onDelete: Restrict)
   docPurpose                    GabContactPurpose?     @relation("ApVendor_docPurpose", fields: [docPurposeId], references: [id], onDelete: Restrict)
+  gabEventShop_vendor           GabEventShop[]         @relation("GabEventShop_vendor")
   glJournal_offsetVendor        GlJournal[]            @relation("GlJournal_offsetVendor")
   glJournalLine_vendor          GlJournalLine[]        @relation("GlJournalLine_vendor")
   glJournalLine_offsetVendor    GlJournalLine[]        @relation("GlJournalLine_offsetVendor")
@@ -4009,6 +4100,7 @@ model ApOrder {
   taxGroup                 TaxGroup?         @relation("ApOrder_taxGroup", fields: [taxGroupId], references: [id], onDelete: Restrict)
   invoice                  ApInvoice?        @relation("ApOrder_invoice", fields: [invoiceId], references: [id], onDelete: Restrict)
   agreement                ApAgreement?      @relation("ApOrder_agreement", fields: [agreementId], references: [id], onDelete: Restrict)
+  gabEventShop_order       GabEventShop[]    @relation("GabEventShop_order")
   apAgreement_order        ApAgreement[]     @relation("ApAgreement_order")
   apAgreementLine_order    ApAgreementLine[] @relation("ApAgreementLine_order")
   apOrderLine_order        ApOrderLine[]     @relation("ApOrderLine_order")
