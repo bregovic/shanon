@@ -13,6 +13,7 @@ import { partnerEmails } from "@/modules/gab/contacts";
 import { disableTestEnv, enableTestEnv, testEnvState, type TestEnvState } from "@/modules/int/test-env";
 import { basketForBox, boxByCode, closeBasket, openBaskets, saveBasket, type BasketView } from "@/modules/pos/basket";
 import { duplicateRecord, type DuplicateResult } from "@/server/duplicate";
+import { pickOptions, pickSave, type PickOption } from "@/server/line-pick";
 import bcrypt from "bcryptjs";
 import { deleteCheck, usedInText } from "@/server/delete-check";
 import { requestLoginHelp, sendPasswordLink, setPasswordByToken, unusablePasswordHash } from "@/server/user-invite";
@@ -2145,6 +2146,28 @@ export async function shareMailSendAction(objectId: string, id: string, field: s
   const s = await requireSession();
   try {
     return { ok: true, data: await sendShareMail(s.ctx, objectId, id, field, input) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Výběr řádků zaškrtávacím seznamem (`lines[].pick`): nabídka se zaškrtnutím stávajících řádků. */
+export async function linePickAction(objectId: string, id: string, lineObject: string): Promise<ActionResult<PickOption[]>> {
+  const s = await requireSession();
+  try {
+    return { ok: true, data: await pickOptions(s.ctx, objectId, id, lineObject) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Uložit výběr řádků: chybějící založit, odškrtnuté smazat (jedna transakce). */
+export async function linePickSaveAction(objectId: string, id: string, lineObject: string, ids: string[]): Promise<ActionResult<{ added: number; removed: number }>> {
+  const s = await requireSession();
+  try {
+    const r = await pickSave(s.ctx, objectId, id, lineObject, Array.isArray(ids) ? ids.map(String).slice(0, 2000) : []);
+    revalidatePath(objectHref(objectId, id));
+    return { ok: true, data: r };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

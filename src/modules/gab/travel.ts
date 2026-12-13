@@ -68,6 +68,14 @@ async function travelInvoice(data: DataApi, d: RecordData, ev: RecordData, text:
 }
 
 export const travelHandlers: Record<string, ObjectHandlers> = {
+  // vybraní účastníci výdaje (Za koho): výdaj už není za všechny
+  "gab.eventExpenseShare": {
+    async afterSave(ctx, d, isNew) {
+      if (!isNew) return;
+      const e = await ctx.data.get("gab.eventExpense", String(d.expenseId));
+      if (e?.forAll) await ctx.data.update("gab.eventExpense", String(e.id), { forAll: false });
+    },
+  },
   "gab.eventExpense": {
     async beforeSave(ctx, d): Promise<ValidationErrors | void> {
       if ((d.kind ?? "expense") !== "car") {

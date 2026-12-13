@@ -63,7 +63,7 @@ export const eventExpense = defineObject({
   fields: {
     eventId: { edt: refEdt("gab.event", "@GAB:Event"), mandatory: true },
     /** kdo platil (účastník akce); prázdné = platila organizace (do podílů se počítá, nikomu se nevrací) */
-    payerId: { edt: refEdt("gab.eventAttendee", "@GAB:ExpensePayer"), help: "@GAB:ExpensePayerHelp" },
+    payerId: { edt: refEdt("gab.eventAttendee", "@GAB:ExpensePayer"), help: "@GAB:ExpensePayerHelp", lookupFilter: { eventId: "eventId" } },
     date: { edt: Edts.TransDate, mandatory: true },
     description: { edt: Edts.Description, mandatory: true },
     kind: { edt: enumEdt(ExpenseKind), mandatory: true, default: "expense" },
@@ -84,7 +84,7 @@ export const eventExpense = defineObject({
   titleField: "description",
   list: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "splitMode", "documentId", "apInvoiceId"],
   form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "amount", "payerId", "forAll", "splitMode", "documentId", "apInvoiceId"] }],
-  lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"] }],
+  lines: [{ object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" } } }],
   defaultSort: { field: "date", dir: "desc" },
 });
 

@@ -250,6 +250,11 @@ export interface ObjectDef {
     columns?: string[];
     /** nový řádek v mřížce: pole řádku ← pole hlavičky (datum řádku = datum deníku) */
     inherit?: Record<string, string>;
+    /**
+     * tlačítko Vybrat… nad řádky: zaškrtávací seznam záznamů odkazu `field` řádku (účastníci výdaje akce); `scope` =
+     * omezení nabídky { pole cíle: pole hlavičky } (účastníci téže akce). Uložení založí / smaže řádky (`src/server/line-pick.ts`).
+     */
+    pick?: { field: string; scope?: Record<string, string> };
     /** nový řádek v mřížce převezme tato pole z předchozího řádku (jako v AX) */
     carry?: string[];
     /** vyrovnanost skupin řádků (doklad deníku): rozdíl MD − D po skupinách, dorovnání nového řádku */

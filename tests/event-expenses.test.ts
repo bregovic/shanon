@@ -191,3 +191,28 @@ describe("výdaje akce – dělení u výdaje a účast", () => {
     expect([Number(a2.A.expShare), Number(a2.B.expShare), Number(a2.C.expShare)]).toEqual([350, 350, 200]);
   });
 });
+
+describe("výdaje akce – Za koho zaškrtávacím seznamem", () => {
+  it("nabídka jen účastníci akce, uložení založí a smaže řádky a zruší Za všechny", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, getRecord } = await import("@/server/data");
+    const { pickOptions, pickSave } = await import("@/server/line-pick");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-pick-${run}`, name: "P", adminEmail: `pick-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "P", name: "Oddíl" } })).ctx;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", end: "2027-05-02T21:59:59Z" }, undefined, client);
+    const other = await saveRecord(T, "gab.event", null, { title: "Jiná", allDay: true, start: "2027-06-01T00:00:00Z", end: "2027-06-01T21:59:59Z" }, undefined, client);
+    const ids: string[] = [];
+    for (const n of ["Anna", "Bohouš", "Cyril"]) ids.push(String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n }, undefined, client)).id));
+    await saveRecord(T, "gab.eventAttendee", null, { eventId: other.id, name: "Anna" }, undefined, client);
+    const x = await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Pizza", amount: "300" }, undefined, client);
+    const o1 = await pickOptions(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare");
+    expect(o1.map((o) => o.title)).toEqual(["Anna", "Bohouš", "Cyril"]);
+    expect(await pickSave(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare", [ids[0], ids[1]])).toEqual({ added: 2, removed: 0 });
+    expect((await getRecord(T, "gab.eventExpense", String(x.id), client))?.forAll).toBe(false);
+    expect(await pickSave(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare", [ids[1], ids[2]])).toEqual({ added: 1, removed: 1 });
+    const o2 = await pickOptions(T, "gab.eventExpense", String(x.id), "gab.eventExpenseShare");
+    expect(o2.filter((o) => o.checked).map((o) => o.title)).toEqual(["Bohouš", "Cyril"]);
+  });
+});

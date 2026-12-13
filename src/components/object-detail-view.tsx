@@ -54,6 +54,7 @@ import { DocuRefButton } from "./docuref-panel";
 import { HistoryButton } from "./history-panel";
 import { ImportButton } from "./import-dialog";
 import { InlineLines } from "./inline-lines";
+import { LinePickButton, type LinePickSpec } from "./line-pick";
 import { SettleDialog } from "./settle-dialog";
 import { MarkSettleDialog } from "./mark-settle-dialog";
 import { StationDiag } from "./station-diag";
@@ -98,6 +99,8 @@ export interface LineSpec {
   sortField?: string;
   /** diskuze jako proud příspěvků (`lines[].feed`) */
   feed?: FeedSpec;
+  /** tlačítko Vybrat… (zaškrtávací seznam, `lines[].pick`) */
+  pick?: LinePickSpec;
   initial: { rows: Row[]; total: number; totals?: Record<string, string> };
 }
 
@@ -228,9 +231,15 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
 
   return (
     <section>
+      {spec.inline && spec.pick && spec.editable && (
+        <div style={{ marginBottom: 4 }}>
+          <LinePickButton spec={spec.pick} lineObject={spec.objectId} parentId={parentId} />
+        </div>
+      )}
       {!spec.inline && (
       <div className={s.linesHead}>
         <div className={s.linesTitle}>{spec.label}</div>
+        {spec.pick && spec.editable && <LinePickButton spec={spec.pick} lineObject={spec.objectId} parentId={parentId} onSaved={() => setReload((n) => n + 1)} />}
         {/* export řádků dokladu; import do vlastních řádků (rodič je pevný) */}
         {spec.editable && <ImportButton objectId={spec.objectId} labels={labels.importer} fixed={{ [spec.field]: parentId }} onDone={() => (setReload((n) => n + 1), router.refresh())} />}
         <Button
@@ -302,6 +311,8 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
       )}
       {spec.inline ? (
         <InlineLines
+          // výběr řádků (Vybrat…) změní řádky zvenčí: mřížka se načte znovu
+          key={spec.pick ? spec.initial.rows.map((r) => String(r.id)).join(",") : undefined}
           toolbar={
             <>
               {spec.editable && <ImportButton objectId={spec.objectId} labels={labels.importer} fixed={{ [spec.field]: parentId }} onDone={() => (setReload((n) => n + 1), router.refresh())} />}

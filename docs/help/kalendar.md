@@ -96,6 +96,11 @@ V Portálu účastník vybere akci, zadá částku, za co a **za koho** platil: 
 Přiloží sken dokladu. Vznikne doklad ke zpracování, který se zalistuje na dodavatele účastníka k proplacení, a výdaj
 v záložce **Výdaje** akce. Výdaje může zapsat i pořadatel ručně (bez plátce = zaplatila organizace).
 
+Výdaj jen za někoho: v detailu výdaje tlačítko **Vybrat…** nad Za koho otevře seznam účastníků akce se zaškrtnutím
+(Vše / Nic); uložení doplní a odebere řádky a zruší Za všechny. **Dělení** u výdaje: podle akce, rovným dílem (jízdenka),
+podle dnů účasti (strava na celou akci), nebo jen přítomní v den výdaje (nákup na jeden den). Účast vybraným najednou
+nastaví **Potvrdit účast** / **Nebyl(a)** v záložce Účastníci; prázdný příjezd a odjezd se doplní z akce.
+
 **Jízda autem (cestovní náhrada).** Když má akce sazbu za km, účastník v Portálu vybere **Jízdu autem** a zadá trasu,
 ujeté km a spotřebu auta z technického průkazu. Náhrada = km × sazba za km + km × spotřeba / 100 × cena paliva.
 Jízda se zapíše jako výdaj druhu *Jízda autem* a dělí se mezi účastníky jako ostatní výdaje. Řidič dostane koncept
