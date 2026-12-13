@@ -153,7 +153,7 @@ export const eventExpense = defineObject({
   form: [{ label: "@GAB:Expense", fields: ["eventId", "kind", "date", "description", "km", "consumption", "fuelPrice", "amountCur", "currencyId", "amount", "payerId", "forAll", "splitMode", "equalShare", "documentId", "apInvoiceId", "parentId"] }],
   lines: [
     { object: "gab.eventExpenseShare", field: "expenseId", label: "@GAB:ExpenseFor", inline: true, columns: ["attendeeId"], pick: { field: "attendeeId", scope: { eventId: "eventId" }, only: (o) => participants(o), visibleWhen: { field: "forAll", in: [false] } } },
-    { object: "gab.eventExpenseItem", field: "expenseId", label: "@GAB:ExpenseItems", inline: true, columns: ["description", "amount", "split", "attendeeId"] },
+    { object: "gab.eventExpenseItem", field: "expenseId", label: "@GAB:ExpenseItems", inline: true, columns: ["description", "amount", "split", "attendeeId"], inherit: { eventId: "eventId" } },
   ],
   actions: [
     { id: "loadItems", label: "@GAB:LoadReceiptItems", icon: "scan", when: { field: "kind", in: ["expense"] } },
@@ -175,9 +175,14 @@ export const eventExpenseItem = defineObject({
     /** cena s DPH (kolik se za položku zaplatilo) */
     amount: { edt: Edts.Amount, mandatory: true },
     split: { edt: enumEdt(ItemSplit), mandatory: true, default: "all" },
-    /** Jen žadatel: za koho (z žádanky nákupního seznamu, jde i ručně) */
-    attendeeId: { edt: refEdt("gab.eventAttendee", "@GAB:ItemFor"), visibleWhen: { field: "split", in: ["requester"] } },
+    /**
+     * za koho: Jen žadatel (z žádanky nákupního seznamu, jde i ručně); Jen plátce / Záloha na obal: prázdné = plátce
+     * účtenky, jinak vybraný účastník (zálohy na pivo jen za toho, kdo ho pil)
+     */
+    attendeeId: { edt: refEdt("gab.eventAttendee", "@GAB:ItemFor"), help: "@GAB:ItemForHelp", lookupFilter: { eventId: "eventId" }, visibleWhen: { field: "split", in: ["requester", "payer", "deposit"] } },
     requestId: { edt: refEdt("gab.eventRequest", "@GAB:Request"), readOnly: true },
+    /** akce výdaje (doplní se z výdaje) — výběr Za koho jen z jejích účastníků */
+    eventId: { edt: refEdt("gab.event", "@GAB:Event"), readOnly: true },
   },
   titleField: "description",
   list: ["expenseId", "description", "amount", "split", "attendeeId", "requestId"],

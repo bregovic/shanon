@@ -149,7 +149,7 @@ u obchodu Dodavatele a **Vytvořit objednávku** založí objednávku v nákupu 
 **Položky účtenky** (v detailu výdaje): **Načíst položky účtenky** převezme řádky vytěžené účtenky s cenou včetně DPH
 (zálohy na obaly a vratné lahve se poznají samy); bez vytěžení je jde zapsat ručně. U akce s vyúčtováním Deníkem se
 účtenka ze stránky pozvánky jen vytěží (doklad „Jen vytěžit“, nezalistuje se) a položky se k výdaji načtou samy. U každé položky nastavte **Dělení**:
-Všichni (zůstane ve výdaji), Jen plátce (osobní nákup), Vybraní, nebo Záloha na obal (platí a zpět dostane plátce).
+Všichni (zůstane ve výdaji), Jen plátce (osobní nákup), Vybraní, nebo Záloha na obal (platí a zpět dostane plátce). U Jen plátce a Záloha na obal jde ve sloupci **Za koho** vybrat jiného účastníka (zálohy na pivo za toho, kdo ho pil) — oddělí se do jeho vlastního výdaje.
 **Rozdělit podle položek** oddělí položky, které nejsou za všechny, do samostatných výdajů se stejnou účtenkou (u výdaje
 „vybraní“ doplňte Za koho) a původní výdaj o ně zmenší. Smazáním odděleného výdaje se rozdělení vrátí. Kdo lahve
 vrátil za ostatní, zapíše vrácené zálohy jako výdaj se zápornou částkou.

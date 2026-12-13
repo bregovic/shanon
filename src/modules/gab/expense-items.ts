@@ -15,6 +15,13 @@ export const isDeposit = (description: unknown, taxRate: unknown) =>
 const GROUPS = ["payer", "selected", "deposit"] as const;
 
 export const expenseItemHandlers: Record<string, ObjectHandlers> = {
+  // akce položky z výdaje (výběr Za koho jen z účastníků akce)
+  "gab.eventExpenseItem": {
+    async beforeSave(ctx, d) {
+      if (d.eventId || !d.expenseId) return;
+      d.eventId = (await ctx.data.get("gab.eventExpense", String(d.expenseId)))?.eventId ?? null;
+    },
+  },
   "gab.eventExpense": {
     // smazání odděleného výdaje: částka a položky zpět do původního
     async beforeDelete(ctx, d) {
@@ -37,6 +44,7 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
           const gross = (toCents(l.amountNet ?? 0) * BigInt(Math.round((100 + Number(l.taxRate ?? 0)) * 100)) + BigInt(5000)) / BigInt(10000);
           await ctx.data.create("gab.eventExpenseItem", {
             expenseId: e.id,
+            eventId: e.eventId,
             description: String(l.description ?? "").slice(0, 255) || "—",
             amount: fromCents(gross),
             split: isDeposit(l.description, l.taxRate) ? "deposit" : "all",
@@ -48,8 +56,9 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
         if (e.currencyId && e.amountCur) throw new UserError("@GAB:ItemsForeignCurrency");
         const items = await ctx.data.find("gab.eventExpenseItem", { expenseId: e.id }, { take: 1000 });
         const by = new Map<string, RecordData[]>();
-        // Jen žadatel: skupina za každého účastníka (requester:<id>)
-        const key = (it: RecordData) => (it.split === "requester" ? `requester:${String(it.attendeeId ?? "")}` : String(it.split));
+        // Jen žadatel: skupina za každého účastníka (requester:<id>); Jen plátce / záloha za jiného účastníka než plátce taky
+        const other = (it: RecordData) => (it.split === "payer" || it.split === "deposit") && !!it.attendeeId && String(it.attendeeId) !== String(e.payerId ?? "");
+        const key = (it: RecordData) => (it.split === "requester" || other(it) ? `requester:${String(it.attendeeId ?? "")}` : String(it.split));
         for (const it of items) if (it.split && it.split !== "all") by.set(key(it), [...(by.get(key(it)) ?? []), it]);
         if (!by.size) throw new UserError("@GAB:ItemsNothingToSplit");
         if (by.has("requester:")) throw new UserError("@GAB:ItemsNeedRequester");

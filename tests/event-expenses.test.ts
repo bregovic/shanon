@@ -517,11 +517,15 @@ describe("výdaje akce – položky účtenky", () => {
     ]);
     await saveRecord(T, "gab.eventExpenseItem", String(items[2].id), { split: "payer" }, items[2].version as number, client);
     await saveRecord(T, "gab.eventExpenseItem", String(items[1].id), { split: "selected" }, items[1].version as number, client);
+    // položka zná akci výdaje (výběr Za koho jen z účastníků); záloha za lahev jen za Cyrila, ne za plátce
+    expect(items.every((x) => x.eventId === ev.id)).toBe(true);
+    await saveRecord(T, "gab.eventExpenseItem", String(items[4].id), { attendeeId: id.Cyril }, items[4].version as number, client);
     await runAction(T, "gab.eventExpense", String(exp.id), "splitItems", client);
     const all = await rows("gab.eventExpense", { eventId: String(ev.id) });
     const by = (s: string) => all.find((x) => String(x.description).endsWith(s))!;
     expect(Number(by("Nákup").amount)).toBe(121);
-    expect([Number(by("osobní").amount), Number(by("zálohy na obaly").amount), Number(by("vybraní").amount)]).toEqual([96.8, 160, 56]);
+    expect([Number(by("osobní").amount), Number(by("zálohy na obaly").amount), Number(by("vybraní").amount), Number(by("Cyril").amount)]).toEqual([96.8, 100, 56, 60]);
+    expect((await rows("gab.eventExpenseShare", { expenseId: String(by("Cyril").id) })).map((x) => x.attendeeId)).toEqual([id.Cyril]);
     expect(by("osobní").parentId).toBe(exp.id);
     // Za koho u vybraných: Bohus a Cyril
     for (const n of ["Bohus", "Cyril"]) await saveRecord(T, "gab.eventExpenseShare", null, { expenseId: by("vybraní").id, attendeeId: id[n] }, undefined, client);
@@ -530,7 +534,8 @@ describe("výdaje akce – položky účtenky", () => {
     const share = Object.fromEntries(att.map((a) => [a.name, Number(a.expShare)]));
     // 121 / 3 = 40,33; Anna + 96,80 + 160; Bohus a Cyril + 28 (zaokrouhlení podílů na koruny)
     expect(share.Anna + share.Bohus + share.Cyril).toBeCloseTo(433.8, 2);
-    expect(share.Anna).toBeGreaterThanOrEqual(296);
+    expect(share.Anna).toBeGreaterThanOrEqual(236);
+    expect(share.Cyril).toBeGreaterThanOrEqual(128);
     expect(share.Bohus).toBeGreaterThanOrEqual(68);
     // smazání odděleného výdaje vrátí částku i položky
     await deleteRecord(T, "gab.eventExpense", String(by("osobní").id), client);
