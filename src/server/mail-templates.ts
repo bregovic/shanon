@@ -214,9 +214,13 @@ const BUTTON = new RegExp(ONE_BUTTON.source, "g");
 const isButtons = (x: string) => ONE_BUTTON.test(x) && !/\n/.test(x) && x.replace(BUTTON, "").trim() === "";
 
 /** Textová verze: tlačítko „[popisek](odkaz)“ jako „popisek: odkaz“ (řada tlačítek = každé na svém řádku). */
+/** odstavec „![popis](https://…)“ = malý obrázek (logo akce) v textu e-mailu; v textové verzi se vynechá */
+const IMAGE = /^!\[([^\]\n]{0,80})\]\((https?:\/\/[^\s)]+)\)$/;
+
 export const mailPlainText = (text: string) =>
   text
     .split("\n")
+    .filter((l) => !IMAGE.test(l.trim()))
     .map((l) => (isButtons(l.trim()) ? [...l.matchAll(BUTTON)].map((b) => `${b[1]}: ${b[2]}`).join("\n") : l))
     .join("\n");
 
@@ -226,6 +230,8 @@ export function documentMailHtml(p: { company: string; text: string; contacts: s
     .map((x) => x.trim())
     .filter(Boolean)
     .map((x) => {
+      const img = IMAGE.exec(x);
+      if (img) return `<p style="margin:0 0 14px"><img src="${escHtml(img[2])}" alt="${escHtml(img[1])}" style="display:block;max-height:64px;max-width:220px;border:0"></p>`;
       // odstavec „[popisek](odkaz)“ = tlačítko (odkaz ke sdílení, `share-mail.ts`)
       // víc tlačítek v odstavci = řada voleb: první plné, další obrysová
       if (isButtons(x)) {

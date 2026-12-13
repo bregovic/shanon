@@ -225,10 +225,16 @@ describe("kalendář – databáze", () => {
     const camp = await saveRecord(T, "gab.event", null, { title: "Tábor", allDay: true, start: d0.toISOString(), end: new Date(d0.getTime() + 2 * 86400_000).toISOString(), attendees: "jana@oddil.cz; petr@oddil.cz; host@jinde.cz" }, undefined, client);
     expect((await getRecord(T, "gab.event", String(camp.id), client))!.organizer).toBe(T.userId);
     await addFile(T, "gab.event", String(camp.id), { name: "propozice.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 propozice") }, client);
+    // logo akce (obrázkové pole) do pozvánky jako obrázek v textu, ne jako příloha
+    const logoPng = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+    await (await import("@/server/docuref")).setImage(T, "gab.event", String(camp.id), "logo", { name: "logo.png", type: "image/png", data: logoPng }, client);
     await sendEventInvite(T, String(camp.id), client);
     const campMail = (await listRecords(T, "int.mail", { filter: { sourceId: String(camp.id) }, pageSize: 50 }, client)).rows.find((m) => !m.parentId)!;
     const campFiles = await client.sysDocuRef.findMany({ where: { objectId: "int.mail", recordId: String(campMail.id) }, select: { name: true } });
     expect(campFiles.map((f) => f.name).sort()).toEqual(["pozvanka.ics", "propozice.pdf"]);
+    const logoLine = `![Tábor](http://localhost/rsvp/x/y/img/logo?v=1)`;
+    expect(documentMailHtml({ company: "Oddíl", text: `${logoLine}\n\nAhoj`, contacts: [], note: "" })).toContain('<img src="http://localhost/rsvp/x/y/img/logo?v=1" alt="Tábor"');
+    expect(mailPlainText(`${logoLine}\n\nAhoj`).trim()).toBe("Ahoj");
     const ca = Object.fromEntries((await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(camp.id) }, pageSize: 50 }, client)).rows.map((x) => [String(x.email), x]));
     expect(Object.values(ca).map((x) => x.inviteStatus)).toEqual(["sent", "sent", "sent"]);
     // podruhé nikomu (všichni mají), dokud se akce nezmění nebo se účastník neoznačí Poslat znovu

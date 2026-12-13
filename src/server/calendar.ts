@@ -306,6 +306,8 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
     if (!token) return undefined;
     const u = `${base}${rsvpPath(ctx.tenantId, token)}`;
     return [
+      // logo akce decentně v textu (obrázek ze stránky pozvánky), ne jako příloha
+      ...(ev.logo ? [`![${ce.title.replace(/[[\]]/g, "")}](${u}/img/logo?v=${ev.logo})`] : []),
       fill(t("@GAB:EventInviteBody")).replace(/\n{3,}/g, "\n\n").trim(),
       t("@GAB:AttAsk"),
       `[${t("@GAB:AttYes")}](${u}?r=yes) [${t("@GAB:AttPartial")}](${u}?r=partial) [${t("@GAB:AttNo")}](${u}?r=no)`,

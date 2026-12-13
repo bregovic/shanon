@@ -538,9 +538,13 @@ export class Session {
     forgetReads(this.tx);
   }
 
-  /** Soubory příloh záznamu zkopírovat k jinému záznamu (v téže transakci). */
+  /** Soubory příloh záznamu zkopírovat k jinému záznamu (v téže transakci). Obrázky polí záznamu (logo, pozadí) ne. */
   async copyAttachments(fromObject: string, fromId: string, toObject: string, toId: string): Promise<number> {
-    const refs = await this.tx.sysDocuRef.findMany({ where: { tenantId: this.ctx.tenantId, objectId: fromObject, recordId: fromId, kind: "file" }, orderBy: { createdAt: "asc" } });
+    const def = getObject(fromObject);
+    const imageFields = Object.entries(def.fields).filter(([, f]) => f.image).map(([k]) => k);
+    const rec = imageFields.length ? await this.sys().get(fromObject, fromId) : null;
+    const images = new Set(imageFields.map((k) => rec?.[k]).filter(Boolean).map(String));
+    const refs = (await this.tx.sysDocuRef.findMany({ where: { tenantId: this.ctx.tenantId, objectId: fromObject, recordId: fromId, kind: "file" }, orderBy: { createdAt: "asc" } })).filter((r) => !images.has(r.id));
     const storage = defaultStorage();
     let n = 0;
     for (const r of refs) {
