@@ -8,7 +8,7 @@ import { UserError, type DataApi, type EventContext, type ObjectHandlers, type R
 import { czIban, spayd } from "@/core/print";
 import { runJournal } from "@/modules/gl/journal";
 import { postingAccount } from "@/modules/gl/setup";
-import { assertOpenPeriod } from "@/modules/gl/posting";
+import { unpostJournal } from "@/modules/gl/journal-unpost";
 
 const zero = BigInt(0);
 const day = (v: unknown) => (v ? (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10) : "");
@@ -83,37 +83,19 @@ export const payInvoiceHandlers: Record<string, ObjectHandlers> = {
         const sets = tr ? await data.find("gl.journalSettlement", { vendorTransId: String(tr.id) }, { take: 50 }) : [];
         const journals = (await Promise.all([...new Set(sets.map((s) => String(s.journalId)))].map((id) => data.get("gl.journal", id)))).filter((j): j is RecordData => j?.status === "posted");
         if (!tr || !journals.length) throw new UserError("@BANK:UnpayNone", { num });
-        // nejdřív vše ověřit, pak měnit (jedna transakce, chyba vrátí vše)
-        const plan: { j: RecordData; mine: RecordData[]; vouchers: RecordData[] }[] = [];
+        // jen deník úhrady této faktury (Uhradit / Uhrazeno soukromě); jiný se opravuje v deníku
         for (const j of journals) {
           const all = await data.find("gl.journalSettlement", { journalId: String(j.id) }, { take: 100 });
           const lines = await data.find("gl.journalLine", { journalId: String(j.id) }, { take: 3 });
           if (lines.length !== 1 || all.some((s) => String(s.vendorTransId ?? "") !== String(tr.id))) throw new UserError("@BANK:UnpayJournal", { journal: String(j.journalNum ?? "") });
-          const vouchers = await data.find("gl.voucher", { sourceObject: "gl.journal", sourceId: String(j.id) }, { take: 10 });
-          for (const v of vouchers) await assertOpenPeriod(data, day(v.date));
-          if (vouchers.length && (await data.find("tax.trans", { voucherId: { in: vouchers.map((v) => String(v.id)) } }, { take: 1 }).catch(() => [])).length)
-            throw new UserError("@BANK:UnpayJournal", { journal: String(j.journalNum ?? "") });
-          plan.push({ j, mine: all, vouchers });
         }
-        let paid = toCents(tr.paidAmount ?? 0);
-        for (const { j, mine, vouchers } of plan) {
-          for (const s of mine) paid -= toCents(s.amount ?? 0);
-          const vIds = vouchers.map((v) => String(v.id));
-          if (vIds.length) {
-            for (const t of await data.find("ap.trans", { voucherId: { in: vIds } }, { take: 100 })) await data.remove("ap.trans", String(t.id));
-            for (const t of await data.find("gl.trans", { voucherId: { in: vIds } }, { take: 1000 })) await data.remove("gl.trans", String(t.id));
-          }
-          for (const s of mine) await data.remove("gl.journalSettlement", String(s.id));
-          await data.update("gl.journal", String(j.id), { status: "draft", voucherId: null });
-          for (const v of vIds) await data.remove("gl.voucher", v);
+        // zrušit zaúčtování (vrátí úhradu faktury i stav úhrady), pak deník s vyrovnáním smazat
+        for (const j of journals) {
+          await unpostJournal(data, j);
+          for (const s of await data.find("gl.journalSettlement", { journalId: String(j.id) }, { take: 100 })) await data.remove("gl.journalSettlement", String(s.id));
           await data.remove("gl.journal", String(j.id));
         }
-        if (paid < zero) paid = zero;
-        await data.update("ap.trans", String(tr.id), { paidAmount: fromCents(paid), closed: false });
-        // stav úhrady jako při zalistování (zaplatil zaměstnanec / k úhradě)
-        const [doc] = await data.find("int.document", { resultObject: "ap.invoice", resultId: String(inv.id) }, { take: 1 }).catch(() => [] as RecordData[]);
-        await data.update("ap.invoice", String(inv.id), { paidAmount: fromCents(paid), paymentState: doc?.paymentState === "employee" ? "employee" : "toPay" });
-        return { message: ctx.t("@BANK:UnpayDone", { num, journals: plan.map((x) => String(x.j.journalNum ?? "")).join(", ") }) };
+        return { message: ctx.t("@BANK:UnpayDone", { num, journals: journals.map((j) => String(j.journalNum ?? "")).join(", ") }) };
       },
       async payQr(ctx, inv) {
         const data = ctx.data;

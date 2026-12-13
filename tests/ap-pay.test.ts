@@ -1,7 +1,7 @@
 /** Přijatá faktura bez výpisu: Uhradit (deník banky s vyrovnáním, zaúčtovaný) a QR platba na účet dodavatele. */
 import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
-import { getRecord, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
+import { deleteRecord, getRecord, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
 
 const client = createPrisma();
@@ -46,6 +46,18 @@ describe("úhrada přijaté faktury", () => {
     const inv2 = (await getRecord(T, "ap.invoice", String(inv.id), client))!;
     expect([inv2.paymentState, Number(inv2.paidAmount)]).toEqual(["toPay", 0]);
     await expect(runAction(T, "ap.invoice", String(inv.id), "unpay", client)).rejects.toMatchObject({ label: "@SYS:Locked" });
+    // zaplatit znovu a zrušit zaúčtování přímo na deníku: koncept s vyrovnáním, faktura zase k úhradě, deník jde smazat
+    await runAction(T, "ap.invoice", String(inv.id), "pay", client, undefined, { paidDate: "2026-12-06" });
+    const [j2] = (await listRecords(T, "gl.journal", {}, client)).rows;
+    await expect(deleteRecord(T, "gl.journal", String(j2.id), client)).rejects.toMatchObject({ label: "@SYS:Locked" });
+    const un = await runAction(T, "gl.journal", String(j2.id), "unpost", client);
+    expect(un && un.message).toContain(String(j2.journalNum));
+    expect((await getRecord(T, "gl.journal", String(j2.id), client))!.status).toBe("draft");
+    expect((await listRecords(T, "gl.journalSettlement", { filter: { journalId: String(j2.id) } }, client)).total).toBe(1);
+    expect((await listRecords(T, "gl.voucher", { filter: { sourceId: String(j2.id) } }, client)).total).toBe(0);
+    const inv3 = (await getRecord(T, "ap.invoice", String(inv.id), client))!;
+    expect([inv3.paymentState, Number(inv3.paidAmount)]).toEqual(["toPay", 0]);
+    await deleteRecord(T, "gl.journal", String(j2.id), client);
     await runAction(T, "ap.invoice", String(inv.id), "unpost", client);
     expect((await getRecord(T, "ap.invoice", String(inv.id), client))!.status).toBe("draft");
   }, 120_000);

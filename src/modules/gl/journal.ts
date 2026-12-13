@@ -14,6 +14,7 @@ import { UserError, type DataApi, type EventContext, type ObjectHandlers, type R
 import { allocateVoucher, checkText, convertLines, postVoucher, resolveJournalName, type PostingLine } from "./posting";
 import { dimsOf, offsetDimsOf } from "./dimensions";
 import { applySettlements, checkSettlements, linePartner, settleRef, settlementsOf } from "./settlement";
+import { unpostJournal } from "./journal-unpost";
 import { advanceAccount, recordAdvancePayment } from "@/modules/tax/orders";
 import { activateScheduleByPayment, agreementAdvancePaid, agreementInvoicePaid, recordAgreementPayment } from "@/modules/tax/agreements";
 
@@ -492,6 +493,11 @@ export const journalHandlers: Record<string, ObjectHandlers> = {
         if (jn.blocked) throw new UserError("@GL:JournalNameBlocked", { name: String(jn.code) });
         const r = await runJournal(ctx, journal, false);
         await ctx.data.update("gl.journal", String(journal.id), { checkResult: checkText(ctx, r) });
+      },
+      /** Zrušit zaúčtování (superuživatel): deník zpět do konceptu — opravit, zaúčtovat znovu nebo smazat */
+      async unpost(ctx, journal) {
+        const r = await unpostJournal(ctx.data, journal);
+        return { message: ctx.t("@GL:UnpostDone", { journal: String(journal.journalNum ?? ""), vouchers: r.vouchers.join(", ") }) };
       },
     },
   },
