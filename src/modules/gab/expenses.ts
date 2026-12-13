@@ -43,6 +43,19 @@ export const ExpenseSplit = defineEnum({
 });
 
 /**
+ * Typ vyúčtování akce: Faktura = pohledávka (vydaná faktura) každému na podíl, výdaje přes přijaté faktury, zápočet;
+ * Deník = soukromé osoby bez faktur — jeden deník akce s čistým rozdílem účastníka proti vnitřnímu zúčtování (395).
+ */
+export const SettleType = defineEnum({
+  id: "GabSettleType",
+  label: "@GAB:SettleType",
+  values: [
+    { value: "invoice", label: "@GAB:SettleTypeInvoice" },
+    { value: "journal", label: "@GAB:SettleTypeJournal" },
+  ],
+});
+
+/**
  * Výpočet jízdného akce: podle zákona (sazba základní náhrady z vyhlášky + palivo) nebo mezi přáteli (skutečné
  * palivo + malý příspěvek na opotřebení auta za km). Sazby jsou na akci, ne v kódu.
  */

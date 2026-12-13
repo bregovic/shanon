@@ -8,7 +8,8 @@ import { settleEvent } from "./expenses";
 
 async function autoSettle(data: DataApi, eventId: string): Promise<void> {
   const ev = await data.get("gab.event", eventId);
-  if (!ev) return;
+  // navržené vyúčtování deníkem: podíly drží, změnu přepočítá až další Vyúčtovat
+  if (!ev || ev.settledAt) return;
   const att = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
   if (att.some((a) => a.claimInvoiceId)) return;
   // akce bez výdajů a bez dřívějšího rozúčtování: nic (pozvánky běžných schůzek nic nepřepisují)

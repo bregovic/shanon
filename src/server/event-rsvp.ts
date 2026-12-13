@@ -12,6 +12,7 @@ import { ADMIN } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
 import { kmRate, participants } from "@/modules/gab/expenses";
+import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
 import { buildIcs, pragueDay } from "@/modules/gab/ics";
 import { notify } from "@/modules/sys/notify";
 import { prisma, withTenant } from "./db";
@@ -25,6 +26,7 @@ import { getT } from "./i18n";
 import { sendMail } from "./mail";
 import { companyModules } from "./modules";
 import { googleCalendarLink, whenText } from "./calendar";
+import QRCode from "qrcode";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{16,40}$/;
@@ -91,6 +93,8 @@ export interface RsvpExpenses {
   weights: boolean;
   fuelPrice: number | null;
   mine: RsvpExpense[];
+  /** vyúčtování účastníka (po Vyúčtovat deníkem): výdaje, podíl, rozdíl, QR na doplatek */
+  settlement: SettlementReport | null;
 }
 
 /** Výdaj zapsaný na stránce pozvánky. */
@@ -120,7 +124,7 @@ const EXPENSE_DAYS_AFTER = 90;
 function expensesClosedReason(ev: RecordData, attendees: RecordData[]): string | null {
   const end = Date.parse(String(ev.end || ev.start));
   if (Number.isFinite(end) && end < Date.now() - EXPENSE_DAYS_AFTER * 86400_000) return "Výdaje k této akci už nejde zapisovat.";
-  if (attendees.some((a) => a.claimInvoiceId)) return "Akce je už vyúčtovaná. Další výdaj pošlete prosím organizátorovi.";
+  if (ev.settledAt || attendees.some((a) => a.claimInvoiceId)) return "Akce je už vyúčtovaná. Další výdaj pošlete prosím organizátorovi.";
   return null;
 }
 
@@ -205,7 +209,8 @@ const imgUrl = (tenantId: string, token: string, kind: string, ref: unknown) => 
 
 /** Výdaje akce pro stránku pozvánky: účastníci, měny a výdaje, které zaplatil tento účastník. */
 async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, client: PrismaClient): Promise<RsvpExpenses | null> {
-  if (!expensesOn(l.ev)) return null;
+  // vyúčtovaná akce ukáže vyúčtování i bez zápisu výdajů účastníky
+  if (!expensesOn(l.ev) && !l.ev.settledAt) return null;
   return inTenant(
     l.ctx,
     async (s) => {
@@ -250,6 +255,7 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
         friends: l.ev.travelMode === "friends",
         weights: all.some((a) => Number(a.costWeight ?? 1) !== 1),
         fuelPrice: Number(l.ev.fuelPrice ?? 0) > 0 ? Number(l.ev.fuelPrice) : null,
+        settlement: l.ev.settledAt ? await settlementReport(api, l.ev, all.find((a) => a.id === l.a.id) ?? l.a, String(base?.code ?? "CZK")) : null,
         mine: mine
           .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")))
           .map((x) => {
@@ -349,7 +355,8 @@ export async function rsvpExpense(
       if (foreign && !l.ctx.modules.has("gl")) return "Zadejte částku v korunách.";
       const money = car ? "0" : fromCents(toCents(amount.toFixed(2)));
       // doklad ke zpracování jen pro účastníka s dodavatelem (proplacení přes saldo), jinak soubory k výdaji
-      const vendor = files.length && l.ctx.modules.has("int") && l.ctx.modules.has("ap") && l.a.subjectId ? (await api.find("ap.vendor", { subjectId: l.a.subjectId }, { take: 1 }))[0] : null;
+      // vyúčtování deníkem (soukromé osoby): účtenka jen jako příloha výdaje, bez dokladu k zaúčtování
+      const vendor = files.length && l.ev.settleType !== "journal" && l.ctx.modules.has("int") && l.ctx.modules.has("ap") && l.a.subjectId ? (await api.find("ap.vendor", { subjectId: l.a.subjectId }, { take: 1 }))[0] : null;
       const doc = vendor
         ? await api.create("int.document", {
             fileName: files[0].name.replace(/[\\/]/g, "_").slice(0, 200) || "doklad",
@@ -560,6 +567,21 @@ export async function rsvpIcs(tenantId: string, token: string, client: PrismaCli
 /** Logo a pozadí stránky akce (jen obrázky). */
 export async function rsvpImage(tenantId: string, token: string, kind: string, client: PrismaClient = prisma): Promise<{ data: Buffer; mime: string } | null> {
   const l = await load(tenantId, token, client);
+  // QR platba doplatku z vyúčtování (obrázek do e-mailu s vyúčtováním)
+  if (kind === "qr") {
+    if (!l?.ev.settledAt) return null;
+    const qr = await inTenant(
+      l.ctx,
+      async (s) => {
+        const api = s.sys().api();
+        const base = await accountingCurrencyId(api, l.ctx.companyId ?? null);
+        const cur = base ? await api.get("sys.currency", base) : null;
+        return (await settlementReport(api, l.ev, l.a, String(cur?.code ?? "CZK"))).qr;
+      },
+      client,
+    );
+    return qr ? { data: await QRCode.toBuffer(qr, { margin: 1, width: 300 }), mime: "image/png" } : null;
+  }
   const ref = !l ? null : kind === "logo" ? l.ev.logo : kind === "bg" ? l.ev.backgroundImage : null;
   if (!l || !ref) return null;
   try {

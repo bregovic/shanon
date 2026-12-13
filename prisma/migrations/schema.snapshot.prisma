@@ -1424,59 +1424,64 @@ model GabCalendar {
 
 /// gab.event — generováno z definice objektu
 model GabEvent {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  tenantId        String    @map("tenant_id") @db.Uuid
-  companyId       String    @map("company_id") @db.Uuid
-  title           String    @db.VarChar(200)
-  calendarId      String?   @map("calendar_id") @db.Uuid
-  allDay          Boolean   @default(false) @map("all_day")
-  start           DateTime
-  end             DateTime?
-  location        String?   @db.VarChar(200)
-  description     String?
-  subjectId       String?   @map("subject_id") @db.Uuid
-  price           Decimal?  @db.Decimal(18, 2)
-  listId          String?   @map("list_id") @db.Uuid
-  attendees       String?   @db.VarChar(1000)
-  repeat          String    @default("none") @db.VarChar(40)
-  repeatEvery     Int?      @default(1) @map("repeat_every")
-  repeatUntil     DateTime? @map("repeat_until") @db.Date
-  repeatBy        String?   @default("date") @map("repeat_by") @db.VarChar(40)
-  parentId        String?   @map("parent_id") @db.Uuid
-  occurrenceDate  DateTime? @map("occurrence_date") @db.Date
-  cancelled       Boolean   @default(false)
-  uid             String?   @db.VarChar(200)
-  sequence        Int?      @default(0)
-  invitedAt       DateTime? @map("invited_at")
-  organizer       String?   @db.VarChar(36)
-  state           String    @default("confirmed") @db.VarChar(40)
-  logo            String?   @db.VarChar(36)
-  backgroundImage String?   @map("background_image") @db.VarChar(36)
-  splitMode       String    @default("equal") @map("split_mode") @db.VarChar(40)
-  expensePortal   String    @default("none") @map("expense_portal") @db.VarChar(40)
-  travelMode      String?   @map("travel_mode") @db.VarChar(40)
-  carRate         Decimal?  @map("car_rate") @db.Decimal(18, 2)
-  wearRate        Decimal?  @map("wear_rate") @db.Decimal(18, 2)
-  fuelPrice       Decimal?  @map("fuel_price") @db.Decimal(18, 2)
-  dim1            String?   @db.VarChar(20)
-  dim2            String?   @db.VarChar(20)
-  dim3            String?   @db.VarChar(20)
-  dim4            String?   @db.VarChar(20)
-  dim5            String?   @db.VarChar(20)
-  dim6            String?   @db.VarChar(20)
-  offsetJournalId String?   @map("offset_journal_id") @db.Uuid
-  ext             Json      @default("{}")
-  version         Int       @default(1)
-  createdAt       DateTime  @default(now()) @map("created_at")
-  createdBy       String?   @map("created_by") @db.Uuid
-  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at")
-  updatedBy       String?   @map("updated_by") @db.Uuid
+  id               String    @id @default(uuid(7)) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  companyId        String    @map("company_id") @db.Uuid
+  title            String    @db.VarChar(200)
+  calendarId       String?   @map("calendar_id") @db.Uuid
+  allDay           Boolean   @default(false) @map("all_day")
+  start            DateTime
+  end              DateTime?
+  location         String?   @db.VarChar(200)
+  description      String?
+  subjectId        String?   @map("subject_id") @db.Uuid
+  price            Decimal?  @db.Decimal(18, 2)
+  listId           String?   @map("list_id") @db.Uuid
+  attendees        String?   @db.VarChar(1000)
+  repeat           String    @default("none") @db.VarChar(40)
+  repeatEvery      Int?      @default(1) @map("repeat_every")
+  repeatUntil      DateTime? @map("repeat_until") @db.Date
+  repeatBy         String?   @default("date") @map("repeat_by") @db.VarChar(40)
+  parentId         String?   @map("parent_id") @db.Uuid
+  occurrenceDate   DateTime? @map("occurrence_date") @db.Date
+  cancelled        Boolean   @default(false)
+  uid              String?   @db.VarChar(200)
+  sequence         Int?      @default(0)
+  invitedAt        DateTime? @map("invited_at")
+  organizer        String?   @db.VarChar(36)
+  state            String    @default("confirmed") @db.VarChar(40)
+  logo             String?   @db.VarChar(36)
+  backgroundImage  String?   @map("background_image") @db.VarChar(36)
+  splitMode        String    @default("equal") @map("split_mode") @db.VarChar(40)
+  expensePortal    String    @default("none") @map("expense_portal") @db.VarChar(40)
+  travelMode       String?   @map("travel_mode") @db.VarChar(40)
+  settleType       String?   @map("settle_type") @db.VarChar(40)
+  settledAt        DateTime? @map("settled_at")
+  settlementSentAt DateTime? @map("settlement_sent_at")
+  settleJournalId  String?   @map("settle_journal_id") @db.Uuid
+  carRate          Decimal?  @map("car_rate") @db.Decimal(18, 2)
+  wearRate         Decimal?  @map("wear_rate") @db.Decimal(18, 2)
+  fuelPrice        Decimal?  @map("fuel_price") @db.Decimal(18, 2)
+  dim1             String?   @db.VarChar(20)
+  dim2             String?   @db.VarChar(20)
+  dim3             String?   @db.VarChar(20)
+  dim4             String?   @db.VarChar(20)
+  dim5             String?   @db.VarChar(20)
+  dim6             String?   @db.VarChar(20)
+  offsetJournalId  String?   @map("offset_journal_id") @db.Uuid
+  ext              Json      @default("{}")
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  createdBy        String?   @map("created_by") @db.Uuid
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+  updatedBy        String?   @map("updated_by") @db.Uuid
 
   company                SysCompany         @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
   calendar               GabCalendar?       @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
   subject                GabSubject?        @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
   list                   GabMailingList?    @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
   parent                 GabEvent?          @relation("GabEvent_parent", fields: [parentId], references: [id], onDelete: Restrict)
+  settleJournal          GlJournal?         @relation("GabEvent_settleJournal", fields: [settleJournalId], references: [id], onDelete: Restrict)
   offsetJournal          GlJournal?         @relation("GabEvent_offsetJournal", fields: [offsetJournalId], references: [id], onDelete: Restrict)
   gabEvent_parent        GabEvent[]         @relation("GabEvent_parent")
   gabEventAttendee_event GabEventAttendee[] @relation("GabEventAttendee_event")
@@ -1488,6 +1493,7 @@ model GabEvent {
   @@index([subjectId])
   @@index([listId])
   @@index([parentId])
+  @@index([settleJournalId])
   @@index([offsetJournalId])
   @@map("gab_event")
 }
@@ -1516,6 +1522,7 @@ model GabEventAttendee {
   expShare       Decimal?  @map("exp_share") @db.Decimal(18, 2)
   expBalance     Decimal?  @map("exp_balance") @db.Decimal(18, 2)
   claimInvoiceId String?   @map("claim_invoice_id") @db.Uuid
+  settleVs       String?   @map("settle_vs") @db.VarChar(10)
   ext            Json      @default("{}")
   version        Int       @default(1)
   createdAt      DateTime  @default(now()) @map("created_at")
@@ -1710,24 +1717,31 @@ model GabNameDay {
 
 /// gab.parameters — generováno z definice objektu
 model GabParameters {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  companyId  String   @map("company_id") @db.Uuid
-  code       String   @default("ADRESAR") @db.VarChar(20)
-  travelMode String   @default("law") @map("travel_mode") @db.VarChar(40)
-  carRate    Decimal? @map("car_rate") @db.Decimal(18, 2)
-  wearRate   Decimal? @default(1.00) @map("wear_rate") @db.Decimal(18, 2)
-  fuelPrice  Decimal? @map("fuel_price") @db.Decimal(18, 2)
-  ext        Json     @default("{}")
-  version    Int      @default(1)
-  createdAt  DateTime @default(now()) @map("created_at")
-  createdBy  String?  @map("created_by") @db.Uuid
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
-  updatedBy  String?  @map("updated_by") @db.Uuid
+  id                String   @id @default(uuid(7)) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  companyId         String   @map("company_id") @db.Uuid
+  code              String   @default("ADRESAR") @db.VarChar(20)
+  travelMode        String   @default("law") @map("travel_mode") @db.VarChar(40)
+  carRate           Decimal? @map("car_rate") @db.Decimal(18, 2)
+  wearRate          Decimal? @default(1.00) @map("wear_rate") @db.Decimal(18, 2)
+  fuelPrice         Decimal? @map("fuel_price") @db.Decimal(18, 2)
+  settleType        String   @default("invoice") @map("settle_type") @db.VarChar(40)
+  clearingAccountId String?  @map("clearing_account_id") @db.Uuid
+  bankAccountId     String?  @map("bank_account_id") @db.Uuid
+  ext               Json     @default("{}")
+  version           Int      @default(1)
+  createdAt         DateTime @default(now()) @map("created_at")
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy         String?  @map("updated_by") @db.Uuid
 
-  company SysCompany @relation("GabParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+  company         SysCompany   @relation("GabParameters_company", fields: [companyId], references: [id], onDelete: Restrict)
+  clearingAccount GlAccount?   @relation("GabParameters_clearingAccount", fields: [clearingAccountId], references: [id], onDelete: Restrict)
+  bankAccount     BankAccount? @relation("GabParameters_bankAccount", fields: [bankAccountId], references: [id], onDelete: Restrict)
 
   @@index([tenantId, companyId])
+  @@index([clearingAccountId])
+  @@index([bankAccountId])
   @@map("gab_parameters")
 }
 
@@ -1900,6 +1914,7 @@ model GlAccount {
 
   company                             SysCompany             @relation("GlAccount_company", fields: [companyId], references: [id], onDelete: Restrict)
   itemTaxGroup                        TaxItemGroup?          @relation("GlAccount_itemTaxGroup", fields: [itemTaxGroupId], references: [id], onDelete: Restrict)
+  gabParameters_clearingAccount       GabParameters[]        @relation("GabParameters_clearingAccount")
   glSystemAccount_account             GlSystemAccount[]      @relation("GlSystemAccount_account")
   glTrans_account                     GlTrans[]              @relation("GlTrans_account")
   glJournalName_offsetAccount         GlJournalName[]        @relation("GlJournalName_offsetAccount")
@@ -2164,6 +2179,7 @@ model GlJournal {
   offsetVendor                ApVendor?             @relation("GlJournal_offsetVendor", fields: [offsetVendorId], references: [id], onDelete: Restrict)
   offsetBankAccount           BankAccount?          @relation("GlJournal_offsetBankAccount", fields: [offsetBankAccountId], references: [id], onDelete: Restrict)
   offsetCashDesk              CashDesk?             @relation("GlJournal_offsetCashDesk", fields: [offsetCashDeskId], references: [id], onDelete: Restrict)
+  gabEvent_settleJournal      GabEvent[]            @relation("GabEvent_settleJournal")
   gabEvent_offsetJournal      GabEvent[]            @relation("GabEvent_offsetJournal")
   glJournalLine_journal       GlJournalLine[]       @relation("GlJournalLine_journal")
   glJournalSettlement_journal GlJournalSettlement[] @relation("GlJournalSettlement_journal")
@@ -4291,6 +4307,7 @@ model BankAccount {
   currency                        SysCurrency?         @relation("BankAccount_currency", fields: [currencyId], references: [id], onDelete: Restrict)
   glAccount                       GlAccount            @relation("BankAccount_glAccount", fields: [glAccountId], references: [id], onDelete: Restrict)
   statementFormat                 BankStatementFormat? @relation("BankAccount_statementFormat", fields: [statementFormatId], references: [id], onDelete: Restrict)
+  gabParameters_bankAccount       GabParameters[]      @relation("GabParameters_bankAccount")
   glJournalName_offsetBankAccount GlJournalName[]      @relation("GlJournalName_offsetBankAccount")
   glJournal_offsetBankAccount     GlJournal[]          @relation("GlJournal_offsetBankAccount")
   glJournalLine_bankAccount       GlJournalLine[]      @relation("GlJournalLine_bankAccount")

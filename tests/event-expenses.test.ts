@@ -304,3 +304,79 @@ describe("výdaje akce – koeficient nákladů", () => {
     expect(Number(third.find((r) => r.name === "Bohouš")?.expPaid)).toBe(30);
   });
 });
+
+describe("výdaje akce – vyúčtování deníkem", () => {
+  it("čistý rozdíl po účastnících proti 395 s VS, jízda bez faktury, QR na doplatek, po vyúčtování podíly drží", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, inTenant } = await import("@/server/data");
+    const { settlementReport } = await import("@/modules/gab/settle-journal");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-sj-${run}`, name: "S", adminEmail: `sj-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int", "bank"], company: { code: "S", name: "Oddíl" } })).ctx;
+    const par = (await listRecords(T, "gab.parameters", { pageSize: 5 }, client)).rows[0];
+    await saveRecord(T, "gab.parameters", String(par.id), { settleType: "journal" }, undefined, client);
+    const acc221 = (await listRecords(T, "gl.account", { filter: { accountNum: "221000" }, pageSize: 1 }, client)).rows[0];
+    await saveRecord(T, "bank.account", null, { code: "UCET", name: "Účet oddílu", accountNum: "19-2000145399/0800", isDefault: true, glAccountId: acc221.id }, undefined, client);
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výprava", allDay: true, start: "2027-05-01T00:00:00Z", end: "2027-05-02T21:59:59Z", carRate: "5", fuelPrice: "40" }, undefined, client);
+    expect(ev.settleType).toBe("journal");
+    const id: Record<string, string> = {};
+    for (const [n, w] of [["Anna", "1"], ["Bohouš", "1"], ["Martin", "0.75"]]) id[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, email: `${n.normalize("NFD").replace(/[^a-zA-Z]/g, "").toLowerCase()}-${run}@test.local`, response: "yes", costWeight: w }, undefined, client)).id);
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Jídlo", amount: "275", payerId: id.Anna }, undefined, client);
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-01", description: "Vlak", amount: "300", payerId: id.Anna, equalShare: true }, undefined, client);
+    // jízda u Deníku: bez faktury řidiči; 10 km × 5 = 50, rovnou rozpočítáno
+    const ride = await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, kind: "car", date: "2027-05-01", description: "Nádraží", km: "10", payerId: id.Bohouš }, undefined, client);
+    expect([Number(ride.amount), ride.apInvoiceId ?? null]).toEqual([50, null]);
+    const r = await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+    const { getRecord } = await import("@/server/data");
+    const evAfter = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    expect(evAfter.settledAt).toBeTruthy();
+    const lines = (await listRecords(T, "gl.journalLine", { filter: { journalId: String(evAfter.settleJournalId) }, pageSize: 20 }, client)).rows;
+    // jídlo 275 → 100/100/75, vlak 100 každý, jízda 50 : 1/1/0,75 → 18/18/14 (zaokrouhlení na koruny)
+    const att = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    const bal = Object.fromEntries(att.map((a) => [String(a.name), Number(a.expBalance)]));
+    expect(bal.Anna + bal.Bohouš + bal.Martin).toBe(0);
+    expect(bal.Anna).toBeGreaterThan(0);
+    expect(lines.length).toBe(3);
+    expect(lines.every((l) => /^9\d{9}$/.test(String(l.vs)) && !!l.offsetAccountId)).toBe(true);
+    expect(lines.find((l) => l.accountType === "vendor")?.credit).toBeTruthy();
+    expect(lines.filter((l) => l.accountType === "customer").length).toBe(2);
+    expect(r).toBeTruthy();
+    // po vyúčtování: změna se sama nepřepočítá
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-05-02", description: "Pití", amount: "30", payerId: id.Bohouš }, undefined, client);
+    const same = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    expect(Number(same.find((a) => a.name === "Martin")?.expBalance)).toBe(bal.Martin);
+    // vyúčtování Martina: doplatek s QR (účet, částka, VS)
+    const m = same.find((a) => a.name === "Martin")!;
+    const rep = await inTenant(T, (s) => settlementReport(s.sys().api(), evAfter, m, "CZK"), client);
+    expect(rep.qr).toContain(`AM:${(-bal.Martin).toFixed(2)}`);
+    expect(rep.qr).toContain(`X-VS:${m.settleVs}`);
+    // znovu Vyúčtovat (deník nezaúčtovaný): sestaví se znovu i s novým výdajem
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+    const lines2 = (await listRecords(T, "gl.journalLine", { filter: { journalId: String(evAfter.settleJournalId) }, pageSize: 20 }, client)).rows;
+    expect(lines2.length).toBe(3);
+    // zaúčtovat: položky salda s VS
+    await runAction(T, "gl.journal", String(evAfter.settleJournalId), "post", client);
+    const tr = (await listRecords(T, "ar.trans", { pageSize: 10 }, client)).rows;
+    expect(tr.some((x) => x.vs === m.settleVs)).toBe(true);
+    await expect(runAction(T, "gab.event", String(ev.id), "settleJournal", client)).rejects.toThrow();
+    // Poslat vyúčtování: každému zvlášť – doplatek s QR a VS, vrácení, výdaje akce, odkaz na stránku pozvánky
+    const { sendEventSettlement } = await import("@/server/event-settlement");
+    await saveRecord(T, "int.connection", null, { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true }, undefined, client);
+    await sendEventSettlement(T, String(ev.id), client);
+    const kids = (await listRecords(T, "int.mail", { filter: { sourceId: String(ev.id) }, pageSize: 50 }, client)).rows.filter((x) => x.parentId);
+    const mm = String(kids.find((x) => String(x.mailTo).startsWith("martin"))?.body);
+    expect(mm).toContain("Doplatíte");
+    expect(mm).toContain(String(m.settleVs));
+    expect(mm).toContain(`/rsvp/${T.tenantId}/${m.token}/img/qr`);
+    expect(mm).toContain("Vlak");
+    expect(String(kids.find((x) => String(x.mailTo).startsWith("anna"))?.body)).toContain("Dostanete zpět");
+    const { rsvpImage, rsvpInfo } = await import("@/server/event-rsvp");
+    expect((await rsvpImage(T.tenantId, String(m.token), "qr", client))?.mime).toBe("image/png");
+    const anna = same.find((a) => a.name === "Anna")!;
+    expect(await rsvpImage(T.tenantId, String(anna.token), "qr", client)).toBeNull();
+    const mNow = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows.find((a) => a.name === "Martin")!;
+    expect((await rsvpInfo(T.tenantId, String(m.token), client))?.expenses?.settlement?.balance).toBe(Number(mNow.expBalance).toFixed(2));
+    expect((await getRecord(T, "gab.event", String(ev.id), client))?.settlementSentAt).toBeTruthy();
+  });
+});

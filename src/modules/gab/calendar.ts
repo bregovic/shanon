@@ -10,7 +10,8 @@ import { defineObject } from "@/core/object";
 import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat, type RepeatBy } from "./ics";
 import { companyHolidays } from "./holidays";
 import { attendeePartners, presenceFromResponses } from "./attendees";
-import { EventPortal, EventSplit, TravelMode, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
+import { EventPortal, EventSplit, SettleType, TravelMode, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
+import { eventSettleJournal } from "./settle-journal";
 import { dimFields } from "@/modules/gl";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
@@ -132,6 +133,12 @@ export const event = defineObject({
     expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
     /** cestovní náhrady (jízda vlastním autem): výpočet z Parametrů adresáře, sazby a palivo naposledy zadané, jinak z parametrů */
     travelMode: { edt: enumEdt(TravelMode), help: "@GAB:TravelModeHelp" },
+    /** Faktura / Deník (soukromé osoby); výchozí z Parametrů adresáře */
+    settleType: { edt: enumEdt(SettleType), help: "@GAB:SettleTypeHelp" },
+    /** vyúčtování navrženo (deník): od té chvíle se podíly samy nepřepočítávají a výdaje z pozvánky nejdou */
+    settledAt: { edt: Edts.DateTime, label: "@GAB:SettledAt", readOnly: true },
+    settlementSentAt: { edt: Edts.DateTime, label: "@GAB:SettlementSentAt", readOnly: true },
+    settleJournalId: { edt: refEdt("gl.journal", "@GAB:SettleJournalRef"), readOnly: true, optionalRef: true, module: "gl" },
     carRate: { edt: Edts.Price, label: "@GAB:EventCarRate", help: "@GAB:EventCarRateHelp", rememberLast: true, visibleWhen: { field: "travelMode", in: ["law"] } },
     /** mezi přáteli: příspěvek na opotřebení auta za km */
     wearRate: { edt: Edts.Price, label: "@GAB:EventWearRate", help: "@GAB:EventWearRateHelp", rememberLast: true, visibleWhen: { field: "travelMode", in: ["friends"] } },
@@ -147,7 +154,7 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
-    { label: "@GAB:EventExpenses", fields: ["splitMode", "expensePortal", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
+    { label: "@GAB:EventExpenses", fields: ["settleType", "settledAt", "settleJournalId", "settlementSentAt", "splitMode", "expensePortal", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
@@ -162,8 +169,10 @@ export const event = defineObject({
     { id: "presenceFromResponses", label: "@GAB:AttFromResponses", icon: "check" },
     { id: "attendeePartners", label: "@GAB:AttPartners", icon: "partner" },
     { id: "settle", label: "@GAB:Settle", icon: "calc" },
-    { id: "claims", label: "@GAB:Claims", icon: "money", module: "ar" },
-    { id: "offset", label: "@GAB:Offset", icon: "calc", module: "gl" },
+    { id: "claims", label: "@GAB:Claims", icon: "money", module: "ar", when: { field: "settleType", in: ["invoice"] } },
+    { id: "offset", label: "@GAB:Offset", icon: "calc", module: "gl", when: { field: "settleType", in: ["invoice"] } },
+    { id: "settleJournal", label: "@GAB:SettleJournal", icon: "calc", module: "gl", when: { field: "settleType", in: ["journal"] } },
+    { id: "sendSettlement", label: "@GAB:SendSettlement", icon: "mail", outside: true, when: { field: "settleType", in: ["journal"] } },
     { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
     { id: "ics", label: "@GAB:EventDownloadIcs", download: true },
@@ -396,6 +405,13 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
         const r = await settleEvent(ctx.data, String(e.id));
         if (r.unassigned.length) ctx.data.warn?.("@GAB:SettleUnassigned", { list: r.unassigned.slice(0, 5).join(", ") });
         return { message: ctx.t("@GAB:SettleDone", { total: r.total, n: String(r.rows.filter((x) => x.share !== "0.00").length) }) };
+      },
+      /** Vyúčtovat deníkem: čistý rozdíl každého účastníka proti vnitřnímu zúčtování, deník k zaúčtování. */
+      async settleJournal(ctx, e) {
+        for (const m of ["gl", "ar", "ap"]) if (ctx.modules && !ctx.modules.has(m)) throw new UserError("@GAB:SettleJournalModules");
+        const r = await eventSettleJournal(ctx.data, String(e.id), ctx.t, ctx.modules);
+        if (r.skipped.length) ctx.data.warn?.("@GAB:SettleJournalSkipped", { list: r.skipped.slice(0, 8).join(", ") });
+        return { message: ctx.t("@GAB:SettleJournalDone", { n: String(r.lines) }), ...(r.journalId ? { open: { object: "gl.journal", id: r.journalId } } : {}) };
       },
       /** Pohledávky: vydaná faktura (koncept) každému účastníkovi na jeho podíl. */
       async claims(ctx, e) {

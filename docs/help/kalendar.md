@@ -137,6 +137,18 @@ Výdaj za všechny se dělí mezi účastníky se skutečnou účastí Byl / Byl
 odpovědi na pozvánku. **Vystavit pohledávky** založí každému účastníkovi s podílem koncept vydané faktury na jeho podíl.
 Fakturu zkontrolujte, zaúčtujte a pošlete e-mailem s QR platbou.
 
+**Typ vyúčtování** akce (výchozí v Adresář → Nastavení → Parametry adresáře): **Faktura** = postup výše (pohledávky,
+zápočet). **Deník** = soukromé osoby bez faktur: jízdy ani nahrané účtenky nezakládají doklady, **Vyúčtovat** sestaví
+jeden deník akce — každý účastník jedním řádkem se svým čistým rozdílem (kdo doplácí = odběratel Má dáti, komu se vrací
+= dodavatel Dal) proti účtu vnitřního zúčtování (395, Parametry adresáře) a s vlastním variabilním symbolem. Chybějící
+odběratele a dodavatele založí samo. Deník zkontrolujte a zaúčtujte; nezaúčtovaný se dalším Vyúčtovat sestaví znovu.
+Od Vyúčtovat se podíly samy nepřepočítávají a výdaje ze stránky pozvánky nejdou zapsat.
+
+**Poslat vyúčtování** pošle každému účastníkovi s podílem e-mail: výdaje akce, jeho podíl, co zaplatil, a buď doplatek
+s QR platbou na účet organizace (Parametry adresáře → Účet pro doplatky, jinak výchozí účet firmy) s jeho variabilním
+symbolem, nebo částku, kterou dostane zpět. Stejné vyúčtování vidí na stránce pozvánky. Platby z výpisu se spárují
+podle variabilního symbolu, vrácení zaplatíte platebním příkazem (Navrhnout úhrady).
+
 ## Export a import .ics
 
 V detailu kalendáře **Exportovat .ics** stáhne všechny události (pro import do Google či Outlooku),

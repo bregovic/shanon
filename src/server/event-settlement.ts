@@ -1,0 +1,88 @@
+/**
+ * Poslat vyúčtování akce (akce `gab.event:sendSettlement`, mimo transakci): každému účastníkovi s podílem nebo
+ * výdajem e-mail zvlášť — výdaje akce, jeho podíl, zaplaceno, rozdíl; doplatek s QR platbou (obrázek ze stránky
+ * pozvánky) na účet organizace s jeho variabilním symbolem a tlačítko na stránku pozvánky s vyúčtováním.
+ */
+import "server-only";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
+import { toCents } from "@/core/money";
+import { rsvpPath } from "@/modules/gab/attendees";
+import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
+import { accountingCurrencyId } from "@/modules/gl/posting";
+import { inTenant, type Ctx } from "./data";
+import { getT } from "./i18n";
+import { sendMailRecord } from "./mail-list";
+import { publicUrl } from "./system-mail";
+
+const money = (v: string, cur: string, lang: string) => `${Number(v).toLocaleString(lang === "en" ? "en-GB" : "cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
+const day = (d: string, lang: string) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString(lang === "en" ? "en-GB" : "cs-CZ", { day: "numeric", month: "numeric" }) : "");
+
+export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
+  if (!ctx.modules.has("int")) throw new UserError("@GAB:EventInviteNoMail");
+  const lang = ctx.lang ?? "cs";
+  const t = await getT(lang, ctx.tenantId);
+  // vyúčtování všech adresátů najednou (jedna transakce), pak koncept e-mailu
+  const prep = await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const ev = await api.get("gab.event", id);
+      if (!ev) throw new UserError("@SYS:NotFound");
+      if (!ev.settledAt) throw new UserError("@GAB:SettlementNotReady");
+      const base = await accountingCurrencyId(api, ctx.companyId ?? null);
+      const cur = String((base ? await api.get("sys.currency", base) : null)?.code ?? "CZK");
+      const att = (await api.find("gab.eventAttendee", { eventId: id }, { take: 5000 })).filter(
+        (a) => String(a.email ?? "").includes("@") && a.token && (toCents(a.expShare ?? 0) !== BigInt(0) || toCents(a.expPaid ?? 0) !== BigInt(0)),
+      );
+      if (!att.length) throw new UserError("@GAB:SettlementNoRecipients");
+      const reports = new Map<string, { a: RecordData; r: SettlementReport }>();
+      for (const a of att) reports.set(String(a.email).toLowerCase(), { a, r: await settlementReport(api, ev, a, cur) });
+      const title = String(ev.title ?? "");
+      const mail = await api.create("int.mail", {
+        subject: t("@GAB:SettlementSubject", { title }).slice(0, 250),
+        body: t("@GAB:SettlementIntro", { title }),
+        mailTo: [...reports.keys()].reduce((acc, e) => (acc.length + e.length + 2 > 500 ? acc : acc ? `${acc}; ${e}` : e), ""),
+        status: "draft",
+        reference: title.slice(0, 200),
+        sourceObject: "gab.event",
+        sourceId: id,
+      } as RecordData);
+      return { title, reports, mailId: String(mail.id) };
+    },
+    client,
+  );
+  const base = publicUrl();
+  const bodyFor = (email: string) => {
+    const x = prep.reports.get(email);
+    if (!x) return undefined;
+    const { a, r } = x;
+    const u = `${base}${rsvpPath(ctx.tenantId, String(a.token))}`;
+    const bal = Number(r.balance);
+    const m = (v: string) => money(v, r.currency, lang);
+    return [
+      t("@GAB:SettlementIntro", { title: prep.title }),
+      [t("@GAB:SettlementTotal", { v: m(r.total) }), t("@GAB:SettlementShare", { v: m(r.share) }), t("@GAB:SettlementPaid", { v: m(r.paid) })].join("\n"),
+      bal < 0
+        ? t("@GAB:SettlementOwe", { v: m(String(-bal)), account: r.account ?? "–", vs: r.vs ?? "–" })
+        : bal > 0
+          ? t("@GAB:SettlementBack", { v: m(r.balance) })
+          : t("@GAB:SettlementEven"),
+      ...(bal < 0 && r.qr ? [`![QR](${u}/img/qr?v=${r.vs ?? ""}${Math.round(-bal * 100)})`] : []),
+      `${t("@GAB:SettlementExpenses")}\n${r.expenses.map((e) => `${day(e.date, lang)} ${e.description}${e.payer ? ` (${e.payer})` : ""}: ${m(e.amount)}`).join("\n")}`,
+      `[${t("@GAB:SettlementOpen")}](${u})`,
+    ].join("\n\n");
+  };
+  const emails = [...prep.reports.keys()];
+  const r = await sendMailRecord(ctx, prep.mailId, client, { separately: true, extra: emails, bodyFor, only: new Set(emails) });
+  await inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const sent = (await api.find("int.mail", { parentId: prep.mailId, status: "sent" }, { take: 5000 })).length;
+      if (sent) await api.update("gab.event", id, { settlementSentAt: new Date().toISOString() });
+    },
+    client,
+  );
+  return r;
+}

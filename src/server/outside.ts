@@ -22,6 +22,8 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   "int.docFeedback:resolve": async () => (await import("./doc-feedback")).resolveFeedback,
   // pozvánka z kalendáře: .ics e-mailem každému pozvanému
   "gab.event:invite": async () => (await import("./calendar")).sendEventInvite,
+  // vyúčtování akce každému účastníkovi (přehled výdajů, QR na doplatek)
+  "gab.event:sendSettlement": async () => (await import("./event-settlement")).sendEventSettlement,
   // zpráva vývoje (noční běh) superuživatelům organizace
   "qa.devReport:send": async () => (await import("./dev-report")).sendDevReport,
   // pozvánka do aplikace Portál (systémová pošta)

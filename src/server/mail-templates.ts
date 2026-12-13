@@ -231,7 +231,8 @@ export function documentMailHtml(p: { company: string; text: string; contacts: s
     .filter(Boolean)
     .map((x) => {
       const img = IMAGE.exec(x);
-      if (img) return `<p style="margin:0 0 14px"><img src="${escHtml(img[2])}" alt="${escHtml(img[1])}" style="display:block;max-height:64px;max-width:220px;border:0"></p>`;
+      // „![QR](…)“ = QR platba v plné velikosti, jinak malé logo
+      if (img) return img[1] === "QR" ? `<p style="margin:0 0 14px"><img src="${escHtml(img[2])}" alt="QR" width="200" height="200" style="display:block;width:200px;height:200px;border:0"></p>` : `<p style="margin:0 0 14px"><img src="${escHtml(img[2])}" alt="${escHtml(img[1])}" style="display:block;max-height:64px;max-width:220px;border:0"></p>`;
       // odstavec „[popisek](odkaz)“ = tlačítko (odkaz ke sdílení, `share-mail.ts`)
       // víc tlačítek v odstavci = řada voleb: první plné, další obrysová
       if (isButtons(x)) {

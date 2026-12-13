@@ -34,7 +34,8 @@ async function noTaxCode(data: DataApi): Promise<string | null> {
 
 /** Koncept přijaté faktury řidiči (nebo úprava konceptu); bez dodavatele účastníka nic. */
 async function travelInvoice(data: DataApi, d: RecordData, ev: RecordData, text: string, modules?: ReadonlySet<string>): Promise<void> {
-  if (modules && !modules.has("ap")) return;
+  // vyúčtování deníkem (soukromé osoby): jízda jen jako výdaj, bez faktury řidiči
+  if ((modules && !modules.has("ap")) || ev.settleType === "journal") return;
   const inv = d.apInvoiceId ? await data.get("ap.invoice", String(d.apInvoiceId)) : null;
   if (inv) {
     if (inv.status !== "draft") {

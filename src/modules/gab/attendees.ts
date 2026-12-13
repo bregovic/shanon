@@ -44,6 +44,7 @@ export const InviteStatus = defineEnum({
 
 const RsvpToken = defineEdt({ id: "GabRsvpToken", kind: "string", label: "@GAB:AttToken", maxLength: 40 });
 /** podíl účastníka na výdajích akce (1 = celý, student 0,75…); jízdenky a vstupné „Všichni stejně“ ho nepoužijí */
+const SettleVs = defineEdt({ id: "GabSettleVs", kind: "string", label: "@GAB:SettleVs", maxLength: 10 });
 const CostWeight = defineEdt({ id: "GabCostWeight", kind: "decimal", label: "@GAB:CostWeight", precision: 5, scale: 2, align: "right", noTotal: true });
 
 export const eventAttendee = defineObject({
@@ -74,6 +75,8 @@ export const eventAttendee = defineObject({
     expShare: { edt: Edts.Amount, label: "@GAB:ExpShare", readOnly: true },
     expBalance: { edt: Edts.Amount, label: "@GAB:ExpBalance", readOnly: true, help: "@GAB:ExpBalanceHelp" },
     claimInvoiceId: { edt: refEdt("ar.invoice", "@GAB:ClaimInvoice"), readOnly: true, optionalRef: true, module: "ar" },
+    /** variabilní symbol doplatku / výplaty (vyúčtování deníkem): páruje platbu z výpisu */
+    settleVs: { edt: SettleVs, readOnly: true },
   },
   titleField: "name",
   list: ["eventId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note"],
@@ -81,7 +84,7 @@ export const eventAttendee = defineObject({
     { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "inviteStatus", "invitedAt"] },
     { label: "@GAB:AttResponse", fields: ["response", "arriveDate", "leaveDate", "responseNote", "respondedAt"] },
     { label: "@GAB:AttAttended", fields: ["attended", "note"] },
-    { label: "@GAB:EventExpenses", fields: ["costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
+    { label: "@GAB:EventExpenses", fields: ["costWeight", "expPaid", "expShare", "expBalance", "settleVs", "claimInvoiceId"] },
   ],
   indexes: [["eventId", "email"], ["token"]],
   // vybraným poslat pozvánku znovu (aktualizaci) při dalším Poslat pozvánky

@@ -5,6 +5,8 @@
  * autem (trasa, km, spotřeba, cena paliva; náhradu spočte server ze sazby akce). Za koho = zaškrtávací dialog.
  * Bez přihlášení — klíč účastníka je v adrese; stránku si jde přidat na plochu telefonu (manifest pozvánky).
  */
+import QRCode from "qrcode";
+import type { SettlementReport } from "@/modules/gab/settle-journal";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, Select, Spinner, Text, tokens } from "@fluentui/react-components";
@@ -54,6 +56,59 @@ const money = (v: number | string) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+/** Vyúčtování účastníka: souhrn, doplatek s QR platbou (na účet organizace, VS), přehled výdajů akce. */
+function SettlementBox({ r }: { r: SettlementReport }) {
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    if (r.qr) void QRCode.toDataURL(r.qr, { margin: 1, width: 220 }).then(setQr).catch(() => setQr(null));
+  }, [r.qr]);
+  const bal = Number(r.balance);
+  const row = (label: string, v: string, strong = false) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+      <Text weight={strong ? "semibold" : "regular"}>{label}</Text>
+      <Text weight={strong ? "semibold" : "regular"}>
+        {money(v)} {r.currency}
+      </Text>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <Text weight="semibold">Vyúčtování</Text>
+      {row("Výdaje akce celkem", r.total)}
+      {row("Váš podíl", r.share)}
+      {row("Zaplatili jste", r.paid)}
+      {bal < 0 && row("Doplatíte", String(-bal), true)}
+      {bal > 0 && row("Dostanete zpět", String(bal), true)}
+      {bal === 0 && <Text weight="semibold">Máte vyrovnáno.</Text>}
+      {bal < 0 && (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, marginTop: 6 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- QR z data: URL */}
+          {qr && <img src={qr} alt="QR platba" width={220} height={220} />}
+          {r.account && (
+            <Text>
+              Účet {r.account}
+              {r.vs ? `, VS ${r.vs}` : ""}
+            </Text>
+          )}
+        </div>
+      )}
+      {bal > 0 && <Text>Pošleme vám je na účet{r.vs ? ` (VS ${r.vs})` : ""}.</Text>}
+      <details>
+        <summary style={{ cursor: "pointer" }}>Výdaje akce ({r.expenses.length})</summary>
+        {r.expenses.map((x, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "4px 0", borderBottom: "1px solid rgba(0,0,0,.06)" }}>
+            <Text>
+              {dayLabel(x.date)} · {x.description}
+              {x.payer ? ` (${x.payer})` : ""}
+            </Text>
+            <Text>{money(x.amount)}</Text>
+          </div>
+        ))}
+      </details>
+    </div>
+  );
+}
+
 const num = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
 const dayLabel = (d: string) =>
   d
@@ -112,7 +167,8 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
         <PeopleMoney24Regular />
         <Text weight="semibold">Výdaje za akci</Text>
       </div>
-      {!data.mine.length && <Text>Zaplatili jste něco za ostatní (nákup, jízdenky, palivo)? Zapište to sem i s fotkou účtenky, rozpočítá se mezi účastníky.</Text>}
+      {data.settlement && <SettlementBox r={data.settlement} />}
+      {!data.mine.length && !data.settlement && <Text>Zaplatili jste něco za ostatní (nákup, jízdenky, palivo)? Zapište to sem i s fotkou účtenky, rozpočítá se mezi účastníky.</Text>}
       {data.closedReason && <Text className={s.muted}>{data.closedReason}</Text>}
       {!data.closedReason && (
         <div className={s.row}>
