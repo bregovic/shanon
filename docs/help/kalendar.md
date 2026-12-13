@@ -162,6 +162,10 @@ odběratele a dodavatele založí samo. Saldo účastníků jde na jiné pohled�
 ne mezi obchodní partnery. Deník zkontrolujte a zaúčtujte; nezaúčtovaný se dalším Vyúčtovat sestaví znovu.
 Od Vyúčtovat se podíly samy nepřepočítávají a výdaje ze stránky pozvánky nejdou zapsat.
 
+**Zrušit vyúčtování** akci zase otevře: účastníci mohou na stránce pozvánky zadávat výdaje a upravovat nákupní seznam,
+nezaúčtovaný deník vyúčtování a nepotvrzené převody se smažou (potvrzené platby zůstanou). Totéž udělá smazání deníku
+vyúčtování. Zaúčtovaný deník je potřeba nejdřív odúčtovat. Po doplnění výdajů akci vyúčtujte a pošlete vyúčtování znovu.
+
 **Poslat vyúčtování** pošle každému účastníkovi s podílem e-mail: výdaje akce, jeho podíl, co zaplatil, a buď doplatek
 s QR platbou na účet organizace (Parametry adresáře → Účet pro doplatky, jinak výchozí účet firmy) s jeho variabilním
 symbolem, nebo částku, kterou dostane zpět. Stejné vyúčtování vidí na stránce pozvánky. Platby z výpisu se spárují

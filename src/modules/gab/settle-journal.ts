@@ -92,6 +92,22 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
   return { journalId: journal ? String(journal.id) : null, lines, skipped };
 }
 
+/**
+ * Zrušit vyúčtování deníkem: akce je zase otevřená (výdaje na stránce pozvánky, nákupní seznam), nezaúčtovaný deník
+ * vyúčtování se smaže, nepotvrzené převody taky; potvrzené převody a jejich zápočet zůstanou. Zaúčtovaný deník zruší
+ * jen odúčtování. `withJournal = false` = deník se právě maže (obsluha smazání deníku).
+ */
+export async function reopenSettlement(data: DataApi, eventId: string, withJournal = true): Promise<void> {
+  const ev = await data.get("gab.event", eventId);
+  if (!ev) throw new UserError("@SYS:NotFound");
+  if (!ev.settledAt && !ev.settleJournalId) throw new UserError("@GAB:ReopenNotSettled");
+  const journal = withJournal && ev.settleJournalId ? await data.get("gl.journal", String(ev.settleJournalId)) : null;
+  if (journal?.status === "posted") throw new UserError("@GAB:ReopenPosted", { journal: String(journal.journalNum ?? "") });
+  await data.update("gab.event", eventId, { settledAt: null, settleJournalId: null, settlementSentAt: null });
+  for (const x of await data.find("gab.eventTransfer", { eventId }, { take: 5000 })) if (!x.paidAt) await data.remove("gab.eventTransfer", String(x.id));
+  if (journal) await data.remove("gl.journal", String(journal.id));
+}
+
 export interface SettlementReport {
   title: string;
   currency: string;

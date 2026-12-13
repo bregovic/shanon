@@ -463,6 +463,19 @@ describe("mazání záznamů s vazbami", () => {
     // deník vyúčtování (koncept) jde smazat, akce ztratí odkaz
     await deleteRecord(T, "gl.journal", jId, client);
     expect((await getRecord(T, "gab.event", String(ev.id), client))?.settleJournalId ?? null).toBeNull();
+    // smazání deníku akci zase otevře; Zrušit vyúčtování smaže nezaúčtovaný deník, zaúčtovaný ne
+    expect((await getRecord(T, "gab.event", String(ev.id), client))?.settledAt ?? null).toBeNull();
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+    const j2 = String((await getRecord(T, "gab.event", String(ev.id), client))!.settleJournalId);
+    await runAction(T, "gab.event", String(ev.id), "reopenSettlement", client);
+    const open = await getRecord(T, "gab.event", String(ev.id), client);
+    expect([open?.settledAt ?? null, open?.settleJournalId ?? null]).toEqual([null, null]);
+    expect(await getRecord(T, "gl.journal", j2, client)).toBeNull();
+    await expect(runAction(T, "gab.event", String(ev.id), "reopenSettlement", client)).rejects.toMatchObject({ label: "@GAB:ReopenNotSettled" });
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+    const j3 = String((await getRecord(T, "gab.event", String(ev.id), client))!.settleJournalId);
+    await runAction(T, "gl.journal", j3, "post", client);
+    await expect(runAction(T, "gab.event", String(ev.id), "reopenSettlement", client)).rejects.toMatchObject({ label: "@GAB:ReopenPosted" });
     // akce s dokladem, který na ni odkazuje: smaže se, doklad zůstane bez akce
     const doc = await saveRecord(T, "int.document", null, { fileName: "uctenka.pdf", eventId: ev.id }, undefined, client);
     await deleteRecord(T, "gab.event", String(ev.id), client);

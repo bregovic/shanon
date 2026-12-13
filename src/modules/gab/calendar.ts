@@ -11,7 +11,7 @@ import { buildIcs, occurrences, parseIcs, pragueDay, type CalEvent, type Repeat,
 import { companyHolidays } from "./holidays";
 import { attendeePartners, presenceFromResponses } from "./attendees";
 import { EventPortal, EventSplit, SettlePayment, SettleType, TravelMode, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
-import { eventSettleJournal } from "./settle-journal";
+import { eventSettleJournal, reopenSettlement } from "./settle-journal";
 import { dimFields } from "@/modules/gl";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
@@ -181,6 +181,7 @@ export const event = defineObject({
     { id: "claims", label: "@GAB:Claims", icon: "money", module: "ar", when: { field: "settleType", in: ["invoice"] } },
     { id: "offset", label: "@GAB:Offset", icon: "calc", module: "gl", when: { field: "settleType", in: ["invoice"] } },
     { id: "settleJournal", label: "@GAB:SettleJournal", icon: "calc", module: "gl", when: { field: "settleType", in: ["journal"] } },
+    { id: "reopenSettlement", label: "@GAB:ReopenSettlement", icon: "unpost", module: "gl", when: { field: "settleType", in: ["journal"] } },
     { id: "sendSettlement", label: "@GAB:SendSettlement", icon: "mail", outside: true, when: { field: "settleType", in: ["journal"] } },
     { id: "editOccurrence", label: "@GAB:EventEditOccurrence", icon: "copy", when: REPEATS, input: { name: "date", label: "@GAB:EventOccurrenceDay", kind: "date" } },
     { id: "invite", label: "@GAB:EventSendInvite", icon: "mail", outside: true },
@@ -317,6 +318,8 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
     async beforeDelete(ctx, j) {
       if (ctx.modules && !ctx.modules.has("gab")) return;
       for (const e of await ctx.data.find("gab.event", { offsetJournalId: String(j.id) }, { take: 50 })) await ctx.data.update("gab.event", String(e.id), { offsetJournalId: null });
+      // smazaný deník vyúčtování: akce se zase otevře pro výdaje
+      for (const e of await ctx.data.find("gab.event", { settleJournalId: String(j.id) }, { take: 50 })) await reopenSettlement(ctx.data, String(e.id), false);
     },
   },
   "gab.calendar": {
@@ -421,6 +424,11 @@ export const calendarHandlers: Record<string, ObjectHandlers> = {
         const r = await eventSettleJournal(ctx.data, String(e.id), ctx.t, ctx.modules);
         if (r.skipped.length) ctx.data.warn?.("@GAB:SettleJournalSkipped", { list: r.skipped.slice(0, 8).join(", ") });
         return { message: ctx.t("@GAB:SettleJournalDone", { n: String(r.lines) }), ...(r.journalId ? { open: { object: "gl.journal", id: r.journalId } } : {}) };
+      },
+      /** Zrušit vyúčtování: akce zase přijímá výdaje, nezaúčtovaný deník a nepotvrzené převody se smažou. */
+      async reopenSettlement(ctx, e) {
+        await reopenSettlement(ctx.data, String(e.id));
+        return { message: ctx.t("@GAB:ReopenDone") };
       },
       /** Pohledávky: vydaná faktura (koncept) každému účastníkovi na jeho podíl. */
       async claims(ctx, e) {
