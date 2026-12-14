@@ -256,13 +256,15 @@ describe("Dary – zpracování bankovního deníku", () => {
     const rKnown = await reqOf(knownCust.id);
     expect((await runAction(T, "xdar.request", String(rKnown.id), "issue", client))!.message).toBe(`Potvrzení ${String(rKnown.requestNum)} je vystavené.`);
     const issued = (await getRecord(T, "xdar.request", String(rKnown.id), client))!;
-    expect([issued.status, issued.donorName, issued.donorAddress, !!issued.issueDate]).toEqual(["issued", knownName, "Polní 22, 60200 Brno", true]);
+    expect([issued.status, issued.donorName, issued.donorAddress, !!issued.issueDate]).toEqual(["issued", knownName, "Polní 22, 602 00 Brno", true]);
     await expect(save("xdar.request", { notes: "x" }, String(rKnown.id))).rejects.toThrow();
     const { printJob } = await import("@/server/print");
     const job = await printJob(T, "xdar.request", String(rKnown.id), null, client);
     const doc = job.data.doc as Record<string, string>;
     expect([doc.number, doc.amount, doc.draft, (job.data.donor as Record<string, string>).name, (job.data.lines as unknown[]).length]).toEqual([rKnown.requestNum, "500.00", "", knownName, 1]);
-    expect(doc.text).toContain("500,00 Kč v období od 1. 1. 2026 do 31. 12. 2026");
+    // konec období nejvýš datum vystavení (dnes)
+    const end = new Date().toISOString().slice(0, 10) < "2026-12-31" ? new Date() : new Date("2026-12-31T12:00:00");
+    expect(doc.text).toContain(`500,00 Kč v období od 1. 1. 2026 do ${end.getDate()}. ${end.getMonth() + 1}. ${end.getFullYear()}`);
     // Vystavit a odeslat e-mailem: vystaví a založí koncept s PDF (dárkyně bez e-mailu → koncept k doplnění)
     const sent = await runAction(T, "xdar.request", String(rA1.id), "email", client);
     expect(sent && sent.open && sent.open.object).toBe("int.mail");
