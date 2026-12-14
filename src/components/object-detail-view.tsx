@@ -4,6 +4,7 @@
  * Detail záznamu na celé stránce — pro doklady s řádky a akcemi (deník,
  * účetní doklad). Hlavička je formulář, řádky jsou grid + šuplík.
  */
+import { withBusy } from "@/lib/busy";
 import { toast } from "./toast";
 import { useUnsavedGuard } from "./unsaved-guard";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -303,7 +304,7 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
               onClose={() => setConfirmLines(false)}
               onConfirm={async (ids) => {
                 setConfirmLines(false);
-                const r = await deleteRecordsAction(spec.objectId, ids);
+                const r = await withBusy({ kind: "delete", n: ids.length }, () => deleteRecordsAction(spec.objectId, ids));
                 if (!r.ok) setError(r.message);
                 else {
                   setError(undefined);
@@ -558,7 +559,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
     return start(async () => {
       // rozepsané změny (např. příjemce v konceptu e-mailu) uložit, ať akce pracuje s nimi
       if (dirtyRef.current && !p.readOnly && !(await doSave(values, false))) return;
-      const res = await runRecordAction(p.objectId, p.id!, actionId, input);
+      const res = await withBusy({ kind: "text", text: a?.label ?? "" }, () => runRecordAction(p.objectId, p.id!, actionId, input));
       if (res.ok && res.data?.warnings?.length) toast(res.data.warnings.join(" · "), "warning");
       if (res.ok && res.data?.message) toast(res.data.message, res.data.warn ? "warning" : "success");
       if (res.ok && res.data?.qr) {
@@ -623,7 +624,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
   const remove = () =>
     start(async () => {
       setConfirm(false);
-      const res = await deleteRecordsAction(p.objectId, [p.id!]);
+      const res = await withBusy({ kind: "delete", n: 1 }, () => deleteRecordsAction(p.objectId, [p.id!]));
       if (!res.ok) setMessage({ intent: "error", text: res.message });
       else router.replace(objectHref(p.objectId));
     });

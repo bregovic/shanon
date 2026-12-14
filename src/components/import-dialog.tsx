@@ -4,6 +4,7 @@
  * Import do číselníku: výběr souboru → Zkontrolovat (nic se neuloží) →
  * Importovat. Ukáže, jak se sloupce spárovaly, a chyby po řádcích.
  */
+import { withBusy, busyProgress } from "@/lib/busy";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { imageBatches, imagePath, prepareImages } from "@/lib/import-images";
@@ -109,7 +110,7 @@ export function ImportButton({
         fd.set("dryRun", dryRun ? "1" : "0");
         if (mapId) fd.set("mapId", mapId);
         if (fixed) fd.set("fixed", JSON.stringify(fixed));
-        const res = await importAction(fd).catch(() => null);
+        const res = await withBusy({ kind: "import" }, () => (busyProgress(i, files.length), importAction(fd))).catch(() => null);
         if (!res?.ok) {
           const message = `${f.name}: ${res?.ok === false ? res.message : "?"}`;
           sum.total++;
@@ -162,7 +163,7 @@ export function ImportButton({
       if (fixed) fd.set("fixed", JSON.stringify(fixed));
       // relativní cesta ve složce (antoni/002_spek.jpg) slouží ke spárování se sloupcem Obrázek
       for (const im of batch) fd.append("images", im, imagePath(im));
-      const r = await importAction(fd).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+      const r = await withBusy({ kind: "import" }, () => importAction(fd)).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
       if (!r.ok || !res?.ok) res = r;
       else {
         const key = (w: { row: number; column?: string | null; message: string }) => `${w.row}|${w.column ?? ""}|${w.message}`;

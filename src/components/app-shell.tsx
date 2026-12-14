@@ -5,6 +5,7 @@
  * přepínač firmy, nastavení, uživatel, odhlášení.
  */
 import { ToastHost } from "./toast";
+import { BusyBar, type BusyLabels } from "./busy-bar";
 import { UsageHeartbeat } from "./usage-heartbeat";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -45,7 +46,7 @@ interface Props {
   companies: { id: string; code: string; name: string }[];
   companyId: string | null;
   user: { name: string; email: string; initials: string; admin: boolean };
-  labels: { home: string; settings: string; system: string; signOut: string; search: string; noResults: string; recent: string; noRecent: string; help: string; lang: string; notices: { title: string; empty: string; allRead: string; showRead: string; forYou: string; operations: string; info: string } };
+  labels: { home: string; settings: string; system: string; signOut: string; search: string; noResults: string; recent: string; noRecent: string; help: string; lang: string; busy: BusyLabels; notices: { title: string; empty: string; allRead: string; showRead: string; forYou: string; operations: string; info: string } };
   menu: MenuHit[];
   children: React.ReactNode;
   /** logo organizace aktuální firmy (/api/files/<id>), jinak logo Shanon */
@@ -128,6 +129,7 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
   return (
     <div className={s.root}>
       <ToastHost />
+      <BusyBar labels={labels.busy} />
       <UsageHeartbeat />
       <header className={s.header}>
         <Link href={current?.href ?? "/"} className={s.logo} aria-label="Shanon">

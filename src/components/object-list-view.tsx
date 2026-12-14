@@ -4,6 +4,7 @@
  * Seznam záznamů objektu: lišta akcí + SmartGrid + šuplík.
  * Objekty s řádky (deník, doklad) se místo šuplíku otevírají na celé stránce.
  */
+import { withBusy, busyProgress } from "@/lib/busy";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -249,15 +250,19 @@ export function ObjectListView(p: ObjectListProps) {
     const label = (ok: number) => (p.bulkDoneLabel ?? "{ok}/{n}").replace("{ok}", String(ok)).replace("{n}", String(ids.length));
     let ok = 0;
     const errors: string[] = [];
-    for (const id of ids) {
-      const res = await bulkRecordAction(p.objectId, [id], actionId, input);
-      if (!res.ok) errors.push(res.message ?? "");
-      else {
-        ok += res.data.ok;
-        errors.push(...res.data.errors);
+    const text = (p.bulkActions ?? []).find((a) => a.id === actionId)?.label ?? "";
+    await withBusy({ kind: "text", text }, async () => {
+      for (const [i, id] of ids.entries()) {
+        busyProgress(i, ids.length);
+        const res = await bulkRecordAction(p.objectId, [id], actionId, input);
+        if (!res.ok) errors.push(res.message ?? "");
+        else {
+          ok += res.data.ok;
+          errors.push(...res.data.errors);
+        }
+        setInfo(label(ok));
       }
-      setInfo(label(ok));
-    }
+    });
     setBulkBusy(false);
     setError(errors.length ? [...new Set(errors)].join(" · ") : undefined);
     setInfo(label(ok));
@@ -266,7 +271,7 @@ export function ObjectListView(p: ObjectListProps) {
 
   const remove = async (ids: string[]) => {
     setConfirm(false);
-    const res = await deleteRecordsAction(p.objectId, ids);
+    const res = await withBusy({ kind: "delete", n: ids.length }, () => deleteRecordsAction(p.objectId, ids));
     if (!res.ok) setError(res.message);
     else {
       setError(undefined);

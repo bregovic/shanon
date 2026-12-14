@@ -12,6 +12,7 @@
  * uložit a na další řádek (první pole, které se nepřebírá), šipky ↑/↓ = o řádek
  * výš/níž ve stejném sloupci, Tab přeskakuje pole, která se plní sama.
  */
+import { withBusy } from "@/lib/busy";
 import { compactButtons } from "./page";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Checkbox, Input, makeStyles, Select, Tab, TabList, Text, Tooltip, tokens } from "@fluentui/react-components";
@@ -587,7 +588,7 @@ export function InlineLines({
   const removeSelected = async () => {
     const ids = savedIds.filter((x) => selected.has(x));
     if (!ids.length) return;
-    const res = await deleteRecordsAction(objectId, ids);
+    const res = await withBusy({ kind: "delete", n: ids.length }, () => deleteRecordsAction(objectId, ids));
     if (!res.ok) return setBulkError(res.message);
     setBulkError(undefined);
     setSelected(new Set());
