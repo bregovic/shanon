@@ -272,6 +272,8 @@ export async function importStatement(data: DataApi, account: RecordData, file: 
     }
     await recalcStatement(data, String(st.id));
     await autoMatch(data, String(st.id));
+    // rozšíření po importu (Dary: deník a zpracování plateb)
+    await data.fire?.("bank.statement", "imported", (await data.get("bank.statement", String(st.id)))!);
     ids.push(String(st.id));
   }
   return ids;

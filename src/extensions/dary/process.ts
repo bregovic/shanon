@@ -120,6 +120,11 @@ export async function processJournal(ctx: EventContext, journal: RecordData): Pr
     const vs = String(line.vs ?? stl?.vs ?? "");
     const counterAccount = String(line.counterAccount ?? stl?.counterAccount ?? "");
     const counterName = String(line.counterName ?? stl?.counterName ?? stl?.message ?? "");
+    // odchozí platba, kterou předkontovalo pravidlo banky (poplatek) nebo spárovalo s fakturou dodavatele: není dar
+    if (dir === "out" && !prevOf.has(String(line.id)) && ((stl?.matchKind === "rule" && line.accountId) || (line.accountType && line.accountType !== "ledger"))) {
+      stats.n--;
+      continue;
+    }
 
     // platba nejdřív (jedinečná podle řádku deníku): souběžný běh tu počká a pak skončí chybou
     const prev = prevOf.get(String(line.id));

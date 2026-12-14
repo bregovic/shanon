@@ -8215,6 +8215,7 @@ model XdarParameters {
   customerGroupId    String?  @map("customer_group_id") @db.Uuid
   nameCase           String   @default("capsToTitle") @map("name_case") @db.VarChar(40)
   postUnsorted       Boolean  @default(false) @map("post_unsorted")
+  autoProcess        Boolean  @default(false) @map("auto_process")
   issuePlace         String?  @map("issue_place") @db.VarChar(60)
   signerName         String?  @map("signer_name") @db.VarChar(120)
   signerRole         String?  @map("signer_role") @db.VarChar(120)

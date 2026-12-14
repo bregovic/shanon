@@ -423,6 +423,9 @@ export class Session {
       matching: (o, ids, pairs) => s.matchingIds(o, ids, pairs),
       display: (o, ids, fields) => s.display(o, ids, fields),
       t: (ref, params) => fillLabel(resolveLabel(labelTable, ref, this.ctx.lang ?? "cs"), params),
+      fire: async (o, event, record) => {
+        for (const h of handlersFor(this.ctx, o)) if (h.on?.[event]) await h.on[event](s.eventCtx(o), record);
+      },
     };
   }
 

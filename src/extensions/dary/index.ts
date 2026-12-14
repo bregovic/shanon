@@ -13,6 +13,7 @@ import { Edts, defineEdt, enumEdt, refEdt } from "@/core/edt";
 import { defineExtension } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { processJournal } from "./process";
+import { journalFromStatement } from "@/modules/bank/payments";
 import { DarDirection, DarNameCase, DarPartnerType, DarSource, DarStatus } from "./model";
 import { ImportLineStatus, RequestKind, RequestStatus, importBatch, importLine, request, requestHandlers, requestPayment, webRequest } from "./requests";
 import { donorKey, SUBJECT_FIELDS } from "./donors";
@@ -39,6 +40,8 @@ const parameters = defineObject({
     nameCase: { edt: enumEdt(DarNameCase), mandatory: true, default: "capsToTitle" },
     /** příchozí dar bez zařazení (bez VS, kód mimo schéma, neznámý dárce) zaúčtovat na účet neroztříděných, ne ke kontrole */
     postUnsorted: { edt: Edts.NoYes, label: "@XDAR:PostUnsorted", help: "@XDAR:PostUnsortedHelp" },
+    /** po importu výpisu: deník banky z výpisu a Zpracovat platby darů samo (předkontace, nerozpoznané prázdné) */
+    autoProcess: { edt: Edts.NoYes, label: "@XDAR:AutoProcess", help: "@XDAR:AutoProcessHelp" },
     // potvrzení o daru
     issuePlace: { edt: defineEdt({ id: "XDarIssuePlace", kind: "string", label: "@XDAR:IssuePlace", maxLength: 60 }), help: "@XDAR:IssuePlaceHelp" },
     signerName: { edt: defineEdt({ id: "XDarSignerName", kind: "string", label: "@XDAR:SignerName", maxLength: 120 }) },
@@ -48,9 +51,9 @@ const parameters = defineObject({
     electronic: { edt: Edts.NoYes, label: "@XDAR:Electronic", help: "@XDAR:ElectronicHelp" },
   },
   titleField: "nameCase",
-  list: ["purposeDimensionId", "incomingAccountId", "postUnsorted", "customerGroupId", "nameCase"],
+  list: ["purposeDimensionId", "incomingAccountId", "postUnsorted", "autoProcess", "customerGroupId", "nameCase"],
   form: [
-    { label: "@SYS:General", fields: ["purposeDimensionId", "incomingAccountId", "postUnsorted", "customerGroupId", "nameCase"] },
+    { label: "@SYS:General", fields: ["purposeDimensionId", "incomingAccountId", "autoProcess", "postUnsorted", "customerGroupId", "nameCase"] },
     { label: "@XDAR:Confirmation", fields: ["issuePlace", "electronic", "confirmationText"] },
   ],
   // podepisující potvrzení o daru: osoby z adresáře s funkcí (za fond často jednají dva členové správní rady)
@@ -176,6 +179,28 @@ export default defineExtension({
       actions: {
         xdarProcess: (ctx, journal) => processJournal(ctx, journal),
       },
+      on: {
+        // Zaúčtovat a přenést: platby darů přenesených řádků patří novému deníku
+        async linesMoved(ctx, x) {
+          const ids = (x.lineIds as string[]) ?? [];
+          if (!ids.length) return;
+          for (const p of await ctx.data.find("xdar.payment", { journalLineId: { in: ids } }, { take: ids.length }))
+            await ctx.data.update("xdar.payment", String(p.id), { journalId: x.id, journalNum: x.journalNum ?? null });
+        },
+      },
+    },
+    // Automatické zpracování darů: po importu výpisu deník banky (pravidla banky = poplatky) a Zpracovat platby darů
+    "bank.statement": {
+      on: {
+        async imported(ctx, st) {
+          const [params] = await ctx.data.find("xdar.parameters", {}, { take: 1 });
+          if (!params?.autoProcess) return;
+          await journalFromStatement(ctx.data, st, ctx.t);
+          const journalId = (await ctx.data.get("bank.statement", String(st.id)))?.journalId;
+          const journal = journalId ? await ctx.data.get("gl.journal", String(journalId)) : null;
+          if (journal && journal.status !== "posted") await processJournal(ctx, journal);
+        },
+      },
     },
   },
   module: {
@@ -200,6 +225,7 @@ export default defineExtension({
         "• dárce se najde podle bankovního účtu protistrany, jinak se založí karta odběratele s tímto účtem;\n" +
         "• na řádek deníku se doplní protiúčet a dimenze (dárce, účel), ručně zadané hodnoty se nepřepisují;\n" +
         "• výsledek je v Dary → Platby darů, sporné platby ve stavu Ke kontrole s důvodem.\n" +
+        "Automatické zpracování darů (Parametry): po importu výpisu vznikne deník banky a zpracuje se sám — příchozí platby podle pravidel darů, odchozí podle předkontace banky (poplatky); nerozpoznané řádky zůstanou bez účtu. Zaúčtovat a přenést pak zaúčtuje hotové doklady a nerozpoznané přesune do nového deníku k doplnění.\n" +
         "Žádosti z webu: import exportu webového formuláře (CSV, Excel) s náhledem; dárce se najde podle účtu, VS, IČO nebo e-mailu a karta v adresáři se přepíše nejnovějšími údaji (jinak se založí).\n" +
         "Žádost o dar = dárce a kalendářní rok: připojí se jeho příchozí dary v roce; z žádosti se vystaví potvrzení o daru (tisk, PDF, odeslání e-mailem, i hromadně).\n" +
         "Nastavení: Dary → Parametry (dimenze účelu, účet neroztříděných darů) a Pravidla podle VS.",
@@ -249,6 +275,8 @@ export default defineExtension({
       Status: "Stav",
       StOk: "V pořádku",
       StUnsorted: "Nezařazeno",
+      AutoProcess: "Automatické zpracování darů",
+      AutoProcessHelp: "Po importu výpisu vznikne deník banky a platby se zpracují samy: příchozí podle pravidel darů, odchozí podle pravidel předkontace banky (poplatky). Co se nerozpozná, zůstane bez účtu k doplnění. Pak Zaúčtovat a přenést.",
       PostUnsorted: "Nezařazené dary zaúčtovat bez kontroly",
       PostUnsortedHelp: "Příchozí dar bez VS, s VS mimo pravidla nebo od neznámého dárce jde na účet neroztříděných darů bez účelu (stav Nezařazeno), ne ke kontrole. Po ozvání dárce se přeúčtuje.",
       Stop: "Další pravidla nepoužít",
@@ -414,6 +442,7 @@ export default defineExtension({
         "• the donor is found by the counterparty bank account, otherwise a customer with that account is created;\n" +
         "• the journal line gets the offset account and dimensions (donor, purpose); manual values are kept;\n" +
         "• results are in Donations → Donation payments, disputed ones To check with a reason.\n" +
+        "Automatic donation processing (Parameters): after a statement import a bank journal is created and processed — incoming payments by the donation rules, outgoing by the bank posting rules (fees); unrecognised lines stay without an account. Post and transfer then posts the complete vouchers and moves the rest to a new journal.\n" +
         "Donation requests: import from a web form (CSV, Excel) with preview, matching with payments by variable symbol and account.\n" +
         "Setup: Donations → Parameters (purpose dimension, unsorted donations account) and Variable-symbol rules.",
       Parameters: "Donation parameters",
@@ -462,6 +491,8 @@ export default defineExtension({
       Status: "Status",
       StOk: "OK",
       StUnsorted: "Unsorted",
+      AutoProcess: "Automatic donation processing",
+      AutoProcessHelp: "After a statement import a bank journal is created and payments are processed automatically: incoming by the donation rules, outgoing by the bank posting rules (fees). Unrecognised lines stay without an account to fill in. Then Post and transfer.",
       PostUnsorted: "Post unsorted donations without review",
       PostUnsortedHelp: "An incoming donation without a variable symbol, with a symbol outside the rules or from an unknown donor goes to the unsorted donations account without purpose (status Unsorted), not to review. Reclassify once the donor identifies.",
       Stop: "Stop further rules",

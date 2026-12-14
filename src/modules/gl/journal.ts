@@ -483,6 +483,14 @@ export const journalHandlers: Record<string, ObjectHandlers> = {
     },
     actions: {
       /** Ověřit: rozdělení na doklady, vyrovnanost, účty, období, dimenze — bez účtování */
+      async postTransfer(ctx, journal) {
+        const jn = await resolveJournalName(ctx.data, journal.journalNameId);
+        if (jn.blocked) throw new UserError("@GL:JournalNameBlocked", { name: String(jn.code) });
+        const r = await postAndTransfer(ctx, journal);
+        return r.journal
+          ? { message: ctx.t("@GL:TransferDone", { posted: String(r.posted), moved: String(r.moved), journal: String(r.journal.journalNum ?? "") }), open: { object: "gl.journal", id: String(r.journal.id) } }
+          : { message: ctx.t("@GL:TransferAllPosted", { posted: String(r.posted) }) };
+      },
       async validate(ctx, journal) {
         const r = await runJournal(ctx, journal, true);
         await ctx.data.update("gl.journal", String(journal.id), { checkResult: checkText(ctx, r) });
@@ -502,3 +510,65 @@ export const journalHandlers: Record<string, ObjectHandlers> = {
     },
   },
 };
+
+/**
+ * Zaúčtovat a přenést: doklady deníku, které projdou (vyrovnané, s účty, v otevřeném období, s dimenzemi), se
+ * zaúčtují; řádky dokladů s chybou (chybí účet, nevyrovnaný doklad, uzavřené období…) se přesunou do nového deníku
+ * se stejnou hlavičkou k dopracování — i s vyrovnáním a vazbou na řádek výpisu.
+ */
+export async function postAndTransfer(ctx: EventContext, journal: RecordData): Promise<{ posted: number; moved: number; journal: RecordData | null }> {
+  if (journal.status === "posted") throw new UserError("@GL:Locked");
+  const data = cachedReads(ctx.data);
+  const plan = await planJournal(data, journal, ctx.companyId);
+  const idByNum = new Map(plan.lines.map((l, i) => [String(l.lineNum ?? i + 1), String(l.id)]));
+  const bad = new Set<string>();
+  const general: { ref: string; params?: Record<string, string> }[] = [];
+  const voucherErr = new Set<string>();
+  for (const e of plan.errors) {
+    const id = e.params?.line ? idByNum.get(e.params.line) : undefined;
+    if (id) bad.add(id);
+    else if (e.prefix || e.params?.voucher) voucherErr.add(String(e.prefix ?? e.params?.voucher));
+    else general.push(e);
+  }
+  if (general.length) throw new UserError(general[0].ref, general[0].params);
+  for (const [k, g] of plan.groups.entries()) {
+    const ids = [...new Set(g.legs.map((x) => String(x.line.id)))];
+    let ok = !voucherErr.has(g.manualNum ?? String(k + 1)) && !ids.some((id) => bad.has(id));
+    if (ok) {
+      try {
+        const lines = await convertLines(data, ctx.companyId, g.date, postingLines(g));
+        await postVoucher(data, { date: g.date, description: (journal.description as string) ?? null, sourceObject: "gl.journal", sourceId: String(journal.id), voucherSeqId: (plan.jn?.voucherSeqId as string) ?? null, voucherNum: g.manualNum, partner: partnerNum(g), lines, dryRun: true });
+      } catch (e) {
+        if (!(e instanceof UserError)) throw e;
+        ok = false;
+      }
+    }
+    if (!ok) for (const id of ids) bad.add(id);
+  }
+  // řádky mimo doklady (bez účtu) jsou v `bad` z chyb řádku
+  if (bad.size === plan.lines.length) throw new UserError("@GL:TransferNothing");
+  let target: RecordData | null = null;
+  if (bad.size) {
+    const copy = ["journalNameId", "journalType", "date", "offsetType", "offsetAccountId", "offsetCustomerId", "offsetVendorId", "offsetBankAccountId", "offsetCashDeskId", ...[1, 2, 3, 4, 5, 6].map((n) => `dim${n}`)];
+    target = await ctx.data.create("gl.journal", {
+      ...Object.fromEntries(copy.filter((f) => f in journal).map((f) => [f, journal[f] ?? null])),
+      description: ctx.t("@GL:TransferDescription", { journal: String(journal.journalNum ?? ""), text: String(journal.description ?? "") }).slice(0, 255),
+    });
+    const moved = plan.lines.filter((l) => bad.has(String(l.id)));
+    for (const [i, l] of moved.entries()) await ctx.data.update("gl.journalLine", String(l.id), { journalId: target.id, lineNum: i + 1 });
+    const ids = moved.map((l) => String(l.id));
+    for (const s of await ctx.data.find("gl.journalSettlement", { journalLineId: { in: ids } }, { take: 5000 })) await ctx.data.update("gl.journalSettlement", String(s.id), { journalId: target.id });
+    // řádky výpisu a výpis: rozpracovaný deník výpisu je teď ten nový
+    const stl = moved.map((l) => l.statementLineId).filter(Boolean).map(String);
+    if (stl.length && (!ctx.modules || ctx.modules.has("bank"))) {
+      for (const x of await ctx.data.find("bank.statementLine", { id: { in: stl } }, { take: 5000 })) await ctx.data.update("bank.statementLine", String(x.id), { journalId: target.id });
+      for (const st of await ctx.data.find("bank.statement", { journalId: journal.id }, { take: 100 })) await ctx.data.update("bank.statement", String(st.id), { journalId: target.id });
+    }
+    // rozšíření (Dary: platby darů) si vazbu na deník přenesou samy
+    await ctx.data.fire?.("gl.journal", "linesMoved", { id: target.id, journalNum: target.journalNum, fromId: journal.id, lineIds: ids });
+  }
+  const fresh = (await ctx.data.get("gl.journal", String(journal.id)))!;
+  const r = await runJournal(ctx, fresh, false);
+  await ctx.data.update("gl.journal", String(journal.id), { checkResult: checkText(ctx, r) });
+  return { posted: r.vouchers, moved: bad.size, journal: target };
+}

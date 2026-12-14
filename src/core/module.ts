@@ -164,6 +164,8 @@ export interface DataApi {
    * na jinou pozici: dim3 → dim1, i offsetDim3 → offsetDim1). Cílové pole se nepřepisuje. Vrací počet záznamů.
    */
   moveField?(from: string, to: string): Promise<number>;
+  /** vyvolat pojmenovanou událost objektu (`ObjectHandlers.on`) u obsluh zapnutých modulů a rozšíření */
+  fire?(objectId: string, event: string, record: RecordData): Promise<void>;
 }
 
 /** Soubor přílohy záznamu (DataApi.files). */
@@ -266,6 +268,11 @@ export interface ObjectHandlers {
   mailAttachments?: (ctx: EventContext, record: RecordData) => Promise<{ name: string; type: string; data: Buffer }[]>;
   /** upozornění nad detailem záznamu (koncept e-mailu na testovacím serveru: komu zpráva skutečně půjde) */
   notice?: (ctx: EventContext, record: RecordData) => Promise<RecordNotice | null>;
+  /**
+   * pojmenované události, které vyvolá logika modulu (`DataApi.fire`), např. `bank.statement` „imported“ po importu
+   * výpisu — rozšíření se tak napojí na krok jádra bez kódu v jádru; běží ve stejné transakci
+   */
+  on?: Record<string, (ctx: EventContext, record: RecordData) => Promise<void>>;
 }
 
 export interface ExtensionDef {

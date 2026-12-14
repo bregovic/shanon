@@ -116,6 +116,8 @@ export async function importStatementsBulk(s: AppSession, file: { name: string; 
       }
       await recalcStatement(api, String(created.id));
       await autoMatch(api, String(created.id));
+      // rozšíření po importu (Dary: deník a zpracování plateb)
+      await api.fire?.("bank.statement", "imported", (await api.get("bank.statement", String(created.id)))!);
       const fresh = (await api.get("bank.statement", String(created.id)))!;
       const status = await checkStatementChain(api, fresh, tr);
       const after = (await api.get("bank.statement", String(created.id)))!;
