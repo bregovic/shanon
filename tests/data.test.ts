@@ -310,7 +310,7 @@ describe("odběratelé a dodavatelé", () => {
     expect(cust.accountNum).toMatch(/^ODB\d{5}$/);
     const inv = await saveRecord(A, "ar.invoice", null, { customerId: cust.id, invoiceDate: "2026-11-12", description: "Služby" }, undefined, client);
     expect(inv.invoiceNum).toMatch(/^FV26\d{5}$/);
-    expect(inv.dueDate).toBe("2026-11-12"); // skupina bez platební podmínky → splatné ihned
+    expect(inv.dueDate).toBe("2026-11-26"); // výchozí podmínka firmy 14 dní; skupina bez platební podmínky → splatné ihned
     expect(inv.taxDate).toBe("2026-11-12");
     await saveRecord(A, "ar.invoiceLine", null, { invoiceId: inv.id, description: "Konzultace", qty: "2.5", unitPrice: "1000" }, undefined, client);
     const l2 = await saveRecord(A, "ar.invoiceLine", null, { invoiceId: inv.id, description: "Doprava", qty: "1", unitPrice: "99.99" }, undefined, client);
@@ -344,7 +344,7 @@ describe("odběratelé a dodavatelé", () => {
     const [line] = (await listRecords(A, "ar.invoiceLine", { filter: { invoiceId: inv.id } }, client)).rows;
     await expectUserError(saveRecord(A, "ar.invoiceLine", String(line.id), { qty: "3" }, undefined, client), "@GL:Locked");
     // odběratele s fakturami nejde smazat (faktury se s ním nemažou)
-    await expectUserError(deleteRecord(A, "ar.customer", String(cust.id), client), "@SYS:InUse");
+    await expectUserError(deleteRecord(A, "ar.customer", String(cust.id), client), "@SYS:InUseBy");
   });
 
   it("přijatá faktura v EUR: náklady a DPH na vstupu v CZK, závazek, číslo dokladu dodavatele", async () => {

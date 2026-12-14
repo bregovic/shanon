@@ -24,7 +24,7 @@ describe("data faktury", () => {
     const c2 = await saveRecord(T, "ar.customer", null, { subjectId: s2.id, groupId: grp.id, paymentTermId: t30.id }, undefined, client);
     // nová firma: skupina bez platební podmínky → splatné ihned
     expect(grp.paymentTermId ?? null).toBeNull();
-    const days = 0;
+    const days = 14; // výchozí platební podmínka firmy (Parametry odběratelů): 14 dní
     const plus = (x: string, n: number) => new Date(Date.parse(`${x}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
     // uložená faktura (po výběru odběratele), pak změna data vystavení → DUZP i splatnost se posunou
