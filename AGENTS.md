@@ -306,6 +306,12 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
   období a pohyb skladu. Hlavička faktury: DUZP a splatnost následují datum vystavení, změna skupiny DPH / měny přepočte
   řádky (afterSave, mapy `groupChanged` / `currencyChanged`). Import vydaných faktur z ISDOC: `src/server/isdoc-import.ts`
   (větev v `importAction` pro `ar.invoice`), číslo faktury z ISDOC.
+- Parametry modulu (`ObjectDef.singleton`, výchozí `*.parameters`, `isSingleton` v `src/core/object.ts`): jeden záznam firmy, menu
+  vede rovnou na záznam (`[object]/page.tsx` přesměruje), formulář v rozložení řádků (`RecordForm rows`: parametr = řádek s názvem a
+  nápovědou `FieldDef.help` vlevo a hodnotou vpravo, sekce podle skupin, hledání). Nový parametr = pole s `help`, nic dalšího.
+- Průběh dlouhých operací (`src/lib/busy.ts` + `components/busy-bar.tsx` v AppShell): serverové akce se počítají centrálně (fetch
+  s hlavičkou `next-action`, neoznačené jen do 5 s po kliknutí/klávese), proužek od 300 ms, štítek od 1 s. Popis a krok dodá
+  volající: `withBusy({ kind: "delete", n } | { kind: "text", text }, fn)`, `busyProgress(i, n)` (hromadné akce, import).
 - Varování (nezávazné): `data.warn(label, params)` → `Ctx.warnings` → akce `saveRecordAction` / `runRecordAction` je vrátí
   (`_warnings` / `warnings`) a UI je ukáže jako `toast(…, "warning")`. Kontrola duplicit `checkDuplicate` (gl/posting.ts) podle
   výčtu `DupCheck` (přijmout / varovat / odmítnout / odmítnout ve stejném roce): číslo faktury (`ar.parameters` / `ap.parameters`,

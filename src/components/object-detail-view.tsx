@@ -134,6 +134,8 @@ export interface ObjectDetailProps {
   printDialog?: PrintDialogLabels;
   /** hlavička jako kompaktní pruh (deník), řádky přes celou stránku */
   compactHeader?: boolean;
+  /** parametry (`isSingleton`): formulář jako seznam — řádek = parametr s popisem a hodnotou, hledání */
+  parameters?: { search: string; none: string };
   collapseHeader?: boolean;
   /**
    * nový doklad s číselnou řadou a řádky: uloží se sám po vyplnění povinných
@@ -787,6 +789,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             // nový doklad s kompaktní hlavičkou: jen první skupina (deník: číslo, datum, název, popis)
             groups={p.compactHeader ? [{ label: "", fields: (p.id ? p.groups : p.groups.slice(0, 1)).flatMap((g) => g.fields) }] : p.groups}
             columns={p.compactHeader ? 4 : undefined}
+            rows={p.parameters}
             values={values}
             titles={titles}
             errors={errors}

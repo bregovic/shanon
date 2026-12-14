@@ -1,6 +1,7 @@
 import { helpFor } from "@/server/help";
 import { ModuleUnavailable } from "@/components/unavailable";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { isSingleton } from "@/core/object";
 import { ObjectListView } from "@/components/object-list-view";
 import { coerce } from "@/core/validate";
 import { registry } from "@/registry";
@@ -41,6 +42,11 @@ export default async function ObjectListPage({ params, searchParams }: { params:
   }
   if (def.scope === "company" && !s.ctx.companyId) {
     return <p style={{ padding: 24 }}>{t("@SYS:NoCompany")}</p>;
+  }
+  // parametry: jeden záznam firmy → rovnou formulář (seznam parametrů), ne seznam s jedním řádkem
+  if (isSingleton(def)) {
+    const [one] = (await listRecords(s.ctx, def.id, { pageSize: 1 })).rows;
+    redirect(`/${module}/${object}/${one ? String(one.id) : "new"}`);
   }
   const meta = fieldsMeta(s.ctx, def, t);
   const mod = registry.modules.get(module)!;

@@ -13,7 +13,7 @@ import { directPrintObjectIds, findPrintable, printableObjectIds } from "@/serve
 import { getT } from "@/server/i18n";
 import { fieldsMeta, formGroups, hiddenFields, objectHref, uiLabels } from "@/server/ui";
 import { can } from "@/core/security";
-import { actionAllowed } from "@/core/object";
+import { actionAllowed, isSingleton } from "@/core/object";
 import { workflowBar } from "@/server/workflow-bar";
 import type { WorkflowBarLabels } from "@/components/workflow-bar";
 
@@ -100,7 +100,8 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   const openLocked = locked && mayWrite && !def.systemOnly ? Object.entries(def.fields).filter(([, f]) => f.editableWhenLocked).map(([k]) => k) : [];
   const readOnly = (!!def.systemOnly && !def.userCorrect) || (locked && !openLocked.length) || !mayWrite;
   const meta = openLocked.length ? Object.fromEntries(Object.entries(meta0).map(([k, m]) => [k, openLocked.includes(k) ? m : { ...m, readOnly: true }])) : meta0;
-  const recordTitle = isNew ? `${t("@SYS:New")} · ${t(def.label)}` : String(record[def.titleField] ?? t(def.label));
+  // parametry: název objektu (titulek záznamu je jen id)
+  const recordTitle = isSingleton(def) ? t(def.label) : isNew ? `${t("@SYS:New")} · ${t(def.label)}` : String(record[def.titleField] ?? t(def.label));
   const mod = registry.modules.get(module)!;
 
   // aktivní finanční dimenze (dialog dimenzí v mřížce řádků)
@@ -210,10 +211,16 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
       key={`${id}:${record.version ?? 0}`}
       objectId={def.id}
       id={isNew ? null : id}
-      crumbs={[
-        { label: t(mod.label), href: `/${module}` },
-        { label: t(def.labelPlural), href: objectHref(def.id) },
-      ]}
+      crumbs={
+        // parametry: seznam neexistuje (menu vede rovnou sem)
+        isSingleton(def)
+          ? [{ label: t(mod.label), href: `/${module}` }]
+          : [
+              { label: t(mod.label), href: `/${module}` },
+              { label: t(def.labelPlural), href: objectHref(def.id) },
+            ]
+      }
+      parameters={isSingleton(def) ? { search: t("@SYS:ParamSearch"), none: t("@SYS:ParamNone") } : undefined}
       groups={formGroups(s.ctx, def, t, meta)}
       values={{ ...record, ...((record.ext as RecordData) ?? {}) }}
       titles={(record._titles as Record<string, string>) ?? {}}
@@ -221,9 +228,9 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
       recordTitle={recordTitle}
       readOnly={readOnly}
       canAttach={mayWrite}
-      canDelete={!isNew && !locked && (!readOnly || !!def.userDelete) && can(s.ctx.perms, def.id, "delete")}
-      showDelete={!isNew && !def.systemOnly && can(s.ctx.perms, def.id, "delete")}
-      canDuplicate={!isNew && !def.systemOnly && mayWrite}
+      canDelete={!isNew && !locked && !isSingleton(def) && (!readOnly || !!def.userDelete) && can(s.ctx.perms, def.id, "delete")}
+      showDelete={!isNew && !def.systemOnly && !isSingleton(def) && can(s.ctx.perms, def.id, "delete")}
+      canDuplicate={!isNew && !def.systemOnly && !isSingleton(def) && mayWrite}
       mustChange={dup && "values" in dup && dup.mustChange.length ? { fields: Object.fromEntries(dup.mustChange.map((f) => [f, String(dup.values[f] ?? "")])), text: t("@SYS:ChangeKeyOnCopy") } : undefined}
       compactHeader={!!def.compactHeader}
       collapseHeader={!!def.collapseHeader}

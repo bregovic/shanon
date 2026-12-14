@@ -11,6 +11,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Checkbox,
+  SearchBox,
+  Switch,
   Combobox,
   Dialog,
   DialogActions,
@@ -60,7 +62,36 @@ const useStyles = makeStyles({
     gap: "12px 24px",
   },
   wide: { gridColumn: "1 / -1" },
+  // parametry: seznam řádků — název s popisem vlevo, hodnota vpravo
+  list: {
+    display: "flex",
+    flexDirection: "column",
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusLarge,
+    backgroundColor: tokens.colorNeutralBackground1,
+    overflow: "hidden",
+  },
+  row: {
+    display: "grid",
+    gridTemplateColumns: "minmax(200px, 2fr) minmax(220px, 3fr)",
+    alignItems: "center",
+    gap: "8px 24px",
+    padding: "10px 16px",
+    borderBottom: `1px solid ${tokens.colorNeutralStroke3}`,
+    ":last-child": { borderBottom: "none" },
+    ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover },
+    "@media (max-width: 700px)": { gridTemplateColumns: "1fr" },
+  },
+  rowLabel: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 },
+  rowName: { fontWeight: tokens.fontWeightSemibold, color: tokens.colorNeutralForeground1 },
+  rowHelp: { fontSize: tokens.fontSizeBase200, lineHeight: tokens.lineHeightBase200, color: tokens.colorNeutralForeground3 },
+  rowReq: { color: tokens.colorPaletteRedForeground1, marginLeft: "2px" },
+  search: { maxWidth: "360px" },
+  none: { color: tokens.colorNeutralForeground3, padding: "8px 0" },
 });
+
+/** hledání bez diakritiky a velikosti písmen */
+const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export function RecordForm({
   groups,
@@ -73,6 +104,7 @@ export function RecordForm({
   openLabel,
   record,
   fieldAction,
+  rows,
 }: {
   groups: FormGroup[];
   values: Values;
@@ -89,8 +121,11 @@ export function RecordForm({
   record?: { objectId: string; id: string | null; labels: ImageLabels };
   /** pole jako odkaz s akcí (číslo nového deníku: uložit a otevřít řádky) */
   fieldAction?: { name: string; hint: string; onClick: () => void };
+  /** parametry: řádek = parametr (název + popis | hodnota), hledání nahoře */
+  rows?: { search: string; none: string };
 }) {
   const s = useStyles();
+  const [q, setQ] = useState("");
   const all = groups.flatMap((g) => g.fields);
   // změna pole, podle kterého se řídí nabídka jiného (`optionsBy`): hodnota, která do nové nabídky nepatří, se nahradí první povolenou
   const change = (name: string, value: unknown, title?: string) => {
@@ -102,6 +137,74 @@ export function RecordForm({
     }
     onChange(name, value, title, Object.keys(also).length ? also : undefined);
   };
+  const control = (f: FieldMeta, bare: boolean) =>
+    f.image ? (
+      <ImageField f={f} value={values[f.name] as string | null} record={record} disabled={readOnly} onChange={onChange} />
+    ) : f.file ? (
+      <FileField f={f} value={values[f.name] as string | null} fileName={f.file.nameField ? (values[f.file.nameField] as string | null) : null} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
+    ) : f.pasteImages && f.kind === "text" ? (
+      <PasteImagesField f={f} value={values[f.name]} error={errors[f.name]} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
+    ) : f.share && values[f.name] ? (
+      <ShareField f={f} value={String(values[f.name])} record={record?.id ? { objectId: record.objectId, id: record.id } : null} />
+    ) : f.objectPicker ? (
+      <ObjectPickerField f={f} value={values[f.name]} error={errors[f.name]} disabled={readOnly || !!f.readOnly} onChange={change} />
+    ) : fieldAction?.name === f.name && values[f.name] ? (
+      <Field label={f.label} hint={fieldAction.hint}>
+        <Button appearance="transparent" style={{ justifyContent: "flex-start", padding: "0 2px", fontWeight: 600, color: tokens.colorBrandForegroundLink }} onClick={fieldAction.onClick}>
+          {String(values[f.name])} →
+        </Button>
+      </Field>
+    ) : (
+      <FieldInput
+        f={optionsFor(f, values)}
+        where={lookupWhere(f, values)}
+        value={values[f.name]}
+        title={titles[f.name]}
+        error={errors[f.name]}
+        disabled={readOnly || !!f.readOnly}
+        onChange={change}
+        openLabel={openLabel}
+        linkId={f.linkIdField ? String(values[f.linkIdField] ?? "") : undefined}
+        linkObject={f.linkObjectField ? String(values[f.linkObjectField] ?? "") : undefined}
+        bare={bare}
+      />
+    );
+  if (rows) {
+    const needle = fold(q.trim());
+    const match = (f: FieldMeta) => !needle || fold(`${f.label} ${f.help ?? ""}`).includes(needle);
+    const visible = groups
+      .filter((g) => shown(g.visibleWhen, values))
+      .map((g) => ({ ...g, fields: g.fields.filter((f) => shown(f.visibleWhen, values) && (match(f) || (!!needle && fold(g.label).includes(needle)))) }))
+      .filter((g) => g.fields.length);
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <SearchBox className={s.search} placeholder={rows.search} value={q} onChange={(_, d) => setQ(d.value)} />
+        {!visible.length && <div className={s.none}>{rows.none}</div>}
+        {visible.map((g) => (
+          <section key={g.label} className={s.group}>
+            {g.label && <div className={s.groupTitle}>{g.label}</div>}
+            <div className={s.list}>
+              {g.fields.map((f) => {
+                const special = f.image || f.file || (f.pasteImages && f.kind === "text") || (f.share && values[f.name]) || f.objectPicker;
+                return (
+                  <div key={f.name} data-field={f.name} className={s.row}>
+                    <div className={s.rowLabel}>
+                      <span className={s.rowName}>
+                        {f.label}
+                        {f.mandatory && !readOnly && !f.readOnly && <span className={s.rowReq}>*</span>}
+                      </span>
+                      {f.help && <span className={s.rowHelp}>{f.help}</span>}
+                    </div>
+                    <div style={{ minWidth: 0 }}>{control(f, !special)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    );
+  }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       {groups.filter((g) => shown(g.visibleWhen, values) && g.fields.some((f) => shown(f.visibleWhen, values))).map((g) => (
@@ -110,36 +213,7 @@ export function RecordForm({
           <div className={s.grid} style={columns === 1 ? { gridTemplateColumns: "1fr" } : columns === 4 ? { gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "4px 16px" } : undefined}>
             {g.fields.filter((f) => shown(f.visibleWhen, values)).map((f) => (
               <div key={f.name} data-field={f.name} className={f.kind === "text" || f.image || f.file ? s.wide : undefined}>
-                {f.image ? (
-                  <ImageField f={f} value={values[f.name] as string | null} record={record} disabled={readOnly} onChange={onChange} />
-                ) : f.file ? (
-                  <FileField f={f} value={values[f.name] as string | null} fileName={f.file.nameField ? (values[f.file.nameField] as string | null) : null} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
-                ) : f.pasteImages && f.kind === "text" ? (
-                  <PasteImagesField f={f} value={values[f.name]} error={errors[f.name]} record={record} disabled={readOnly || !!f.readOnly} onChange={onChange} />
-                ) : f.share && values[f.name] ? (
-                  <ShareField f={f} value={String(values[f.name])} record={record?.id ? { objectId: record.objectId, id: record.id } : null} />
-                ) : f.objectPicker ? (
-                  <ObjectPickerField f={f} value={values[f.name]} error={errors[f.name]} disabled={readOnly || !!f.readOnly} onChange={change} />
-                ) : fieldAction?.name === f.name && values[f.name] ? (
-                  <Field label={f.label} hint={fieldAction.hint}>
-                    <Button appearance="transparent" style={{ justifyContent: "flex-start", padding: "0 2px", fontWeight: 600, color: tokens.colorBrandForegroundLink }} onClick={fieldAction.onClick}>
-                      {String(values[f.name])} →
-                    </Button>
-                  </Field>
-                ) : (
-                <FieldInput
-                  f={optionsFor(f, values)}
-                  where={lookupWhere(f, values)}
-                  value={values[f.name]}
-                  title={titles[f.name]}
-                  error={errors[f.name]}
-                  disabled={readOnly || f.readOnly}
-                  onChange={change}
-                  openLabel={openLabel}
-                  linkId={f.linkIdField ? String(values[f.linkIdField] ?? "") : undefined}
-                  linkObject={f.linkObjectField ? String(values[f.linkObjectField] ?? "") : undefined}
-                />
-                )}
+                {control(f, false)}
               </div>
             ))}
           </div>
@@ -309,6 +383,7 @@ function FieldInput({
   openLabel,
   linkId,
   linkObject,
+  bare = false,
 }: {
   f: FieldMeta;
   where?: Record<string, string>;
@@ -321,6 +396,8 @@ function FieldInput({
   /** id záznamu pro text jako odkaz (`linkTo`) */
   linkId?: string;
   linkObject?: string;
+  /** bez popisku a nápovědy (seznam parametrů je má v řádku) */
+  bare?: boolean;
 }) {
   const v = value === null || value === undefined ? "" : String(value);
   let control: React.ReactElement;
@@ -328,7 +405,7 @@ function FieldInput({
   const linkHref = f.linkObjectField ? (linkObject && /^[a-z]+\.[a-zA-Z]+$/.test(linkObject) ? objectHref(linkObject, linkId) : null) : f.linkHref ? refLink({ refHref: f.linkHref, refList: f.linkList }, linkId ?? "") : null;
   if (disabled && linkHref && linkId && v)
     return (
-      <Field label={f.label} hint={f.help}>
+      <Field label={bare ? undefined : f.label} hint={bare ? undefined : f.help}>
         <div style={{ minHeight: 32, display: "flex", alignItems: "center" }}>
           <NextLink href={linkHref} style={{ color: tokens.colorBrandForegroundLink, textDecoration: "none", fontWeight: 600 }}>
             {v}
@@ -338,6 +415,12 @@ function FieldInput({
     );
   switch (f.kind) {
     case "bool":
+      if (bare)
+        return (
+          <Field validationMessage={error}>
+            <Switch checked={value === true} disabled={disabled} onChange={(_, d) => onChange(f.name, d.checked === true)} />
+          </Field>
+        );
       return (
         <Field validationMessage={error} style={{ paddingTop: 22 }}>
           <Checkbox label={f.label} checked={value === true} disabled={disabled} onChange={(_, d) => onChange(f.name, d.checked === true)} />
@@ -406,6 +489,7 @@ function FieldInput({
         />
       );
   }
+  if (bare) return <Field validationMessage={error}>{control}</Field>;
   return (
     <Field label={f.label} required={f.mandatory && !disabled} validationMessage={error} hint={f.help}>
       {control}

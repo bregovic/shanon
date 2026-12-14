@@ -192,6 +192,11 @@ export interface ObjectDef {
   userCorrect?: boolean;
   /** systémový záznam, který uživatel s právem mazat smí smazat (tiskové úlohy) */
   userDelete?: boolean;
+  /**
+   * jeden záznam (na firmu) — parametry modulu: menu otevře rovnou záznam a formulář je seznam parametrů
+   * (řádek = parametr s popisem a hodnotou). Výchozí podle id `*.parameters`, `false` = obyčejný objekt.
+   */
+  singleton?: boolean;
   /** parametry modulu: nová firma je při zapnutí modulu převezme ze Společných dat (DAT), `src/server/dat.ts` */
   datTemplate?: boolean;
   /**
@@ -385,6 +390,9 @@ export function defineObject(def: ObjectDef): ObjectDef {
   if (def.numberSeq) check(def.numberSeq.field, "numberSeq");
   return def;
 }
+
+/** Parametry (jeden záznam, formulář jako seznam parametrů) — `ObjectDef.singleton`. */
+export const isSingleton = (def: Pick<ObjectDef, "id" | "singleton">) => def.singleton ?? def.id.endsWith(".parameters");
 
 export const moduleOf = (objectId: string) => objectId.split(".")[0];
 
