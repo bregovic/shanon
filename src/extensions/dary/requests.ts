@@ -692,6 +692,22 @@ export const requestHandlers: Record<string, ObjectHandlers> = {
       await recalc(ctx, String(d.requestId));
     },
   },
+  "xdar.payment": {
+    // platba na vystaveném potvrzení zůstává; jinak se odpojí od žádosti (žádost se přepočte)
+    async beforeDelete(ctx, d) {
+      for (const l of await ctx.data.find("xdar.requestPayment", { paymentId: d.id }, { take: 10 })) {
+        const req = await ctx.data.get("xdar.request", String(l.requestId));
+        if (req?.status === "issued") return "@XDAR:ErrPaymentIssued";
+        await ctx.data.remove("xdar.requestPayment", String(l.id));
+      }
+    },
+  },
+  "gl.journalLine": {
+    // smazaný řádek deníku (i se smazaným deníkem) = jeho platba darů zmizí taky
+    async beforeDelete(ctx, line) {
+      for (const p of await ctx.data.find("xdar.payment", { journalLineId: line.id }, { take: 10 })) await ctx.data.remove("xdar.payment", String(p.id));
+    },
+  },
   "xdar.importBatch": {
     actions: {
       load: (ctx, batch, file) => loadBatch(ctx, batch, file),

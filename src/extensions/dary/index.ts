@@ -157,6 +157,8 @@ const payment = defineObject({
   unique: [["journalLineId"]],
   defaultSort: { field: "date", dir: "desc" },
   systemOnly: true,
+  // vznikají jen zpracováním deníku, smazat je jde (sirotky po smazaném deníku)
+  userDelete: true,
 });
 
 export default defineExtension({
@@ -428,6 +430,7 @@ export default defineExtension({
       ErrNotIncoming: "Připojit jde jen příchozí platbu.",
       ErrOutOfPeriod: "Platba není v období žádosti.",
       ErrTaken: "Platba už patří jiné žádosti.",
+      ErrPaymentIssued: "Platba darů je na vystaveném potvrzení o daru – nejdřív potvrzení stornujte.",
       ErrNotMatched: "Žádost {num} nemá připojené platby nebo je ke kontrole.",
       ErrNoAddress: "Dárce {name} ({num}) nemá na kartě adresu.",
       RqOtherDonor: "Platba {payment} s VS {vs} je na kartě jiného dárce",
@@ -644,6 +647,7 @@ export default defineExtension({
       ErrNotIncoming: "Only an incoming payment can be linked.",
       ErrOutOfPeriod: "The payment is outside the request period.",
       ErrTaken: "The payment already belongs to another request.",
+      ErrPaymentIssued: "The donation payment is on an issued donation confirmation – cancel the confirmation first.",
       ErrNotMatched: "Request {num} has no linked payments or is to be checked.",
       ErrNoAddress: "Donor {name} ({num}) has no address on the card.",
       RqOtherDonor: "Payment {payment} with variable symbol {vs} is on another donor's card",

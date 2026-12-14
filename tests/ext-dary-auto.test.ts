@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
-import { getRecord, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
+import { deleteRecord, getRecord, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
 import { gpcHeader, gpcLine } from "@/modules/bank/gpc";
 import { importStatementsBulk } from "@/server/bank-import";
@@ -70,9 +70,18 @@ describe("Dary – automatické zpracování a Zaúčtovat a přenést", () => {
     expect(String((await getRecord(T, "bank.statementLine", String(moved[0].statementLineId), client))!.journalId)).toBe(next);
     expect((await rows("xdar.payment", { journalId: next })).map((p) => Number(p.amount))).toEqual([-120]);
 
-    // doplnit účet a zaúčtovat zbytek; nic k zaúčtování = hláška
-    await save("gl.journalLine", { accountId: gl568.id }, String(moved[0].id));
-    await expect(runAction(T, "gl.journal", next, "postTransfer", client)).resolves.toMatchObject({ message: expect.stringMatching(/Všechny doklady prošly/) });
+    // smazaný deník = zmizí i jeho platby darů; platbu jde smazat i ručně
+    await deleteRecord(T, "gl.journal", next, client);
+    expect(await rows("xdar.payment", { journalId: next })).toEqual([]);
+    const [dar] = await rows("xdar.payment", { journalId });
+    await deleteRecord(T, "xdar.payment", String(dar.id), client);
+    expect(await rows("xdar.payment", { journalId })).toEqual([]);
+
+    // všechno projde = jen zaúčtovat; nic k zaúčtování = hláška
+    const ok = await save("gl.journal", { date: "2026-12-01", description: "Vyrovnaný" });
+    await save("gl.journalLine", { journalId: ok.id, accountType: "ledger", accountId: gl568.id, debit: "10" });
+    await save("gl.journalLine", { journalId: ok.id, accountType: "ledger", accountId: acc, credit: "10" });
+    await expect(runAction(T, "gl.journal", String(ok.id), "postTransfer", client)).resolves.toMatchObject({ message: expect.stringMatching(/Všechny doklady prošly/) });
     const empty = await save("gl.journal", { date: "2026-12-01", description: "Prázdný" });
     await save("gl.journalLine", { journalId: empty.id, accountType: "ledger", debit: "10" });
     await expect(runAction(T, "gl.journal", String(empty.id), "postTransfer", client)).rejects.toMatchObject({ label: "@GL:TransferNothing" });
