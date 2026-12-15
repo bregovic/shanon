@@ -164,11 +164,16 @@ odpovědi na pozvánku. **Vystavit pohledávky** založí každému účastníko
 Fakturu zkontrolujte, zaúčtujte a pošlete e-mailem s QR platbou.
 
 **Nákupní seznam** (u akce zapnout Nákupní seznam; potřebuje výdaje na stránce pozvánky): účastníci na stránce pozvánky
-zapisují, co koupit — co, kolik, jednotka, kde (obchod ze seznamu, nový obchod nebo Kdekoli) a případně **Jen pro mě**
-(osobní věc, zaplatí si ji sám). Žádanky se skládají do seznamů podle obchodu (v detailu akce Nákupní seznamy a Žádanky),
+zapisují, co koupit — co, kolik, jednotka, kde (obchod ze seznamu, nový obchod nebo Kdekoli; obchod není povinný)
+a **Za koho**: za všechny, **Jen pro sebe** (osobní věc, zaplatí si ji sám), nebo **jmenovitě vybraní** účastníci
+(pivo jen pro ty, kdo ho pijí). Za koho jde u položky opravit, dokud není spárovaná s účtenkou — mění to žadatel
+nebo ten, kdo nakupuje. Žádanky se skládají do seznamů podle obchodu (v detailu akce Nákupní seznamy a Žádanky),
 ke společné položce jde přidat **+1**. Kdo jde nakupovat, se u obchodu přihlásí **Koupím to**, odškrtává a nahraje
 **účtenku k seznamu**. Po vytěžení se položky účtenky samy spárují s žádankami podle textu: osobní žádanka dá položce
 dělení **Jen žadatel** (Rozdělit podle položek pak udělá výdaj jen za něj), co na účtence chybí, je **Na účtence není**.
+Žádanka za jmenovitě vybrané dá položce dělení **Vybraní** a Rozdělit podle položek z ní udělá výdaj právě za ně.
+**Bez účtenky** jde u obchodu zapsat **ceny po položkách** — vznikne výdaj nakupujícího s položkami, každá se svým
+Za koho, takže vyúčtování vyjde stejně jako s účtenkou.
 Párování jde zopakovat akcí **Spárovat s účtenkou** u obchodu. U skutečného dodavatele (řeznictví na objednávku) vyplňte
 u obchodu Dodavatele a **Vytvořit objednávku** založí objednávku v nákupu s řádky žádanek (ceny doplňte).
 

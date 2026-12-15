@@ -11,7 +11,7 @@ import { calendar, calendarSetup, event, eventReminders, EventRepeat, EventRepea
 import { eventAttendee, EventPresence, EventResponse, InviteStatus } from "./attendees";
 import { holiday, holidaySetup, nameDay, nameDaySetup } from "./holidays";
 import { mailingList, mailingListMember } from "./mailing-list";
-import { RequestStatus, ShopStatus, eventRequest, eventShop } from "./shopping";
+import { RequestStatus, ShopStatus, eventRequest, eventRequestShare, eventShop } from "./shopping";
 import { EventPortal, EventSplit, ExpenseKind, ExpenseSplit, ItemSplit, SettlePayment, SettleType, TravelMode, eventExpense, eventExpenseItem, eventExpenseShare, eventTransfer } from "./expenses";
 
 export const SubjectType = defineEnum({
@@ -306,7 +306,7 @@ export default defineModule({
   },
   dependsOn: ["sys"],
   enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat, EventRepeatBy, EventResponse, EventPresence, EventState, InviteStatus, EventSplit, EventPortal, ExpenseKind, ExpenseSplit, TravelMode, SettleType, ItemSplit, SettlePayment, ShopStatus, RequestStatus],
-  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, eventExpenseItem, eventTransfer, eventShop, eventRequest, mailingList, mailingListMember, holiday, nameDay, parameters],
+  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, eventExpenseItem, eventTransfer, eventShop, eventRequest, eventRequestShare, mailingList, mailingListMember, holiday, nameDay, parameters],
   menu: [
     { label: "@GAB:Module", items: [{ object: "gab.subject" }, { href: "/gab/month", label: "@GAB:CalendarView" }, { object: "gab.event" }, { object: "gab.mailingList" }] },
     { label: "@SYS:Setup", items: [{ object: "gab.parameters" }, { object: "gab.contactPurpose" }, { object: "gab.calendar" }, { object: "gab.holiday" }, { object: "gab.nameDay" }] },
@@ -347,6 +347,8 @@ export default defineModule({
       ReqWho: "Kdo chce",
       ReqUnit: "Jednotka",
       ReqPersonal: "Jen pro sebe",
+      ReqFor: "Za koho",
+      ReqForHelp: "Jmenovitě, pro koho se to kupuje. Prázdné = za všechny; Jen pro sebe = platí to žadatel.",
       ReqRequested: "Chci",
       ReqBought: "Koupeno",
       ReqMissing: "Na účtence není",
@@ -824,6 +826,8 @@ export default defineModule({
       ReqWho: "Requested by",
       ReqUnit: "Unit",
       ReqPersonal: "Just for me",
+      ReqFor: "Bought for",
+      ReqForHelp: "Who exactly this is for. Empty = everyone; Just for me = the requester pays.",
       ReqRequested: "Wanted",
       ReqBought: "Bought",
       ReqMissing: "Not on receipt",

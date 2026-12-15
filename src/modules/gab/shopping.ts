@@ -80,6 +80,27 @@ export const eventRequest = defineObject({
   list: ["eventId", "shopId", "description", "qty", "unit", "attendeeId", "personal", "status"],
   form: [{ label: "@GAB:Request", fields: ["eventId", "shopId", "description", "qty", "unit", "attendeeId", "personal", "status", "expenseItemId"] }],
   indexes: [["eventId", "shopId"]],
+  lines: [{ object: "gab.eventRequestShare", field: "requestId", label: "@GAB:ReqFor", inline: true, columns: ["attendeeId"] }],
+});
+
+/**
+ * Za koho se kupuje (jmenovitě): prázdné = za všechny, „jen pro mě“ = jen žadatel. Vybraní lidé se přenesou
+ * na položku účtenky — vyúčtování ji rozdělí jen mezi ně (hlídači dětí nekupují pivo celé partě).
+ */
+export const eventRequestShare = defineObject({
+  id: "gab.eventRequestShare",
+  table: "gab_event_request_share",
+  label: "@GAB:ReqFor",
+  labelPlural: "@GAB:ReqFor",
+  scope: "company",
+  fields: {
+    requestId: { edt: refEdt("gab.eventRequest", "@GAB:Request"), mandatory: true },
+    attendeeId: { edt: refEdt("gab.eventAttendee", "@GAB:Attendee"), mandatory: true },
+  },
+  titleField: "attendeeId",
+  list: ["requestId", "attendeeId"],
+  form: [{ label: "@GAB:ReqFor", fields: ["requestId", "attendeeId"] }],
+  unique: [["requestId", "attendeeId"]],
 });
 
 /** text pro porovnání: malá písmena bez diakritiky, slova ≥ 3 znaky (účtenky zkracují: „ROHL.TUK“) */
@@ -127,7 +148,9 @@ export async function matchShop(data: DataApi, shop: RecordData): Promise<{ matc
       continue;
     }
     used.add(String(best.id));
-    await data.update("gab.eventExpenseItem", String(best.id), { requestId: r.id, ...(r.personal && r.attendeeId ? { split: "requester", attendeeId: r.attendeeId } : {}) });
+    // za koho se kupovalo: jen pro sebe = žadatel, jmenovitě vybraní = dělení Vybraní (lidi vezme rozdělení ze žádanky)
+    const forWhom = r.personal && r.attendeeId ? { split: "requester", attendeeId: r.attendeeId } : (await data.find("gab.eventRequestShare", { requestId: r.id }, { take: 1 })).length ? { split: "selected" } : {};
+    await data.update("gab.eventExpenseItem", String(best.id), { requestId: r.id, ...forWhom });
     await data.update("gab.eventRequest", String(r.id), { status: "bought", expenseItemId: best.id });
     matched++;
   }
@@ -135,6 +158,12 @@ export async function matchShop(data: DataApi, shop: RecordData): Promise<{ matc
 }
 
 export const shoppingHandlers: Record<string, ObjectHandlers> = {
+  "gab.eventRequest": {
+    // se žádankou zmizí i Za koho (cizí klíč by smazání zastavil)
+    async beforeDelete(ctx, d) {
+      for (const h of await ctx.data.find("gab.eventRequestShare", { requestId: d.id }, { take: 2000 })) await ctx.data.remove("gab.eventRequestShare", String(h.id));
+    },
+  },
   "gab.eventShop": {
     actions: {
       async matchReceipt(ctx, shop) {

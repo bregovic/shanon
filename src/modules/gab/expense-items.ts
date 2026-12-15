@@ -73,7 +73,14 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
         const by = new Map<string, RecordData[]>();
         // Jen žadatel: skupina za každého účastníka (requester:<id>); Jen plátce / záloha za jiného účastníka než plátce taky
         const other = (it: RecordData) => (it.split === "payer" || it.split === "deposit") && !!it.attendeeId && String(it.attendeeId) !== String(e.payerId ?? "");
-        const key = (it: RecordData) => (it.split === "requester" || other(it) ? `requester:${String(it.attendeeId ?? "")}` : String(it.split));
+        // Vybraní ze žádanky nákupního seznamu: za koho se kupovalo je jmenovitě u ní, každá tedy zvlášť
+        const reqShares = new Map<string, string[]>();
+        for (const it of items) {
+          if (it.split !== "selected" || !it.requestId) continue;
+          const who = (await ctx.data.find("gab.eventRequestShare", { requestId: it.requestId }, { take: 200 })).map((h) => String(h.attendeeId));
+          if (who.length) reqShares.set(String(it.id), who);
+        }
+        const key = (it: RecordData) => (reqShares.has(String(it.id)) ? `request:${String(it.requestId)}` : it.split === "requester" || other(it) ? `requester:${String(it.attendeeId ?? "")}` : String(it.split));
         for (const it of items) if (it.split && it.split !== "all") by.set(key(it), [...(by.get(key(it)) ?? []), it]);
         // po samočinném načtení ještě nikdo neoznačil, co je za koho — není to chyba, jen další krok
         if (!by.size && loaded) return { message: ctx.t("@GAB:ItemsLoadedMark", { n: String(loaded) }) };
@@ -83,7 +90,7 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
         if ((by.has("payer") || by.has("deposit")) && !e.payerId) throw new UserError("@GAB:ItemsNeedPayer");
         let moved = BigInt(0);
         let made = 0;
-        for (const g of [...GROUPS, ...[...by.keys()].filter((k) => k.startsWith("requester:"))]) {
+        for (const g of [...GROUPS, ...[...by.keys()].filter((k) => k.startsWith("requester:") || k.startsWith("request:"))]) {
           const list = by.get(g);
           const who = g.startsWith("requester:") ? g.slice(10) : null;
           if (!list?.length) continue;
@@ -93,7 +100,7 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
             payerId: e.payerId ?? null,
             date: e.date,
             kind: "expense",
-            description: `${String(e.description ?? "")} – ${who ? (att.get(who) ?? "") : ctx.t(`@GAB:ItemPart_${g}`)}`.slice(0, 255),
+            description: `${String(e.description ?? "")} – ${who ? (att.get(who) ?? "") : g.startsWith("request:") ? (reqShares.get(String(list[0].id)) ?? []).map((a) => att.get(a) ?? "").filter(Boolean).join(", ") : ctx.t(`@GAB:ItemPart_${g}`)}`.slice(0, 255),
             amount: fromCents(sum),
             forAll: false,
             splitMode: e.splitMode ?? null,
@@ -101,7 +108,9 @@ export const expenseItemHandlers: Record<string, ObjectHandlers> = {
             documentId: e.documentId ?? null,
             parentId: e.id,
           });
-          if (g !== "selected") await ctx.data.create("gab.eventExpenseShare", { expenseId: part.id, attendeeId: who ?? e.payerId });
+          const named = g.startsWith("request:") ? (reqShares.get(String(list[0].id)) ?? []) : null;
+          if (named) for (const a of named) await ctx.data.create("gab.eventExpenseShare", { expenseId: part.id, attendeeId: a });
+          else if (g !== "selected") await ctx.data.create("gab.eventExpenseShare", { expenseId: part.id, attendeeId: who ?? e.payerId });
           for (const it of list) await ctx.data.update("gab.eventExpenseItem", String(it.id), { expenseId: part.id });
           moved += sum;
           made++;

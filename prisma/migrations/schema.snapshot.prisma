@@ -396,6 +396,7 @@ model SysCompany {
   gabEventTransfer_company         GabEventTransfer[]         @relation("GabEventTransfer_company")
   gabEventShop_company             GabEventShop[]             @relation("GabEventShop_company")
   gabEventRequest_company          GabEventRequest[]          @relation("GabEventRequest_company")
+  gabEventRequestShare_company     GabEventRequestShare[]     @relation("GabEventRequestShare_company")
   gabMailingList_company           GabMailingList[]           @relation("GabMailingList_company")
   gabMailingListMember_company     GabMailingListMember[]     @relation("GabMailingListMember_company")
   gabParameters_company            GabParameters[]            @relation("GabParameters_company")
@@ -1602,6 +1603,7 @@ model GabEventAttendee {
   gabEventTransfer_to           GabEventTransfer[]     @relation("GabEventTransfer_to")
   gabEventShop_buyer            GabEventShop[]         @relation("GabEventShop_buyer")
   gabEventRequest_attendee      GabEventRequest[]      @relation("GabEventRequest_attendee")
+  gabEventRequestShare_attendee GabEventRequestShare[] @relation("GabEventRequestShare_attendee")
 
   @@index([tenantId, companyId])
   @@index([eventId])
@@ -1814,12 +1816,13 @@ model GabEventRequest {
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
   updatedBy     String?  @map("updated_by") @db.Uuid
 
-  company                     SysCompany            @relation("GabEventRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
-  event                       GabEvent              @relation("GabEventRequest_event", fields: [eventId], references: [id], onDelete: Restrict)
-  shop                        GabEventShop?         @relation("GabEventRequest_shop", fields: [shopId], references: [id], onDelete: Restrict)
-  attendee                    GabEventAttendee?     @relation("GabEventRequest_attendee", fields: [attendeeId], references: [id], onDelete: Restrict)
-  expenseItem                 GabEventExpenseItem?  @relation("GabEventRequest_expenseItem", fields: [expenseItemId], references: [id], onDelete: Restrict)
-  gabEventExpenseItem_request GabEventExpenseItem[] @relation("GabEventExpenseItem_request")
+  company                      SysCompany             @relation("GabEventRequest_company", fields: [companyId], references: [id], onDelete: Restrict)
+  event                        GabEvent               @relation("GabEventRequest_event", fields: [eventId], references: [id], onDelete: Restrict)
+  shop                         GabEventShop?          @relation("GabEventRequest_shop", fields: [shopId], references: [id], onDelete: Restrict)
+  attendee                     GabEventAttendee?      @relation("GabEventRequest_attendee", fields: [attendeeId], references: [id], onDelete: Restrict)
+  expenseItem                  GabEventExpenseItem?   @relation("GabEventRequest_expenseItem", fields: [expenseItemId], references: [id], onDelete: Restrict)
+  gabEventExpenseItem_request  GabEventExpenseItem[]  @relation("GabEventExpenseItem_request")
+  gabEventRequestShare_request GabEventRequestShare[] @relation("GabEventRequestShare_request")
 
   @@index([tenantId, companyId])
   @@index([eventId])
@@ -1828,6 +1831,31 @@ model GabEventRequest {
   @@index([expenseItemId])
   @@index([tenantId, companyId, eventId, shopId])
   @@map("gab_event_request")
+}
+
+/// gab.eventRequestShare — generováno z definice objektu
+model GabEventRequestShare {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  requestId  String   @map("request_id") @db.Uuid
+  attendeeId String   @map("attendee_id") @db.Uuid
+  ext        Json     @default("{}")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at")
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  company  SysCompany       @relation("GabEventRequestShare_company", fields: [companyId], references: [id], onDelete: Restrict)
+  request  GabEventRequest  @relation("GabEventRequestShare_request", fields: [requestId], references: [id], onDelete: Restrict)
+  attendee GabEventAttendee @relation("GabEventRequestShare_attendee", fields: [attendeeId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, requestId, attendeeId])
+  @@index([tenantId, companyId])
+  @@index([requestId])
+  @@index([attendeeId])
+  @@map("gab_event_request_share")
 }
 
 /// gab.mailingList — generováno z definice objektu

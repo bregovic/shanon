@@ -277,7 +277,7 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
         <Text weight="semibold">Výdaje za akci</Text>
       </div>
       {/* nákupní seznam až na vyžádání, ať stránka nezačíná formulářem */}
-      {data.shopping && showShop && <ShoppingBox data={data.shopping} action={action} onReceipt={(x) => (setDone(""), setShop(x), setKind("expense"))} />}
+      {data.shopping && showShop && <ShoppingBox data={data.shopping} action={action} attendees={data.attendees} onReceipt={(x) => (setDone(""), setShop(x), setKind("expense"))} />}
       {data.settlement && <SettlementBox r={data.settlement} action={action} />}
       {data.account && <AccountBox mine={data.account.mine} action={action} />}
       {!data.mine.length && !data.settlement && <Text>Zaplatili jste něco za ostatní (nákup, jízdenky, palivo)? Zapište to sem i s fotkou účtenky, rozpočítá se mezi účastníky.</Text>}

@@ -130,7 +130,7 @@ export interface RsvpShopping {
   /** po vyúčtování jen ke čtení */
   open: boolean;
   shops: { id: string; name: string; buyer: string | null; mine: boolean; bought: boolean; receipt: boolean }[];
-  requests: { id: string; shopId: string | null; description: string; qty: string; unit: string; who: string; mine: boolean; personal: boolean; status: string }[];
+  requests: { id: string; shopId: string | null; description: string; qty: string; unit: string; who: string; mine: boolean; personal: boolean; status: string; /** za koho jmenovitě (id účastníků); prázdné = za všechny */ forIds: string[]; /** cena, pokud ji nakupující zapsal */ price: string | null }[];
 }
 
 /** Výdaj zapsaný na stránce pozvánky. */
@@ -348,6 +348,14 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
 async function shoppingOf(api: DataApi, ev: RecordData, me: RecordData, all: RecordData[]): Promise<RsvpShopping> {
   const [shops, reqs] = await Promise.all([api.find("gab.eventShop", { eventId: ev.id }, { take: 200 }), api.find("gab.eventRequest", { eventId: ev.id }, { take: 2000 })]);
   const name = new Map(all.map((a) => [String(a.id), String(a.name || a.email || "")]));
+  // za koho se kupuje (jmenovitě) a zapsaná cena položky
+  const ids = reqs.map((r) => String(r.id));
+  const shares = ids.length ? await api.find("gab.eventRequestShare", { requestId: { in: ids } }, { take: 5000 }) : [];
+  const forIds = new Map<string, string[]>();
+  for (const h of shares) forIds.set(String(h.requestId), [...(forIds.get(String(h.requestId)) ?? []), String(h.attendeeId)]);
+  const itemIds = reqs.map((r) => String(r.expenseItemId ?? "")).filter(Boolean);
+  const items = itemIds.length ? await api.find("gab.eventExpenseItem", { id: { in: itemIds } }, { take: 2000 }) : [];
+  const price = new Map(items.map((it) => [String(it.id), String(it.amount ?? "")]));
   return {
     open: !ev.settledAt && !ev.cancelled,
     shops: shops
@@ -365,8 +373,20 @@ async function shoppingOf(api: DataApi, ev: RecordData, me: RecordData, all: Rec
         mine: r.attendeeId === me.id,
         personal: !!r.personal,
         status: String(r.status ?? "requested"),
+        forIds: forIds.get(String(r.id)) ?? [],
+        price: r.expenseItemId ? (price.get(String(r.expenseItemId)) ?? null) : null,
       })),
   };
+}
+
+/** Za koho se kupuje: jmenovitý seznam účastníků akce u žádanky (prázdné = za všechny). */
+async function setRequestShares(api: DataApi, l: NonNullable<Awaited<ReturnType<typeof load>>>, requestId: string, ids: string[]): Promise<void> {
+  const ok = new Set((await api.find("gab.eventAttendee", { eventId: l.ev.id }, { take: 5000 })).map((a) => String(a.id)));
+  const want = new Set(ids.map(String).filter((x) => ok.has(x)).slice(0, 200));
+  const have = await api.find("gab.eventRequestShare", { requestId }, { take: 2000 });
+  for (const h of have) if (!want.has(String(h.attendeeId))) await api.remove("gab.eventRequestShare", String(h.id));
+  const had = new Set(have.map((h) => String(h.attendeeId)));
+  for (const id of want) if (!had.has(id)) await api.create("gab.eventRequestShare", { requestId, attendeeId: id });
 }
 
 /** žádanek účastníka za den (stránka bez přihlášení) */
@@ -380,7 +400,7 @@ const REQUESTS_PER_DAY = 100;
 export async function rsvpShopping(
   tenantId: string,
   token: string,
-  input: { op: string; id?: string; description?: string; qty?: string; unit?: string; shopId?: string; shopName?: string; personal?: boolean; on?: boolean },
+  input: { op: string; id?: string; description?: string; qty?: string; unit?: string; shopId?: string; shopName?: string; personal?: boolean; on?: boolean; forIds?: string[]; prices?: { id: string; price: string }[] },
   client: PrismaClient = prisma,
 ): Promise<string | null> {
   const l = await load(tenantId, token, client);
@@ -411,7 +431,7 @@ export async function rsvpShopping(
             const same = (await api.find("gab.eventShop", { eventId: l.ev.id }, { take: 200 })).find((x) => String(x.name).toLowerCase() === newName.toLowerCase());
             shop = same ?? (await api.create("gab.eventShop", { eventId: l.ev.id, name: newName }));
           }
-          await api.create("gab.eventRequest", {
+          const r = await api.create("gab.eventRequest", {
             eventId: l.ev.id,
             shopId: shop?.id ?? null,
             attendeeId: l.a.id,
@@ -420,6 +440,7 @@ export async function rsvpShopping(
             unit: String(input.unit ?? "").trim().slice(0, 10) || null,
             personal: !!input.personal,
           });
+          if (!input.personal) await setRequestShares(api, l, String(r.id), input.forIds ?? []);
           return null;
         }
         case "plus": {
@@ -439,6 +460,56 @@ export async function rsvpShopping(
           if (!x) return "Obchod nenalezen.";
           if (x.buyerId && x.buyerId !== l.a.id) return "Tady už nakupuje někdo jiný.";
           await api.update("gab.eventShop", String(x.id), { buyerId: x.buyerId ? null : l.a.id });
+          return null;
+        }
+        case "for": {
+          const r = await reqOf(input.id);
+          if (!r) return "Položka nenalezena.";
+          const shop = await shopOf(r.shopId);
+          if (r.attendeeId !== l.a.id && shop?.buyerId !== l.a.id) return "Za koho se kupuje, mění žadatel nebo ten, kdo nakupuje.";
+          if (r.expenseItemId) return "Položka je už spárovaná s účtenkou, za koho už opraví pořadatel.";
+          const ids = input.forIds ?? [];
+          await api.update("gab.eventRequest", String(r.id), { personal: !!input.personal });
+          await setRequestShares(api, l, String(r.id), input.personal ? [] : ids);
+          return null;
+        }
+        case "prices": {
+          // bez účtenky: nakupující zapíše ceny a vznikne jeho výdaj s položkami (za koho si nese každá žádanka)
+          const shop = await shopOf(input.shopId);
+          if (!shop) return "Obchod nenalezen.";
+          if (shop.buyerId !== l.a.id) return "Ceny zapisuje ten, kdo nakupuje.";
+          if (shop.expenseId) return "K tomuhle seznamu už je účtenka.";
+          const closed = expensesClosedReason(l.ev, await api.find("gab.eventAttendee", { eventId: l.ev.id }, { take: 5000 }));
+          if (closed) return closed;
+          const want = (input.prices ?? []).map((x) => ({ id: String(x.id), cents: toCents(String(x.price ?? "").replace(/\s/g, "").replace(",", ".") || "0") })).filter((x) => x.cents > BigInt(0));
+          if (!want.length) return "Zapište ceny.";
+          const reqs = await api.find("gab.eventRequest", { shopId: shop.id }, { take: 2000 });
+          const pick = want.map((w) => ({ ...w, r: reqs.find((r) => String(r.id) === w.id) })).filter((w) => w.r && !w.r.expenseItemId);
+          if (!pick.length) return "Položky už jsou zapsané.";
+          const sum = pick.reduce((a, w) => a + w.cents, BigInt(0));
+          const x = await api.create("gab.eventExpense", {
+            eventId: l.ev.id,
+            payerId: l.a.id,
+            date: new Date().toISOString().slice(0, 10),
+            kind: "expense",
+            description: `Nákup – ${String(shop.name)}`.slice(0, 255),
+            amount: fromCents(sum),
+            forAll: true,
+          } as RecordData);
+          for (const w of pick) {
+            const r = w.r!;
+            const named = (await api.find("gab.eventRequestShare", { requestId: r.id }, { take: 200 })).length > 0;
+            const it = await api.create("gab.eventExpenseItem", {
+              expenseId: x.id,
+              eventId: l.ev.id,
+              description: String(r.description ?? "").slice(0, 255) || "—",
+              amount: fromCents(w.cents),
+              requestId: r.id,
+              ...(r.personal && r.attendeeId ? { split: "requester", attendeeId: r.attendeeId } : named ? { split: "selected" } : { split: "all" }),
+            } as RecordData);
+            await api.update("gab.eventRequest", String(r.id), { status: "bought", expenseItemId: it.id });
+          }
+          await api.update("gab.eventShop", String(shop.id), { status: "bought", expenseId: x.id });
           return null;
         }
         case "bought": {
