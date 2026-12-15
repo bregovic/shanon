@@ -142,6 +142,8 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
               // přehled samostatných dokladů (výpisy účtu, faktury odběratele): jen otevřít
               overview: (l.owned === false && !l.via) || !!ld.systemOnly,
               inline: !!l.inline,
+              // funkce dokladu i nad mřížkou řádků (deník: Zaúčtovat, Ověřit, Náhled dokladu)
+              parentActions: !!l.parentActions,
               // řádek s akcemi (Osamostatnit…) se otevírá na své stránce
               openInPage: !!ld.lines?.length || !!ld.actions?.some((a) => !a.bulk),
               // hromadné akce nad vybranými řádky (deník z vybraných řádků výpisu…)

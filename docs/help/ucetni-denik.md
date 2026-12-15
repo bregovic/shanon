@@ -18,6 +18,10 @@ Každý modul má své deníky: [Obecné deníky](/gl/journal?filter.journalType
 3. **Ověřit** – kontrola vyrovnanosti, účtů, období a dimenzí bez zaúčtování. Výsledek je v poli *Ověření*.
 4. **Zaúčtovat** – doklady vzniknou s čísly, která vidíte na řádcích.
    - **Zaúčtovat a přenést** – zaúčtuje doklady, které projdou (vyrovnané, s účty, v otevřeném období), a řádky dokladů s chybou (chybí účet, nevyrovnaný doklad…) přesune do nového deníku se stejnou hlavičkou. Ten se otevře k doplnění; u deníku z výpisu se k němu přesune i vazba na výpis.
+
+Tytéž funkce (**Zaúčtovat**, **Zaúčtovat a přenést**, **Ověřit**, **Náhled dokladu**) najdete i **nad mřížkou řádků** – při pořizování nemusíte chodit nahoru do lišty. Platí vždy pro celý deník, ne pro vybraný řádek: jeden doklad vzniká ze skupiny řádků.
+
+Ze **seznamu deníků** jdou **Zaúčtovat**, **Zaúčtovat a přenést** i **Ověřit** spustit **hromadně** nad vybranými deníky (každý deník se zpracuje samostatně, takže chyba jednoho nezruší ostatní; výsledek se vypíše souhrnně). Platí pro všechny druhy deníků – bankovní, vnitřní doklady i ostatní.
 5. **Další → Zrušit zaúčtování** (správce) – doklady, saldo i DPH deníku se smažou, úhrady faktur z vyrovnání se vrátí a deník je zase koncept: opravte ho, zaúčtujte znovu nebo smažte. Nejde v uzavřeném období, s DPH v podaném přiznání, u úhrady zálohy či smlouvy a u úhrady spárované samočinně podle VS – tam opravte dalším deníkem.
 
 ## Rychlé pořizování (jako v AX)

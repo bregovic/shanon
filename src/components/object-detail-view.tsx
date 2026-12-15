@@ -98,6 +98,8 @@ export interface LineSpec {
   openInPage?: boolean;
   /** hromadné akce nad vybranými řádky */
   bulkActions?: { id: string; label: string; icon?: ActionIconName }[];
+  /** funkce dokladu zopakovat nad mřížkou řádků (`lines[].parentActions`) */
+  parentActions?: boolean;
   sortField?: string;
   /** diskuze jako proud příspěvků (`lines[].feed`) */
   feed?: FeedSpec;
@@ -218,12 +220,15 @@ function SettleButton({ label, lineId, lang, onSaved }: { label: { menu: string;
   );
 }
 
-function Lines({ spec, parentId, lang, labels, parentActions }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels; parentActions?: ObjectDetailProps["actions"] }) {
+/** funkce dokladu nad mřížkou řádků: běží nad dokladem (jeden doklad vzniká ze skupiny řádků) */
+export type LineFunction = { id: string; label: string; icon?: React.ReactElement; disabled?: boolean; onClick: () => void };
+
+function Lines({ spec, parentId, lang, labels, parentActions, functions }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels; parentActions?: ObjectDetailProps["actions"]; functions?: LineFunction[] }) {
   if (spec.feed) return <Feed spec={spec.feed} lineObject={spec.objectId} lineField={spec.field} label={spec.label} parentId={parentId} rows={spec.initial.rows} editable={spec.editable} lang={lang} sendEnabled={!!spec.feed.send && !!parentActions?.some((a) => a.id === spec.feed!.send!.action && !a.disabled)} />;
-  return <GridLines spec={spec} parentId={parentId} lang={lang} labels={labels} />;
+  return <GridLines spec={spec} parentId={parentId} lang={lang} labels={labels} functions={spec.parentActions ? functions : undefined} />;
 }
 
-function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels }) {
+function GridLines({ spec, parentId, lang, labels, functions }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels; functions?: LineFunction[] }) {
   const s = useStyles();
   const [selected, setSelected] = useState<Row[]>([]);
   const [confirmLines, setConfirmLines] = useState(false);
@@ -255,6 +260,11 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
           aria-label={labels.export}
           onClick={() => (window.location.href = `/api/export/${spec.objectId}?filter=${encodeURIComponent(JSON.stringify({ [spec.field]: parentId }))}`)}
         />
+        {(functions ?? []).map((f) => (
+          <Button key={f.id} size="small" appearance="subtle" icon={f.icon} disabled={f.disabled} onClick={f.onClick}>
+            {f.label}
+          </Button>
+        ))}
         {/* hromadné akce nad vybranými řádky */}
         {(spec.bulkActions ?? []).map((a) => (
           <Button
@@ -331,6 +341,12 @@ function GridLines({ spec, parentId, lang, labels }: { spec: LineSpec; parentId:
           key={spec.pick ? spec.initial.rows.map((r) => String(r.id)).join(",") : undefined}
           toolbar={
             <>
+              {/* funkce dokladu i tady: při pořizování řádků není potřeba chodit nahoru do lišty */}
+              {(functions ?? []).map((f) => (
+                <Button key={f.id} size="small" appearance="subtle" icon={f.icon} disabled={f.disabled} onClick={f.onClick}>
+                  {f.label}
+                </Button>
+              ))}
               {spec.editable && <ImportButton objectId={spec.objectId} labels={labels.importer} fixed={{ [spec.field]: parentId }} onDone={() => (setReload((n) => n + 1), router.refresh())} />}
               <Button
                 appearance="subtle"
@@ -540,6 +556,13 @@ export function ObjectDetailView(p: ObjectDetailProps) {
       if (!r.ok || !r.data) return setMessage({ intent: "error", text: r.ok ? "" : r.message });
       router.push("id" in r.data ? objectHref(p.objectId, r.data.id) : `${objectHref(p.objectId, "new")}?copy=${p.id}`);
     });
+
+  // funkce dokladu zopakované nad mřížkou řádků (`lines[].parentActions`): zpracování + Náhled dokladu,
+  // v pořadí z definice objektu. Běží nad dokladem, ne nad řádkem.
+  const lineFunctions: LineFunction[] = [
+    ...p.actions.filter((a) => (a.group ?? "process") === "process" && !a.upload && !a.download).map((a) => ({ id: a.id, label: a.label, icon: actionIcon(a), disabled: busy || !!a.disabled, onClick: () => act(a.id) })),
+    ...(p.postingPreview && p.id ? [{ id: "posting", label: p.labels.posting.preview, icon: <DocumentSearch24Regular />, onClick: () => setPosting(true) }] : []),
+  ];
 
   // nevratná akce s potvrzením opsáním hodnoty (Smazat firmu s daty)
   const [typed, setTyped] = useState<{ id: string; label: string; value: string; text: string; input: string; /** zadání z předchozího dialogu (datum) */ carry?: Record<string, string> } | null>(null);
@@ -826,7 +849,15 @@ export function ObjectDetailView(p: ObjectDetailProps) {
         {!p.id && p.autoCreate && p.newLinesHint && <Text style={{ color: tokens.colorNeutralForeground3 }}>{p.newLinesHint}</Text>}
         {p.id &&
           p.lines.map((l) => (
-            <Lines key={`${l.objectId}:${l.field}:${linesKey}`} spec={l} parentId={l.parentKey ?? p.id!} lang={p.lang} labels={p.labels} parentActions={p.actions} />
+            <Lines
+              key={`${l.objectId}:${l.field}:${linesKey}`}
+              spec={l}
+              parentId={l.parentKey ?? p.id!}
+              lang={p.lang}
+              labels={p.labels}
+              parentActions={p.actions}
+              functions={lineFunctions}
+            />
           ))}
       </PageContent>
 

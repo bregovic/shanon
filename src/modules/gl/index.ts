@@ -554,6 +554,8 @@ export const journal = defineObject({
       field: "journalId",
       label: "@SYS:Lines",
       inline: true,
+      // Zaúčtovat, Zaúčtovat a převést, Ověřit a Náhled dokladu i nad mřížkou (běží nad deníkem)
+      parentActions: true,
       inherit: { date: "date" },
       carry: ["date", "text", "accountType"],
       balance: { group: "voucherNum", debit: "debit", credit: "credit", extra: "taxExtra", selfBalanced: ["offsetAccountId", "offsetCustomerId", "offsetVendorId", "offsetBankAccountId", "offsetCashDeskId"] },
@@ -575,10 +577,11 @@ export const journal = defineObject({
       settle: true,
     },
   ],
+  // pořadí = pořadí tlačítek v liště i nad mřížkou řádků; `bulk` = hromadně nad vybranými deníky v seznamu
   actions: [
-    { id: "validate", label: "@GL:Validate", when: OPEN_JOURNAL },
-    { id: "post", label: "@GL:Post", when: OPEN_JOURNAL },
-    { id: "postTransfer", label: "@GL:PostTransfer", when: OPEN_JOURNAL },
+    { id: "post", label: "@GL:Post", when: OPEN_JOURNAL, bulk: true },
+    { id: "postTransfer", label: "@GL:PostTransfer", when: OPEN_JOURNAL, bulk: true },
+    { id: "validate", label: "@GL:Validate", when: OPEN_JOURNAL, bulk: true },
     { id: "unpost", label: "@GL:Unpost", icon: "unpost", adminOnly: true, group: "more" as const, when: { field: "status", equals: "posted" } },
   ],
   lockedWhen: { field: "status", equals: "posted" },

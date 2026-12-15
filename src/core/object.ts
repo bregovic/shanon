@@ -267,6 +267,12 @@ export interface ObjectDef {
     /** vyrovnanost skupin řádků (doklad deníku): rozdíl MD − D po skupinách, dorovnání nového řádku */
     /** selfBalanced = pole, jejichž vyplnění dělá řádek vyrovnaným samo (protiúčet) */
     balance?: { group: string; debit: string; credit: string; selfBalanced?: string | string[]; /** pole, o které řádek mění vyrovnanost navíc (přičtené DPH) */ extra?: string };
+    /**
+     * funkce dokladu zopakovat i nad mřížkou řádků (Ověřit, Zaúčtovat, Zaúčtovat a převést, Náhled dokladu):
+     * při pořizování řádků není potřeba chodit nahoru do lišty. Běží nad dokladem, ne nad řádkem —
+     * jeden doklad vzniká ze skupiny řádků, takže zaúčtovat jediný řádek by nedávalo smysl.
+     */
+    parentActions?: boolean;
     /** podrobnosti vybraného řádku pod mřížkou (záložky s poli, která se do mřížky nevejdou) */
     /** záložky podrobností řádku; `sections` = dílčí oddíly záložky (fields = všechna pole záložky) */
     details?: { label: LabelRef; fields: string[]; sections?: { label: LabelRef; fields: string[] }[] }[];
