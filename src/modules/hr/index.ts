@@ -12,6 +12,7 @@ import { defineObject } from "@/core/object";
 import { attendanceJob } from "./attendance";
 import { AttKind, AttSource, EmploymentKind, PeriodStatus, RateUnit, RequestStatus, attendance, attendancePeriod, employment, employmentTerms, hrParameters, request } from "./employment";
 import { employmentLabels } from "./employment-labels";
+import { DIM_NAMES, dimFields } from "@/modules/gl";
 
 const PersonalNum = defineEdt({ id: "HrPersonalNum", kind: "string", label: "@HR:PersonalNum", maxLength: 20, pattern: /^[A-Za-z0-9._-]{1,20}$/, patternMessage: "@HR:PersonalNumHelp", transform: "upper" });
 
@@ -47,6 +48,8 @@ export const employee = defineObject({
     portalInvitedAt: { edt: Edts.DateTime, label: "@HR:PortalInvitedAt", readOnly: true },
     portalLastLogin: { edt: Edts.DateTime, label: "@HR:PortalLastLogin", readOnly: true },
     note: { edt: Edts.Notes },
+    // výchozí finanční dimenze — zdědí se ze subjektu adresáře při založení zaměstnance
+    ...dimFields(),
   },
   titleField: "personalNum",
   // osobní číslo z řady (ručně zadané zůstane) — stejné pro ruční založení, z adresáře i ze žádosti o přístup
@@ -55,6 +58,7 @@ export const employee = defineObject({
   form: [
     { label: "@HR:Employee", fields: ["personalNum", "firstName", "lastName", "subjectId", "email", "phone", "position", "validFrom", "validTo", "active", "userId"] },
     { label: "@HR:Portal", fields: ["portalAccess", "portalInvitedAt", "portalLastLogin", "vendorId"] },
+    { label: "@GL:Dimensions", fields: DIM_NAMES },
     { label: "@SYS:Notes", fields: ["note"] },
   ],
   unique: [["personalNum"]],

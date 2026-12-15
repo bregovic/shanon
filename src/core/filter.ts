@@ -5,6 +5,7 @@
  *   text        přesná shoda (bez rozlišení velikosti písmen)
  *   *text*      obsahuje       text*  začíná      *text  končí
  *   A, B        nebo           !text  není        ""     prázdné
+ *   !A, !B      ani jedno (samé zápory platí současně, jinak by nevyloučily nic)
  *   > 100  < 100  10..20  10..  ..20               čísla a data
  *   15  1512  15.12  15.12.2026  15.12..  ..31.12  data (den, den+měsíc…)
  *   ano / ne  (u zaškrtávacího pole i "" = ne, !"" = ano)  zaškrtávací pole
@@ -145,7 +146,10 @@ export function matchesFilter(kind: FieldKind, expr: string, cell: { text: strin
   const isEmpty = cell.raw === null || cell.raw === undefined || cell.raw === "";
   const scalar = (v: string): number | string => (kind === "int" || kind === "decimal" ? Number(v) : v);
   const rawVal = isEmpty ? null : kind === "int" || kind === "decimal" ? Number(cell.raw) : String(cell.raw).slice(0, 10);
-  return conds.some((c) => {
+  // „A, B“ = stačí jedno, ale samé zápory („!A, !B“) musí platit všechny — jinak by seznam
+  // vyloučení nevyloučil nic (stejné pravidlo jako u filtru seznamu, src/server/filter-where.ts)
+  const all = conds.every((c) => "not" in c && c.not);
+  return conds[all ? "every" : "some"]((c) => {
     switch (c.op) {
       case "empty":
         return isEmpty !== c.not;

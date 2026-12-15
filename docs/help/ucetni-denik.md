@@ -62,6 +62,7 @@ Deník z bankovního výpisu má banku jako pevný protiúčet (vpravo), vlevo p
 ## Výchozí dimenze a protiúčet
 
 - **Dimenze účtu** se doplní samy: z účtu hlavní knihy, u odběratele a dodavatele z jeho karty, u banky a pokladny z jejich účtu hlavní knihy. Co účet nemá, doplní deník.
+- **Dimenze partnera** nemusíte zadávat na každé kartě zvlášť: vyplňte je na **subjektu v adresáři** (záložka *Dimenze*) a nově založený dodavatel, odběratel i zaměstnanec téhož subjektu je převezme. Platí to při založení karty – ručně zadaná hodnota na kartě má přednost a pozdější změna v adresáři hotové karty nepřepisuje.
 - **Dimenze protiúčtu**: vlastní výchozí dimenze protiúčtu, jinak stejné jako u účtu.
 - Změníte-li účet, výchozí dimenze předchozího účtu se nahradí novými. Ručně zadané hodnoty zůstanou.
 - **Název deníku** (Hlavní kniha → Názvy deníků) může mít výchozí protiúčet a výchozí dimenze řádků. Nový deník je převezme a v jeho hlavičce (Další ▾ → Hlavička) je lze pro konkrétní deník změnit.

@@ -47,6 +47,16 @@ function textCond(field: string, c: Cond): Where | null {
   return "not" in c && c.not ? { NOT: w } : w;
 }
 
+/**
+ * Spojení podmínek jednoho sloupce: „A, B“ = nebo, ale **samé zápory** („!A, !B“) = a
+ * zároveň, jinak by seznam vyloučení nevyloučil nic (každý záznam vyhoví aspoň jednomu
+ * „není“). Stejné pravidlo má filtr odkazu níž.
+ */
+function joinConds(conds: Cond[], parts: Where[]): Where {
+  if (parts.length === 1) return parts[0];
+  return conds.length > 0 && conds.every((c) => "not" in c && c.not) ? { AND: parts } : { OR: parts };
+}
+
 function scalarCond(field: string, f: FieldDef, c: Cond): Where | null {
   const k = f.edt.kind;
   const conv = (v: string, end: boolean) =>
@@ -137,13 +147,13 @@ export function fieldWhere(def: ObjectDef, field: string, expr: string, lang: La
         .map((v) => v.value);
       out.push("not" in c && c.not ? { [field]: { notIn: hit } } : { [field]: { in: hit } });
     }
-    return out.length === 1 ? out[0] : { OR: out };
+    return joinConds(conds, out);
   }
 
   const isText = kind === "string" || kind === "text";
   const out = conds.map((c) => (isText ? textCond(field, c) : scalarCond(field, f, c))).filter(Boolean) as Where[];
   if (out.length === 0) return { id: { in: [] } };
-  return out.length === 1 ? out[0] : { OR: out };
+  return joinConds(conds, out);
 }
 
 /** Řazení podle sloupce; u odkazu podle titulku cíle. */

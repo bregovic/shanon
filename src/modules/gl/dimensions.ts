@@ -181,9 +181,9 @@ async function subjectValue(data: DataApi, dim: RecordData, subject: RecordData)
     await data.create("gl.dimensionValue", { dimensionId: dim.id, code, name: String(subject.name).slice(0, 120), subjectId: subject.id });
     await data.update("gl.dimension", String(dim.id), { nextValue: n + 1 });
   }
-  // dodavatel a odběratel subjektu bez hodnoty ji dostanou jako výchozí
+  // dodavatel, odběratel a zaměstnanec subjektu bez hodnoty ji dostanou jako výchozí
   const f = dimField(Number(dim.position));
-  for (const obj of ["ap.vendor", "ar.customer"]) {
+  for (const obj of ["ap.vendor", "ar.customer", "hr.employee"]) {
     try {
       for (const p of await data.find(obj, { subjectId: subject.id }, { take: 5 })) if (!p[f]) await data.update(obj, String(p.id), { [f]: code });
     } catch {
@@ -193,14 +193,25 @@ async function subjectValue(data: DataApi, dim: RecordData, subject: RecordData)
   return code;
 }
 
-/** Nový dodavatel / odběratel: výchozí dimenze z hodnoty jeho subjektu. */
+/**
+ * Nový dodavatel / odběratel / zaměstnanec: výchozí dimenze ze subjektu adresáře.
+ *
+ * Dimenze „z adresáře“ (source subject) doplní hodnotu toho subjektu — číslo partnera.
+ * U ostatních dimenzí se zdědí, co je na subjektu vyplněné v jeho výchozích dimenzích:
+ * středisko se tak zadá jednou v adresáři a karty ho dostanou samy. Ručně zadaná hodnota
+ * má přednost a dědí se jen při založení — pozdější změna v adresáři karty nepřepisuje.
+ */
 async function partnerDefaults(data: DataApi, d: RecordData, isNew: boolean) {
   if (!isNew || !d.subjectId) return;
-  for (const dim of await data.find("gl.dimension", { source: "subject", active: true }, { take: 6 })) {
+  const dims = await data.find("gl.dimension", { active: true }, { take: 6 });
+  const subject = dims.some((x) => x.source !== "subject") ? await data.get("gab.subject", String(d.subjectId)) : null;
+  for (const dim of dims) {
     const f = dimField(Number(dim.position));
     if (d[f]) continue;
-    const [v] = await data.find("gl.dimensionValue", { dimensionId: dim.id, subjectId: d.subjectId }, { take: 1 });
-    if (v) d[f] = v.code;
+    if (dim.source === "subject") {
+      const [v] = await data.find("gl.dimensionValue", { dimensionId: dim.id, subjectId: d.subjectId }, { take: 1 });
+      if (v) d[f] = v.code;
+    } else if (subject?.[f]) d[f] = subject[f];
   }
 }
 
@@ -257,6 +268,7 @@ export const dimensionHandlers: Record<string, ObjectHandlers> = {
   },
   "ap.vendor": { beforeSave: (ctx, d, isNew) => partnerDefaults(ctx.data, d, isNew) },
   "ar.customer": { beforeSave: (ctx, d, isNew) => partnerDefaults(ctx.data, d, isNew) },
+  "hr.employee": { beforeSave: (ctx, d, isNew) => partnerDefaults(ctx.data, d, isNew) },
   "gl.dimensionValue": {
     beforeSave(_ctx, d) {
       if (d.code) d.code = String(d.code).trim().toUpperCase();

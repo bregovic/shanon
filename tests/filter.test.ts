@@ -74,4 +74,15 @@ describe("filtr v paměti (mřížka řádků dokladu)", () => {
     expect(matchesFilter("date", "2026-12-01..2026-12-31", { text: "4. 12. 2026", raw: "2026-12-04" })).toBe(true);
     expect(matchesFilter("string", "*řádek*", { text: "Řádek 1", raw: "Řádek 1" })).toBe(true);
   });
+
+  it("víc vyloučení platí současně (!A, !B = ani jedno)", async () => {
+    const { matchesFilter } = await import("@/core/filter");
+    const pas = { text: "Jiří Paseka", raw: "Jiří Paseka" };
+    const pan = { text: "Jaroslav Pantůček", raw: "Jaroslav Pantůček" };
+    const jiny = { text: "Novák s.r.o.", raw: "Novák s.r.o." };
+    for (const c of [pas, pan]) expect(matchesFilter("string", "!*pasek*, !*pantů*", c)).toBe(false);
+    expect(matchesFilter("string", "!*pasek*, !*pantů*", jiny)).toBe(true);
+    // kladné hodnoty se spojují dál jako „nebo“
+    expect(matchesFilter("string", "*pasek*, *pantů*", pas)).toBe(true);
+  });
 });

@@ -4,6 +4,7 @@ import { DocLanguage } from "@/modules/sys/doc-language";
 import { defineModule } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { DAT_FIELDS } from "@/core/dat-fields";
+import { DIM_NAMES, dimFields } from "@/modules/gl";
 import { checkAllSubjectsVat } from "./vat-registry";
 import { contactSetup } from "./contacts";
 import { calendar, calendarSetup, event, eventReminders, EventRepeat, EventRepeatBy, EventState } from "./calendar";
@@ -118,6 +119,8 @@ export const subject = defineObject({
     // CRM (Integrace → napojení druhu CRM): klíč osoby / firmy v CRM (Attio: HX App ID) a id záznamu, který ji tam drží
     crmKey: { edt: defineEdt({ id: "GabCrmKey", kind: "string", label: "@GAB:CrmKey", maxLength: 40, transform: "trim" }), help: "@GAB:CrmKeyHelp", module: "int", aliases: ["app id", "hx app id"] },
     crmRecordId: { edt: defineEdt({ id: "GabCrmRecordId", kind: "string", label: "@GAB:CrmRecordId", maxLength: 40 }), readOnly: true, module: "int" },
+    // výchozí finanční dimenze: zdědí je nově založený dodavatel, odběratel i zaměstnanec toho subjektu
+    ...dimFields(),
   },
   mergeable: true,
   titleField: "name",
@@ -126,6 +129,7 @@ export const subject = defineObject({
     { label: "@SYS:General", fields: ["name", "type", "birthDate", "country", "docLanguage", "isVendor", "isCustomer"] },
     { label: "@SYS:Identification", fields: ["regNo", "vatId", "vatReliability", "vatCheckedAt", "taxOffice", "crmKey", "crmRecordId"] },
     { label: "@GAB:Contacts", fields: ["email", "phone", "notes"] },
+    { label: "@GL:Dimensions", fields: DIM_NAMES },
   ],
   defaultSort: { field: "name", dir: "asc" },
   lines: [
