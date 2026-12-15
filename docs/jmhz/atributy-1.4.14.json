@@ -1,0 +1,2081 @@
+[
+ {
+  "id": "10001",
+  "nazev": "GUID podání Technický atribut generovaný na straně zaměstnavatele coby jednoznačný identifikátor podání (Global Unique Identifier). Každé podání Text Povinný údaj, textový údaj <n1:idPodani>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10002",
+  "nazev": "Pořadí balíku dat Údaj vyplňovaný zaměstnavatelem označující pořadí balíků dat z celkového počtu balíků dat, které podání představuje. Každé podání Číslo Nepovinný úda, elé číslo 1-999 <n1:balikPoradi>",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10003",
+  "nazev": "Počet balíků dat Údaj vyplňovaný zaměstnavatelem označující celkový počet balíků dat, ze kterých se podání sestává. Každé podání Číslo Nepovinný údaj, Celé číslo, 1-999 <n1:balikyPocet>",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10005",
+  "nazev": "Datum a čas vyplnění podání Údaj vyplňovaný zaměstnavatelem označující datum a čas vyplnění podání. Každé podání Datum čas Povinný údaj, datum a čas <n1:datumVyplneni>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10006",
+  "nazev": "Datum a čas přijetí podání Interní atribut, který není plněn na straně zaměstnavatele, ale je zapsán na straně JMHZ a označuje datum a čas přijetí podání. Systémové plnění JMHZ Datum čas Povinný údaj, datum a čas <datumPrijeti>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10007",
+  "nazev": "Typ podání Údaj vyplňovaný zaměstnavatelem k označení typu podání – řádné / opravné / storno. Každé podání Číselník Povinný údaj, Číselník, Text, R=řádné, O=opravné, S=storno <n1:typPodani>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10010",
+  "nazev": "Měsíc Údaj vyplňovaný zaměstnavatelem označující měsíc, za který je podání zasíláno. Každé podání Číslo Povinný údaj, Číslo 1 až 12 <n1:mesic>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10011",
+  "nazev": "Rok Údaj vyplňovaný zaměstnavatelem označující rok k měsíci (atribut 10010), za který je podání zasíláno. Každé podání Číslo Povinný údaj. Celé číslo .Může být 0. <n1:rok>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10012",
+  "nazev": "GUID formuláře Technický atribut generovaný na straně zaměstnavatele coby jednoznačný identifikátor formuláře (Global Unique Identifier). Každé podání text Povinný údaj. Každý formulář má vlastní unikátní GUID. Formát 84-4-4-12 hexadecimálních znaků. <n1:idFormulare>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "3.1 Technická vrstva formuláře"
+ },
+ {
+  "id": "10015",
+  "nazev": "Počet formulářů v balíku dat Údaj vyplňovaný zaměstnavatelem označující počet formulářů v příslušném balíku dat. V případě prvního dílčího balíku – Souhrnná část, Pojistná část, Individualizovaná část – počet součástí a v každém dalším balíku pouze Individualizovaná část – počet individualizovaných ",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10016",
+  "nazev": "Typ formuláře Údaj vyplňovaný zaměstnavatelem označující typ formuláře – řádný / opravný / storno. Každé podání číselník Povinný údaj. Uvádí se jedna z hodnot R, O nebo S, která určuje typ formuláře (řádný, opravný nebo storno). <n1:typFormulare>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "",
+  "kapitola": "3.1 Technická vrstva formuláře"
+ },
+ {
+  "id": "10017",
+  "nazev": "Stav formuláře Interní atribut, který není plněn na straně zaměstnavatele, ale je vyplněn na straně JMHZ a označuje stav zpracování formuláře přijato / odmítnuto / čekající na ztotožnění. Systémové plnění JMHZ číselník Povinný údaj. Číselník <stavFormulare>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "3.1 Technická vrstva formuláře"
+ },
+ {
+  "id": "10019",
+  "nazev": "Datum a čas zpracování formuláře Interní atribut, který není plněn na straně zaměstnavatele, ale je vyplněn na straně JMHZ a označuje datum a čas zpracování formuláře. Systémové plnění JMHZ Datum čas Povinný údaj. Datum a čas <datumZpracovani>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "17839 Certifikát použitý k podpisu obsahuje neplatné údaje."
+ },
+ {
+  "id": "10020",
+  "nazev": "Datum a čas zapsání osobního identifikačního čísla Interní atribut, který není plněn na straně zaměstnavatele, ale je vyplněn na straně JMHZ. Systémové plnění JMHZ Datum čas Nepovinný údaj. Datum a čas. <datumZtotozneniIkmpsv>",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "17839 Certifikát použitý k podpisu obsahuje neplatné údaje."
+ },
+ {
+  "id": "10023",
+  "nazev": "Úhrn vyměřovacích základů zaměstnanců, kteří nevykonávají činnost v rizikovém zaměstnání nebo nejsou zdravotnickými záchranáři nebo členy HZS podniku Uvede se úhrn vyměřovacích základů zaměstnanců zaměstnavatele, kteří nevykonávají činnost v rizikovém zaměstnání (§ 37d odst. 2 zákona č. 155/1995 Sb.",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10024",
+  "nazev": "Pojistné za zaměstnavatele u zaměstnanců, kteří nevykonávají činnost v rizikovém zaměstnání nebo nejsou zdravotnickými záchranáři nebo členy HZS podniku Uvede se pojistné za zaměstnavatele (zaokrouhlené na celé koruny směrem nahoru) ve výši 24,8 % z úhrnu vyměřovacích základů uvedeného v atributu 10",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10025",
+  "nazev": "Úhrn vyměřovacích základů zaměstnanců, kteří jsou zdravotnickými záchranáři nebo členy HZS podniku Uvede se úhrn vyměřovacích základů zaměstnanců zaměstnavatele, kteří vykonávají činnost zdravotnického záchranáře nebo člena jednotky hasičského záchranného sboru podniku. měsíčně ČSSZ číslo Nepovinný ",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10026",
+  "nazev": "Pojistné za zaměstnavatele u zaměstnanců, kteří jsou zdravotnickými záchranáři nebo členy HZS podniku Uvede se pojistné za zaměstnavatele (zaokrouhlené na celé koruny směrem nahoru) ve výši 29,8 % z úhrnu vyměřovacích základů uvedeného v atributu 10025. měsíčně ČSSZ číslo Nepovinný údaj, pokud není ",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10027",
+  "nazev": "Pojistné za zaměstnavatele celkem (součet úhrnů) Uvede se pojistné za zaměstnavatele celkem, tj. součet dílčích částek pojistného uvedených v atributech 10024, 10026 a 10484. měsíčně ČSSZ číslo Povinný údaj, celé nezáporné číslo, délka 1–12 pozic, pokud není relevantní, uvede se 0. <pojistneZamestna",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10028",
+  "nazev": "Pojistné za zaměstnance Uvede se úhrn pojistného za všechny zaměstnance. Pojistné za zaměstnance činí 7,1 % z vyměřovacího základu zaměstnance a zaokrouhluje se v každém jednotlivém případě na celé koruny směrem nahoru. měsíčně ČSSZ číslo Povinný údaj, celé nezáporné číslo, délka 1–12 pozic, lze uvé",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10029",
+  "nazev": "Pojistné celkem Uvede se součet pojistného za zaměstnavatele (atribut 10027) a pojistného za zaměstnance (atribut 10028). měsíčně ČSSZ číslo Povinný údaj, celé nezáporné číslo, délka 1–12 pozic, lze uvést s nulou <pvpoj:pojistneCelkem>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10030",
+  "nazev": "Počet zaměstnanců Uvede se počet zaměstnanců, za které zaměstnavatel uplatňuje slevu na pojistném v souladu s § 7a a násl. zákona č. 589/1992 Sb. měsíčně ČSSZ číslo Povinný údaj při IN25 (uplatnění slevy na pojistném), jinak nepovinný. Celé nezáporné číslo, délka 1–6 pozic <pvpoj:pocetZamestnancu>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10031",
+  "nazev": "Úhrn vyměřovacích základů zaměstnanců Uvede se úhrn vyměřovacích základů zaměstnanců zahrnutých v atributu 10030, a to ze zaměstnání v pracovním (služebním) poměru, z nichž zaměstnavatel slevu na pojistném uplatňuje (vykonává-li zaměstnanec u zaměstnavatele více takových zaměstnání, náleží sleva na ",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10032",
+  "nazev": "Sleva na pojistném zaměstnavatele Uvede se sleva na pojistném zaměstnavatele, která činí 5 % z úhrnu vyměřovacích základů vykázaných v atributu 10031 (sleva se zaokrouhluje na celé koruny směrem nahoru). Slevu na pojistném zaměstnavatele lze uplatnit jen do dne splatnosti pojistného za kalendářní mě",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10033",
+  "nazev": "Vypočítané pojistné (rozdíl mezi pojistným celkem a slevou na pojistném) Uvede se rozdíl mezi celkovým pojistným (atribut 10029) a slevami na pojistném (atributy 10032, 10487 a 10545). Tuto částku je zaměstnavatel povinen odvést na příslušný účet příslušné správy sociálního zabezpečení. měsíčně ČSSZ",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10034",
+  "nazev": "Úhrn skutečně sražených záloh na dani po slevách Úhrn záloh na daň po měsíčních slevách na dani, které byly za příslušný kalendářní měsíc sraženy zaměstnancům. Jedná se o součet údaje Skutečně sražená záloha na daň po uplatnění slev (atribut „10305“) přes všechny zaměstnance. Atribut má formát čísla",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.3.1 Atributy k daňovým údajům"
+ },
+ {
+  "id": "10035",
+  "nazev": "Úhrn vyplacených měsíčních daňových bonusů Úhrn částek měsíčních daňových bonusů vyplacených podle § 35d odst. 4 zákona za příslušný kalendářní měsíc. měsíčně FS ČR číslo Nepovinný údaj, celé číslo, maximální délka 14 pozic. <so:danBonus>",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.3.1 Atributy k daňovým údajům"
+ },
+ {
+  "id": "10036",
+  "nazev": "Úhrn přeplatků na dani a nedoplatků daně z ročního zúčtování Přeplatek z ročního zúčtování záloh na daň za příslušné zdaňovací období. (pozn. v současném tiskopise výpočet daně vzor č. 29 se jedná o úhrn řádků 23 + 31) Leden/Únor/Březen měsíční hlášení FS ČR číslo Nepovinný údaj, uvádí se jen v ledn",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.3.1 Atributy k daňovým údajům"
+ },
+ {
+  "id": "10037",
+  "nazev": "Úhrn doplatků na daňových bonusech vyplacených zaměstnancům a vrácených přeplatků daňových bonusů zaměstnanci z ročního zúčtování Doplatek na daňovém bonusu z ročního zúčtování Doplatky na daňovém bonusu z ročního zúčtování daňového zvýhodnění za příslušné zdaňovací období, vyplacených podle § 35d o",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.3.1 Atributy k daňovým údajům"
+ },
+ {
+  "id": "10038",
+  "nazev": "Průměrný roční přepočtený počet zaměstnanců Uvede se průměrný roční přepočtený počet všech zaměstnanců zaměstnavatele podle § 15 vyhlášky č. 518/2004 Sb. Údaj se uvádí za celého zaměstnavatele na úrovni IČO. měsíční hlášení za prosinec MPSV číslo Povinný údaj při IN31 (více než 25 zaměstnanců) vyplň",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.3.1 Atributy k daňovým údajům"
+ },
+ {
+  "id": "10039",
+  "nazev": "Průměrný roční přepočtený počet zaměstnanců, kteří jsou OZP Uvede se průměrný roční přepočtený počet zaměstnanců, kteří jsou osobami se zdravotním postižením u zaměstnavatele podle § 15 vyhlášky č. 518/2004 Sb. Kdo je pro účely zjišťování průměrného ročního přepočteného počtu zaměstnanců osobou se z",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.3.1 Atributy k daňovým údajům"
+ },
+ {
+  "id": "10053",
+  "nazev": "Příjmení Uvede se příjmení platné v den provádění zápisu. Vyplňuje se v případě, kdy zaměstnanec nemá přidělené OIČ nebo ID PPV (nebo oboje najednou) a zaměstnavatel je povinen podat měsíční hlášení. měsíčně ČSSZ text Údaj je povinný při interakci IN01 – „Byla provedena registrace zaměstnance, ale z",
+  "tag": "prijmeni",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "3.2 Identifikační údaje zaměstnance a vykonávané pozice"
+ },
+ {
+  "id": "10054",
+  "nazev": "Jméno Uvede se v nezkrácené podobě jméno obsažené v dokladech prokazujících totožnost pojištěnce. Pokud má pojištěnec více jmen, uvedou se všechna dle dokladů, oddělí se mezerou. Vyplňuje se v případě, kdy zaměstnanec nemá přidělené OIČ nebo ID PPV (nebo oboje najednou) a zaměstnavatel je povinen po",
+  "tag": "jmeno",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "3.2 Identifikační údaje zaměstnance a vykonávané pozice"
+ },
+ {
+  "id": "10056",
+  "nazev": "Datum narození Uvede se datum narození běžným způsobem s tečkami nebo mezerami mezi dnem, měsícem a rokem ve tvaru D(DD).M(MM).RRRR (např. 1. 7. 1965). Vyplňuje se v případě, kdy zaměstnanec nemá přidělené OIČ nebo ID PPV (nebo oboje najednou) a zaměstnavatel je povinen podat měsíční hlášení. měsíčn",
+  "tag": "datumNarozeni",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.2 Identifikační údaje zaměstnance a vykonávané pozice"
+ },
+ {
+  "id": "10116",
+  "nazev": "Srážky na základě nařízeného soudního nebo správního výkonu rozhodnutí, konkursu nebo dohody o srážkách z příjmu Uvede se ANO, pokud zaměstnavatel provádí z příjmu zaměstnance srážky na základě nařízeného soudního nebo správního výkonu rozhodnutí, konkursu nebo dohody o srážkách z příjmu uzavřené po",
+  "tag": "srazkyZeMzdyEvidovany",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.13 Atributy vztahující se ke mzdě"
+ },
+ {
+  "id": "10214",
+  "nazev": "Typ kolektivní smlouvy Uvede se typ kolektivní smlouvy k 31. 12. výběrem možnosti / možností z následujícího ad-hoc číselníku:",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "ročně",
+  "kapitola": "2.3.3 Atributy vztahující se k zaměstnavateli v měsíčním podání"
+ },
+ {
+  "id": "10220",
+  "nazev": "Forma hospodářské a finanční kontroly Uvede se forma hospodářské a finanční kontroly k 31. 12. výběrem možnosti z následujícího číselníku Eurostatu:",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "ročně",
+  "kapitola": "2.3.3 Atributy vztahující se k zaměstnavateli v měsíčním podání"
+ },
+ {
+  "id": "10221",
+  "nazev": "Variabilní symbol Uvede se variabilní symbol přidělený zaměstnavateli (mzdové účtárně) jako plátci pojistného ÚSSZ. měsíčně ČSSZ text Povinný údaj, uvádí se jako číslo o přesně 10 číslicích (znaky 0-9, může začínat nulou) <n1:variabilniSymbol>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "2.3.3 Atributy vztahující se k zaměstnavateli v měsíčním podání"
+ },
+ {
+  "id": "10223",
+  "nazev": "Datum nástupu do zaměstnání Uvede se datum skutečného nástupu do práce – den, měsíc, rok, nikoli datum uzavření pracovněprávního vztahu nebo datum, které je sjednáno jako vstup do zaměstnání v pracovní smlouvě. Za den nástupu do zaměstnání se u zaměstnance v pracovním poměru a státního zaměstnance p",
+  "tag": "datumNastupu",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.2 Atributy vztahující se k vykonávané pozici zaměstnance"
+ },
+ {
+  "id": "10228",
+  "nazev": "ID pracovněprávního vztahu (Identifikátor zaměstnání) Uvede se jednoznačný identifikátor zaměstnání (pracovněprávního vztahu) přidělený při přihlášení zaměstnance do evidence zaměstnanců. Slouží k identifikaci každého zaměstnání zaměstnance vedeného v evidenci zaměstnanců. V případě více souběžných ",
+  "tag": "idPpv",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.2 Atributy vztahující se k vykonávané pozici zaměstnance"
+ },
+ {
+  "id": "10229",
+  "nazev": "Obec Uvede se obec, na jejímž území výkon práce probíhal. Pokud v daném měsíci místo výkonu práce bylo umístěno ve více obcích, pak se uvede obec, kde výkon práce probíhal převážně nebo obec kde je umístěna provozovna, v níž zaměstnanec zahajoval práci. K záznamu využijte číselník obcí. V případě, ž",
+  "tag": "obec",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.3 Atributy vztahující se k vykonávané pozici zaměstnance – místo výkonu práce / činnosti"
+ },
+ {
+  "id": "10230",
+  "nazev": "Kód obce Kód obce, na jejímž území výkon práce probíhal (ve vazbě na uvedenou „Obec“ z ID 10229). Datový typ: Číselníková hodnota – kód obce (místa výkonu práce) z číselníku obcí, který vychází z číselníku ČSÚ. měsíčně MPSV číselník Povinný údaj. Uvádí se přesně 6 číslic. <form:kodObce>",
+  "tag": "kodObce",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.3 Atributy vztahující se k vykonávané pozici zaměstnance – místo výkonu práce / činnosti"
+ },
+ {
+  "id": "10231",
+  "nazev": "Stát Uvede se stát obce, na jejímž území výkon práce probíhal. POZOR: V případě, že místo výkonu práce bylo umístěno výhradně mimo území ČR, pak se uvede stát skutečného (nejčastějšího) výkonu práce, tedy bez vazby na uvedený kód obce. Datový typ: Číselníková hodnota – číselník zemí (CZEM), který je",
+  "tag": "kodStatu",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.3 Atributy vztahující se k vykonávané pozici zaměstnance – místo výkonu práce / činnosti"
+ },
+ {
+  "id": "10232",
+  "nazev": "Mzdový příspěvek v rámci nástrojů APZ Uvede se, zda zaměstnavatel za daný kalendářní měsíc žádá od Úřadu práce ČR na základě uzavřené písemné dohody s Úřadem práce ČR mzdový příspěvek aktivní politiky zaměstnanosti podle zákona č. 435/2004 Sb., o zaměstnanosti. měsíčně MPSV příznak (reprezentovaný 1",
+  "tag": "uplatnujiPrispevekApz",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.3 Atributy vztahující se k vykonávané pozici zaměstnance – místo výkonu práce / činnosti"
+ },
+ {
+  "id": "10233",
+  "nazev": "Nástroj (opatření) Pokud zaměstnavatel v atributu 10232 uvede, že za daný kalendářní měsíc žádá od Úřadu práce ČR na základě uzavřené písemné dohody s Úřadem práce ČR mzdový příspěvek aktivní politiky zaměstnanosti podle zákona č. 435/2004 Sb., o zaměstnanosti, specifikuje, o jaký nástroj aktivní po",
+  "tag": "nastrojApzKod",
+  "povinnost": "Nepovinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.3 Atributy vztahující se k vykonávané pozici zaměstnance – místo výkonu práce / činnosti"
+ },
+ {
+  "id": "10239",
+  "nazev": "Druh činnosti Použije se číselník ČSSZ. Vyplňuje se v případě, kdy zaměstnanec nemá přidělené OIČ nebo ID PPV (nebo oboje najednou) a zaměstnavatel je povinen podat měsíční hlášení. měsíčně ČSSZ číselník Povinný údaj při interakci IN01 – „Byla provedena registrace zaměstnance, ale zatím nebylo přidě",
+  "tag": "druhCinnosti",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10240",
+  "nazev": "Kód ELDP Použije se číselník ČSSZ. Název číselníku: CIS Kód ELDP. měsíčně ČSSZ číselník Povinný, pokud 10356 > 0, jinak nepovinný údaj. Pokud je vyplněn, uvádí se kód ELDP jako řetězec o délce 3–4 znaky. <form:kod>",
+  "tag": "kod",
+  "povinnost": "Nepovinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10241",
+  "nazev": "Platnost kódu od Uvede se den, od kterého platí kód ELDP v daném měsíci. Údaj se vyplňuje ve tvaru D.(DD.)M.(MM.)RRRR. měsíčně ČSSZ datum Povinný, pokud je vyplněn 10240, jinak nepovinný údaj. Pokud je vyplněn, uvádí se ve formátu RRRR-MM-DD. <form:platnostOd>",
+  "tag": "platnostOd",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10242",
+  "nazev": "Platnost kódu do Uvede se den, do kterého platí kód ELDP v daném měsíci. Údaj se vyplňuje ve tvaru D.(DD.)M.(MM.)RRRR. měsíčně ČSSZ datum Povinný, pokud je vyplněn 10240, jinak nepovinný údaj. Pokud je vyplněn, uvádí se ve formátu RRRR-MM-DD. <form:platnostDo>",
+  "tag": "platnostDo",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10245",
+  "nazev": "Vyměřovací základ Uvede se úhrn zúčtovaných příjmů započitatelných do vyměřovacího základu pro stanovení pojistného ve smyslu § 5 odst. 1 a odst. 4 zákona č. 589/1992 Sb. za daný kalendářní měsíc. Vyměřovací základ se do ELDP uvádí v plné výši bez ohledu na skutečnost, že odvodu pojistného podléhá, ",
+  "tag": "vymerovaciZaklad",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10247",
+  "nazev": "Funkční požitky dle § 6 odst. 10 ZDP Pokud se u daného PPV jedná o příjmy podle § 6 odst.10 ZDPr například příjmy představitelů státní moci (senátorů, poslanců, soudců), spolků, komor, orgánů obcí apod., uvede se ANO, jinak NE. měsíčně ČSÚ příznak (reprezentovaný 1 = ANO, 0 = NE) Povinný údaj. Uvádí",
+  "tag": "funkcniPozitky",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10251",
+  "nazev": "Zaměstnání za účelem dočasného přidělení u uživatele Pokud byl zaměstnanec v daném měsíci přidělen k výkonu práce u jiného subjektu, uvede se ANO, jinak se uvede NE. V případě ANO jsou vyplněny podle situace položky 10252, 10457, 10492, 10493 nebo 10494. měsíčně MPSV příznak (reprezentovaný 1 = ANO,",
+  "tag": "docasnePrideleniEvidovano",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10252",
+  "nazev": "IČO uživatele Pro IČO uživatele se použije identifikační číslo uživatele dle Obchodního rejstříku. měsíčně (při situaci) MPSV text Údaj v IN06 (dočasné přidělení u uživatele). Nepovinný údaj jen pokud je vyplněn 10457 nebo sada atributů 10492 + 10493 + 10494 Pokud je vyplněn, uvádí se IČO tvořené př",
+  "tag": "ico",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10259",
+  "nazev": "Pracovní doba stanovena pro danou profesi (v hodinách měsíčně) Stanovená pracovní doba je plánovaný fond pracovní doby pro danou pracovní pozici (v hodinách měsíčně) odpovídající plnému pracovnímu úvazku. Uvede se celkový počet hodin za pracovní dny (včetně svátky v jinak pracovní dny), po které byl",
+  "tag": "stanovenyFond",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.7 Atributy vztahující se k vykonávané pozici zaměstnance – fond pracovní doby"
+ },
+ {
+  "id": "10260",
+  "nazev": "Pracovní doba sjednaná (v hodinách měsíčně) Pracovní doba sjednaná je plánovaný hodinový fond pracovní doby daného zaměstnance. Uvádí se celkový počet hodin za pracovní dny (včetně svátků v jinak pracovní dny), po které byl zaměstnanec v daném měsíci v evidenčním stavu, a odpovídá výši úvazku zaměst",
+  "tag": "sjednanyFond",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.7 Atributy vztahující se k vykonávané pozici zaměstnance – fond pracovní doby"
+ },
+ {
+  "id": "10261",
+  "nazev": "Stanovená týdenní pracovní doba zaměstnance (§79 zákoníku práce) Atribut Stanovená týdenní pracovní doba zaměstnance je sbírán pro účely stanovení výše povinného podílu zaměstnávání osob se zdravotním postižením, a to pouze u zaměstnanců v pracovním poměru. Stanovená týdenní pracovní doba je dána § ",
+  "tag": "stanovenaTydenniDoba",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.7 Atributy vztahující se k vykonávané pozici zaměstnance – fond pracovní doby"
+ },
+ {
+  "id": "10263",
+  "nazev": "Datum od Uvede se den, měsíc a rok zahájení teoretické a praktické přípravy osob se zdravotním postižením při jejich teoretické a praktické přípravě pro zaměstnání nebo jinou výdělečnou činnost. Byla-li teoretická a praktická příprava započata před kalendářním měsícem, který je vykazován, uvede se 1",
+  "tag": "datumOd",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10264",
+  "nazev": "Datum do Uvede se den, měsíc a rok ukončení teoretické a praktické přípravy osob se zdravotním postižením při jejich teoretické a praktické přípravě pro zaměstnání nebo jinou výdělečnou činnost. Trvá-li teoretická a praktická příprava i v následujícím kalendářním měsíci uvede se poslední kalendářní ",
+  "tag": "datumDo",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10265",
+  "nazev": "Počet dní v evidenčním stavu Uvede se počet dní v měsíci, ve kterých byl zaměstnanec v daném pracovním/služebním/členském poměru v evidenčním stavu zaměstnanců. V případě zaměstnanců pracujících na základě dohody o pracích konaných mimo pracovní poměr se uvede nulová hodnota. V případě ostatních zam",
+  "tag": "dnyEvidencniStav",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10267",
+  "nazev": "Počet odpracovaných dnů Atribut nebude využíván měsíčně MPSV/ČSÚ číslo Nepovinný údaj. Pokud je vyplněn, uvádí se počet odpracovaných dnů jako celé nezáporné číslo o délce 1–8 číslic. <form:dnyOdpracovanePocet>",
+  "tag": "dnyOdpracovanePocet",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10268",
+  "nazev": "Počet odpracovaných hodin Zahrnují se skutečně odpracované/odsloužené hodiny v měsíci ve stanovené pracovní době/době služby, v přesčase (za hodiny odpracované v přesčase se nepovažují hodiny, za které bylo poskytnuto náhradní volno), čas strávený přípravou pracoviště, čištěním nástrojů a přístrojů,",
+  "tag": "pocet",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10269",
+  "nazev": "Přesčasové hodiny (z odpracovaných) Uvede se počet přesčasových hodin v měsíci (podle § 78 odst. 1 písm. i) ZP). Jedná se o přesčasové hodiny, za které byl poskytnut příplatek (vč. přesčasů odpracovaných dle ustanovení § 114 odst. 3 ZP), i přesčasové hodiny, za které může být v budoucnu čerpáno náhr",
+  "tag": "prescas",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10270",
+  "nazev": "Počet odpracovaných směn v zaměstnání v hlubinném hornictví definovaném v § 37b ZDP - uran Uvede se počet směn, v nichž zaměstnanec po převážnou část vykonával zaměstnání v hornictví se stálým pracovištěm pod zemí v uranových dolech (ust. § 37b odst. 2 zákona č. 155/1995 Sb., ve znění pozdějších pře",
+  "tag": "smenyUran",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10271",
+  "nazev": "Počet odpracovaných směn v zaměstnání v hlubinném hornictví definovaném v § 37b ZDP - ostatní Uvede se počet směn, v nichž zaměstnanec po převážnou část vykonával zaměstnání v hornictví se stálým pracovištěm pod zemí v hlubinných dolech,(ust. § 37b odst. 2 zákona č. 155/1995 Sb., ve znění pozdějších",
+  "tag": "smenyOstatni",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10272",
+  "nazev": "Datum dosažení expozice NPE Uvede se datum, kdy byla nejvyšší přípustná expozice dosažena. Údaj se vyplňuje ve tvaru D.(DD.)M.(MM.)RRRR. měsíčně ČSSZ datum Nepovinný údaj při interakci IN30 („Zaměstnávám zaměstnance v hlubinném hornictví). Pokud je vyplněn, uvádí se ve formátu YYYYMM-DD. <form:expoz",
+  "tag": "expoziceNpeDosazeniDatum",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10273",
+  "nazev": "Počet odpracovaných hodin v rámci rizikové práce (§ 37d odst. 2 ZDP), práce zdravotnického záchranáře (§ 37d odst. 3) a práce člena jednotky HZS podniku (§ 37d odst. 3) Uvede se počet hodin výkonu práce v rizikovém zaměstnání, v zaměstnání zdravotnického záchranáře nebo člena jednotky hasičského zác",
+  "tag": "hodinyOdpracovanePocet",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10274",
+  "nazev": "Kategorizace rizika Uvede se kategorie, ve které je riziková práce vykonávána dle číselníku Kategorizace rizika: Práce zdravotnického záchranáře, Práce člena jednotky HZS podniku, Práce zařazená do kategorie 4. měsíčně ČSSZ číselník Povinný údaj v rámci IN29 (rizikové práce, záchr, HZS). Uvádí se je",
+  "tag": "kategorizaceRizika",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "3.3 Údaje k průběhu zaměstnání nebo teoretické a praktické přípravy"
+ },
+ {
+  "id": "10275",
+  "nazev": "Celkový počet neodpracovaných hodin Uvede se celkový počet neodpracovaných hodin v měsíci (ze sjednané pracovní doby v měsíci daného pracovněprávního vztahu zaměstnance). Jedná se např. o dovolenou, svátky v jinak pracovní dny (zahrnují se i neodpracované hodiny, kdy se měsíční mzda/plat/ služební p",
+  "tag": "hodinyNeodpracCelkem",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10276",
+  "nazev": "Počet neodpracovaných hodin s náhradou či nekrácením mzdy Uvede se počet neodpracovaných hodin s náhradou či nekrácením mzdy/platu/odměny z dohody v měsíci (z celkového počtu neodpracovaných hodin). Zahrnou se neodpracované hodiny s náhradou mzdy/platu/odměny z dohody z důvodu dovolené, svátků v jin",
+  "tag": "hodinyNeodpracNahrada",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10277",
+  "nazev": "Počet neodpracovaných hodin v důsledku dočasné pracovní neschopnosti bez náhrady mzdy Uvede se počet neodpracovaných/neodsloužených hodin v měsíci z důvodu dočasné pracovní neschopnosti (příp. karantény) /neschopnosti ke službě, za které se neposkytuje náhrada mzdy/platu/odměny z dohody/služebního p",
+  "tag": "hodinyNeodpracBezNahrady",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10278",
+  "nazev": "Počet neodpracovaných hodin z důvodu dočasné pracovní neschopnosti, za které je ze strany zaměstnavatele poskytována náhrada mzdy Uvede se počet neodpracovaných hodin v měsíci z důvodu dočasné pracovní neschopnosti (příp. karantény) /neschopnosti ke službě, za které náhradu mzdy/platu/odměny z dohod",
+  "tag": "hodinyNeodpracNeschop",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10279",
+  "nazev": "Počet neodpracovaných hodin v důsledku čerpání dovolené na zotavenou Uvede se počet neodpracovaných hodin v měsíci v důsledku čerpání dovolené na zotavenou. Nezahrnuje proplacenou nevyčerpanou dovolenou. měsíčně (při situaci) MPSV/ČSÚ číslo Nepovinný údaj při interakci IN07 – „V měsíci nastaly neodp",
+  "tag": "hodinyNeodpracDovol",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10280",
+  "nazev": "Počet neodpracovaných hodin v důsledku ošetřování dítěte nebo péče o ně nebo ošetřování jiného člena domácnosti, za které náleží ošetřovné Uvedou se neodpracované hodiny zaměstnance v důsledku ošetřování dítěte nebo péče o ně nebo ošetřování jiného člena domácnosti, za které náleží ošetřovné. O tyto",
+  "tag": "hodinyNeodpracOcr",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10286",
+  "nazev": "Zúčtovaný příjem - celkem Zúčtovaný příjem od zaměstnavatele, tj. včetně příjmů osvobozených a příjmů podléhajících dani vybírané srážkou podle zvláštní sazby daně. I v případě nulových zúčtovaných příjmů musí být uvedena nula. měsíčně FS ČR číslo Povinný údaj, celé číslo, délka 1–14 pozic <form:zuc",
+  "tag": "zuctovanoCelkem",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10289",
+  "nazev": "Osvobozené příjmy ze zúčtovaných příjmů - celkem Částka – úhrn osvobozených příjmů (např. příspěvky zaměstnavatele na produkty na stáří). Zde úhrn všech osvobozených příjmů nejen podle § 6 odst. 9, ale také např. § 4a ZDPr. Samozřejmě u příjmů, kde není povinnost rozúčtovávat na jednotlivé zaměstnan",
+  "tag": "osvobozenoCelkem",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10292",
+  "nazev": "Příspěvek na penzijní připojištění se státním příspěvkem Tento údaj není požadován k vyplnění, příslušné informace jsou vyžadovány jako součást atributu 10417.",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10293",
+  "nazev": "Příspěvek na doplňkové penzijní spoření Tento údaj není požadován k vyplnění, příslušné informace jsou vyžadovány jako součást atributu 10417.",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10294",
+  "nazev": "Příspěvek na penzijní pojištění Tento údaj není požadován k vyplnění, příslušné informace jsou vyžadovány jako součást atributu 10417.",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10295",
+  "nazev": "Příspěvek na soukromé životní pojištění Tento údaj není požadován k vyplnění, příslušné informace jsou vyžadovány jako součást atributu 10417.",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10296",
+  "nazev": "Příspěvek na dlouhodobý investiční produkt Tento údaj není požadován k vyplnění, příslušné informace jsou vyžadovány jako součást atributu 10417.",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10297",
+  "nazev": "Základ pro výpočet zálohy na daň Částka - úhrn příjmů ze závislé činnosti zúčtovaných nebo vyplacených poplatníkovi za kalendářní měsíc, s výjimkou příjmu, který není předmětem daně, který je od daně osvobozen nebo z něhož je daň vybírána srážkou podle zvláštní sazby daně (bez zaokrouhlení). Měsíčně",
+  "tag": "zakladDane",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10298",
+  "nazev": "Vypočtená záloha na daň Částka – zaměstnavatel vypočte zálohu na daň z příjmů fyzických osob ze závislé činnosti ze základu pro výpočet zálohy zaokrouhleného podle zákona. Měsíčně FS ČR Číslo Nepovinný údaj, celé číslo, délka 1–14 pozic, pokud je nula, vyplní se 0 <form:vypoctenaZaloha>",
+  "tag": "vypoctenaZaloha",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10299",
+  "nazev": "Základní sleva na poplatníka Částka podle § 35ba odst. 1 písm. a) ZDPr – tj. 1/12 ze základní slevy (pro rok 2024 z částky 2 570 Kč měsíčně). Pokud zaměstnanec učinil prohlášení k dani a slevu v něm uplatňuje. Měsíčně FS ČR Číslo Nepovinný údaj v rámci IN16 (10419=ANO), celé číslo, délka 1– 14 pozic",
+  "tag": "zakladniSleva",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10300",
+  "nazev": "Základní sleva na invaliditu (I. nebo II. Stupeň) Částka podle § 35ba odst. 1 písmeno c) ZDPr – 1/12 základní slevy na invaliditu (tj. pro rok 2024 částka 210 Kč měsíčně), pokud byl zaměstnanci přiznán invalidní důchod pro invaliditu I. nebo II. stupně z důchodového pojištění podle zákona o důchodov",
+  "tag": "zakladniSlevaInvalidita12",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10301",
+  "nazev": "Rozšířená sleva na invaliditu (III. Stupeň) Částka podle § 35ba odst. 1 písmeno d) ZDPr – 1/12 rozšířené slevy na invaliditu (tj. pro rok 2024 částka 420 Kč měsíčně), pokud byl zaměstnanci přiznán invalidní důchod pro invaliditu III. stupně nebo jiný důchod z důchodového pojištění podle zákona o důc",
+  "tag": "rozsirenaSlevaInvalidita3",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10302",
+  "nazev": "Sleva na držitele průkazu ZTP/P Poplatník má nárok na slevu na dani ve výši 1 345 Kč měsíčně (což odpovídá 1/12 slevy roční 16 140 Kč podle § 35ba odst. 1 písm. e) ZDPr), a to za každý měsíc, ve kterém byly splněny následující podmínky: • k prvnímu dni měsíce mu byl přiznán nárok na průkaz ZTP/P (ro",
+  "tag": "slevaZTPP",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10303",
+  "nazev": "Měsíční daňové zvýhodnění na děti Částka daňového zvýhodnění podle § 35c a § 35d ZDPr v úhrnu za všechny vyživované děti. Pozn.: Pořadí dítěte uvést položku pod názvem \"Daňové zvýhodnění na dítě bylo uplatněno ve výši na jedno dítě, ve výši na druhé dítě, a ve výši na třetí a každé další dítě\". Číse",
+  "tag": "danoveZvyhodneniDetiMesic",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10304",
+  "nazev": "Měsíční sleva na děti Částka daňového zvýhodnění formou slevy na děti uplatněné maximálně do výše vypočtené zálohy na daň po slevě (§ 35c ZDPr). Měsíčně FS ČR Číslo Nepovinný údaj v rámci IN16 (10419=ANO), celé číslo, délka 1– 14 pozic <form:slevaDite>",
+  "tag": "slevaDite",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10305",
+  "nazev": "Skutečně sražená záloha na daň po uplatnění slev Částka skutečně sražené zálohy na daň po uplatněné slevě na děti. Měsíčně FS ČR Číslo Nepovinný údaj, celé číslo, délka 1–14 pozic <form:danZalohaPoSleve>",
+  "tag": "danZalohaPoSleve",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10306",
+  "nazev": "Výše vyplaceného měsíčního daňového bonusu Částka vyplaceného měsíčního daňového bonusu podle § 35d ZDPr. Může nabývat jen hodnoty větší nebo rovné nule (nemůže mít zápornou hodnotu), v případě kladné hodnoty nemůže být nižší než 50 Kč – lze nastavit automatickou kontrolu. Měsíčně FS ČR Číslo Nepovi",
+  "tag": "danBonus",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10307",
+  "nazev": "Základ pro výpočet daně podle zvláštní sazby daně Částka základu daně podle § 36 ZDPr (tj., příjmů podle § 6 odst.4 ZDPr – dohody o provedení práce, zaměstnání malého rozsahu a odměny členů orgánů právnických osob nerezidentů). Celé číslo. Měsíčně FS ČR Číslo Nepovinný údaj. Pokud je vyplňována sekc",
+  "tag": "zakladDane",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10308",
+  "nazev": "Odměna člena (nerezidenta) orgánu právnické osoby Příjmy podle § 22 písmen g) bod 6 ZDPr (tedy v roce 2025 zdaňované podle § 36 odst. 1 písmeno a) bod 1. ZDPr). Atribut 10308 zahrnuje výši odměny, a to bez příjmů od daně osvobozených, které mohou být poskytnuty v souvislosti s výkonem funkce člena o",
+  "tag": "odmenaNerezident",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10309",
+  "nazev": "Skutečně sražená daň podle zvláštní sazby daně / měsíc Částka daně sražená podle § 36 ZDPr. Celé číslo. Měsíčně FS ČR Číslo Nepovinný údaj. Pokud je uveden, uvádí se celé nezáporné číslo o délce 1–14 pozic. <form:srazenaDan>",
+  "tag": "srazenaDan",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10310",
+  "nazev": "Sražená záloha na daň z příjmu nerezidenta člena orgánu právnické osoby Částka zálohy daně z příjmu nerezidenta člena orgánu právnické osoby. Celé číslo Měsíčně FS ČR Číslo Nepovinný údaj. Pokud je vyplněn, uvádí se celé nezáporné číslo o délce 1–14 pozic. <form:srazenaDanNerezident>",
+  "tag": "srazenaDanNerezident",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10311",
+  "nazev": "Příjmy podléhající srážkové dani podle zvláštní sazby daně vyplacené nebo obdržené do 31.1. následujícího roku Částka za předcházející období (r-1) podklad pro předvyplnění daňového přiznání. V potvrzení o zdanitelných příjmech MFin 5460/A - se jedná o řádek č. 2 – tedy liší se pouze, pokud část pří",
+  "tag": "prijemSrazkDanZvlSazba",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10312",
+  "nazev": "Skutečně sražená daň vybíraná srážkou podle zvláštní sazby daně Částka za předcházející období (r-1) podklad pro předvyplnění daňového přiznání. V potvrzení o zdanitelných příjmech MFin 5460/A - se jedná o řádek č. 3 – tedy liší se pouze, pokud část příjmů za předchozí rok nebyla vyplacena do konce ",
+  "tag": "danSrazenaZvlSazba",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10313",
+  "nazev": "Zdanitelné příjmy v ČR vyplacené nebo obdržené do 31.1. následujícího roku - příjmy zdaněné zálohou na daň celkem Částka za předcházející období (r-1) podklad pro předvyplnění daňového přiznání. V potvrzení o zdanitelných příjmech se jedná o řádek č. 2 – tedy liší se pouze, pokud část příjmů za před",
+  "tag": "prijemZdanitelnyCelkem",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10316",
+  "nazev": "Doplatky příjmů zúčtovaných v minulých zdaňovacích obdobích zdanitelných v ČR zdaněné zálohou na daň vyplacené nebo obdržené do 31.1. následujícího roku Částka za předcházející období (r-1, 2,3…) podklad pro předvyplnění daňového přiznání. V potvrzení o zdanitelných příjmech se jedná o řádek č. 4 – ",
+  "tag": "prijemZdanitelnyDoplatek",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10317",
+  "nazev": "Skutečně sražená záloha na daň z příjmů vyplacených nebo obdržených do 31.1. následujícího roku Částka za předcházející období (r-1) podklad pro předvyplnění daňového přiznání. V potvrzení o zdanitelných příjmech se jedná o řádek č. 6 – tedy liší se pouze, pokud část příjmů za předchozí rok nebyla v",
+  "tag": "zalohaPrijmy",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10318",
+  "nazev": "Skutečně sražená záloha na daň z doplatků příjmů zdanitelných v ČR Částka za předcházející období (r-1, 2, 3..) podklad pro předvyplnění daňového přiznání. V potvrzení o zdanitelných příjmech se jedná o řádek č. 7 – tedy liší se pouze, pokud část příjmů za předchozí rok nebyla vyplacena do konce led",
+  "tag": "zalohaDoplatky",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10319",
+  "nazev": "Zaměstnanec požádal o provedení ročního zúčtování Zaškrtnuta varianta ANO - žádost zaměstnance o provedení roční zúčtování záloh za období r-1. Zaškrtnuta varianta NE - nebylo požadováno roční zúčtování zaměstnancem. Leden/Únor měsíční hlášení FS ČR příznak (reprezentovaný 1 = ANO, 0 = NE) Povinný ú",
+  "tag": "rocniZuctovaniZadost",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10320",
+  "nazev": "Roční zúčtování záloh bylo provedeno Zaškrtnuta varianta ANO - bylo provedeno roční zúčtování zaměstnavatelem. Zaškrtnuta varianta NE - nebylo provedeno roční zúčtování zaměstnavatelem. Leden/Únor/Březen měsíční hlášení FS ČR příznak (reprezentovaný 1 = ANO, 0 = NE) Povinný údaj, relevantní pro hláš",
+  "tag": "rocniZuctovaniProvedeno",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10321",
+  "nazev": "Přeplatek nebo nedoplatek z ročního zúčtování Přeplatek na dani z ročního zúčtování záloh (§ 38ch odst. 5 ZDPr) Doplatek ze zúčtování (§ 35d odst. 8 ZDPr) V případě nedoplatku bude uvedena 0. Leden/Únor/Březen měsíční hlášení FS ČR Číslo Povinný údaj v rámci IN09 (roční zúčtování záloh bylo proveden",
+  "tag": "preplatekRok",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10322",
+  "nazev": "Přeplatek nebo nedoplatek z ročního zúčtování - z toho přeplatek na dani nebo nedoplatek daně Z atributu <10321> pouze přeplatek na dani. V případě nedoplatku bude uvedena 0. Jde o údaj ze současného řádku č. 23 (pouze v případě, že je kladný, v případě záporné hodnoty bude uvedana 0) nebo 32 a) tis",
+  "tag": "danPreplatekRok",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10323",
+  "nazev": "Přeplatek nebo nedoplatek z ročního zúčtování - z toho doplatek na daňovém bonusu nebo přeplacená částka daňového bonusu zaměstnanci Doplatek na daňovém bonusu (označte znaménkem +) a u bude uvedeno pouze v případě, že je zaměstnanci vyplácen (t.j. pokud nárok na daňový bonus činí alespoň 100 Kč). D",
+  "tag": "danBonusPreplatekRok",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10328",
+  "nazev": "Mzda za práci zúčtovaná Uvede se mzda/plat/odměna z dohody/služební příjem zúčtovaná za sledovaný měsíc podle § 109 odst. 2, 3 a 5 ZP (u vojáků z povolání dle zákona č. 221/1999 Sb., o vojácích z povolání), tzn. peněžité plnění a plnění peněžité hodnoty (naturální mzda). Nezahrnují se náhrady mzdy/p",
+  "tag": "mzdaZuctovana",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10329",
+  "nazev": "Tarifní mzdy Uvádí se základní mzdy/platy/služebního příjmu/odměny z dohody vyplacené v daném měsíci za práci podle mzdových a platových tarifů zaměstnancům v úkolových, časových a měsíčních typech odměňování. Zahrnuje se také \"základní\" složka smluvních mezd/platů/odměn z dohody nebo celá smluvní m",
+  "tag": "tarif",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10330",
+  "nazev": "Prémie a odměny pravidelné Uvedou se prémie a odměny pravidelně měsíčně zúčtované se mzdou/platem/služebním příjmem. Zahrnou se i pohyblivé složky mzdy/platu/služebního příjmu (výkonnostní, motivační), někdy označované jako osobní příplatek. U zaměstnanců pobírajících plat se do prémií a odměn pravi",
+  "tag": "odmenyPravidelne",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10331",
+  "nazev": "Prémie a odměny nepravidelné Uvedou se prémie a odměny nepravidelně zúčtované v měsíční mzdě/platu/služebním příjmu/odměně z dohody. Zahrnují se sem všechny platby zaměstnancům, které nejsou pravidelně zúčtovány ve mzdě/platu/služebním příjmu/odměně z dohody ve výplatním období. Do nepravidelných od",
+  "tag": "odmenyNepravidelne",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10332",
+  "nazev": "Příplatky celkem Uvádí se součet příplatků (z celkové mzdy/platu/služebního příjmu/odměny z dohody…) zúčtované v daném měsíci. Zahrnují se pouze zákonné příplatky - za práci ve svátek, - za práci v noci, - za práci o sobotách a nedělích, - za zvýšenou zátěž zaměstnance ve zdravotnictví od 13. hodiny",
+  "tag": "celkem",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10333",
+  "nazev": "Příplatky za práci přesčas Uvádí se příplatky za přesčasovou práci (z celkové mzdy/platu) podle § 114, resp. § 127 zákona c. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů, nebo vnitřního mzdového předpisu. Příplatky za práci přesčas se vykáží v měsíci, kdy byly zúčtovány k výplatě (v pří",
+  "tag": "prescas",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10334",
+  "nazev": "Příplatky za práci v noci Uvedou se příplatky za noční práci podle § 116, resp. § 125 č. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů, nebo vnitřního mzdového předpisu. měsíčně (při situaci) ČSÚ číslo Nepovinný údaj při IN10 – „V měsíci jsou evidovány příplatky. Pokud je vyplněn, uvádí ",
+  "tag": "nocni",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10335",
+  "nazev": "Příplatky za práci o sobotách a nedělích Uvedou se příplatky za práci v sobotu a neděli podle § 118, resp. 126 č. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů, nebo vnitřního mzdového předpisu. měsíčně (při situaci) ČSÚ číslo Nepovinný údaj při IN10 – „V měsíci jsou evidovány příplatky.",
+  "tag": "sobotaNedele",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10336",
+  "nazev": "Příplatky za práci ve svátek Uvedou se příplatky za práci ve svátek podle § 115, resp. § 135 č. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů, nebo vnitřního mzdového předpisu. měsíčně (při situaci) ČSÚ číslo Nepovinný údaj při IN10 – „V měsíci jsou evidovány příplatky. Pokud je vyplněn,",
+  "tag": "svatek",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10337",
+  "nazev": "Náhrady mzdy zúčtované Uvede se součet všech náhrad mzdy/platu//služebního příjmu odměn z dohod, které hradí zaměstnavatel na základě zákona č. 262/2006 Sb., zákoník práce, zákona č. 234/2014 Sb., o státní službě nebo kolektivní smlouvy za neodpracovaný čas pro překážky na straně zaměstnance a na st",
+  "tag": "mzdyZuctovane",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10338",
+  "nazev": "Náhrady za dovolenou Uvádí se náhrady mzdy/platu/služebního přijmu/odměn z dohod za dovolenou na zotavenou, dodatkovou dovolenou apod. podle zákona č. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů, smluv a mzdových předpisů. Do náhrad za dovolenou se započítávají i náhrady mzdy/platu/odm",
+  "tag": "dovolena",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10339",
+  "nazev": "Náhrady za mzdy za svátky Uvedou se náhrady mzdy/odměny z dohod za státní svátky a dny pracovního klidu, připadající na jinak běžné pracovní dny dle § 115 odst. 3 zákona č. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů. měsíčně (při situaci) ČSÚ číslo Nepovinný údaj při interakci IN11 – ",
+  "tag": "svatky",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10340",
+  "nazev": "Náhrady – překážky na straně zaměstnavatele Uvedou se náhrady mzdy/platu/služebního příjmu/odměny z dohod za prostoje a přerušení práce způsobené nepříznivými povětrnostními vlivy a za jiné překážky na straně zaměstnavatele (ZP část osmá, hlava III). Dále se uvede náhrada mzdy/platu ve výši průměrné",
+  "tag": "prekazkyZamestnavatel",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10341",
+  "nazev": "Náhrady - překážky na straně zaměstnance Uvedou se náhrady mzdy/platu/služebního příjmu/odměny z dohody za důležité překážky v práci, které zaměstnanci přísluší podle ZP část osmá, hlava I a II, případně na základě vnitřního předpisu. Neuvádějí se náhrady mzdy/platu/odměny z dohod za dobu trvání doč",
+  "tag": "prekazkyZamestnanec",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10342",
+  "nazev": "Náhrady při dočasné pracovní neschopnosti (bez srážek nad rámec § 192/3 zákoníku práce) Uvede se částka náhrady mzdy/platu/odměny z dohod zúčtovaná k výplatě zaměstnanci za dobu trvání dočasné pracovní neschopnosti nebo karantény placené zaměstnavatelem za daný měsíc. Jedná se pouze o částky placené",
+  "tag": "docasnaNeschopnost",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5 Údaje ke mzdě"
+ },
+ {
+  "id": "10343",
+  "nazev": "Odměny za pracovní pohotovost Uvedou se odměny za pracovní pohotovost podle § 140 ZP zúčtované za sledovaný měsíc. měsíčně (při situaci) MPSV/ČSÚ číslo Povinný údaj při IN12 – „V měsíci jsou evidovány odměny, jinak nepovinný údaj. Pokud je vyplněn, uvádí se nezáporné číslo o délce 1–8 číslic. Prázdn",
+  "tag": "pohotovost",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5.4 Atributy vztahující se k odměnám"
+ },
+ {
+  "id": "10344",
+  "nazev": "Čistý příjem Údaj se sleduje pro potřeby dávky státní sociální pomoci. Uvede se konkrétní částka příjmu ze závislé činnosti podléhající dani z příjmu fyzických osob po odečtení pojistného na sociální zabezpečení a příspěvku na státní politiku zaměstnanosti (dále jen „SP“), pojistného na veřejné zdra",
+  "tag": "mzdaCista",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.13 Atributy vztahující se ke mzdě"
+ },
+ {
+  "id": "10345",
+  "nazev": "Průměrný (hrubý) hodinový výdělek Průměrný výdělek zjištěný pro náhrady mzdy zaměstnance v daném pracovním poměru podle § 351 a násl. ZP, konkrétně dle § 353 a § 356 odst. 1. Jde o průměrný hodinový výdělek vypočtený z mezd za poslední čtvrtletí sledovaného období z hrubé mzdy/platu/odměn z dohod za",
+  "tag": "vydelekPrumernyHod",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.5.4 Atributy vztahující se k odměnám"
+ },
+ {
+  "id": "10347",
+  "nazev": "Datum úhrady mzdy včetně odvodů na soc. a zdravotní pojištění V případě, že zaměstnavatel za daný kalendářní měsíc požaduje od Úřadu práce ČR na základě s ním uzavřené písemné dohody poskytnutí mzdového příspěvku aktivní politiky zaměstnanosti podle zákona č. 435/2004 Sb., o zaměstnanosti, uvede se ",
+  "tag": "mzdaOzpUhradaDatum",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.13 Atributy vztahující se ke mzdě"
+ },
+ {
+  "id": "10348",
+  "nazev": "Mzda/plat nebo jeho část vyplacena v hotovosti V případě, že je zaměstnanec osobou se zdravotním postižením podle § 67 zákona č. 435/2004 Sb., o zaměstnanosti a zaměstnavatel je současně uznaným zaměstnavatelem na chráněném trhu práce podle § 78 zákona č. 435/2004 Sb., o zaměstnanosti, uvede se, zda",
+  "tag": "mzdaOzpHotovost",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.13 Atributy vztahující se ke mzdě"
+ },
+ {
+  "id": "10349",
+  "nazev": "Provedeny srážky ze mzdy nebo platu určené k uspokojení plnění zaměstnavatele V případě, že je zaměstnanec osobou se zdravotním postižením podle § 67 zákona č. 435/2004 Sb., o zaměstnanosti a zaměstnavatel je současně uznaným zaměstnavatelem na chráněném trhu práce podle § 78 zákona č. 435/2004 Sb.,",
+  "tag": "mzdaOzpSrazka",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.13 Atributy vztahující se ke mzdě"
+ },
+ {
+  "id": "10350",
+  "nazev": "Srážky k uspokojení plnění zaměstnavatele podle občanského zákoníku Tento atribut je vyplňován pro účely kontroly plnění podmínek uznání zaměstnavatelů na chráněném trhu práce podle §78 zákona o zaměstnanosti a týká se pouze zaměstnanců, kteří jsou osobami se zdravotním postižením u těchto zaměstnav",
+  "tag": "srazkaPlneniZel",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.15 Atributy vztahující se ke mzdě, situace srážky ze mzdy"
+ },
+ {
+  "id": "10351",
+  "nazev": "Srážky k uhrazení škody, za kterou odpovídá zaměstnanec Tento atribut je vyplňován pro účely kontroly plnění podmínek uznání zaměstnavatelů na chráněném trhu práce podle §78 zákona o zaměstnanosti a týká se pouze zaměstnanců, kteří jsou osobami se zdravotním postižením u těchto zaměstnavatelů. Jedná",
+  "tag": "srazkaSkodaZec",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.15 Atributy vztahující se ke mzdě, situace srážky ze mzdy"
+ },
+ {
+  "id": "10352",
+  "nazev": "Srážky na závodní stravování pode §236 zákoníku práce Tento atribut je vyplňován pro účely kontroly plnění podmínek uznání zaměstnavatelů na chráněném trhu práce podle §78 zákona o zaměstnanosti a týká se pouze zaměstnanců, kteří jsou osobami se zdravotním postižením u těchto zaměstnavatelů. Jedná s",
+  "tag": "srazkaStrava",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.15 Atributy vztahující se ke mzdě, situace srážky ze mzdy"
+ },
+ {
+  "id": "10353",
+  "nazev": "Srážky k uspokojení závazků zaměstnance podle § 146 písm. b) zákoníku práce Tento atribut je vyplňován pro účely kontroly plnění podmínek uznání zaměstnavatelů na chráněném trhu práce podle §78 zákona o zaměstnanosti a týká se pouze zaměstnanců, kteří jsou osobami se zdravotním postižením u těchto z",
+  "tag": "srazkaZavazkyZec",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.15 Atributy vztahující se ke mzdě, situace srážky ze mzdy"
+ },
+ {
+  "id": "10354",
+  "nazev": "Pojištění od Uvede se den vzniku účasti na nemocenském pojištění nebo den vzniku zaměstnání, u kterého by v průběhu trvání tohoto zaměstnání mohla účast na pojištění vzniknout (např. pokud by byl dosažen rozhodný příjem). Byla-li výdělečná činnost započata před kalendářním měsícem, který je vykazová",
+  "tag": "pojisteniOd",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10355",
+  "nazev": "Pojištění do Uvede se den skončení účasti na nemocenském pojištění nebo den skončení zaměstnání. Trvá-li výdělečná činnost i v následujícím kalendářním měsíci uvede se poslední kalendářní den vykazovaného měsíce. Údaj se vyplňuje ve tvaru D.(DD.)M.(MM.)RRRR. Měsíčně (při situaci) ČSSZ datum Povinný ",
+  "tag": "pojisteniDo",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10356",
+  "nazev": "Počet kalendářních dnů trvání doby důchodového pojištění v daném kalendářním měsíci Uvede se počet kalendářních dnů trvání doby pojištění v daném kalendářním měsíci, vykázaný počet dnů je vždy vázán k jednomu kódu ELDP. Do celkového součtu dnů se nezahrnují dny v kalendářním měsíci, ve kterých pojiš",
+  "tag": "pocetDnu",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10357",
+  "nazev": "Vyloučené doby – doba trvání omluvných důvodů uvedených v § 16 odst. 4 písm. a) a j) zákona č. 155/1995 Sb. Uvede se celková doba trvání omluvných důvodů uvedených v § 16 odst. 4 písm. a) a písm. j) zákona č. 155/1995 Sb. v daném kalendářním měsíci, tj.:",
+  "tag": "vylouceneDobyCelkem",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10358",
+  "nazev": "Počet dnů trvání dočasné pracovní neschopnosti Uvede se počet dnů trvání dočasné pracovní neschopnosti, kterou si pojištěnec nezpůsobil úmyslně a doba karantény. Skutečnost, že po určitou dobu dojde k případnému omezení nároku na výplatu dávky, nemá na vykázání doby dočasné pracovní neschopnosti, ka",
+  "tag": "docasNeschopnost",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10359",
+  "nazev": "Počet dnů čerpání peněžité pomoci v mateřství (do dne předcházejícímu porodu) Uvede se počet dnů před porodem, po kterou nebyla vykonávána výdělečná činnost z důvodu těhotenství, nejdříve však od začátku osmého týdne před očekávaným dnem porodu do dne, který bezprostředně předcházel dni porodu.",
+  "tag": "penezitaPomocMaterstvi",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10360",
+  "nazev": "Počet dnů ošetřování dítěte nebo péče o ně nebo ošetřování jiného člena domácnosti, za které náleží ošetřovné/dlouhodobé ošetřovné Uvede se počet dnů: - po kterou trvala potřeba ošetřování nebo péče o dítě ve věku do 10 let nebo ošetřování jiné fyzické osoby, nejde-li o osoby, které nemají nárok na ",
+  "tag": "osetrovaniClenaRodiny",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10362",
+  "nazev": "Počet dnů čerpání otcovské Uvede se počet dnů, po kterou trvala podpůrčí doba u dávky otcovské poporodní péče.",
+  "tag": "otcovska",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10366",
+  "nazev": "Vyloučené dny podle § 18 odst. 7 zákona č. 187/2006 Sb. Uvede se celkový počet vyloučených dnů podle § 18 odst. 7 zákona č. 187/2006 Sb. (jedná se o součet položek u atributů ID 10473, 10474 a 10475). měsíčně ČSSZ číslo Nepovinný údaj při IN03 (vyloučené dny) jen pokud je vyplněn 10357 > 0. Pokud je",
+  "tag": "vyloucenePar18",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10370",
+  "nazev": "Sociální pojištění Pojistné na sociální zabezpečení, které je povinen platit zaměstnanec (7,1 % z částky uvedené v atributu 10477) měsíčně ČSSZ číslo Povinný údaj. Uvádí se celé nezáporné číslo bez desetinných míst o délce 1–12 číslic, bez úvodní nuly. <form:socialniPojisteni>",
+  "tag": "socialniPojisteni",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.8 Atribut vztahující se k třídě Pojistné za zaměstnance"
+ },
+ {
+  "id": "10371",
+  "nazev": "Zdravotní pojištění Uvede se výše pojistného na veřejné zdravotní pojištění, které zaměstnavatel za zaměstnance odvedl. Měsíčně MPSV Číslo Povinný údaj. Celé nezáporné číslo o délce 1–12 číslic. Může být 0. <form:zdravotniPojisteni>",
+  "tag": "zdravotniPojisteni",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.17 Atributy týkající se pojistného za zaměstnance"
+ },
+ {
+  "id": "10372",
+  "nazev": "Sleva na pojistném zaměstnavatele Pokud zaměstnavatel za zaměstnance z příslušného zaměstnání uplatňuje slevu na pojistném zaměstnavatele, uvede se ANO, jinak se uvede NE. měsíčně ČSSZ příznak (reprezentovaný 1 = ANO, 0 = NE) Povinný údaj. Pokud je vyplněn, uvádí se logická hodnota true/false (1/0).",
+  "tag": "slevaZamestnavateleEvidovana",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.8 Atribut vztahující se k třídě Pojistné za zaměstnance"
+ },
+ {
+  "id": "10373",
+  "nazev": "Rozsah kratší pracovní/služební doby Údaj se uvádí pouze tehdy, je-li atribut 10374 = A až F; je-li atribut 10374 = G, pak se údaj neuvádí. Jako rozsah kratší pracovní (služební) doby se uvádí týdenní počet hodin (nejvýše na dvě desetinná místa) ze všech zaměstnání v pracovním (služebním) poměru zam",
+  "tag": "pracovniDobaKratsi",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.8 Atribut vztahující se k třídě Pojistné za zaměstnance"
+ },
+ {
+  "id": "10374",
+  "nazev": "Důvod uplatnění slevy Uvádí se jedno z písmen A až G, podle toho, z jakého důvodu je sleva na pojistném za zaměstnance uplatňována dle § 7a odst. 1 zákona č. 589/1992 Sb. Je-li splněno více důvodů, vždy se uvede jen jeden. Zaměstnavatel má nárok na slevu na pojistném za kalendářní měsíc za zaměstnan",
+  "tag": "duvodUplatneni",
+  "povinnost": "Nepovinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.8 Atribut vztahující se k třídě Pojistné za zaměstnance"
+ },
+ {
+  "id": "10375",
+  "nazev": "Doby odečítané po důchodovém věku - počet dnů Uvede se celkový počet kalendářních dnů, ve kterých pojištěnec, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku (obecného dle § 32 nebo speciálního dle § 74, § 74a, § 76, § 94 zákona č. 155/1995 Sb.) čerpa",
+  "tag": "odecitaneDobyCelkem",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10408",
+  "nazev": "Specifická právní skutečnost Vyplní se v případě, že nastala jedna ze skutečností uvedených v číselníku. Položka se vyplní jen v měsíčním hlášení za měsíc, ve kterém tato skutečnost nastala, např. ke smrti zůstavitele došlo 15.5., položka se vyplní v měsíčním hlášení za květen. Jedná se o následujíc",
+  "tag": "",
+  "povinnost": "",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "2.3.3 Atributy vztahující se k zaměstnavateli v měsíčním podání"
+ },
+ {
+  "id": "10409",
+  "nazev": "Datum nastání specifické právní skutečnosti Datum rozhodné skutečnosti (pokud nastala RS, musí být provedena kontrola na časové období, tj. že datum rozhodné skutečnosti spadá do kalendářního měsíce, za které se podává hlášení). Uveďte datum vztahující se k příslušné rozhodné skutečnosti uvedené v a",
+  "tag": "",
+  "povinnost": "",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "2.3.3 Atributy vztahující se k zaměstnavateli v měsíčním podání"
+ },
+ {
+  "id": "10410",
+  "nazev": "Výplatní termín při nastání specifické právní skutečnosti Datum, kdy nastala skutečnost vztahující se ke kódu vyúčtování. Jedná se o datum uváděné nyní v řádku 01e tiskopisu Vyúčtování daně z příjmů ze závislé činnosti MFin 5459 - vzor č. 25 Tedy pouze tehdy, kdy plátci daně naposledy vznikla povinn",
+  "tag": "vyplatniTermin",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "3.4 Údaje k příjmu v daném měsíci"
+ },
+ {
+  "id": "10416",
+  "nazev": "Zúčtovaný příjem - z toho odměny členů orgánů právnických osob, kteří jsou daňovými nerezidenty ČR Příjmy podle § 22 písmen g) bod 6 ZDPr (tedy v roce 2025 zdaňované podle § 36 odst. 1 písmeno a) bod 1. ZDPr) Atribut 10416 zahrnuje odměnu včetně případných souvisejících příjmů, a to i těch, které js",
+  "tag": "odmenyNerezident",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10417",
+  "nazev": "Příspěvek zaměstnavatele na produkty spoření na stáří a pojištění dlouhodobé péče z osvobozených příjmů - celkem Souhrnná měsíční částka, kterou zaměstnavatel v daném měsíci uhradil na daňově podporované produkty spoření na stáří jeho zaměstnance (dle § 15a a § 15b ZDPr) včetně povinného 4% příspěvk",
+  "tag": "prispevekZelSporeniOsvob",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10418",
+  "nazev": "Příspěvek na pojištění dlouhodobé péče Tento údaj není požadován k vyplnění, příslušné informace jsou vyžadovány jako součást atributu 10417.",
+  "tag": "",
+  "povinnost": "",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.1 Atributy vztahující se k příjmu zaměstnance za daný měsíc"
+ },
+ {
+  "id": "10419",
+  "nazev": "Prohlášení poplatníka daně z příjmů ze závislé činnosti Zaměstnanec (poplatník) učinil u zaměstnavatele prohlášení k dani z příjmu ze závislé činnosti. Měsíčně FS ČR příznak (reprezentovaný 1 = ANO, 0 = NE) Povinný údaj. Uvádí se logická hodnota 0/1 nebo true/false <form:prohlaseniPoplatnika>",
+  "tag": "prohlaseniPoplatnika",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10420",
+  "nazev": "Uplatněna sleva na manželku / manžela Uplatnění nároku za příslušné zdaňovací období slevu na manžela. Manželem (manželkou) se pro účely daní z příjmů rozumí také partner podle zákona upravujícího registrované partnerství. Příznak ano/ne Leden/Únor/Březen měsíční hlášení FS ČR příznak (reprezentovan",
+  "tag": "uplatnenaSlevaNaPartnera",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10421",
+  "nazev": "Jméno manželky / manžela Uvádí se údaj shodný s tím, co zaměstnanec uvedl v Žádosti o roční zúčtování záloh (tiskopis 25 5457/B MFin 5457/B - vzor č. 4 ) v části slevy na dani. Samozřejmě pouze tehdy, pokud je tato sleva uplatněna. Jedná se o údaj § 38j odst. 2 písmeno d) ZDPr Leden/Únor/Březen měsí",
+  "tag": "jmeno",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10422",
+  "nazev": "Příjmení manželky / manžela Uvádí se údaj shodný s tím, co zaměstnanec uvedl v Žádosti o roční zúčtování záloh (tiskopis 25 5457/B MFin 5457/B - vzor č. 4 ) v části slevy na dani. Samozřejmě pouze tehdy, pokud je tato sleva uplatněna. Jedná se o údaj § 38j odst. 2 písmeno d) ZDPr Leden/Únor/Březen m",
+  "tag": "prijmeni",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10423",
+  "nazev": "Rodné číslo manželky / manžela Uvádí se údaj shodný s tím, co zaměstnanec uvedl v Žádosti o roční zúčtování záloh (tiskopis 25 5457/B MFin 5457/B - vzor č. 4 ) v části slevy na dani. Samozřejmě pouze tehdy, pokud je tato sleva uplatněna. Jedná se o údaj § 38j odst. 2 písmeno d) ZDPr Leden/Únor/Březe",
+  "tag": "rodneCislo",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10424",
+  "nazev": "Datum narození manželky / manžela Uvádí se údaj shodný s tím, co zaměstnanec uvedl v Žádosti o roční zúčtování záloh (tiskopis 25 5457/B MFin 5457/B - vzor č. 4 ) v části slevy na dani. Samozřejmě pouze tehdy, pokud je tato sleva uplatněna. Jedná se o údaj § 38j odst. 2 písmeno d) ZDPr Leden/Únor/Bř",
+  "tag": "datumNarozeni",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10425",
+  "nazev": "Držitelka / držitel karty ZTP/P Uvádí se pouze v případě, pokud má vyživovaný manžel nebo manželka poplatníka přiznán nárok na průkaz ZTP/P, zvyšuje se sleva na manžela na dvojnásobek podle § 35bb odst. 1 ZDPr. Rozhodující je datum uvedené v rozhodnutí o přiznání nároku na průkaz ZTP/P – sleva ve dv",
+  "tag": "prukazZtpp",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10426",
+  "nazev": "Počet měsíců uplatnění slevy Je ovlivněno jednak tím, po které měsíce je manželem, a tím po které měsíce zároveň je v domácnosti dítě do tří let věku. Leden/Únor/Březen měsíční hlášení FS ČR Číslo Povinný údaj v rámci IN19 (uplatněna sleva na manželku / manžela), jinak nepovinný. Uvádí se celé číslo",
+  "tag": "slevaPocetMesicu",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10430",
+  "nazev": "Počet měsíců uplatnění slevy - z toho počet měsíců ZTP/P Musí být číslo rovné nebo nižší částce v položce 10426. Tedy jen, po které měsíce z uplatněných v 10426 byl manželovi přiznán nárok na průkaz ZTP/P Leden/Únor/Březen měsíční hlášení FS ČR Číslo Povinný údaj v rámci IN19 (uplatněna sleva na man",
+  "tag": "slevaPocetMesicuZtpp",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10431",
+  "nazev": "Jméno Jméno osoby, která vyživuje tytéž děti v téže společně hospodařící domácnosti (atribut 10453) Měsíčně FS ČR Text Povinný údaj v rámci IN21 (vyživování týchž dětí jinou osobou), jinak nepovinný údaj. Vyplňuje se jen pokud je uvedena tato osoba; v takovém případě je jméno povinné. <form:jmeno>",
+  "tag": "jmeno",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10432",
+  "nazev": "Příjmení Příjmení osoby, která vyživuje tytéž děti v téže společně hospodařící domácnosti (atribut 10453) Měsíčně FS ČR Text Povinný údaj v rámci IN21 (vyživování týchž dětí jinou osobou), jinak nepovinný údaj. Vyplňuje se jen pokud je uvedena tato osoba; v takovém případě je povinný.",
+  "tag": "prijmeni",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10433",
+  "nazev": "Datum narození Datum narození osoby, která vyživuje tytéž děti v téže společně hospodařící domácnosti (atribut 10453) Měsíčně FS ČR Datum Nepovinný údaj v rámci IN21 (vyživování týchž dětí jinou osobou), jen pokud je vyplněn 10434. Vyplňuje se jen pokud je uvedena tato osoba. <form:datumNarozeni>",
+  "tag": "datumNarozeni",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10434",
+  "nazev": "Rodné číslo Rodné číslo osoby, která vyživuje tytéž děti v téže společně hospodařící domácnosti (atribut 10453) Měsíčně FS ČR Text Nepovinný údaj v rámci IN21 (vyživování týchž dětí jinou osobou), jen pokud je vyplněn 10433. Vyplňuje se jen pokud je uvedena tato osoba. Pokud se vyplní, musí být ve f",
+  "tag": "rodneCislo",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10435",
+  "nazev": "Jméno Vyživované dítě poplatníkem (neuvádějí se děti druha nebo družky pouze žijícího v domácnosti, ale uvádějí se děti druhého z manželů a partnerů podle zákona upravujícího registrované partnerství, pokud žijí v téže domácnosti) – shodně s prohlášením poplatníka k dani na straně 1 poslední tabulka",
+  "tag": "jmeno",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10436",
+  "nazev": "Příjmení Vyživované dítě poplatníkem (neuvádějí se děti druha nebo družky pouze žijícího v domácnosti, ale uvádějí se děti druhého z manželů a partnerů podle zákona upravujícího registrované partnerství, pokud žijí v téže domácnosti) Měsíčně FS ČR Text Povinný údaj v rámci IN20 (daňové zvýhodnění na",
+  "tag": "prijmeni",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10437",
+  "nazev": "Datum narození Vyživované dítě poplatníkem (neuvádějí se děti druha nebo družky pouze žijícího v domácnosti, ale uvádějí se děti druhého z manželů a partnerů podle zákona upravujícího registrované partnerství, pokud žijí v téže domácnosti) Měsíčně FS ČR Datum Nepovinný údaj v rámci IN20 (daňové zvýh",
+  "tag": "datumNarozeni",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10438",
+  "nazev": "Rodné číslo Vyživované dítě poplatníkem (neuvádějí se děti druha nebo družky pouze žijícího v domácnosti, ale uvádějí se děti druhého z manželů a partnerů podle zákona upravujícího registrované partnerství, pokud žijí v téže domácnosti) Měsíčně FS ČR Text Nepovinný údaj v rámci IN20 (daňové zvýhodně",
+  "tag": "rodneCislo",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10439",
+  "nazev": "Průkaz ZTP/P Pokud má dítě přiznán nárok na průkaz ZTP/P, zvyšuje se daňové zvýhodnění na toto dítě na dvojnásobek. Rozhodující je datum uvedené v rozhodnutí o přiznání nároku – daňové zvýhodnění ve dvojnásobné výši se uplatní za kalendářní měsíce, kdy mělo nárok dítě přiznán k 1. dni měsíce. Pokud ",
+  "tag": "prukazZtpp",
+  "povinnost": "Povinný",
+  "typ": "datum",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10440",
+  "nazev": "Pořadí pro určení výše daňového zvýhodnění Vyplní se pořadí dítěte v rámci jedné společně hospodařící domácnosti dle § 35c ZDPr, na které je uplatňováno daňové zvýhodnění. Jedná se o číselnou hodnotu, a to na jedno dítě „1“na druhé dítě “2“, na třetí a každé další vyživované dítě “3“ Poplatník si sá",
+  "tag": "poradi",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.4 Atributy vztahující se k výpočtu zálohy na daň, ale týkají se vyživovaného dítěte"
+ },
+ {
+  "id": "10441",
+  "nazev": "Jméno Jméno jiné osoby vyživující tytéž děti v domácnosti. Identifikace, pokud je jiná osoba v 10455 Leden/Únor/Březen měsíční hlášení FS ČR Text Povinný údaj v rámci IN23 (10455 = ANO), jinak nepovinný údaj. Pokud je v rámci ročního daňového zvýhodnění na děti uvedena jiná osoba vyživující děti, je",
+  "tag": "jmeno",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10442",
+  "nazev": "Příjmení Příjmení jiné osoby vyživující tytéž děti v domácnosti. Identifikace, pokud je jiná osoba v 10455 Leden/Únor/Březen měsíční hlášení FS ČR Text Povinný údaj v rámci IN23 (10455 = ANO), jinak nepovinný údaj. Pokud je v rámci ročního daňového zvýhodnění na děti uvedena jiná osoba vyživující dě",
+  "tag": "prijmeni",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10443",
+  "nazev": "Datum narození Datum narození jiné osoby vyživující tytéž děti v domácnosti. Identifikace, pokud je jiná osoba v 10455 Leden/Únor/Březen měsíční hlášení FS ČR Datum Nepovinný údaj v rámci IN23 (10455 = ANO) jen pokud je vyplněn 10444. Pokud je vyplněn, uvádí se datum ve formátu RRRR-MMDD. <form:datu",
+  "tag": "datumNarozeni",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10444",
+  "nazev": "Rodné číslo Rodné číslo jiné osoby vyživující tytéž děti v domácnosti. Identifikace, pokud je jiná osoba v 10455 Leden/Únor/Březen měsíční hlášení FS ČR Text Nepovinný údaj v rámci IN23 (10455 = ANO) jen pokud je vyplněn 10443. Pokud je vyplněn, uvádí se rodné číslo tvořené číslicemi o délce 9–10 zn",
+  "tag": "rodneCislo",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10445",
+  "nazev": "Měsíce vyživování Uvedou se měsíce, kdy tato jiná osoba stejné děti také vyživovala ve stejné domácnosti Leden/Únor/Březen měsíční hlášení FS ČR Pole Povinný údaj v rámci IN23 (10455 = ANO), jinak nepovinný údaj. Pokud je v roční části uvedena jiná osoba vyživující děti, je údaj povinný. Uvádí se ře",
+  "tag": "mesiceVyzivovani",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10446",
+  "nazev": "Jméno",
+  "tag": "jmeno",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.12 Atributy vztahující se k výsledku ročního zúčtování, situace uvedení vyživovaných dětí"
+ },
+ {
+  "id": "10447",
+  "nazev": "Příjmení",
+  "tag": "prijmeni",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.12 Atributy vztahující se k výsledku ročního zúčtování, situace uvedení vyživovaných dětí"
+ },
+ {
+  "id": "10448",
+  "nazev": "Datum narození",
+  "tag": "datumNarozeni",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "2.4.12 Atributy vztahující se k výsledku ročního zúčtování, situace uvedení vyživovaných dětí"
+ },
+ {
+  "id": "10449",
+  "nazev": "",
+  "tag": "rodneCislo",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.12 Atributy vztahující se k výsledku ročního zúčtování, situace uvedení vyživovaných dětí"
+ },
+ {
+  "id": "10450",
+  "nazev": "Průkaz ZTP/P v jednotlivých měsících Pokud je uplatňováno daňové zvýhodnění ve dvojnásobné výši, uvádí se měsíce, za které vznikl nárok na dvojnásobné daňové zvýhodnění na dítě, kterému byl přiznán nárok na průkaz ZTP/P. Započítávají se ty kalendářní měsíce, kdy byl nárok přiznán již k 1. dni měsíce",
+  "tag": "prukazZtpp",
+  "povinnost": "Nepovinný",
+  "typ": "",
+  "perioda": "",
+  "kapitola": "2.4.12 Atributy vztahující se k výsledku ročního zúčtování, situace uvedení vyživovaných dětí"
+ },
+ {
+  "id": "10451",
+  "nazev": "Pořadí pro určení výše daňového zvýhodnění v jednotlivých měsících Vyplní se pořadí dítěte v rámci jedné společně hospodařící domácnosti dle § 35c ZDPr, na které je uplatňováno daňové zvýhodnění. Jedná se o číselnou hodnotu, a to na jedno dítě „1“ na druhé dítě „2“, na třetí a každé další vyživované",
+  "tag": "poradi",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "",
+  "kapitola": "2.4.12 Atributy vztahující se k výsledku ročního zúčtování, situace uvedení vyživovaných dětí"
+ },
+ {
+  "id": "10452",
+  "nazev": "Podíl osob se zdravotním postižením na celkovém počtu zaměstnanců Pokud má zaměstnavatel v průměrném ročním přepočetném počtu více než 25 zaměstnanců, má podle § 81 zákona č. 435/2004 Sb., o zaměstnanosti, povinnost zaměstnávat osoby se zdravotním postižením ve výši povinného podílu těchto osob na c",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.3.1 Atributy k daňovým údajům"
+ },
+ {
+  "id": "10453",
+  "nazev": "Vyživuje tytéž děti v téže společně hospodařící domácnosti i jiná osoba Pokud v rámci téže společně hospodařící domácnosti vyživuje tytéž děti vyživované poplatníkem i jiná osoba (ano/ne). Jedná se o osobu, kterou nyní poplatník uvádí v prohlášení poplatníka k dani podle § 38k odst. 4= na straně 2 p",
+  "tag": "vyzivujeJinaOsoba",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.2 Atributy vztahující se k výpočtu zálohy na daň"
+ },
+ {
+  "id": "10454",
+  "nazev": "Uplatněno daňové zvýhodnění na děti ANO/NE Leden/Únor/Březen měsíční hlášení FS ČR Příznak (reprezentovaný 1 = ANO, 0 = NE) Povinný údaj v rámci IN09 (roční zúčtování záloh bylo provedeno). Uvádí se logická hodnota 0/1 nebo true/false. <form:uplatnenoZvyhodneniNaDeti>",
+  "tag": "uplatnenoZvyhodneniNaDeti",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10455",
+  "nazev": "Vyživuje tytéž děti v téže společně hospodařící domácnosti i jiná osoba Pokud v rámci téže společně hospodařící domácnosti vyživuje tytéž děti vyživované poplatníkem (ano/ne). Jedná se o osobu, kterou nyní poplatník uvádí v prohlášení poplatníka k dani podle § 38k odst. 4= na straně 2 první tabulka.",
+  "tag": "vyzivujeJinaOsoba",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10457",
+  "nazev": "Rodné číslo uživatele Pro RČ uživatele se použije rodné číslo uživatele, pokud je FO nepodnikající. měsíčně (při situaci) MPSV text Údaj v IN06 (dočasné přidělení u uživatele). Nepovinný údaj jen pokud je vyplněn 10457 nebo sada atributů 10492 + 10493 + 10494. Pokud je vyplněn, uvádí se rodné číslo ",
+  "tag": "rodneCislo",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10462",
+  "nazev": "Počet dnů trvání dočasné pracovní neschopnosti (karanténa) Uvede se počet dnů trvání dočasné pracovní neschopnosti, kterou si pojištěnec nezpůsobil úmyslně a doba karantény pojištěnce, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku. Skutečnost, že po",
+  "tag": "pracovniNeschopnost",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10463",
+  "nazev": "Počet dnů čerpání peněžité pomoci v mateřství (do dne předcházejícímu porodu) Uvede se počet dnů, za které byla pojištěnci, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku, vyplácena peněžitá pomoc v mateřství.",
+  "tag": "materstvi",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10464",
+  "nazev": "Počet dnů ošetřování dítěte nebo péče o ně nebo ošetřování jiného člena domácnosti, za které náleží ošetřovné/dlouhodobé ošetřovné Uvede se počet dnů, po které u pojištěnce, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku: - trvala potřeba ošetřování ",
+  "tag": "osetrovaniSNarokem",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10465",
+  "nazev": "Počet dnů ošetřování dítěte nebo péče o ně nebo ošetřování jiného člena domácnosti, za které nenáleží ošetřovné/dlouhodobé ošetřovné Uvede se počet dnů, po které u pojištěnce, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku: - trvala potřeba ošetřován",
+  "tag": "osetrovaniBezNaroku",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10466",
+  "nazev": "Počet dnů čerpání otcovské Uvede se počet dnů, po které u pojištěnce, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku, trvala podpůrčí doba u dávky otcovské poporodní péče. měsíčně ČSSZ číslo Povinný v rámci interakce IN04 – „V měsíci jsou evidovány o",
+  "tag": "otcovska",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10468",
+  "nazev": "Počet dnů čerpání neplaceného volna Uvede se počet dnů, ve kterých pojištěnec, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku, nevykonával výdělečnou činnost z důvodu čerpání neplaceného volna. měsíčně ČSSZ číslo Povinný v rámci interakce IN04 – „V m",
+  "tag": "neplaceneVolno",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10469",
+  "nazev": "Počet dnů neomluvené absence Uvede se počet dnů, ve kterých pojištěnec, který po 31. 12. 2024 nepobírá starobní důchod a je výdělečně činný po dovršení důchodového věku, nevykonával výdělečnou činnost z důvodu neomluvené absence. měsíčně ČSSZ číslo Povinný v rámci interakce IN04 – „V měsíci jsou evi",
+  "tag": "neomluveneAbsence",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10470",
+  "nazev": "Kanál podání Interní atribut, který není plněn na straně zaměstnavatele a označuje kanál, kterým je podání zasláno. Systémové plnění JMHZ Číselník Povinný údaj, číselník <kanalPodani>",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10471",
+  "nazev": "Překážky na straně zaměstnance s náhradou mzdy/platu - počet neodpracovaných hodin Uvádí se počet neodpracovaných hodin z důvodu překážek na straně zaměstnance (ZP část osmá, hlava I a II, NV č. 590/2006), za které zaměstnanci náleží náhrada mzdy/platu/služebního příjmu. měsíčně (při situaci) ČSÚ čí",
+  "tag": "prekazkaZamestnanec",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10472",
+  "nazev": "Překážky na straně zaměstnavatele - počet neodpracovaných hodin Uvádí se počet neodpracovaných hodin z důvodu překážek na straně zaměstnavatele (ZP část osmá, hlava III), za které zaměstnanci náleží náhrada mzdy/platu/služebního příjmu/odměny z dohody. měsíčně (při situaci) ČSÚ číslo Údaj při IN08 (",
+  "tag": "prekazkaZamestnavatel",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.3.6 Atributy vztahující se k průběhu zaměstnání v daném měsíci – neodpracované hodiny"
+ },
+ {
+  "id": "10473",
+  "nazev": "Počet dnů omluvené nepřítomnosti, za které nenáleží náhrada příjmu (neplacené volno, stávka) Uvedou se kalendářní dny omluvené nepřítomnosti zaměstnance v práci nebo ve službě, za které zaměstnanci nenáleží náhrada příjmu nebo za které mu nebyl poskytnut služební příjem nebo plat [např. rodičovská d",
+  "tag": "omluvenaNepritomnost",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10474",
+  "nazev": "Počet dnů dočasné pracovní neschopnosti nebo karantény, za které náleží náhrada příjmu Uvedou se kalendářní dny dočasné pracovní neschopnosti nebo karantény, v nichž náleží zaměstnanci náhrada mzdy, platu nebo odměny v období prvních 14 kalendářních dní dočasné pracovní neschopnosti (karantény) nebo",
+  "tag": "pracovniNeschopnost",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10475",
+  "nazev": "Počet dnů, za které bylo zaměstnanci vypláceno nemocenské, peněžitá pomoc v mateřství, otcovská, ošetřovné nebo dlouhodobé ošetřovné Uvedou se kalendářní dny, za které byla zaměstnanci vyplácena peněžitá pomoc v mateřství, otcovská, ošetřovné, dlouhodobé ošetřovné nebo nemocenské. měsíčně ČSSZ číslo",
+  "tag": "vyplaceniDavek",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10476",
+  "nazev": "Vykázaný příjem z nepojištěné činnosti Vykázaným příjmem včetně příjmu z nepojištěné činnosti, resp. započitatelným příjmem pro účely nemocenského pojištění se rozumí mzda, plat a další příjmy, které se v příslušném kalendářním měsíci zahrnují do vyměřovacího základu pro stanovení pojistného na soci",
+  "tag": "prijemNepojistenaCinnost",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.6 Atributy vztahující se k vyměřovacímu základu"
+ },
+ {
+  "id": "10477",
+  "nazev": "Částka vyměřovacího základu zaměstnance, ze které je odváděno pojistné Částka vyměřovacího základu zaměstnance, z níž zaměstnanec platí pojistné. Zaměstnanec neplatí pojistné z částky, která u jednoho zaměstnavatele přesahuje tzv. maximální vyměřovací základ. měsíčně ČSSZ číslo Nepovinný údaj. Pokud",
+  "tag": "castkaOdvodPojistneho",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.6 Atributy vztahující se k vyměřovacímu základu"
+ },
+ {
+  "id": "10478",
+  "nazev": "Částka vyměřovacího základu zaměstnance, která vstupuje do částky vyměřovacího základu zaměstnavatele podle § 5a odst. 1 písm. a) ZPSZ Částka vyměřovacího základu zaměstnance (atributu 10477), která vstupuje do částky vyměřovacího základu zaměstnavatele podle § 5a odst. 1 písm. a) ZPSZ měsíčně ČSSZ ",
+  "tag": "pismenoA",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.6 Atributy vztahující se k vyměřovacímu základu"
+ },
+ {
+  "id": "10479",
+  "nazev": "Částka vyměřovacího základu zaměstnance, která vstupuje do částky vyměřovacího základu zaměstnavatele podle § 5a odst. 1 písm. b) ZPSZ Částka vyměřovacího základu zaměstnance (atributu 10477), která vstupuje do částky vyměřovacího základu zaměstnavatele podle § 5a odst. 1 písm. b) ZPSZ měsíčně ČSSZ ",
+  "tag": "pismenoB",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.6 Atributy vztahující se k vyměřovacímu základu"
+ },
+ {
+  "id": "10480",
+  "nazev": "Částka vyměřovacího základu zaměstnance, která vstupuje do částky vyměřovacího základu zaměstnavatele podle § 5a odst. 1 písm. c) ZPSZ Částka vyměřovacího základu zaměstnance (atributu 10477), která vstupuje do částky vyměřovacího základu zaměstnavatele podle § 5a odst. 1 písm. c) ZPSZ měsíčně ČSSZ ",
+  "tag": "pismenoC",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.6 Atributy vztahující se k vyměřovacímu základu"
+ },
+ {
+  "id": "10481",
+  "nazev": "Pojistné na sociální zabezpečení Uvede se částka, která odpovídá pojistnému na sociální zabezpečení a příspěvku na státní politiku zaměstnanosti, které by zaměstnavatel platil z vyměřovacího základu zaměstnance (jako kdyby dotčený zaměstnanec byl jediným zaměstnancem zaměstnavatele). Jedná se o část",
+  "tag": "socialniPojisteni",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.7 Atribut vztahující se k třídě Pojistné za zaměstnavatele"
+ },
+ {
+  "id": "10482",
+  "nazev": "Zdravotní pojištění Uvede se výše pojistného na veřejné zdravotní pojištění, které zaměstnavatel za sebe odvedl z vyměřovacího základu zaměstnance. Měsíčně MPSV Číslo Povinný údaj. Celé nezáporné číslo o délce 1–12 číslic.Může být 0. <form:zdravotniPojisteni>",
+  "tag": "zdravotniPojisteni",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.4.16 Atributy týkající se pojistného za zaměstnavatele"
+ },
+ {
+  "id": "10483",
+  "nazev": "Úhrn vyměřovacích základů zaměstnanců, kteří vykonávají rizikové zaměstnání Uvede se úhrn vyměřovacích základů zaměstnanců zaměstnavatele, kteří vykonávají činnost v rizikovém zaměstnání. měsíčně ČSSZ číslo Nepovinný údaj, pokud je vyplněn 10023 nebo 10025. Celé nezáporné číslo, délka 1–12 pozic, po",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10484",
+  "nazev": "Pojistné za zaměstnavatele u zaměstnanců, kteří vykonávají rizikové zaměstnání Uvede se pojistné za zaměstnavatele (zaokrouhlené na celé koruny směrem nahoru), a to za kalendářní měsíce roku 2026 ve výši 27,8 %, roku 2027 ve výši 28,8 % a počínaje rokem 2028 ve výši 29,8 % z úhrnu vyměřovacích zákla",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10485",
+  "nazev": "Počet zaměstnanců Uvede se počet zaměstnanců, kteří mají v kalendářním měsíci nárok na slevu na pojistném podle § 7d a násl. zákona č. 589/1992 Sb.; započtou se pouze zaměstnanci, kteří mají povinnost v příslušném měsíci platit pojistné, a jejichž sleva je tedy nenulová; zaměstnanec, který má u zamě",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10486",
+  "nazev": "Úhrn vyměřovacích základů zaměstnanců Uvede se úhrn vyměřovacích základů zaměstnanců zahrnutých v atributu 10485 (jedná se o součet částek uvedených v atributu 10477 u jednotlivých zaměstnanců/zaměstnání). měsíčně ČSSZ číslo Povinný údaj při IN25 (uplatnění slevy na pojistném), jinak nepovinný. Celé",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10487",
+  "nazev": "Úhrn slev na pojistném zaměstnanců Uvede se úhrn slev na pojistném zaměstnanců zahrnutých v atributu 10485 (jedná se o součet částek uvedených v atributu 10491 u jednotlivých zaměstnanců/zaměstnání). Sleva se stanovuje a zaokrouhluje na celé koruny směrem nahoru u každého zaměstnance (a každého jeho",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10488",
+  "nazev": "Počet formulářů celkem Údaj vyplňovaný zaměstnavatelem označující celkový počet formulářů v podání jako celek (za všechny balíky dat v podání). Každé podání Číslo Nepovinný údaj,Celé číslo, 1-1502, může být i 0. <n1:formularePocetCelkem>",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.1 Technická vrstva k podání"
+ },
+ {
+  "id": "10490",
+  "nazev": "Sleva na pojistném zaměstnance Pokud má zaměstnanec za příslušný kalendářní měsíc nárok na slevu na pojistném zaměstnance a jeho sleva je nenulová, uvede se ANO, jinak se uvede NE. měsíčně ČSSZ příznak (reprezentovaný 1 = ANO, 0 = NE)",
+  "tag": "slevaZamestnanceEvidovana",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.10 Atributy vztahující se k třídě Sleva na pojistném zaměstnanců – pracující důchodci"
+ },
+ {
+  "id": "10491",
+  "nazev": "Výše slevy na pojistném zaměstnance Sleva na pojistném zaměstnance činí 6,5 % z částky uvedené v atributu 10477. Sleva se zaokrouhluje na celé koruny směrem nahoru. měsíčně (při situaci) ČSSZ číslo Povinný údaj při IN25 (10490 Sleva na pojistném zaměstnance = ANO), jinak nepovinný údaj. Pokud je vyp",
+  "tag": "vyseSlevy",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.10 Atributy vztahující se k třídě Sleva na pojistném zaměstnanců – pracující důchodci"
+ },
+ {
+  "id": "10492",
+  "nazev": "Kód státu zahraniční právnické osoby nebo zahraniční fyzické osoby Pro kód státu zahraniční právnické osoby nebo zahraniční fyzické osoby se použije kód státu zahraniční právnické osoby nebo fyzické osoby dle číselníku států. měsíčně (při situaci) MPSV číselník Údaj v IN06 (dočasné přidělení u uživa",
+  "tag": "kodStatu",
+  "povinnost": "Nepovinný",
+  "typ": "",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10493",
+  "nazev": "Registrační číslo zahraniční právnické osoby nebo identifikace zahraniční fyzické osoby Pro registrační číslo zahraniční právnické osoby nebo identifikace zahraniční fyzické osoby se použije registrační číslo zahraniční právnické osoby nebo identifikace zahraniční fyzické osoby. měsíčně (při situaci",
+  "tag": "identifikace",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10494",
+  "nazev": "Název zahraniční právnické osoby nebo zahraniční fyzické osoby V položce se uvede obchodní název zahraniční právnické osoby nebo jméno a příjmení zahraniční fyzické, ke které byl zaměstnanec dočasně přidělen. měsíčně (při situaci) MPSV text Údaj v IN06 (dočasné přidělení u uživatele). Nepovinný údaj",
+  "tag": "nazev",
+  "povinnost": "Nepovinný",
+  "typ": "text",
+  "perioda": "měsíčně",
+  "kapitola": "3.2.5 Atributy vztahující se k vykonávané pozici zaměstnance – činnost"
+ },
+ {
+  "id": "10495",
+  "nazev": "Primární pracovněprávní vztah zaměstnance Údaj vyplněný na straně zaměstnavatele. „ANO“ označuje skutečnost, že daný pracovněprávní vztah je primárním vztahem zaměstnance (a jsou tak na něm vykazovány některé souhrnné údaje za oblasti daňovou, mzdy a pojistného), „NE“ nejedná se o primární pracovněp",
+  "tag": "",
+  "povinnost": "Nepovinný",
+  "typ": "logická hodnota",
+  "perioda": "",
+  "kapitola": "17839 Certifikát použitý k podpisu obsahuje neplatné údaje."
+ },
+ {
+  "id": "10535",
+  "nazev": "Základ pro výpočet daně Jedná se o atribut na úrovni pracovněprávního vztahu, ve kterém se uvádí částka základu pro výpočet zálohy na daň nebo částka základu pro výpočet daně podle srážkové daně. měsíčně FS ČR číslo Nepovinný údaj. Pokud je vyplněn, uvádí se jako celé kladné číslo bez desetinných mí",
+  "tag": "zakladDane",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.4 Údaje k příjmu v daném měsíci"
+ },
+ {
+  "id": "10536",
+  "nazev": "Počet dnů podle § 16 odst. 4 písm. j) zákona č. 155/1995 Sb. Počet dnů doby, po kterou podle pravomocného rozhodnutí soudu nebo mimosoudní dohody uzavřené po podání návrhu na určení neplatnosti skončení tohoto právního vztahu nadále trval právní vztah zakládající účast na pojištění, pokud podle toho",
+  "tag": "vyloucenePar16",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.1 Atributy vztahující se k trvání pojištění v daném měsíci"
+ },
+ {
+  "id": "10538",
+  "nazev": "Rok, za který je hlášeno Rok, za který je hlášeno - scénář pro odložený příjem. Vytvoří se tolik elementů, kolik je potřeba evidovat měsíců. Při dané situaci ČSSZ číslo Nepovinný údaj. Pokud je vyplněn, uvádí se celé číslo roku v rozsahu 2023–2100. <form:rok>",
+  "tag": "rok",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "3.6.4 Atributy vztahující se k třídě ELDP – Odečítané dny"
+ },
+ {
+  "id": "10539",
+  "nazev": "Jméno dítěte Jméno vyživovaného dítěte poplatníka (manžela nebo registrovaného partnera podle zákona o registrovaném partnerství), které nedovršilo věku 3 let (na rozdíl od daňového zvýhodnění na děti nelze uvést vnuka vlastního ani vnuka druhého z manželů pokud není v péči těchto osob, která nahraz",
+  "tag": "jmeno",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10540",
+  "nazev": "Příjmení dítěte Příjmení vyživovaného dítěte poplatníka (manžela nebo registrovaného partnera podle zákona o registrovaném partnerství), které nedovršilo věku 3 let (na rozdíl od daňového zvýhodnění na děti nelze uvést vnuka vlastního ani vnuka druhého z manželů pokud není v péči těchto osob, která ",
+  "tag": "prijmeni",
+  "povinnost": "Povinný",
+  "typ": "text",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10541",
+  "nazev": "Datum narození dítěte Datum narození vyživovaného dítěte poplatníka (manžela nebo registrovaného partnera podle zákona o registrovaném partnerství), které nedovršilo věku 3 let (na rozdíl od daňového zvýhodnění na děti nelze uvést vnuka vlastního ani vnuka druhého z manželů pokud není v péči těchto ",
+  "tag": "datumNarozeni",
+  "povinnost": "Nepovinný",
+  "typ": "datum",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10542",
+  "nazev": "Rodné číslo dítěte Rodné číslo vyživovaného dítěte poplatníka (manžela nebo registrovaného partnera podle zákona o registrovaném partnerství), které nedovršilo věku 3 let (na rozdíl od daňového zvýhodnění na děti nelze uvést vnuka vlastního ani vnuka druhého z manželů pokud není v péči těchto osob, ",
+  "tag": "rodneCislo",
+  "povinnost": "Nepovinný",
+  "typ": "číslo",
+  "perioda": "",
+  "kapitola": "2.4.6 Atributy vztahující se k ročnímu úhrnu jednotlivých položek"
+ },
+ {
+  "id": "10543",
+  "nazev": "Počet zaměstnanců Uvede se počet zaměstnanců, kteří mají v kalendářním měsíci nárok na slevu na pojistném zaměstnance v ovocnářství a při pěstování zeleniny. Započtou se pouze zaměstnanci, kteří by jinak měli povinnost v příslušném měsíci platit pojistné a jejichž sleva je tedy nenulová. Zaměstnanec",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10544",
+  "nazev": "Úhrn vyměřovacích základů zaměstnanců Uvede se úhrn vyměřovacích základů zaměstnanců, kteří mají v kalendářním měsíci nárok na slevu na pojistném zaměstnance v ovocnářství a při pěstování zeleniny. Vykázaná hodnota bude součtem atributu 10477 dotčených zaměstnanců. měsíčně ČSSZ číslo Povinný údaj př",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10545",
+  "nazev": "Úhrn slev na pojistném zaměstnanců Uvede se úhrn slev na pojistném zaměstnanců, kteří mají v kalendářním měsíci nárok na slevu na pojistném zaměstnance v ovocnářství a při pěstování zeleniny. Vykázaná hodnota bude součtem atributu v individualizované části 10547 sleva na pojistném zaměstnance v ovoc",
+  "tag": "",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "2.2.1 Atributy k pojistnému"
+ },
+ {
+  "id": "10546",
+  "nazev": "Sleva na pojistném zaměstnance Pokud má zaměstnanec za příslušný kalendářní měsíc nárok na slevu na pojistném zaměstnance a jeho sleva je nenulová, uvede se ANO, jinak se uvede NE. měsíčně ČSSZ příznak (reprezentovaný 1 = ANO, 0 = NE) Povinný údaj. Uvádí se logická hodnota true/false (1/0). <form:sl",
+  "tag": "slevaZamestnanceOvoZelEvidovana",
+  "povinnost": "Povinný",
+  "typ": "logická hodnota",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.10 Atributy vztahující se k třídě Sleva na pojistném zaměstnanců – pracující důchodci"
+ },
+ {
+  "id": "10547",
+  "nazev": "Výše slevy na pojistném zaměstnance Sleva na pojistném zaměstnance činí 7,1 % z částky uvedené v atributu 10477. Sleva se zaokrouhluje na celé koruny směrem nahoru. měsíčně (při situaci) ČSSZ číslo Povinný údaj při IN36 (10546 Sleva na pojistném zaměstnance = ANO), jinak nepovinný údaj. Pokud je vyp",
+  "tag": "vyseSlevy",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "3.6.10 Atributy vztahující se k třídě Sleva na pojistném zaměstnanců – pracující důchodci"
+ },
+ {
+  "id": "10548",
+  "nazev": "Typ Odloženého příjmu Údaj vyplněný na straně zaměstnavatele. Jedná se o situaci pro výběr typu Odloženého příjmu. Z číselníku se vybere situace, pro kterou je Odložený příjem hlášen. Každé podání s formulářem pro Odložený příjem Číselník Povinný údaj. Uvádí se textový údaj o přesné délce 1 znak <fo",
+  "tag": "typ",
+  "povinnost": "Povinný",
+  "typ": "číslo",
+  "perioda": "měsíčně",
+  "kapitola": "17839 Certifikát použitý k podpisu obsahuje neplatné údaje."
+ }
+]
