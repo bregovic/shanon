@@ -551,6 +551,8 @@ export async function rsvpExpense(
               km: String(km),
               consumption: cons ? String(cons) : null,
               fuelPrice: fuel ? String(fuel) : null,
+              // tankování v zahraničí: cena paliva je v této měně (obsluha ji přepočte kurzem)
+              ...(fuel && cur && String(cur.id) !== baseId ? { currencyId: cur.id } : {}),
             }
           : foreign
             ? { currencyId: cur!.id, amountCur: money }

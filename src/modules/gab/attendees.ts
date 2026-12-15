@@ -258,6 +258,14 @@ export async function subjectEmail(data: DataApi, subjectId: string): Promise<st
   return c?.value ? String(c.value).toLowerCase() : null;
 }
 
+/** porovnání jmen bez ohledu na diakritiku, velikost písmen a mezery („Tomas Kral“ = „Tomáš Král“) */
+const foldName = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
 async function linkSubject(data: DataApi, d: RecordData, preview = false): Promise<string | null> {
   const email = String(d.email ?? "").trim().toLowerCase();
   const name = String(d.name ?? "").trim();
@@ -269,6 +277,17 @@ async function linkSubject(data: DataApi, d: RecordData, preview = false): Promi
     if (hits.length > 1) return null;
   }
   if (preview || (!name && !email)) return null;
+  // jméno bez diakritiky („Tomas Kral“) nesmí založit druhý subjekt vedle „Tomáš Král“:
+  // kandidáti podle začátku jména (ASCII část, Prisma neumí porovnat bez diakritiky) a shoda
+  // se bere jen jednoznačná — hádat se nesmí
+  if (name) {
+    const stem = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/^[A-Za-z]{3,}/)?.[0];
+    if (stem) {
+      const near = (await data.find("gab.subject", { name: { startsWith: stem, mode: "insensitive" } }, { take: 50 })).filter((x) => foldName(String(x.name ?? "")) === foldName(name));
+      if (near.length === 1 && String(near[0].id) !== String(d.contactId ?? "")) return String(near[0].id);
+      if (near.length > 0) return null;
+    }
+  }
   return String((await data.create("gab.subject", { name: (name || email).slice(0, 120), type: "person", ...(email ? { email } : {}) })).id);
 }
 

@@ -628,6 +628,25 @@ export async function importRecords(
             lookups.set(target, m);
             return m;
           };
+          /**
+           * Odkaz, který v mapě není: záznam mohl vzniknout až během tohoto importu (subjekt
+           * účastníka ze řádku výš zakládá obsluha). Dohledá se jedním dotazem podle názvu
+           * a doplní do mapy; jednoznačná shoda, jinak nic (hádat se nesmí).
+           */
+          const lookupLate = async (target: string, raw: string) => {
+            const tdef = getObject(target);
+            const m = lookups.get(target)!;
+            for (const field of [tdef.titleField, ...("name" in tdef.fields && tdef.titleField !== "name" ? ["name"] : [])]) {
+              const hits = await s.sys().find(target, { [field]: raw }, 2);
+              if (hits.length === 1) {
+                const id = String(hits[0].id);
+                m.set(norm(raw), id);
+                return id;
+              }
+              if (hits.length > 1) return undefined;
+            }
+            return undefined;
+          };
 
           // hodnoty podle celého souboru (výkaz za období importu) — jen nové záznamy, které je nemají
           let fileDefaults: RecordData = {};
@@ -768,6 +787,7 @@ export async function importRecords(
                   const fit = cands.filter((r) => Object.entries(f.lookupFilter!).every(([tf, src]) => values[src] === undefined || String(r[tf]) === String(values[src])));
                   if (fit.length === 1) id = String(fit[0].id);
                 }
+                if (id === undefined) id = await lookupLate(f.edt.refObject!, code);
                 if (!id) {
                   err(lineNo(i), c.header, t(id === null ? "@SYS:ImportAmbiguous" : "@SYS:ImportNotFound", { value: raw }));
                   bad = true;

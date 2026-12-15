@@ -139,7 +139,13 @@ export const travelHandlers: Record<string, ObjectHandlers> = {
       if (!(num(d.km) > 0)) return { km: "@SYS:Required" };
       const rate = kmRate(ev);
       if (!(rate > 0)) throw new UserError("@GAB:TravelNoRate");
-      d.amount = fromCents(travelCents(d.km, String(rate), d.consumption, num(d.fuelPrice) > 0 ? d.fuelPrice : ev.fuelPrice));
+      // tankování v zahraničí: cena paliva zadaná v cizí měně se přepočte kurzem ke dni jízdy
+      let fuel = num(d.fuelPrice) > 0 ? d.fuelPrice : ev.fuelPrice;
+      if (num(d.fuelPrice) > 0 && d.currencyId && (!ctx.modules || ctx.modules.has("gl"))) {
+        const base = await accountingCurrencyId(ctx.data, ctx.companyId ?? null);
+        if (String(d.currencyId) !== base) fuel = await convertPrice(ctx.data, ctx.companyId ?? null, d.fuelPrice, String(d.currencyId), base, String(d.date ?? new Date().toISOString()).slice(0, 10));
+      }
+      d.amount = fromCents(travelCents(d.km, String(rate), d.consumption, fuel));
       const text = ctx.t("@GAB:TravelLine", { route: String(d.description ?? ""), km: String(num(d.km)) }).slice(0, 255);
       await travelInvoice(ctx.data, d, ev, text, ctx.modules);
     },

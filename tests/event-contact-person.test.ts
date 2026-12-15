@@ -153,6 +153,33 @@ describe("kontaktní osoba účastníka", () => {
     expect((await rows("gab.eventAttendee", { eventId: String(ev.id) })).find((a) => a.name === "Jitka Veselá")?.response).toBe("yes");
   });
 
+  it("jméno bez diakritiky se napáruje na subjekt s diakritikou (nezaloží duplicitu)", async () => {
+    const ev = await save("gab.event", { title: "Sraz", allDay: true, start: "2027-08-01T00:00:00Z" });
+    const subj = await save("gab.subject", { name: "Tomáš Král", type: "person" });
+    const ucastnik = await save("gab.eventAttendee", { eventId: ev.id, name: "Tomas Kral" });
+    expect(String(ucastnik.subjectId)).toBe(String(subj.id));
+    // druhý subjekt nevznikl
+    expect((await rows("gab.subject", { name: "Tomas Kral" })).length).toBe(0);
+    // dvě shody bez diakritiky: nehádá se, subjekt zůstane prázdný
+    await save("gab.subject", { name: "Pavel Nový", type: "person" });
+    await save("gab.subject", { name: "Pável Nový", type: "person" });
+    const sporny = await save("gab.eventAttendee", { eventId: ev.id, name: "Pavel Novy" });
+    expect(sporny.subjectId ?? null).toBeNull();
+  });
+
+  it("import: kontaktní osoba založená o řádek výš se napáruje", async () => {
+    const ev = await save("gab.event", { title: "Sölden", allDay: true, start: "2027-01-10T00:00:00Z" });
+    const { importRecords, parseCsv } = await import("@/server/import");
+    const csv = ["Událost;Název;Kontaktní osoba", "Sölden;Veronika Ježková;", "Sölden;Matylda Ježková;Veronika Ježková"].join("\n");
+    const done = await importRecords(T, "gab.eventAttendee", parseCsv(csv), { dryRun: false, lang: "cs" }, client);
+    expect(done.errors).toEqual([]);
+    expect(done.created).toBe(2);
+    const att = await rows("gab.eventAttendee", { eventId: String(ev.id) });
+    const matylda = att.find((a) => a.name === "Matylda Ježková")!;
+    const veronika = att.find((a) => a.name === "Veronika Ježková")!;
+    expect(String(matylda.contactId)).toBe(String(veronika.subjectId));
+  });
+
   it("smazání akce řekne, kolik účastníků s ní zmizí", async () => {
     const ev = await save("gab.event", { title: "Výlet", allDay: true, start: "2027-11-01T00:00:00Z" });
     for (const n of ["Alice", "Bob"]) await save("gab.eventAttendee", { eventId: ev.id, name: n });

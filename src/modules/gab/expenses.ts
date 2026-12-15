@@ -134,7 +134,7 @@ export const eventExpense = defineObject({
     /** povinná u výdaje (kontrola v obsluze), u jízdy ji spočte obsluha */
     amount: { edt: Edts.Amount, help: "@GAB:ExpenseAmountHelp" },
     /** výdaj v cizí měně: částka v měně, `amount` = přepočet kurzem ČNB ke dni výdaje (obsluha) */
-    currencyId: { edt: refEdt("sys.currency", "@SYS:Currency"), visibleWhen: { field: "kind", in: ["expense"] } },
+    currencyId: { edt: refEdt("sys.currency", "@SYS:Currency"), help: "@GAB:ExpenseCurrencyHelp", visibleWhen: { field: "kind", in: ["expense", "car"] } },
     amountCur: { edt: Edts.AmountCur, visibleWhen: { field: "kind", in: ["expense"] } },
     /** za všechny účastníky (výchozí), jinak jen za vybrané (řádky Za koho) */
     forAll: { edt: Edts.NoYes, label: "@GAB:ExpenseForAll", default: true, help: "@GAB:ExpenseForAllHelp" },

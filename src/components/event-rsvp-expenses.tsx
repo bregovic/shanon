@@ -35,6 +35,19 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground3,
     fontSize: tokens.fontSizeBase200,
   },
+  // Za koho: jména a rozpis podílu vedle sebe, částka vpravo a v jednom řezu (jako v přehledu výdajů)
+  who: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    padding: "10px 12px",
+    borderRadius: tokens.borderRadiusMedium,
+    backgroundColor: tokens.colorNeutralBackground1,
+    border: `1px solid ${tokens.colorNeutralStroke2}`,
+  },
+  whoLine: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", columnGap: "10px", alignItems: "baseline" },
+  whoNames: { fontWeight: tokens.fontWeightSemibold, overflow: "hidden", textOverflow: "ellipsis" },
+  whoShare: { fontWeight: tokens.fontWeightSemibold, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   // pole vedle sebe na stejné lince, i když se delší popisek zalomí
   two: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: "10px", alignItems: "end", "& .fui-Input, & .fui-Select": { minWidth: 0, width: "100%" } },
   money: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 96px", gap: "10px", alignItems: "end", "& .fui-Input, & .fui-Select": { minWidth: 0, width: "100%" } },
@@ -154,10 +167,11 @@ function SettlementBox({ r, action }: { r: SettlementReport; action: string }) {
     if (r.qr) void QRCode.toDataURL(r.qr, { margin: 1, width: 220 }).then(setQr).catch(() => setQr(null));
   }, [r.qr]);
   const bal = Number(r.balance);
+  // částky pod sebou: stejně široké číslice, aby šly srovnat očima
   const row = (label: string, v: string, strong = false) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
       <Text weight={strong ? "semibold" : "regular"}>{label}</Text>
-      <Text weight={strong ? "semibold" : "regular"}>
+      <Text weight={strong ? "semibold" : "regular"} style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
         {money(v)} {r.currency}
       </Text>
     </div>
@@ -380,6 +394,10 @@ function ExpenseDialog({ kind, action, data, shop, onClose }: { kind: Kind; acti
   const cur = data.currencies.find((c) => c.id === currencyId)?.code ?? data.baseCurrency;
   const names = data.attendees.filter((a) => ids.includes(a.id)).map((a) => (a.id === data.me ? "já" : a.name));
   // orientační náhrada (přesně ji spočte server): km × sazba + km × spotřeba / 100 × cena paliva
+  // rozpis podílu: kolik z částky připadá na jednoho (jen rovným dílem — vážené podíly počítá server)
+  const heads = forAll ? data.attendees.length : ids.length;
+  const total = car ? null : num(amount) > 0 ? num(amount) : null;
+  const perHead = total !== null && heads > 0 && (equalShare || !data.weights) ? total / heads : null;
   const ride = car && num(km) > 0 ? num(km) * (data.carRate ?? 0) + (num(consumption) > 0 && num(fuelPrice) > 0 ? (num(km) * num(consumption) * num(fuelPrice)) / 100 : 0) : null;
   // dny k výběru: dny akce + dnešek (nákup před akcí)
   const days = [...new Set([...data.days, todayIso()])].sort();
@@ -462,12 +480,25 @@ function ExpenseDialog({ kind, action, data, shop, onClose }: { kind: Kind; acti
                   </div>
                   <Text className={s.muted}>Spotřeba kombinovaná z technického průkazu.</Text>
                 </div>
-                <Field label="Cena paliva (Kč/l)" hint="Předvyplněná cena z akce; můžete zadat skutečnou z účtenky.">
-                  <Input value={fuelPrice} inputMode="decimal" onChange={(_, d) => setFuelPrice(d.value)} />
-                </Field>
+                <div className={s.money}>
+                  <Field label={`Cena paliva (${cur}/l)`} hint="Předvyplněná cena z akce; můžete zadat skutečnou z účtenky.">
+                    <Input value={fuelPrice} inputMode="decimal" onChange={(_, d) => setFuelPrice(d.value)} />
+                  </Field>
+                  {/* tankování v zahraničí: cena v cizí měně se přepočte kurzem ČNB */}
+                  <Field label="Měna">
+                    <Select value={currencyId} onChange={(_, d) => setCurrencyId(d.value)}>
+                      {data.currencies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.code}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+                {cur !== data.baseCurrency && <Text className={s.muted}>Cena paliva se přepočte na {data.baseCurrency} kurzem ČNB.</Text>}
                 <Text className={s.muted}>
-                  {data.friends ? "Palivo + opotřebení auta" : "Sazba"} {money(data.carRate ?? 0)} Kč/km
-                  {ride !== null ? ` · náhrada asi ${money(ride)} Kč` : ""}
+                  {data.friends ? "Palivo + opotřebení auta" : "Sazba"} {money(data.carRate ?? 0)} {data.baseCurrency}/km
+                  {ride !== null ? ` · náhrada asi ${money(ride)} ${data.baseCurrency}` : ""}
                 </Text>
               </>
             ) : (
@@ -490,16 +521,26 @@ function ExpenseDialog({ kind, action, data, shop, onClose }: { kind: Kind; acti
               </>
             )}
             <Field label="Za koho">
-              <div className={s.row}>
-                <Text style={{ flex: "1 1 200px" }}>{forAll ? `Za všechny (${data.attendees.length})` : `${names.length}: ${names.join(", ")}`}</Text>
-                <Button size="small" onClick={() => setPicking(true)}>
-                  Vybrat…
-                </Button>
-                {!forAll && (
-                  <Button size="small" appearance="subtle" onClick={() => setForAll(true)}>
-                    Za všechny
+              <div className={s.who}>
+                <div className={s.whoLine}>
+                  <Text className={s.whoNames}>{forAll ? `Za všechny (${data.attendees.length})` : `${names.length}: ${names.join(", ")}`}</Text>
+                  {perHead !== null && (
+                    <Text className={s.whoShare}>
+                      {money(perHead)} {cur}/os.
+                    </Text>
+                  )}
+                </div>
+                {perHead === null && total !== null && heads > 1 && <Text className={s.muted}>Podíl spočítá vyúčtování podle vah účastníků.</Text>}
+                <div className={s.row}>
+                  <Button size="small" onClick={() => setPicking(true)}>
+                    Vybrat…
                   </Button>
-                )}
+                  {!forAll && (
+                    <Button size="small" appearance="subtle" onClick={() => setForAll(true)}>
+                      Za všechny
+                    </Button>
+                  )}
+                </div>
               </div>
             </Field>
             {data.weights && !car && (
