@@ -102,12 +102,14 @@ export const event = defineObject({
     title: { edt: EventTitle, mandatory: true },
     calendarId: { edt: refEdt("gab.calendar", "@GAB:Calendar"), help: "@GAB:EventCalendarHelp" },
     allDay: { edt: Edts.NoYes, label: "@GAB:EventAllDay" },
-    start: { edt: Edts.DateTime, label: "@GAB:EventStart", mandatory: true },
-    end: { edt: Edts.DateTime, label: "@GAB:EventEnd", help: "@GAB:EventEndHelp", aliases: ["konec akce", "do", "end"] },
+    start: { edt: Edts.DateTime, label: "@GAB:EventStart", mandatory: true, dateOnlyWhen: { field: "allDay", in: ["true"] } },
+    end: { edt: Edts.DateTime, label: "@GAB:EventEnd", help: "@GAB:EventEndHelp", aliases: ["konec akce", "do", "end"], dateOnlyWhen: { field: "allDay", in: ["true"] } },
     location: { edt: EventPlace, mapLink: true },
     description: { edt: Edts.Notes },
     subjectId: { edt: refEdt("gab.subject", "@GAB:EventSubject"), help: "@GAB:EventSubjectHelp", aliases: ["týká se", "tyka se", "organizátor", "organizer"] },
     price: { edt: Edts.Price, help: "@GAB:EventPriceHelp", aliases: ["cena", "price"] },
+    /** měna, ve které se na akci platí (zájezd do zahraničí); prázdné = účetní měna firmy */
+    currencyId: { edt: refEdt("sys.currency", "@SYS:Currency"), help: "@GAB:EventCurrencyHelp" },
     // pozvaní: distribuční seznam (gab.mailingList) a / nebo adresy
     listId: { edt: refEdt("gab.mailingList", "@GAB:EventList"), help: "@GAB:EventListHelp" },
     attendees: { edt: Attendees, help: "@GAB:EventAttendeesHelp" },
@@ -162,7 +164,7 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage", "backgroundImageMobile"] },
-    { label: "@GAB:EventExpenses", fields: ["settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "shoppingList", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
+    { label: "@GAB:EventExpenses", fields: ["currencyId", "settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "shoppingList", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
@@ -237,7 +239,7 @@ const CHANGE_FIELDS = ["title", "start", "end", "allDay", "location", "descripti
 /** Kopie jednoho výskytu řady (řada ho pak vynechá); `extra` = stav termínu apod. */
 export async function occurrenceCopy(data: DataApi, e: RecordData, day: string, occ: { start: Date; end: Date }, extra: RecordData = {}) {
   return data.create("gab.event", {
-    ...Object.fromEntries(["title", "calendarId", "allDay", "location", "description", "subjectId", "price", "listId", "attendees", "organizer", "logo", "backgroundImage", "backgroundImageMobile"].map((f) => [f, e[f] ?? null])),
+    ...Object.fromEntries(["title", "calendarId", "allDay", "location", "description", "subjectId", "price", "listId", "attendees", "organizer", "logo", "backgroundImage", "backgroundImageMobile", "currencyId"].map((f) => [f, e[f] ?? null])),
     start: occ.start.toISOString(),
     end: occ.end.toISOString(),
     repeat: "none",

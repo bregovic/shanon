@@ -120,6 +120,11 @@ export const travelHandlers: Record<string, ObjectHandlers> = {
         }
       }
       if ((d.kind ?? "expense") !== "car") {
+        // měna akce (zájezd do zahraničí) je výchozí pro její výdaje; prázdná = účetní měna firmy
+        if (!d.currencyId && d.eventId && (d.amountCur ?? "") !== "") {
+          const ev = await ctx.data.get("gab.event", String(d.eventId));
+          if (ev?.currencyId) d.currencyId = ev.currencyId;
+        }
         // cizí měna: částka v měně → účetní měna kurzem ke dni výdaje (bez Hlavní knihy jen účetní měna)
         if (d.currencyId && d.amountCur !== null && d.amountCur !== undefined && d.amountCur !== "" && (!ctx.modules || ctx.modules.has("gl"))) {
           const base = await accountingCurrencyId(ctx.data, ctx.companyId ?? null);

@@ -364,7 +364,8 @@ function ExpenseDialog({ kind, action, data, shop, onClose }: { kind: Kind; acti
   const [date, setDate] = useState(inEvent ? todayIso() : todayIso() < data.days[0] ? data.days[0] : (data.days.at(-1) ?? todayIso()));
   const [description, setDescription] = useState(shop ? `Nákup ${shop.name}` : "");
   const [amount, setAmount] = useState("");
-  const [currencyId, setCurrencyId] = useState(data.currencies[0]?.id ?? "");
+  // měna akce má přednost před účetní měnou firmy (zájezd do zahraničí)
+  const [currencyId, setCurrencyId] = useState(data.currencyId ?? data.currencies[0]?.id ?? "");
   const [km, setKm] = useState("");
   const [consumption, setConsumption] = useState("");
   const [fuelPrice, setFuelPrice] = useState(data.fuelPrice ? String(data.fuelPrice).replace(".", ",") : "");

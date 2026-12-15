@@ -85,6 +85,8 @@ export interface FieldDef {
   gridNote?: boolean;
   /** Adresa: pod polem odkaz Navigovat k místu (mapy). */
   mapLink?: boolean;
+  /** Datum a čas, u kterého se podle jiného pole zadává jen datum (celodenní akce nemá čas). */
+  dateOnlyWhen?: { field: string; in: string[] };
   image?: boolean;
   /**
    * soubor libovolného druhu (do 10 MB): pole drží id přílohy (DocuRef); formulář nahrání tlačítkem i přetažením

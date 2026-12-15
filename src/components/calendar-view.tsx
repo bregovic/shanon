@@ -127,7 +127,12 @@ const useStyles = makeStyles({
   weekend: { backgroundColor: tokens.colorNeutralBackground2, ":hover": { backgroundColor: tokens.colorNeutralBackground2Hover } },
   holidayCell: { backgroundColor: tokens.colorPaletteRedBackground1, ":hover": { backgroundColor: tokens.colorPaletteRedBackground2 } },
   other: { opacity: 0.45 },
-  todayCell: { boxShadow: `inset 0 0 0 2px ${tokens.colorBrandStroke1}` },
+  // dnešek je vidět na první pohled: rámeček i podbarvení (má přednost před víkendem a svátkem)
+  todayCell: {
+    boxShadow: `inset 0 0 0 2px ${tokens.colorBrandStroke1}`,
+    backgroundColor: tokens.colorBrandBackground2,
+    ":hover": { backgroundColor: tokens.colorBrandBackground2Hover },
+  },
   dayHead: { display: "flex", alignItems: "center", gap: "6px", minWidth: 0 },
   num: { fontSize: "13px", fontWeight: 600, minWidth: "26px", height: "26px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", flexShrink: 0 },
   numFree: { color: tokens.colorPaletteRedForeground1 },
@@ -328,7 +333,7 @@ export function CalendarMonth({
             return (
               <div
                 key={d}
-                className={mergeClasses(s.cell, weekend && s.weekend, holiday && s.holidayCell, d === today && s.todayCell, d.slice(0, 7) !== month && s.other)}
+                className={mergeClasses(s.cell, weekend && s.weekend, holiday && s.holidayCell, d.slice(0, 7) !== month && s.other, d === today && s.todayCell)}
                 onClick={() => router.push(newHref(d))}
               >
                 <div className={s.dayHead}>

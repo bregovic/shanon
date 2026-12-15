@@ -611,6 +611,7 @@ model SysCurrency {
 
   sysExchangeRate_currency        SysExchangeRate[]      @relation("SysExchangeRate_currency")
   gabBankAccount_currency         GabBankAccount[]       @relation("GabBankAccount_currency")
+  gabEvent_currency               GabEvent[]             @relation("GabEvent_currency")
   gabEventExpense_currency        GabEventExpense[]      @relation("GabEventExpense_currency")
   glParameters_accountingCurrency GlParameters[]         @relation("GlParameters_accountingCurrency")
   glParameters_reportingCurrency  GlParameters[]         @relation("GlParameters_reportingCurrency")
@@ -1478,6 +1479,7 @@ model GabEvent {
   description           String?
   subjectId             String?   @map("subject_id") @db.Uuid
   price                 Decimal?  @db.Decimal(18, 2)
+  currencyId            String?   @map("currency_id") @db.Uuid
   listId                String?   @map("list_id") @db.Uuid
   attendees             String?   @db.VarChar(1000)
   repeat                String    @default("none") @db.VarChar(40)
@@ -1525,6 +1527,7 @@ model GabEvent {
   company                   SysCompany            @relation("GabEvent_company", fields: [companyId], references: [id], onDelete: Restrict)
   calendar                  GabCalendar?          @relation("GabEvent_calendar", fields: [calendarId], references: [id], onDelete: Restrict)
   subject                   GabSubject?           @relation("GabEvent_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  currency                  SysCurrency?          @relation("GabEvent_currency", fields: [currencyId], references: [id], onDelete: Restrict)
   list                      GabMailingList?       @relation("GabEvent_list", fields: [listId], references: [id], onDelete: Restrict)
   parent                    GabEvent?             @relation("GabEvent_parent", fields: [parentId], references: [id], onDelete: Restrict)
   settleJournal             GlJournal?            @relation("GabEvent_settleJournal", fields: [settleJournalId], references: [id], onDelete: Restrict)
@@ -1542,6 +1545,7 @@ model GabEvent {
   @@index([tenantId, companyId])
   @@index([calendarId])
   @@index([subjectId])
+  @@index([currencyId])
   @@index([listId])
   @@index([parentId])
   @@index([settleJournalId])

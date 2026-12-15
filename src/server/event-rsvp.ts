@@ -92,6 +92,8 @@ export interface RsvpExpenses {
   me: string;
   attendees: { id: string; name: string }[];
   currencies: { id: string; code: string }[];
+  /** měna akce (prázdné = účetní měna firmy): předvybraná u nového výdaje */
+  currencyId: string | null;
   baseCurrency: string;
   /** výdaje jde ještě zapisovat; jinak důvod */
   closedReason: string | null;
@@ -296,6 +298,7 @@ async function rsvpExpenses(l: NonNullable<Awaited<ReturnType<typeof load>>>, cl
         me: String(l.a.id),
         // za koho: jen kdo se akce účastní (bez Neúčasti), zapisující vždy
         attendees: all.filter((a) => a.id === l.a.id || coming.has(a)).map((a) => ({ id: String(a.id), name: name(a) })).sort((x, y) => x.name.localeCompare(y.name, "cs")),
+        currencyId: l.ev.currencyId ? String(l.ev.currencyId) : null,
         currencies: [...curs].sort((a, b) => (a === base ? -1 : b === base ? 1 : String(a.code).localeCompare(String(b.code)))).map((c) => ({ id: String(c.id), code: String(c.code) })),
         baseCurrency: String(base?.code ?? "CZK"),
         closedReason: expensesClosedReason(l.ev, all),

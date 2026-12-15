@@ -378,6 +378,8 @@ export function lookupWhere(f: FieldMeta, values: Values): Record<string, string
 
 /** výčet s nabídkou podle jiného pole (`optionsBy`): jen povolené hodnoty (vybraná zůstane, i kdyby nepatřila) */
 function optionsFor(f: FieldMeta, values: Values): FieldMeta {
+  // celodenní akce: u data a času se zadává jen datum (podmínka z `FieldDef.dateOnlyWhen`)
+  if (f.dateOnlyWhen && f.dateOnlyWhen.in.includes(String(values[f.dateOnlyWhen.field] ?? ""))) f = { ...f, dateOnly: true };
   if (!f.optionsBy || !f.options) return f;
   const allowed = f.optionsBy.values[String(values[f.optionsBy.field] ?? "")];
   if (!allowed) return f;
@@ -468,7 +470,11 @@ function FieldInput({
       control = disabled ? <Input value={v ? displayValue(f, { [f.name]: v }, "cs") : ""} readOnly style={roStyle} /> : <DateInput value={v} disabled={false} onChange={(iso) => onChange(f.name, iso ?? "")} />;
       break;
     case "datetime":
-      control = disabled ? <Input value={v ? displayValue(f, { [f.name]: v }, "cs") : ""} readOnly style={roStyle} /> : <DateInput time value={v} disabled={false} onChange={(iso) => onChange(f.name, iso ?? "")} />;
+      control = disabled ? (
+        <Input value={v ? displayValue(f, { [f.name]: v }, "cs") : ""} readOnly style={roStyle} />
+      ) : (
+        <DateInput time={!f.dateOnly} value={v} disabled={false} onChange={(iso) => onChange(f.name, iso ?? "")} />
+      );
       break;
     case "ref":
       if (disabled) {

@@ -34,6 +34,10 @@ export interface FieldMeta {
   gridNote?: boolean;
   /** adresa (`FieldDef.mapLink`): popisek odkazu na navigaci pod polem */
   mapLink?: string;
+  /** datum a čas, u kterého se podle jiného pole zadává jen datum (`FieldDef.dateOnlyWhen`) */
+  dateOnlyWhen?: { field: string; in: string[] };
+  /** dopočteno formulářem podle hodnot: zadává se jen datum, bez času */
+  dateOnly?: boolean;
   /** pole rozšíření (hodnota v record.ext) */
   ext?: boolean;
   /** tajný údaj — zadává se, nezobrazuje */

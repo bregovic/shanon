@@ -67,6 +67,7 @@ function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"]
     noTotal: e.noTotal,
     gridNote: f.gridNote,
     mapLink: f.mapLink ? t("@SYS:Navigate") : undefined,
+    dateOnlyWhen: f.dateOnlyWhen,
     refHref: e.refObject ? objectHref(e.refObject) : undefined,
     refList: e.refObject ? !opensInPage(e.refObject) : undefined,
     refNameOnly: e.refObject ? !!registry.objects.get(e.refObject)?.titleRef || undefined : undefined,

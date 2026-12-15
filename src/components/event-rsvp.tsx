@@ -224,6 +224,9 @@ export function EventRsvp({
     }
   };
 
+  // jede se: vlastní účast, nebo účast někoho ze zastoupených (rodič platí za děti)
+  const going = ["yes", "partial"].includes(saved) || Object.values(fam).some((v) => v === "yes" || v === "partial");
+
   // Účast / Neúčast z tlačítka v e-mailu: zapsat hned (jen jednou, v prohlížeči — ne kontrolou pošty)
   const auto = useRef(false);
   useEffect(() => {
@@ -308,8 +311,9 @@ export function EventRsvp({
           </div>
         )}
 
-        {/* účastník: výdaje za akci přímo tady (stránka jde přidat na plochu telefonu) */}
-        {info.expenses && (openExpense || saved === "yes" || saved === "partial" || info.attended === "yes" || info.attended === "partial") && !editing && !busy && (
+        {/* účastník: výdaje za akci přímo tady (stránka jde přidat na plochu telefonu);
+            kdo odpověděl za zastoupené, zapisuje výdaje taky — platí za ně */}
+        {info.expenses && (openExpense || going || info.attended === "yes" || info.attended === "partial") && !editing && !busy && (
           <RsvpExpensesBox action={expenseAction} data={info.expenses} openExpense={openExpense} />
         )}
 
