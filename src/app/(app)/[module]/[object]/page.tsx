@@ -5,7 +5,8 @@ import { isSingleton } from "@/core/object";
 import { ObjectListView } from "@/components/object-list-view";
 import { coerce } from "@/core/validate";
 import { registry } from "@/registry";
-import { requireSession } from "@/server/auth";
+import { requireSession, setCompany } from "@/server/auth";
+import { otherCompanyOf } from "@/server/record-company";
 import { getRecord, listRecords, objectActions } from "@/server/data";
 import { getT } from "@/server/i18n";
 import { fieldsMeta, formGroups, hiddenFields, uiLabels } from "@/server/ui";
@@ -59,6 +60,16 @@ export default async function ObjectListPage({ params, searchParams }: { params:
   if (focus && !initial.rows.some((r) => r.id === focus)) {
     const rec = await getRecord(s.ctx, def.id, focus).catch(() => null);
     if (rec) initial.rows.unshift(rec);
+    else {
+      // záznam jiné firmy uživatele (odkaz ze zvonečku, úkolu, e-mailu) → přepnout do ní a otevřít,
+      // jinak by seznam ukázal aktuální firmu a záznam by se „nenašel“ (stejně jako detail záznamu)
+      const owner = await otherCompanyOf(s, def.id, focus);
+      if (owner) {
+        await setCompany(owner);
+        const q = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string")).toString();
+        redirect(`/${module}/${object}${q ? `?${q}` : ""}`);
+      }
+    }
   }
 
   const defaults: Record<string, unknown> = {};
