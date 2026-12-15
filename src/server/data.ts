@@ -72,6 +72,11 @@ export interface Ctx {
   users?: { id: string; name: string; role?: string }[];
   /** všichni aktivní uživatelé organizace (pole typu uživatel s `FieldDef.allUsers`) */
   tenantUsers?: { id: string; name: string; role?: string }[];
+  /**
+   * firmy, do kterých uživatel smí (superuživatel všechny) — doplní `auth.ts`.
+   * Jediný zdroj pro `ListParams.acrossCompanies`; bez něj se čte jen aktuální firma.
+   */
+  userCompanies?: { id: string; code: string; name: string }[];
 }
 
 export interface ListParams {
@@ -89,6 +94,12 @@ export interface ListParams {
   maxPageSize?: number;
   /** součty číselných sloupců gridu za celý výběr (ne jen stránku) */
   totals?: boolean;
+  /**
+   * Číst napříč firmami uživatele (`Ctx.userCompanies`) místo jen aktuální — osobní přehledy,
+   * které nesmí skončit na hranici firmy (Moje úkoly). Jen pro čtení a jen objekty se `scope: "company"`;
+   * zápis, mazání a akce zůstávají vždy ve firmě. Bez `Ctx.userCompanies` (dávka, API) se nic nerozšíří.
+   */
+  acrossCompanies?: boolean;
 }
 
 export interface ListResult {
@@ -713,6 +724,9 @@ export class Session {
     const pageSize = Math.min(Math.max(p.pageSize ?? 50, 1), p.maxPageSize ?? 200);
     const page = Math.max(p.page ?? 1, 1);
     const where: RecordData = { ...scopeWhere(this.ctx, def) };
+    // napříč firmami uživatele: rozšíří se jen výběr firem, nikdy organizace ani oprávnění na objekt
+    // (to už ověřil assertAccess). Prázdný seznam = nechat scopeWhere, ať se omylem nerozšíří na vše.
+    if (p.acrossCompanies && def.scope === "company" && this.ctx.userCompanies?.length) where.companyId = { in: this.ctx.userCompanies.map((c) => c.id) };
     for (const [k, v] of Object.entries(p.filter ?? {})) {
       if (!(k in def.fields)) continue;
       // přesná shoda: text z URL / API převést na typ pole (číslo, ano/ne)

@@ -48,6 +48,16 @@ const useStyles = makeStyles({
   taskSub: { color: tokens.colorNeutralForeground3, fontSize: "12px" },
   taskDesc: { color: tokens.colorNeutralForeground2, fontSize: "12px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   overdue: { color: tokens.colorPaletteRedForeground1, fontWeight: 600 },
+  // úkol z jiné firmy: proklik do ní přepne, proto to musí být vidět dřív než se klikne
+  taskCompany: {
+    marginLeft: "6px",
+    padding: "1px 6px",
+    borderRadius: tokens.borderRadiusSmall,
+    backgroundColor: tokens.colorNeutralBackground4,
+    color: tokens.colorNeutralForeground2,
+    fontSize: "11px",
+    whiteSpace: "nowrap",
+  },
   more: { color: tokens.colorBrandForeground1, textDecoration: "none", fontSize: "13px" },
   empty: { display: "flex", alignItems: "center", gap: "8px", color: tokens.colorNeutralForeground3, padding: "8px 0" },
 });
@@ -112,6 +122,11 @@ function TaskPanel({ tasks, L }: { tasks: MyTasks; L: TaskLabels }) {
             <Link className={s.taskTitle} href={w.href} title={w.title}>
               {w.title}
               {w.refTitle ? <span className={s.taskSub}> · {w.refTitle}</span> : null}
+              {w.company ? (
+                <span className={s.taskCompany} title={w.company}>
+                  {w.company}
+                </span>
+              ) : null}
             </Link>
             {w.description && (
               <span className={s.taskDesc} title={w.description}>
@@ -125,7 +140,13 @@ function TaskPanel({ tasks, L }: { tasks: MyTasks; L: TaskLabels }) {
               {w.due ? " · " : ""}
               {w.ageDays === 0 ? L.today : L.daysAgo.replace("{n}", String(w.ageDays))}
             </span>
-            {w.kind === "approval" ? (
+            {w.company ? (
+              // úkol jiné firmy: Schválit ani Hotovo tady nejdou (akce běží v aktuální firmě) —
+              // proklik do firmy přepne a tam je vyřídí
+              <Button size="small" appearance="primary" icon={<Open20Regular />} onClick={() => router.push(w.href)}>
+                {L.open}
+              </Button>
+            ) : w.kind === "approval" ? (
               <>
                 <Button size="small" appearance="primary" icon={<CheckmarkCircle20Regular />} disabled={busy} onClick={() => act(w, "approve")}>
                   {L.approve}

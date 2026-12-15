@@ -13,6 +13,12 @@ Kontrola…) otevře samotný úkol. Kdo smí číst celou agendu Workflow, vid�
 
 Nový úkol vám přijde i do zvonečku (upozornění vidíte jen vy).
 
+Pracujete-li ve více firmách, panel ukazuje **vaše úkoly ze všech firem**, do kterých máte přístup — jinak byste se
+o úkolu dozvěděli jen z upozornění a po přečtení by zmizelo. Úkol z jiné firmy má u názvu její jméno a místo
+tlačítka Schválit nebo Hotovo nabídne **Otevřít**: klik vás do té firmy přepne a tam úkol vyřídíte. Odkaz
+**Nepřiřazené úkoly** zůstává za aktuální firmu, protože to není osobní seznam, ale agenda — a právo na ni
+se přiděluje po firmách.
+
 ## Pracovní položka
 
 - **Druh**: Úkol, Doplnit údaje, Kontrola, Schválení.

@@ -2,6 +2,11 @@
  * Přehled „Moje úkoly“ (úvodní stránka): otevřené pracovní položky přihlášeného + počet nepřiřazených
  * (jen pro toho, kdo smí číst celou agendu Workflow). Vlastní úkoly vidí řešitel vždy.
  * Pořadí: po termínu → podle termínu → bez termínu od nejstaršího; počty podle druhu do hlavičky.
+ *
+ * Vlastní úkoly se čtou **napříč firmami uživatele** (`ListParams.acrossCompanies`): kdo pracuje ve víc
+ * firmách, jinak o úkolu ví jen z jednorázového upozornění. Úkol z jiné firmy nese její název a proklik
+ * do ní přepne (`switchToOwner` na stránce záznamu). Nepřiřazené zůstávají za aktuální firmu — to je
+ * agenda, ne osobní seznam, a právo na ni se dává po firmách.
  */
 import "server-only";
 import { inTenant, type Ctx } from "./data";
@@ -26,6 +31,8 @@ export interface MyTask {
   overdue: boolean;
   /** dny od zadání */
   ageDays: number;
+  /** název firmy, je-li úkol z jiné než aktuální (prázdné = z aktuální) */
+  company: string | null;
 }
 
 export interface MyTasks {
@@ -46,7 +53,8 @@ export async function myTasks(ctx: Ctx, t: T): Promise<MyTasks | null> {
   return inTenant(ctx, async (s) => {
     const sys = s.sys();
     // dost řádků na řazení po termínu nahoru (víc úkolů = odkaz Všechny)
-    const mine = await sys.list("wf.workItem", { filters: { assignedTo: "me", status: "open" }, sort: "createdAt", dir: "asc", pageSize: 100 });
+    const mine = await sys.list("wf.workItem", { filters: { assignedTo: "me", status: "open" }, sort: "createdAt", dir: "asc", pageSize: 100, acrossCompanies: true });
+    const companyName = new Map((ctx.userCompanies ?? []).map((c) => [c.id, c.name]));
     const unassigned = can(ctx.perms, "wf.workItem", "read") ? (await sys.list("wf.workItem", { filters: { assignedTo: '""', status: "open" }, pageSize: 1 })).total : null;
     const items = mine.rows.map((w): MyTask => {
       const k = kinds.find((x) => x.value === w.kind);
@@ -70,6 +78,7 @@ export async function myTasks(ctx: Ctx, t: T): Promise<MyTasks | null> {
         due,
         overdue: !!due && due < today,
         ageDays: Math.max(0, Math.floor((Date.now() - new Date(String(w.createdAt)).getTime()) / 86_400_000)),
+        company: w.companyId && w.companyId !== ctx.companyId ? (companyName.get(String(w.companyId)) ?? null) : null,
       };
     });
     items.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.due ?? "9999").localeCompare(b.due ?? "9999") || b.ageDays - a.ageDays);
