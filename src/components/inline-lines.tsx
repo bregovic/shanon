@@ -675,6 +675,17 @@ export function InlineLines({
         )}
       </TabList>
       <span style={{ flex: 1 }} />
+      {/* standard: Nový a Smazat vždy na stejném místě, neaktivní místo mizející (mazání řádků je vedle jejich zakládání) */}
+      {!readOnly && (
+        <>
+          <Button size="small" appearance="subtle" icon={<Add20Regular />} disabled={rows.some((r) => !r.id)} onClick={() => void addRow()}>
+            {labels.newLine ?? "Nový řádek"}
+          </Button>
+          <Button size="small" appearance="subtle" icon={<Delete20Regular />} disabled={selected.size === 0} onClick={() => void removeSelected()}>
+            {selected.size > 1 ? `${labels.remove ?? "Smazat"} (${selected.size})` : (labels.remove ?? "Smazat")}
+          </Button>
+        </>
+      )}
       {rowActions?.({ lineId: current?.id ?? null, reload: () => void reload() })}
       {toolbar}
     </div>
@@ -872,14 +883,13 @@ export function InlineLines({
           </tbody>
         </table>
       </div>
-      {!readOnly && selected.size > 0 && (
+      {!readOnly && (selected.size > 0 || bulkError) && (
         <div className={s.hint} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <Button size="small" icon={<Delete20Regular />} onClick={() => void removeSelected()}>
-            {(labels.removeSelected ?? "Smazat vybrané ({n})").replace("{n}", String(selected.size))}
-          </Button>
-          <Button size="small" appearance="subtle" onClick={() => setSelected(new Set())}>
-            {labels.clearSelection ?? "Zrušit výběr"}
-          </Button>
+          {selected.size > 0 && (
+            <Button size="small" appearance="subtle" onClick={() => setSelected(new Set())}>
+              {labels.clearSelection ?? "Zrušit výběr"}
+            </Button>
+          )}
           {bulkError && <span className={s.warn}>{bulkError}</span>}
         </div>
       )}
@@ -887,13 +897,6 @@ export function InlineLines({
         <div className={s.hint}>
           {/* vyrovnanost hlídá Ověřit a Zaúčtovat; dole jen nápověda kláves */}
           {!readOnly && labels.keys ? <span className={s.keys}>{labels.keys}</span> : null}
-        </div>
-      )}
-      {!readOnly && rows.some((r) => r.id) && !rows.some((r) => !r.id) && (
-        <div className={s.hint}>
-          <Button size="small" appearance="subtle" icon={<Add20Regular />} onClick={() => void addRow()}>
-            {labels.newLine ?? "Nový řádek"} (↓)
-          </Button>
         </div>
       )}
       {dims && labels.dims && dimTarget && (
