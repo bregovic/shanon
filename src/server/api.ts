@@ -10,7 +10,7 @@
 import "server-only";
 import type { Perms } from "@/core/security";
 import { prisma, withTenant } from "./db";
-import { companyModules } from "./modules";
+import { companyExtensions, companyModules } from "./modules";
 import type { Ctx } from "./data";
 import { tokenHash } from "./api-token";
 
@@ -25,7 +25,9 @@ export async function apiContext(authorization: string | null): Promise<{ ctx: C
   if (!conn) return null;
   const tenant = await prisma.sysTenant.findUnique({ where: { id: tenantId }, include: { modules: true } });
   if (!tenant) return null;
-  const modules = await companyModules(tenantId, conn.companyId, tenant.modules.map((x) => x.moduleId));
+  // i moduly rozšíření firmy (jako přihlášení v auth.ts) — jinak jsou objekty rozšíření přes API nedostupné,
+  // i když je napojení má v rozsahu, a pole `ext` na objektech jádra nemají hodnoty
+  const { modules, extensions } = await companyExtensions(tenantId, conn.companyId, await companyModules(tenantId, conn.companyId, tenant.modules.map((x) => x.moduleId)));
   const scopes = String(conn.scopes ?? "")
     .split(/[,\s]+/)
     .map((s) => s.trim())
@@ -43,7 +45,7 @@ export async function apiContext(authorization: string | null): Promise<{ ctx: C
       role: "api",
       perms,
       modules,
-      extensions: new Set(),
+      extensions,
       lang: "cs",
     },
   };

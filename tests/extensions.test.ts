@@ -55,6 +55,20 @@ describe("rozšíření", () => {
     expect(await saveCompanyExtension(T, "neexistuje", { companyId: a, validFrom: null, validTo: null, active: true }, "cs", client)).toBe("unknown");
   });
 
+  it("modul rozšíření patří k modulům firmy (REST API na ně dosáhne)", async () => {
+    const T = (await provisionTenant(client, { code: `t-xmod-${run}`, name: "XMOD", adminEmail: `xmod-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "bank", "ar", "prt"], company: { code: "A", name: "Firma A" } })).ctx;
+    const a = T.companyId!;
+    const base = () => companyModules(T.tenantId, a, ["gab", "gl", "bank", "ar", "prt"], client);
+    expect(await setCompanyExtension(T, a, "dary", true, "cs", client)).toBe(true);
+
+    // modul rozšíření se mezi moduly firmy objeví až přes companyExtensions — kdo si ho nedoplní
+    // (dřív REST API), tomu `assertAccess` objekty rozšíření odmítne, i když je má v rozsahu
+    const { modules, extensions } = await companyExtensions(T.tenantId, a, await base(), client);
+    expect(extensions.has("dary")).toBe(true);
+    expect(modules.has("xdar")).toBe(true);
+    expect((await base()).has("xdar")).toBe(false);
+  }, 60_000);
+
   it("modul rozšíření, tlačítka na objektech jádra, soukromé rozšíření", () => {
     const x = defineExtension({
       id: "test-dary",
