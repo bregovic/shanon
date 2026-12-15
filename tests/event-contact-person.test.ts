@@ -135,8 +135,8 @@ describe("kontaktní osoba účastníka", () => {
     expect(body).toContain("• Ivan Veselý");
     expect(body).toContain("• Jitka Veselá");
     expect(body).toContain("Zadat účast");
-    // odkazy na odpověď za jednotlivce v e-mailu nejsou, zaškrtává se na stránce
-    expect(body).not.toContain("?r=yes](");
+    // rodič sám účastníkem není: tlačítka vlastní účasti v e-mailu nejsou, zaškrtává se na stránce
+    expect(body).not.toContain("?r=yes)");
 
     // obě děti mají Odesláno (pozvánka na ně byla ve zprávě rodiče), rodič účastníkem není
     const att = await rows("gab.eventAttendee", { eventId: String(ev.id) });
@@ -178,6 +178,75 @@ describe("kontaktní osoba účastníka", () => {
     const matylda = att.find((a) => a.name === "Matylda Ježková")!;
     const veronika = att.find((a) => a.name === "Veronika Ježková")!;
     expect(String(matylda.contactId)).toBe(String(veronika.subjectId));
+  });
+
+  it("účastník bez e-mailu má odkaz na pozvánku k ručnímu poslání", async () => {
+    const ev = await save("gab.event", { title: "Beseda", allDay: true, start: "2027-09-01T00:00:00Z" });
+    const bez = await save("gab.eventAttendee", { eventId: ev.id, name: "Bez pošty" });
+    expect(String(bez.rsvpLink)).toBe(`/rsvp/${T.tenantId}/${String(bez.token)}`);
+    // odkaz vede na stránku pozvánky toho účastníka
+    const { rsvpInfo } = await import("@/server/event-rsvp");
+    expect((await rsvpInfo(T.tenantId, String(bez.token), client))?.name).toBe("Bez pošty");
+  });
+
+  it("Odesláno bez času odeslání (z importu) rozesílání nepřeskočí", async () => {
+    const ev = await save("gab.event", { title: "Výprava", allDay: true, start: "2027-10-01T00:00:00Z" });
+    // stav z importu: Pozvánka = Odesláno, ale žádný čas odeslání → nic neodešlo
+    await save("gab.eventAttendee", { eventId: ev.id, name: "Karel Nedoručený", email: "karel@test.local", inviteStatus: "sent" });
+    const { inviteAttendees } = await import("@/modules/gab/attendees");
+    const tokens = await inTenant(T, async (s) => inviteAttendees(s.sys().api(), String(ev.id), [{ email: "karel@test.local", name: "Karel Nedoručený" }]), client);
+    expect([...tokens.keys()]).toEqual(["karel@test.local"]);
+    // s časem odeslání se už znovu neposílá
+    const att = (await rows("gab.eventAttendee", { eventId: String(ev.id) }))[0];
+    // čas odeslání vyplňuje systém (pole jen pro čtení), tady ho dosadíme přímo
+    await inTenant(T, async (s) => void (await s.sys().api().update("gab.eventAttendee", String(att.id), { invitedAt: new Date().toISOString() })), client);
+    const znovu = await inTenant(T, async (s) => inviteAttendees(s.sys().api(), String(ev.id), [{ email: "karel@test.local", name: "Karel Nedoručený" }]), client);
+    expect([...znovu.keys()]).toEqual([]);
+  });
+
+  it("zmocněnec je sám účastníkem: jedna zpráva s jeho účastí i jmény zastoupených", async () => {
+    const otec = await save("gab.subject", { name: "Tomáš Statný", type: "person", email: "tomas@test.local" });
+    const ev = await save("gab.event", { title: "Hory", allDay: true, start: "2027-03-01T00:00:00Z" });
+    // syn dědí otcovu adresu (zastupuje ho), otec je účastníkem sám za sebe
+    const syn = await save("gab.eventAttendee", { eventId: ev.id, name: "František Statný", contactId: otec.id });
+    await save("gab.eventAttendee", { eventId: ev.id, name: "Tomáš Statný", subjectId: otec.id, email: "tomas@test.local" });
+    expect(String(syn.email)).toBe("tomas@test.local");
+
+    const { sendEventInvite } = await import("@/server/calendar");
+    await sendEventInvite(T, String(ev.id), client);
+    const mails = (await rows("int.mail", { sourceId: String(ev.id) })).filter((m) => m.parentId);
+    expect(mails.map((m) => String(m.mailTo))).toEqual(["tomas@test.local"]);
+    const body = String(mails[0].body);
+    // vlastní účast (tlačítka Účast / Neúčast) i syn v seznamu, komu ještě odpovídá
+    expect(body).toContain("?r=yes)");
+    expect(body).toContain("• František Statný");
+    // odkaz vede na jeho vlastní stránku, ne na synovu
+    const otecAtt = (await rows("gab.eventAttendee", { eventId: String(ev.id) })).find((a) => a.name === "Tomáš Statný")!;
+    expect(body).toContain(String(otecAtt.token));
+  });
+
+  it("dílčí úprava účastníka nepřegeneruje klíč odpovědi", async () => {
+    const ev = await save("gab.event", { title: "Klíč", allDay: true, start: "2027-04-01T00:00:00Z" });
+    const a = await save("gab.eventAttendee", { eventId: ev.id, name: "Klára Klíčová", email: "klara@test.local" });
+    const token = String(a.token);
+    expect(token).toBeTruthy();
+    await inTenant(T, async (s) => void (await s.sys().api().update("gab.eventAttendee", String(a.id), { inviteStatus: "sent", invitedAt: new Date().toISOString() })), client);
+    const po = (await rows("gab.eventAttendee", { eventId: String(ev.id) }))[0];
+    expect(String(po.token)).toBe(token);
+    expect(String(po.rsvpLink)).toContain(token);
+  });
+
+  it("kopie akce nese účastníky, ale bez stavu pozvánky a odpovědí", async () => {
+    const ev = await save("gab.event", { title: "Sraz 2027", allDay: true, start: "2027-02-01T00:00:00Z" });
+    await save("gab.eventAttendee", { eventId: ev.id, name: "Eva Stálá", email: "eva@test.local", inviteStatus: "sent", response: "yes", attended: "yes" });
+    const { duplicateRecord } = await import("@/server/duplicate");
+    const dup = await duplicateRecord(T, "gab.eventAttendee", String((await rows("gab.eventAttendee", { eventId: String(ev.id) }))[0].id), client);
+    const values = dup && "values" in dup ? dup.values : {};
+    expect(values.name).toBe("Eva Stálá");
+    expect(values.inviteStatus ?? null).toBeNull();
+    expect(values.response ?? null).toBeNull();
+    expect(values.attended ?? null).toBeNull();
+    expect(values.token ?? null).toBeNull();
   });
 
   it("smazání akce řekne, kolik účastníků s ní zmizí", async () => {

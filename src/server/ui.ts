@@ -92,6 +92,7 @@ function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"]
           copyLabel: t("@SYS:CopyLink"),
           mailLabel: t("@SYS:SendLink"),
           openLabel: t("@SYS:OpenLink"),
+          ...(f.share.chat ? { chatLabel: t("@SYS:ShareChat") } : {}),
           dialog: {
             title: t("@SYS:ShareTitle"),
             to: t("@SYS:ShareTo"),

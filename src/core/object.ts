@@ -38,6 +38,8 @@ export interface FieldDef {
   linkTo?: { object?: string; /** objekt cíle z jiného pole (výsledek dokladu ke zpracování: faktura / deník) */ objectField?: string; idField: string };
   /** odkaz ke sdílení: ve formuláři tlačítka Kopírovat a E-mail (předmět a text s {url}, {company}) */
   share?: ShareTexts & {
+    /** navíc tlačítko Poslat zprávou (WhatsApp) — odkaz pro toho, kdo nemá e-mail */
+    chat?: boolean;
     /** texty podle hodnoty jiného pole (portál podle účelu); hodnota bez textů = výchozí */
     by?: { field: string; texts: Record<string, ShareTexts> };
     /** pole záznamu s rozesílacím seznamem (odkaz na `gab.subject`): jeho e-maily předvyplní adresáty */
@@ -50,6 +52,8 @@ export interface FieldDef {
   default?: string | number | boolean;
   /** jen pro čtení ve formuláři (vyplňuje systém) */
   readOnly?: boolean;
+  /** do kopie záznamu se nepřenáší (stav pozvánky, odpověď účastníka — kopie začíná nanečisto) */
+  noCopy?: boolean;
   /** jde změnit i u zamčeného záznamu (lockedWhen) — např. stav úhrady zaúčtované přijaté faktury */
   editableWhenLocked?: boolean;
   /**

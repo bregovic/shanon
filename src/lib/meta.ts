@@ -65,6 +65,8 @@ export interface FieldMeta {
     copyLabel: string;
     mailLabel: string;
     openLabel: string;
+    /** tlačítko Poslat zprávou (WhatsApp) */
+    chatLabel?: string;
     /** dialog Poslat e-mailem (víc adres, pošta firmy) */
     dialog: { title: string; to: string; toHint: string; /** vložit e-maily záznamu adresáře */ fromDirectory: string; fromDirectoryHint: string; added: string; noEmails: string; subject: string; message: string; send: string; mailApp: string; close: string; sent: string; sentTest: string; count: string };
   };

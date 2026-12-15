@@ -1575,6 +1575,7 @@ model GabEventAttendee {
   costWeight     Decimal   @default(1.00) @map("cost_weight") @db.Decimal(5, 2)
   invitedAt      DateTime? @map("invited_at")
   token          String?   @db.VarChar(40)
+  rsvpLink       String?   @map("rsvp_link") @db.VarChar(80)
   expPaid        Decimal?  @map("exp_paid") @db.Decimal(18, 2)
   expShare       Decimal?  @map("exp_share") @db.Decimal(18, 2)
   expBalance     Decimal?  @map("exp_balance") @db.Decimal(18, 2)

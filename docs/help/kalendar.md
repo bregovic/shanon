@@ -102,6 +102,10 @@ Každý pozvaný je na události v mřížce **Účastníci** (osoba z adresář
 Vidíte, komu pozvánka odešla, kdo odpověděl a jak, u částečné účasti příjezd a odjezd. Opakované rozeslání účastníky
 nezdvojí a odpovědi zůstanou. Kdo přišel bez pozvánky, přidejte do mřížky ručně.
 
+**Účastník bez e-mailu** nedostane poštu, ale stránku pozvánky má taky. Otevřete jeho řádek a v poli **Odkaz na pozvánku**
+dejte **Kopírovat** (nebo **WhatsApp** – otevře se rovnou s textem pozvánky a odkazem) a pošlete mu ho, jak jste zvyklí.
+Odkaz vede na stejnou stránku jako tlačítko v pozvánce: zadá účast a výdaje. Odkaz je klíč, takže patří jen jemu.
+
 Při vyúčtování akce: **Účast podle odpovědí** předvyplní **Skutečnou účast** (Byl / Byl částečně / Nebyl) podle odpovědí –
 jen tam, kde ještě nic není. Pak opravte, kdo se přihlásil a nepřišel, nebo naopak.
 

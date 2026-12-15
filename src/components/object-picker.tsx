@@ -60,9 +60,14 @@ export function ObjectPickerField({
   const [open, setOpen] = useState(false);
   return (
     <Field label={f.label} required={f.mandatory && !disabled} validationMessage={error} hint={f.help}>
-      <div style={{ display: "flex", gap: 8 }}>
-        <Input readOnly value={ids.length ? pickerSummary(p, ids) : p.texts.none} style={{ flex: 1, backgroundColor: tokens.colorNeutralBackgroundDisabled }} onClick={() => !disabled && setOpen(true)} />
-        {!disabled && <Button onClick={() => setOpen(true)}>{p.texts.choose}</Button>}
+      {/* dlouhý výčet (hodně modulů) se zalomí pod sebe, ať tlačítko nezalézá do textu */}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <Input readOnly value={ids.length ? pickerSummary(p, ids) : p.texts.none} style={{ flex: "1 1 240px", minWidth: 0, backgroundColor: tokens.colorNeutralBackgroundDisabled }} onClick={() => !disabled && setOpen(true)} />
+        {!disabled && (
+          <Button style={{ whiteSpace: "nowrap" }} onClick={() => setOpen(true)}>
+            {p.texts.choose}
+          </Button>
+        )}
       </div>
       {open && (
         <PickerDialog

@@ -34,7 +34,7 @@ import {
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { navigateGuarded } from "./unsaved-guard";
-import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
+import { Chat20Regular, Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
 import { navigateLink } from "@/lib/maps";
 import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, subjectEmailsAction, uploadFileFieldAction, uploadImageAction } from "@/app/actions";
 import { displayValue, type FieldMeta, objectHref, refLink } from "@/lib/meta";
@@ -261,6 +261,12 @@ function ShareField({ f, value, record }: { f: FieldMeta; value: string; record:
         >
           {copied ? "✓" : sh.copyLabel}
         </Button>
+        {/* odkaz tomu, kdo nemá e-mail: WhatsApp s předvyplněným textem a odkazem */}
+        {sh.chatLabel && (
+          <Button as="a" icon={<Chat20Regular />} href={`https://wa.me/?text=${encodeURIComponent(fill(sh.body))}`} target="_blank" rel="noopener">
+            {sh.chatLabel}
+          </Button>
+        )}
         {record ? (
           <Button icon={<Mail20Regular />} onClick={() => setMail(true)}>
             {sh.mailLabel}

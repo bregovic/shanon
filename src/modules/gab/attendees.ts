@@ -60,18 +60,26 @@ export const eventAttendee = defineObject({
     contactId: { edt: refEdt("gab.subject", "@GAB:AttContact"), help: "@GAB:AttContactHelp" },
     name: { edt: Edts.Name },
     email: { edt: Edts.Email },
-    inviteStatus: { edt: enumEdt(InviteStatus), mandatory: true, default: "none", help: "@GAB:AttInviteStatusHelp" },
-    response: { edt: enumEdt(EventResponse), mandatory: true, default: "none" },
-    arriveDate: { edt: Edts.TransDate, label: "@GAB:AttArrive" },
-    leaveDate: { edt: Edts.TransDate, label: "@GAB:AttLeave" },
-    responseNote: { edt: Edts.Description, label: "@GAB:AttResponseNote", gridNote: true },
+    // stav pozvánky a odpověď se do kopie akce nepřenášejí — kopie se teprve rozesílá
+    inviteStatus: { edt: enumEdt(InviteStatus), mandatory: true, default: "none", help: "@GAB:AttInviteStatusHelp", noCopy: true },
+    response: { edt: enumEdt(EventResponse), mandatory: true, default: "none", noCopy: true },
+    arriveDate: { edt: Edts.TransDate, label: "@GAB:AttArrive", noCopy: true },
+    leaveDate: { edt: Edts.TransDate, label: "@GAB:AttLeave", noCopy: true },
+    responseNote: { edt: Edts.Description, label: "@GAB:AttResponseNote", gridNote: true, noCopy: true },
     respondedAt: { edt: Edts.DateTime, label: "@GAB:AttRespondedAt", readOnly: true },
-    attended: { edt: enumEdt(EventPresence), mandatory: true, default: "unknown", help: "@GAB:AttAttendedHelp" },
+    attended: { edt: enumEdt(EventPresence), mandatory: true, default: "unknown", noCopy: true, help: "@GAB:AttAttendedHelp" },
     note: { edt: Edts.Description, gridNote: true },
     costWeight: { edt: CostWeight, mandatory: true, default: "1.00", help: "@GAB:CostWeightHelp" },
     invitedAt: { edt: Edts.DateTime, label: "@GAB:EventInvitedAt", readOnly: true },
     // klíč odkazu v pozvánce (odpověď bez přihlášení)
     token: { edt: RsvpToken, readOnly: true },
+    /** odkaz na pozvánku k ruční rozeslání (účastník bez e-mailu — poslat zprávou) */
+    rsvpLink: {
+      edt: defineEdt({ id: "GabRsvpLink", kind: "string", label: "@GAB:AttLink", maxLength: 80 }),
+      readOnly: true,
+      help: "@GAB:AttLinkHelp",
+      share: { subject: "@GAB:AttLinkSubject", body: "@GAB:AttLinkBody", chat: true },
+    },
     // vyúčtování akce (Rozúčtovat): zaplatil, podíl na výdajích, rozdíl (+ dostane, − doplatí); pohledávka na podíl
     expPaid: { edt: Edts.Amount, label: "@GAB:ExpPaid", readOnly: true },
     expShare: { edt: Edts.Amount, label: "@GAB:ExpShare", readOnly: true },
@@ -83,7 +91,7 @@ export const eventAttendee = defineObject({
   titleField: "name",
   list: ["eventId", "name", "contactId", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "attended", "responseNote", "note"],
   form: [
-    { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "contactId", "inviteStatus", "invitedAt"] },
+    { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "contactId", "inviteStatus", "invitedAt", "rsvpLink"] },
     { label: "@GAB:AttResponse", fields: ["response", "arriveDate", "leaveDate", "responseNote", "respondedAt"] },
     { label: "@GAB:AttAttended", fields: ["attended", "note"] },
     { label: "@GAB:EventExpenses", fields: ["costWeight", "expPaid", "expShare", "expBalance", "settleVs", "claimInvoiceId"] },
@@ -96,7 +104,8 @@ export const eventAttendee = defineObject({
     { id: "markAttended", label: "@GAB:AttMarkYes", icon: "check", bulk: true },
     { id: "markAbsent", label: "@GAB:AttMarkNo", bulk: true },
   ],
-  defaultSort: { field: "name", dir: "asc" },
+  // pořadí zadávání (šipkou dolů se přidává další řádek) — abeceda podle křestního jména nedává smysl
+  defaultSort: { field: "createdAt", dir: "asc" },
 });
 
 export const newRsvpToken = () => randomBytes(18).toString("base64url");
@@ -108,7 +117,15 @@ export const newRsvpToken = () => randomBytes(18).toString("base64url");
  */
 export async function inviteAttendees(data: DataApi, eventId: string, people: { email: string; name?: string | null; subjectId?: string | null }[]): Promise<Map<string, string>> {
   const have = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
-  const byEmail = new Map(have.filter((a) => a.email).map((a) => [String(a.email).toLowerCase(), a]));
+  // jedna adresa patří zmocněnci i těm, které zastupuje (dědí jeho e-mail): klíč v pozvánce
+  // musí dostat on sám, jinak mu přijde zpráva jen „za syna“ a chybí v ní jeho vlastní účast
+  const byEmail = new Map<string, RecordData>();
+  for (const a of have) {
+    if (!a.email) continue;
+    const key = String(a.email).toLowerCase();
+    const cur = byEmail.get(key);
+    if (!cur || (cur.contactId && !a.contactId)) byEmail.set(key, a);
+  }
   const missing = people.filter((p) => !byEmail.has(p.email));
   // adresát bez subjektu: subjekt s tímto e-mailem (subjekt nebo jeho kontakt), jen jednoznačně
   const look = missing.filter((p) => !p.subjectId).map((p) => p.email);
@@ -125,7 +142,8 @@ export async function inviteAttendees(data: DataApi, eventId: string, people: { 
   for (const p of people) {
     const a = byEmail.get(p.email);
     if (a) {
-      if (a.inviteStatus === "sent") continue;
+      // Odesláno bez času odeslání nic neodeslalo (stav z importu nebo zadaný ručně) → poslat
+      if (a.inviteStatus === "sent" && a.invitedAt) continue;
       const token = String(a.token ?? "") || newRsvpToken();
       if (token !== a.token) await data.update("gab.eventAttendee", String(a.id), { token });
       out.set(p.email, token);
@@ -320,6 +338,7 @@ export const attendeeHandlers: Record<string, ObjectHandlers> = {
       }
       if (!d.name) d.name = d.email ?? (before?.name as string) ?? null;
       if (!d.token) d.token = newRsvpToken();
+      d.rsvpLink = rsvpPath(ctx.tenantId, String(d.token));
       // účast Byl / Byl částečně: prázdný příjezd a odjezd = začátek a konec akce (částečnou pak stačí upravit)
       if ((d.attended === "yes" || d.attended === "partial") && (!d.arriveDate || !d.leaveDate) && d.eventId) {
         const ev = await ctx.data.get("gab.event", String(d.eventId));

@@ -404,7 +404,7 @@ async function manualAttendeeEmails(api: DataApi, eventId: string): Promise<stri
  */
 async function attendeeFamilies(api: DataApi, eventId: string): Promise<Map<string, { name: string; token: string }[]>> {
   // jen ti, kdo pozvánku ještě nemají (stav Odesláno = už ji dostali ve zprávě kontaktní osoby)
-  const rows = (await api.find("gab.eventAttendee", { eventId }, { take: 5000 })).filter((a) => a.contactId && a.inviteStatus !== "sent");
+  const rows = (await api.find("gab.eventAttendee", { eventId }, { take: 5000 })).filter((a) => a.contactId && !(a.inviteStatus === "sent" && a.invitedAt));
   const out = new Map<string, { name: string; token: string }[]>();
   if (!rows.length) return out;
   const ids = [...new Set(rows.map((a) => String(a.contactId)))];
