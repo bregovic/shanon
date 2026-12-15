@@ -232,6 +232,17 @@ export async function rateFor(
 }
 
 export const sysHandlers: Record<string, ObjectHandlers> = {
+  "sys.companyConfig": {
+    actions: {
+      /** jen jedna konfigurace tenantu je aktivní — ostatní jdou do archivu */
+      async activate(ctx, rec) {
+        for (const r of await ctx.data.find("sys.companyConfig", { status: "active" }, { take: 100 }))
+          if (String(r.id) !== String(rec.id)) await ctx.data.update("sys.companyConfig", String(r.id), { status: "archive" });
+        await ctx.data.update("sys.companyConfig", String(rec.id), { status: "active" });
+        return { message: ctx.t("@SYS:ConfigActivated", { code: String(rec.code) }) };
+      },
+    },
+  },
   "sys.numberSeqFree": {
     actions: {
       // nepoužité číslo souvislé řady se už nepřidělí (uživatel ho smaže, systémový záznam maže obsluha)

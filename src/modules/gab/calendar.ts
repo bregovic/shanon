@@ -126,8 +126,10 @@ export const event = defineObject({
     organizer: { edt: Edts.User, label: "@GAB:EventOrganizer", help: "@GAB:EventOrganizerHelp" },
     state: { edt: enumEdt(EventState), mandatory: true, default: "confirmed", readOnly: true },
     // vzhled stránky odpovědi na pozvánku
-    logo: { edt: EventImage, label: "@GAB:EventLogo", image: true, readOnly: true },
-    backgroundImage: { edt: EventImage, label: "@GAB:EventBackground", image: true, readOnly: true },
+    logo: { edt: EventImage, label: "@GAB:EventLogo", image: true, readOnly: true, help: "@GAB:EventLogoHelp" },
+    backgroundImage: { edt: EventImage, label: "@GAB:EventBackground", image: true, readOnly: true, help: "@GAB:EventBackgroundHelp" },
+    // nepovinná fotka pozadí na výšku pro mobil (jako u portálu), jinak se použije ta hlavní
+    backgroundImageMobile: { edt: EventImage, label: "@GAB:EventBackgroundMobile", image: true, readOnly: true, help: "@GAB:EventBackgroundMobileHelp" },
     // výdaje a vyúčtování akce: dělení výdajů, Portál pro účastníky, výchozí dimenze dokladů akce
     splitMode: { edt: enumEdt(EventSplit), mandatory: true, default: "equal", help: "@GAB:EventSplitHelp" },
     expensePortal: { edt: enumEdt(EventPortal), mandatory: true, default: "none", help: "@GAB:EventPortalHelp" },
@@ -159,14 +161,14 @@ export const event = defineObject({
     { label: "@GAB:Event", fields: ["title", "calendarId", "allDay", "start", "end", "location", "subjectId", "organizer", "state", "price", "cancelled", "description"] },
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
-    { label: "@GAB:EventLook", fields: ["logo", "backgroundImage"] },
+    { label: "@GAB:EventLook", fields: ["logo", "backgroundImage", "backgroundImageMobile"] },
     { label: "@GAB:EventExpenses", fields: ["settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "shoppingList", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní
   lines: [
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
-    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, details: [{ label: "@GAB:AttSubject", fields: ["subjectId", "contactId"] }], columns: ["name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
+    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, details: [{ label: "@GAB:AttSubject", fields: ["subjectId", "contactId"] }], columns: ["name", "contactId", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
     { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "documentId", "apInvoiceId"] },
     { object: "gab.eventShop", field: "eventId", label: "@GAB:Shops", columns: ["name", "buyerId", "status", "vendorId", "expenseId", "orderId"] },
     { object: "gab.eventRequest", field: "eventId", label: "@GAB:Requests", columns: ["shopId", "description", "qty", "unit", "attendeeId", "personal", "status"] },
@@ -190,6 +192,12 @@ export const event = defineObject({
 });
 
 /** Záznam události → tvar pro .ics a opakování. */
+/**
+ * Odkaz na navigaci k místu akce. Mapy Google: `dir/?api=1` otevře rovnou navigaci k zadané
+ * adrese v telefonu i na počítači a nepotřebuje souřadnice ani klíč k API.
+ */
+export const navigateLink = (location: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(location.trim())}`;
+
 export function toCalEvent(r: RecordData): CalEvent {
   return {
     id: String(r.id),
@@ -235,7 +243,7 @@ const CHANGE_FIELDS = ["title", "start", "end", "allDay", "location", "descripti
 /** Kopie jednoho výskytu řady (řada ho pak vynechá); `extra` = stav termínu apod. */
 export async function occurrenceCopy(data: DataApi, e: RecordData, day: string, occ: { start: Date; end: Date }, extra: RecordData = {}) {
   return data.create("gab.event", {
-    ...Object.fromEntries(["title", "calendarId", "allDay", "location", "description", "subjectId", "price", "listId", "attendees", "organizer", "logo", "backgroundImage"].map((f) => [f, e[f] ?? null])),
+    ...Object.fromEntries(["title", "calendarId", "allDay", "location", "description", "subjectId", "price", "listId", "attendees", "organizer", "logo", "backgroundImage", "backgroundImageMobile"].map((f) => [f, e[f] ?? null])),
     start: occ.start.toISOString(),
     end: occ.end.toISOString(),
     repeat: "none",

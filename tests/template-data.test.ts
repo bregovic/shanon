@@ -32,4 +32,31 @@ describe("šablona s daty", () => {
     expect([r.errors, r.created]).toEqual([[], 0]);
     expect(Number((await getRecord(T, "inv.item", String(a.id), client))!.salesPrice)).toBe(130);
   }, 120_000);
+
+  it("dimenze v šabloně: nadpis je název dimenze a import ji přiřadí podle názvu i kódu", async () => {
+    const T = (await provisionTenant(client, { code: `t-tpd-${run}`, name: "Dim", adminEmail: `tpd-${run}@test.local`, adminPassword: "heslo-12345", modules: ["inv", "gab", "gl", "ar"], company: { code: "D", name: "D" } })).ctx;
+    const dims = (await listRecords(T, "gl.dimension", { pageSize: 10 }, client)).rows.map((d) => ({ slot: Number(d.position), name: String(d.name), code: String(d.code) }));
+    const stred = dims.find((d) => d.code === "STR")!;
+    expect(stred.slot).toBe(1);
+    const g = (await listRecords(T, "inv.itemGroup", { pageSize: 1 }, client)).rows[0];
+    const ks = (await listRecords(T, "inv.unit", { filter: { code: "KS" } }, client)).rows[0];
+    await saveRecord(T, "gl.dimensionValue", null, { dimensionId: dims.find((d) => d.code === "STR") && (await listRecords(T, "gl.dimension", { filter: { code: "STR" } }, client)).rows[0].id, code: "PRAHA", name: "Praha" }, undefined, client);
+    const it1 = await saveRecord(T, "inv.item", null, { itemNum: "D1", name: "Zboží", groupId: g.id, unitId: ks.id, dim1: "PRAHA" }, undefined, client);
+
+    // šablona s dimenzemi firmy: nadpis = název dimenze, ne šestkrát „Finanční dimenze“
+    const rows = (await listRecords(T, "inv.item", { pageSize: 10, sort: "itemNum" }, client)).rows;
+    const csv = importTemplate(getObject("inv.item"), "cs", [], rows, undefined, dims);
+    const head = csv.split("\r\n")[0];
+    expect(head).toContain("Středisko");
+    expect(head).not.toContain("Finanční dimenze");
+
+    // import zpět: dimenze se přiřadí a hodnota zůstane
+    const back = await importRecords(T, "inv.item", await readTable("p.csv", Buffer.from(csv)), { dryRun: false, lang: "cs" }, client);
+    expect([back.errors, back.columns.filter((c) => c.status === "ignored")]).toEqual([[], []]);
+    expect((await getRecord(T, "inv.item", String(it1.id), client))!.dim1).toBe("PRAHA");
+
+    // a sloupec pojmenovaný kódem dimenze taky
+    const byCode = await importRecords(T, "inv.item", { headers: ["Číslo položky", "STR"], rows: [["D1", ""]] }, { dryRun: true, lang: "cs" }, client);
+    expect(byCode.columns.map((c) => c.field)).toEqual(["itemNum", "dim1"]);
+  }, 120_000);
 });

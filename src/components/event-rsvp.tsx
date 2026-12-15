@@ -4,7 +4,7 @@
  * Odpověď na pozvánku (veřejná stránka z e-mailu). Účast / Neúčast z odkazu se zapíše hned po načtení stránky
  * (poděkování); Částečná účast = výběr dne příjezdu a odjezdu (vícedenní akce) a poznámka. Logo a pozadí z akce.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button, Field, makeStyles, mergeClasses, Select, Spinner, Text, Textarea, tokens } from "@fluentui/react-components";
 import { CalendarAdd24Regular, CheckmarkCircle24Filled, DismissCircle24Filled, QuestionCircle24Filled } from "@fluentui/react-icons";
 import type { RsvpInfo } from "@/server/event-rsvp";
@@ -14,11 +14,12 @@ const useStyles = makeStyles({
   page: {
     minHeight: "100vh",
     backgroundColor: tokens.colorNeutralBackground3,
+    backgroundImage: "var(--bg)",
     backgroundSize: "cover",
     backgroundPosition: "center",
     backgroundAttachment: "fixed",
     padding: "48px 16px",
-    "@media (max-width: 600px)": { padding: "16px 10px" },
+    "@media (max-width: 600px)": { padding: "16px 10px", backgroundImage: "var(--bg-mobile, var(--bg))" },
     display: "flex",
     justifyContent: "center",
     alignItems: "flex-start",
@@ -193,7 +194,15 @@ export function EventRsvp({ action, expenseAction, ics, info, preset, openExpens
   };
 
   return (
-    <main className={s.page} style={info.background ? { backgroundImage: `url(${info.background})` } : undefined}>
+    <main
+      className={s.page}
+      style={
+        // pozadí: na úzké obrazovce to pro mobil, není-li, záskokem hlavní (jako u portálu)
+        info.background
+          ? ({ "--bg": `url(${info.background})`, ...(info.backgroundMobile ? { "--bg-mobile": `url(${info.backgroundMobile})` } : {}) } as CSSProperties)
+          : undefined
+      }
+    >
       <div className={s.card}>
         {/* eslint-disable-next-line @next/next/no-img-element -- logo z přílohy akce, bez optimalizace */}
         {info.logo && <img src={info.logo} alt="" className={s.logo} />}
@@ -205,7 +214,17 @@ export function EventRsvp({ action, expenseAction, ics, info, preset, openExpens
           {info.location && (
             <>
               <Text className={s.muted}>Kde</Text>
-              <Text>{info.location}</Text>
+              <Text>
+                {info.location}
+                {info.navigate && (
+                  <>
+                    {" · "}
+                    <a href={info.navigate} target="_blank" rel="noreferrer">
+                      Navigovat
+                    </a>
+                  </>
+                )}
+              </Text>
             </>
           )}
           {info.name && (

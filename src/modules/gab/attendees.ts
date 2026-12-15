@@ -259,10 +259,13 @@ export const attendeeHandlers: Record<string, ObjectHandlers> = {
     async beforeSave(ctx, d) {
       if (d.email) d.email = String(d.email).trim().toLowerCase();
       if (!d.subjectId) d.subjectId = await linkSubject(ctx.data, d, ctx.preview);
-      if (d.subjectId && (!d.name || !d.email)) {
+      // jméno, e-mail a kontaktní osobu vzít ze subjektu (u dítěte je to pořád tentýž rodič,
+      // nemá smysl ho vyplňovat u každé akce znovu); ručně zadaná hodnota má přednost
+      if (d.subjectId && (!d.name || !d.email || !d.contactId)) {
         const s = await ctx.data.get("gab.subject", String(d.subjectId));
         if (!d.name) d.name = s?.name ?? null;
         if (!d.email && s?.email) d.email = String(s.email).toLowerCase();
+        if (!d.contactId && s?.contactId && String(s.contactId) !== String(d.subjectId)) d.contactId = s.contactId;
       }
       if (!d.name) d.name = d.email ?? null;
       if (!d.token) d.token = newRsvpToken();

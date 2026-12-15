@@ -18,7 +18,7 @@ import ExcelJS from "exceljs";
 import { XMLParser } from "fast-xml-parser";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type RecordData } from "@/core/module";
-import type { FieldDef, ObjectDef } from "@/core/object";
+import { isSingleton, type FieldDef, type ObjectDef } from "@/core/object";
 import { coerce } from "@/core/validate";
 import { fillLabel, resolveLabel, type Lang } from "@/core/labels";
 import { labelTable, registry } from "@/registry";
@@ -366,8 +366,22 @@ async function storeLinks(s: Session, objectId: string, recordId: string, links:
   await s.audit(objectId, recordId, "docuref", null, Object.fromEntries(fresh.map((l) => [`link:${l.storage}:${l.key}`, l.name])));
 }
 
+/** Aktivní dimenze tenanta (`Ctx.dims`) — nadpis sloupce dimenze je její název, ne „Finanční dimenze“. */
+export type DimCols = { slot: number; name: string; code?: string }[];
+
+/**
+ * Nadpis sloupce šablony. Všech šest polí dim1…dim6 má stejný popisek „Finanční dimenze“, takže
+ * samotný popisek by dal šest stejných nadpisů a import by kromě prvního takový sloupec zahodil
+ * (nejednoznačný). U pole dimenze proto název dimenze v tenantovi (Středisko, Zakázka…), a nezná-li
+ * volající dimenze nebo firma žádné nemá, název pole (`dim1`) — ten párovač sloupců bere vždy.
+ */
+export function columnHeader(name: string, f: FieldDef, lang: Lang, dims?: DimCols): string {
+  if (!f.dimSlot) return fieldLabel(f, lang);
+  return dims?.find((x) => x.slot === f.dimSlot)?.name ?? name;
+}
+
 /** Sloupec → pole. Přednost má název pole, pak popisky, pak aliasy. */
-export function mapColumns(def: ObjectDef, headers: string[], lang: Lang, lines: LineColumn[] = []): ImportColumn[] {
+export function mapColumns(def: ObjectDef, headers: string[], lang: Lang, lines: LineColumn[] = [], dims?: DimCols): ImportColumn[] {
   const keys = new Map<string, string>();
   const add = (k: string, field: string) => {
     const n = norm(k);
@@ -377,6 +391,14 @@ export function mapColumns(def: ObjectDef, headers: string[], lang: Lang, lines:
   for (const [n] of fields) add(n, n);
   for (const [n, f] of fields) for (const l of ["cs", "en"] as Lang[]) add(fieldLabel(f, l), n);
   for (const [n, f] of fields) for (const a of f.aliases ?? []) add(a, n);
+  // dimenze podle názvu i kódu v tenantovi („Středisko“, „STR“) — popisek mají všechny stejný
+  for (const [n, f] of fields) {
+    const d = f.dimSlot ? dims?.find((x) => x.slot === f.dimSlot) : undefined;
+    if (d) {
+      add(d.name, n);
+      if (d.code) add(d.code, n);
+    }
+  }
   // svázané záznamy: „Adresa: Ulice“ (cs i en popisek, i název pole „Adresa: street“)
   const lineKeys = new Map<string, LineColumn>();
   for (const c of lines) {
@@ -518,9 +540,16 @@ export async function importRecords(
   const t = (ref: string, p?: Record<string, string>) => fillLabel(resolveLabel(labelTable, ref, opts.lang), p);
   const rows = table.rows.filter((r) => r.some((c) => c.trim() !== ""));
   if (rows.length > IMPORT_MAX_ROWS) throw new UserError("@SYS:ImportTooMany", { max: String(IMPORT_MAX_ROWS) });
+  // dimenze firmy pro nadpisy sloupců (Středisko, STR): `Ctx.dims` plní jen přihlášení, takže import
+  // ze skriptu, z REST API i z dávky si je musí načíst sám — jinak takový sloupec zahodí jako neznámý
+  const dims =
+    ctx.dims ??
+    (Object.values(def.fields).some((f) => f.dimSlot) && ctx.modules.has("gl")
+      ? (await inTenant(ctx, (s) => s.sys().find("gl.dimension", { active: true }, 6), client)).map((d) => ({ slot: Number(d.position), name: String(d.name), code: String(d.code) }))
+      : undefined);
 
   const lineCols = importLineColumns(ctx, def, opts.lang, "write");
-  const columns = mapColumns(def, table.headers, opts.lang, lineCols);
+  const columns = mapColumns(def, table.headers, opts.lang, lineCols, dims);
   // odkazy omezené jiným polem (činnost podle kontraktu) až po ostatních — výběr mezi stejnými kódy podle řádku
   const mapped = columns
     .map((c, i) => ({ ...c, i }))
@@ -756,7 +785,11 @@ export async function importRecords(
             if (bad) continue;
 
             let existingId: string | null = null;
-            if (key && key.every((k) => values[k] !== undefined)) {
+            if (isSingleton(def)) {
+              // parametry modulu: jeden záznam firmy, žádný jedinečný klíč — import ho má upravit,
+              // ne zakládat druhý (jinak u přenosu nastavení spadne na „Firma už parametry … má“)
+              existingId = ((await s.sys().find(objectId, {}, 1))[0]?.id as string) ?? null;
+            } else if (key && key.every((k) => values[k] !== undefined)) {
               const where: RecordData = {};
               for (const k of key) where[k] = coerce(def.fields[k].edt, values[k], registry)[0];
               existingId = ((await s.sys().find(objectId, where, 1))[0]?.id as string) ?? null;
@@ -863,11 +896,13 @@ export function importTemplateTable(
   rows?: RecordData[],
   /** svázané záznamy (`importLines`): sloupce a záznamy k řádkům (víc svázaných = víc řádků) */
   lines?: { cols: LineColumn[]; data?: Map<string, RecordData[][]> },
+  /** aktivní dimenze tenanta — nadpis sloupce dimenze je její název */
+  dims?: DimCols,
 ): { head: string[]; body: string[][]; fields: string[]; records: RecordData[] } {
   // tajné údaje nikdy; obrázek v šabloně s daty prázdný = beze změny (vyplněný název souboru = nahraje se ze složky)
   const cols = Object.entries(def.fields).filter(([n, f]) => (!f.readOnly || f.image) && !f.file && !f.secret && !hidden.includes(n));
   const lcols = (lines?.cols ?? []).filter((c) => !c.field.readOnly);
-  const head = [...cols.map(([, f]) => fieldLabel(f, lang)), ...lcols.map((c) => c.header)];
+  const head = [...cols.map(([n, f]) => columnHeader(n, f, lang, dims)), ...lcols.map((c) => c.header)];
   const expanded = lcols.length && lines?.data ? expandImportLines(rows ?? [], lines.data) : (rows ?? []).map((parent) => ({ parent, lines: [] as (RecordData | null)[] }));
   const body = expanded.map(({ parent: r, lines: l }) => [
     ...cols.map(([n, f]) => (f.image ? "" : templateCell(f, r, n, lang))),

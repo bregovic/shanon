@@ -9,6 +9,7 @@ import { ADMIN, can } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays, companyNameDays } from "@/modules/gab/holidays";
 import { inviteAttendees, markInvited, rsvpPath } from "@/modules/gab/attendees";
+import { navigateLink } from "@/modules/gab/calendar";
 import { closeWorkItems } from "@/modules/wf/work";
 import { buildIcs, occurrences, pragueDay, pragueToUtc, type CalEvent } from "@/modules/gab/ics";
 import { holidaysInYear } from "@/lib/holidays";
@@ -239,6 +240,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   // pozvaní = účastníci akce s klíčem pro odpověď (adresy + členové seznamu se jménem a subjektem)
   const listed = ev.listId ? await listEmails(ctx, String(ev.listId)) : { emails: [] as string[] };
   let manual: string[] = [];
+  let families = new Map<string, { name: string; token: string }[]>();
   const tokens = await inTenant(
     ctx,
     async (s) => {
@@ -247,6 +249,9 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       const byEmail = new Map(members.map((m) => [String(m.email ?? "").toLowerCase(), m]));
       // účastníci zadaní ručně (bez seznamu i adres): e-mail z řádku, jinak ze subjektu (subjekt nebo jeho kontakt)
       manual = await manualAttendeeEmails(api, id);
+      // kontaktní osoby: dostanou pozvánku i když samy účastníky nejsou (odpovídají za své děti)
+      families = await attendeeFamilies(api, id);
+      manual = [...new Set([...manual, ...families.keys()])];
       const all = [...new Set([...emails.map((e) => e.toLowerCase()), ...listed.emails, ...manual])];
       if (!all.length) throw new UserError("@GAB:EventNoInvitees");
       const people = all.map((email) => ({
@@ -302,14 +307,27 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   const expenses = !!ev.expensePortal && ev.expensePortal !== "none";
   const bodyFor = (email: string) => {
     const token = tokens.get(email);
-    if (!token) return undefined;
-    const u = `${base}${rsvpPath(ctx.tenantId, token)}`;
+    const family = families.get(email) ?? [];
+    // kontaktní osoba, která sama účastníkem není: stránka pozvánky prvního, za koho odpovídá
+    const own = token ?? family[0]?.token;
+    if (!own) return undefined;
+    const u = `${base}${rsvpPath(ctx.tenantId, own)}`;
+    /** odpověď za každého zvlášť: jméno a tři odkazy s jeho vlastním klíčem */
+    const forEach = family
+      .filter((f) => f.token !== token)
+      .map((f) => {
+        const fu = `${base}${rsvpPath(ctx.tenantId, f.token)}`;
+        return `**${f.name}** – [${t("@GAB:AttYes")}](${fu}?r=yes) [${t("@GAB:AttPartial")}](${fu}?r=partial) [${t("@GAB:AttNo")}](${fu}?r=no)`;
+      });
     return [
       // logo akce decentně v textu (obrázek ze stránky pozvánky), ne jako příloha
       ...(ev.logo ? [`![${ce.title.replace(/[[\]]/g, "")}](${u}/img/logo?v=${ev.logo})`] : []),
       fill(t("@GAB:EventInviteBody")).replace(/\n{3,}/g, "\n\n").trim(),
-      t("@GAB:AttAsk"),
-      `[${t("@GAB:AttYes")}](${u}?r=yes) [${t("@GAB:AttPartial")}](${u}?r=partial) [${t("@GAB:AttNo")}](${u}?r=no)`,
+      // místo akce je v textu zprávy (šablona `{place}`), tohle k němu přidá navigaci
+      ...(ce.location ? [`[${t("@GAB:AttNavigate")}](${navigateLink(ce.location)})`] : []),
+      ...(forEach.length ? [t(token ? "@GAB:AttAskAlsoFor" : "@GAB:AttAskFor")] : []),
+      ...forEach,
+      ...(token ? [t("@GAB:AttAsk"), `[${t("@GAB:AttYes")}](${u}?r=yes) [${t("@GAB:AttPartial")}](${u}?r=partial) [${t("@GAB:AttNo")}](${u}?r=no)`] : []),
       t("@GAB:AttAddToCalendar"),
       `[${t("@GAB:AttIcs")}](${u}/ics) [${t("@GAB:AttGoogle")}](${google})`,
       ...(expenses ? [t("@GAB:EventPortalAsk"), `[${t("@GAB:EventPortalOpen")}](${u}?vydaj=1)`] : []),
@@ -331,7 +349,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       client,
     );
   try {
-    const r = await sendMailRecord(ctx, mailId, client, { separately: true, extra: manual, bodyFor, only: new Set(tokens.keys()) });
+    const r = await sendMailRecord(ctx, mailId, client, { separately: true, extra: manual, bodyFor, only: new Set([...tokens.keys(), ...families.keys()]) });
     await done();
     return r;
   } catch (e) {
@@ -373,6 +391,31 @@ async function manualAttendeeEmails(api: DataApi, eventId: string): Promise<stri
     }
   }
   return rows.map((a) => String(a.email ?? "").trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * Koho kdo zastupuje: e-mail kontaktní osoby → účastníci, za které odpovídá (každý se svým klíčem).
+ *
+ * Dítě bez vlastního e-mailu dostane pozvánku přes rodiče, a rodič má dostat **jednu** zprávu se
+ * jmény všech svých dětí, ne zvlášť jednu za každé. Adresa rodiče se účastníkovi do pole E-mail
+ * nezapisuje: podle e-mailu se účastníci párují, takže sourozenci se stejnou adresou by splynuli.
+ */
+async function attendeeFamilies(api: DataApi, eventId: string): Promise<Map<string, { name: string; token: string }[]>> {
+  const rows = (await api.find("gab.eventAttendee", { eventId }, { take: 5000 })).filter((a) => a.contactId);
+  const out = new Map<string, { name: string; token: string }[]>();
+  if (!rows.length) return out;
+  const ids = [...new Set(rows.map((a) => String(a.contactId)))];
+  const mail = new Map<string, string>();
+  for (const c of await api.find("gab.contact", { subjectId: { in: ids }, kind: "email" }, { take: 5000 })) if (c.value && !mail.has(String(c.subjectId))) mail.set(String(c.subjectId), String(c.value).toLowerCase());
+  for (const s of await api.find("gab.subject", { id: { in: ids } }, { take: ids.length })) if (s.email) mail.set(String(s.id), String(s.email).toLowerCase());
+  for (const a of rows) {
+    const email = mail.get(String(a.contactId));
+    if (!email || !a.token) continue;
+    const list = out.get(email) ?? [];
+    list.push({ name: String(a.name ?? a.email ?? ""), token: String(a.token) });
+    out.set(email, list);
+  }
+  return out;
 }
 
 /** Odkaz „přidat do Google kalendáře“ (první výskyt; opakování nese příloha .ics). */

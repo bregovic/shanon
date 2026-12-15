@@ -9,7 +9,7 @@ import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
-import { toCalEvent, withSkips } from "@/modules/gab/calendar";
+import { navigateLink, toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays } from "@/modules/gab/holidays";
 import { kmRate, participants } from "@/modules/gab/expenses";
 import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
@@ -41,6 +41,8 @@ export interface RsvpInfo {
   title: string;
   when: string;
   location: string | null;
+  /** odkaz na navigaci k místu akce, jinak null */
+  navigate: string | null;
   description: string | null;
   name: string;
   response: string;
@@ -55,6 +57,8 @@ export interface RsvpInfo {
   google: string;
   logo: string | null;
   background: string | null;
+  /** pozadí na výšku pro mobil (do 600 px šířky), jinak null = použije se hlavní */
+  backgroundMobile: string | null;
   /** Portál pro výdaje akce (`/p/<kód>?akce=<klíč>`), jinak null */
   portal: string | null;
   /** výdaje přímo na stránce pozvánky (akce má Portál pro výdaje), jinak null */
@@ -629,6 +633,7 @@ export async function rsvpInfo(tenantId: string, token: string, client: PrismaCl
     title: ce.title,
     when: whenText(ce, "cs"),
     location: ce.location ?? null,
+    navigate: ce.location ? navigateLink(String(ce.location)) : null,
     description: ce.description ?? null,
     name: String(l.a.name ?? ""),
     response: String(l.a.response ?? "none"),
@@ -641,6 +646,7 @@ export async function rsvpInfo(tenantId: string, token: string, client: PrismaCl
     google: googleCalendarLink(ce),
     logo: imgUrl(tenantId, token, "logo", l.ev.logo),
     background: imgUrl(tenantId, token, "bg", l.ev.backgroundImage),
+    backgroundMobile: imgUrl(tenantId, token, "bgm", l.ev.backgroundImageMobile),
     portal: expensesOn(l.ev) ? `/p/${l.tenantCode}?akce=${token}` : null,
     expenses: await rsvpExpenses(l, client),
   };
@@ -762,7 +768,7 @@ export async function rsvpImage(tenantId: string, token: string, kind: string, c
     );
     return qr ? { data: await QRCode.toBuffer(qr, { margin: 1, width: 300 }), mime: "image/png" } : null;
   }
-  const ref = !l ? null : kind === "logo" ? l.ev.logo : kind === "bg" ? l.ev.backgroundImage : null;
+  const ref = !l ? null : kind === "logo" ? l.ev.logo : kind === "bg" ? l.ev.backgroundImage : kind === "bgm" ? l.ev.backgroundImageMobile : null;
   if (!l || !ref) return null;
   try {
     const f = await readFile(l.ctx, String(ref), client);

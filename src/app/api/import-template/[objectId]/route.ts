@@ -54,7 +54,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ objectId
     }
     const full = withExtFields(s.ctx, def);
     if (rows && Object.values(full.fields).some((f) => f.image)) {
-      const buf = await imageBriefWorkbook(full, s.lang, t, hiddenFields(s.ctx, def), rows, { cols: lineCols, data: lineData });
+      const buf = await imageBriefWorkbook(full, s.lang, t, hiddenFields(s.ctx, def), rows, { cols: lineCols, data: lineData }, s.ctx.dims);
       return new Response(new Uint8Array(buf), {
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -64,7 +64,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ objectId
       });
     }
     const name = `${t(def.labelPlural)}.csv`;
-    return new Response(importTemplate(withExtFields(s.ctx, def), s.lang, hiddenFields(s.ctx, def), rows, { cols: lineCols, data: lineData }), {
+    return new Response(importTemplate(withExtFields(s.ctx, def), s.lang, hiddenFields(s.ctx, def), rows, { cols: lineCols, data: lineData }, s.ctx.dims), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
@@ -89,8 +89,9 @@ async function imageBriefWorkbook(
   hidden: string[],
   rows: RecordData[],
   lines: Parameters<typeof importTemplateTable>[4],
+  dims: Parameters<typeof importTemplateTable>[5],
 ): Promise<ArrayBuffer> {
-  const { head, body, fields, records } = importTemplateTable(def, lang, hidden, rows, lines);
+  const { head, body, fields, records } = importTemplateTable(def, lang, hidden, rows, lines, dims);
   const imageCols = fields.map((n, i) => (n && def.fields[n]?.image ? i : -1)).filter((i) => i >= 0);
   const keyOf = (r: RecordData) => String(r[def.titleField] ?? r.id ?? "");
   const needs = (r: RecordData) => imageCols.some((i) => !r[fields[i]]);

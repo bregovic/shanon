@@ -54,12 +54,30 @@ Když po rozeslání změníte čas, místo nebo popis akce, všem odeslaným se
 **Poslat pozvánku** jim pošle aktualizaci (kalendáře ji přepíšou, nepřidají druhou). Jednotlivým účastníkům ji pošlete
 znovu akcí **Poslat znovu** (jde i hromadně na vybrané řádky).
 
+Má-li akce vyplněné **místo**, je v pozvánce adresa i tlačítko **Navigovat k místu** (otevře navigaci
+v mapách; stejný odkaz je i na stránce pozvánky u řádku **Kde**).
+
 V e-mailu jsou tlačítka **Účast**, **Částečná účast** a **Neúčast** a odkazy **Přidat do kalendáře** (.ics pro Outlook,
 Apple a další) a **Google kalendář**; otevírají se v nové záložce prohlížeče. Účast a Neúčast se zapíšou rovnou
 a stránka poděkuje. U částečné účasti vícedenní akce vybere pozvaný den **příjezdu** a **odjezdu** (a může připsat
 poznámku). Odpověď jde měnit, dokud akce neskončí.
 
-Na záložce **Vzhled pozvánky** nahrajte **logo** a **obrázek na pozadí** – zobrazí se na stránce odpovědi.
+### Za koho odpovídám
+
+Má-li účastník **kontaktní osobu** (u dítěte rodič), jde pozvánka na adresu té kontaktní osoby – a to
+**jedna zpráva se jmény všech**, za které odpovídá, u každého jména vlastní **Účast / Částečná účast / Neúčast**.
+Kontaktní osoba dostane pozvánku, i když sama účastníkem není. Vlastní adresa účastníka zůstává jeho:
+podle e-mailu se účastníci párují, takže sourozenci se stejnou adresou by splynuli.
+
+Kontaktní osobu stačí zadat **jednou v adresáři** (Subjekt → Kontakty → **Kontaktní osoba**) – účastník akce
+si ji odtud vezme sám a v přehledu účastníků je vidět ve sloupci **Kontaktní osoba**. U konkrétní akce ji jde
+přepsat na řádku účastníka.
+
+### Vzhled pozvánky
+
+Na záložce **Vzhled pozvánky** nahrajte **logo** (nahoře na stránce i v e-mailu; doporučeno PNG s průhledným
+pozadím, asi 600 × 200 px), **obrázek na pozadí** stránky (na šířku aspoň 1920 × 1080 px, JPG) a nepovinné
+**pozadí pro mobil** (na výšku aspoň 1080 × 1920 px) – na telefonu se použije místo hlavního obrázku.
 
 ## Organizátor, připomínky a potvrzení termínů
 

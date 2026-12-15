@@ -39,6 +39,10 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   "sys.company:wipePreview": async () => async (ctx: Ctx, id: string, client?: PrismaClient, input?: Record<string, unknown>) => (await import("./company-wipe")).wipeCompanyAction(ctx, id, input, true, client),
   "sys.company:wipeData": async () => async (ctx: Ctx, id: string, client?: PrismaClient, input?: Record<string, unknown>) => (await import("./company-wipe")).wipeCompanyAction(ctx, id, input, false, client),
   "sys.company:deleteWithData": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./company-delete")).deleteCompanyWithData(ctx, id, client),
+  // konfigurace firmy: pořízení balíčku, kontrola nanečisto a nasazení (velké čtení i zápis po agendách)
+  "sys.companyConfig:capture": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./company-config")).captureConfigAction(ctx, id, client),
+  "sys.companyConfig:check": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./company-config")).restoreConfigAction(ctx, id, true, client),
+  "sys.companyConfig:restore": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./company-config")).restoreConfigAction(ctx, id, false, client),
 };
 
 const JOBS: Record<string, () => Promise<(ctx: Ctx, client?: PrismaClient) => Promise<string>>> = {
