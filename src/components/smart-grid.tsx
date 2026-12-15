@@ -541,7 +541,8 @@ export function SmartGrid({
                 <TableSelectionCell
                   type="checkbox"
                   checked={allSelected ? true : selected.size > 0 ? "mixed" : false}
-                  onClick={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => String(r.id))))}
+                  // označit vše znamená vše, ne jen načtenou stránku: zbytek se dotáhne (po strop)
+                  onClick={() => (allSelected ? setSelected(new Set()) : rows.length < total ? void selectAllPages() : setSelected(new Set(rows.map((r) => String(r.id)))))}
                 />
               )}
               {columns.map((c) => (
@@ -675,11 +676,11 @@ export function SmartGrid({
           {labels.records}: {total}
           {selected.size > 0 && ` · ${labels.selected}: ${selected.size}`}
         </span>
-        {/* celá stránka označená a dole je toho víc: nabídnout výběr napříč stránkami */}
-        {allSelected && rows.length < total && (
-          <Button size="small" appearance="subtle" disabled={selectingAll} onClick={() => void selectAllPages()}>
-            {selectingAll ? <Spinner size="extra-tiny" /> : `${labels.selectAllPages} ${Math.min(total, SELECT_ALL_MAX)}`}
-          </Button>
+        {/* probíhající výběr napříč stránkami (zaškrtnutí v hlavičce u víc stránek) */}
+        {selectingAll && (
+          <span>
+            <Spinner size="extra-tiny" /> {labels.selectAllPages} {Math.min(total, SELECT_ALL_MAX)}
+          </span>
         )}
         {filterCount > 0 && (
           <Button size="small" appearance="subtle" icon={<FilterDismiss24Regular />} onClick={() => setView((v) => ({ ...v, filters: {} }))}>
