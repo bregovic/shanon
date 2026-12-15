@@ -488,7 +488,8 @@ function ExpenseDialog({ kind, action, data, shop, onClose }: { kind: Kind; acti
                   <Text className={s.muted}>Spotřeba kombinovaná z technického průkazu.</Text>
                 </div>
                 <div className={s.money}>
-                  <Field label={`Cena paliva (${cur}/l)`} hint="Předvyplněná cena z akce; můžete zadat skutečnou z účtenky.">
+                  {/* nápověda až pod řádkem, jinak ji pole s měnou vyrovná níž než pole s cenou */}
+                  <Field label={`Cena paliva (${cur}/l)`}>
                     <Input value={fuelPrice} inputMode="decimal" onChange={(_, d) => setFuelPrice(d.value)} />
                   </Field>
                   {/* tankování v zahraničí: cena v cizí měně se přepočte kurzem ČNB */}
@@ -502,6 +503,7 @@ function ExpenseDialog({ kind, action, data, shop, onClose }: { kind: Kind; acti
                     </Select>
                   </Field>
                 </div>
+                <Text className={s.muted}>Předvyplněná cena z akce; můžete zadat skutečnou z účtenky.</Text>
                 {cur !== data.baseCurrency && <Text className={s.muted}>Cena paliva se přepočte na {data.baseCurrency} kurzem ČNB.</Text>}
                 <Text className={s.muted}>
                   {data.friends ? "Palivo + opotřebení auta" : "Sazba"} {money(data.carRate ?? 0)} {data.baseCurrency}/km

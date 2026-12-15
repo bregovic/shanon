@@ -26,6 +26,7 @@ import type { FieldMeta } from "@/lib/meta";
 import { formatDateInput, formatDateTimeInput } from "@/lib/date-input";
 import { DateInput } from "./date-input";
 import { lookupWhere, RecordForm, RefCombobox, type Values } from "./record-form";
+import { registerDirtyGrid } from "./unsaved-guard";
 
 type Row = Record<string, unknown>;
 
@@ -415,6 +416,22 @@ export function InlineLines({
     return true;
   };
 
+  // rozepsaný řádek hlásit hlídání odchodu: odchod ze stránky se zeptá a Uložit ho uloží
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  useEffect(() => {
+    const id = `${objectId}:${parentId}`;
+    return registerDirtyGrid(id, {
+      dirty: () => rowsRef.current.some((r) => r.dirty),
+      save: async () => {
+        for (const r of rowsRef.current) if (r.dirty) await saveRef.current(r.key);
+      },
+    });
+  }, [objectId, parentId]);
+
+
   const focusCell = (rowIdx: number, colIdx: number) =>
     requestAnimationFrame(() => {
       const trs = [...(tbody.current?.querySelectorAll("tr[data-row]") ?? [])];
@@ -706,7 +723,13 @@ export function InlineLines({
               e.preventDefault();
               void stepRow(e.key === "ArrowDown" ? 1 : -1);
             }
-            if (e.key === "Escape") openTab("lines");
+            // Esc z karty řádku: rozepsaný řádek se napřed uloží (dřív se mlčky zahodil)
+            if (e.key === "Escape") {
+              const dirty = current.dirty;
+              const key = current.key;
+              openTab("lines");
+              if (dirty) void save(key);
+            }
           }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node) && current.dirty) void save(current.key);

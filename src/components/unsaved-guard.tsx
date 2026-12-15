@@ -14,6 +14,26 @@ export type UnsavedLabels = { title: string; text: string; save: string; discard
 const NAVIGATE = "shanon:navigate";
 
 /**
+ * Rozepsané řádky mřížek na stránce: mřížka se ukládá sama (odchod z řádku), ale odchod ze stránky
+ * nebo z karty řádku by rozepsaný řádek zahodil mlčky. Mřížka se sem hlásí a hlídání odchodu se jí ptá
+ * stejně jako formuláře; Uložit uloží nejdřív rozepsané řádky.
+ */
+const grids = new Map<string, { dirty: () => boolean; save: () => Promise<unknown> }>();
+
+/** Mřížka hlásí, že má rozepsaný řádek (a jak ho uložit); vrací odhlášení. */
+export function registerDirtyGrid(key: string, entry: { dirty: () => boolean; save: () => Promise<unknown> }): () => void {
+  grids.set(key, entry);
+  return () => void grids.delete(key);
+}
+
+/** po volbě Neukládat se rozepsané řádky chvíli neřeší (stránka hned odchází), jinak by se dotaz vrátil */
+let discardUntil = 0;
+const gridsDirty = () => Date.now() > discardUntil && [...grids.values()].some((g) => g.dirty());
+const saveGrids = async () => {
+  for (const g of grids.values()) if (g.dirty()) await g.save();
+};
+
+/**
  * Přechod tlačítkem (proklik na odkazovaný záznam u pole, Ctrl+Enter) — ne odkazem `<a>`, takže ho hlídání
  * kliků nezachytí. Otevřený formulář s neuloženými změnami přechod zastaví a zeptá se.
  */
@@ -30,16 +50,17 @@ export function useUnsavedGuard(isDirty: () => boolean, save: () => Promise<bool
     dirtyFn.current = isDirty;
   });
   const links = opts.links !== false;
+  const anyDirty = () => dirtyFn.current() || gridsDirty();
 
   useEffect(() => {
     const unload = (e: BeforeUnloadEvent) => {
-      if (!dirtyFn.current()) return;
+      if (!anyDirty()) return;
       e.preventDefault();
       e.returnValue = "";
     };
     // odkazy v aplikaci (menu, drobečky, proklik na záznam) — dřív než je zpracuje router
     const click = (e: MouseEvent) => {
-      if (!dirtyFn.current() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (!anyDirty() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
       // šuplík (links: false) hlídá jen odkazy ve svém formuláři, ne seznam pod ním
@@ -53,7 +74,7 @@ export function useUnsavedGuard(isDirty: () => boolean, save: () => Promise<bool
     };
     // proklik tlačítkem (navigateGuarded) — hlídá se i v šuplíku, kde se odkazy nehlídají
     const nav = (e: Event) => {
-      if (!dirtyFn.current()) return;
+      if (!anyDirty()) return;
       e.preventDefault();
       const href = (e as CustomEvent<{ href: string }>).detail.href;
       setPending(() => () => router.push(href));
@@ -69,7 +90,7 @@ export function useUnsavedGuard(isDirty: () => boolean, save: () => Promise<bool
   }, [links, router]);
 
   /** provést odchod; s neuloženými změnami nejdřív dotaz */
-  const guard = (go: () => void) => (dirtyFn.current() ? setPending(() => go) : go());
+  const guard = (go: () => void) => (anyDirty() ? setPending(() => go) : go());
 
   const dialog = (l: UnsavedLabels): ReactNode => (
     <Dialog open={!!pending} onOpenChange={(_, d) => !d.open && setPending(null)}>
@@ -84,6 +105,7 @@ export function useUnsavedGuard(isDirty: () => boolean, save: () => Promise<bool
                 const go = pending;
                 setPending(null);
                 dirtyFn.current = () => false;
+                discardUntil = Date.now() + 5000;
                 go?.();
               }}
             >
@@ -94,6 +116,7 @@ export function useUnsavedGuard(isDirty: () => boolean, save: () => Promise<bool
               onClick={async () => {
                 const go = pending;
                 setPending(null);
+                await saveGrids();
                 if (await save()) go?.();
               }}
             >

@@ -484,16 +484,11 @@ function FieldInput({
       break;
     case "ref":
       if (disabled) {
-        // zamčený odkaz = odkaz na záznam, ne rozbalovací pole
+        // zamčený odkaz: text jde označit a zkopírovat (pole jen ke čtení), na záznam se proskočí tlačítkem
         control = (
-          <div style={{ minHeight: 32, display: "flex", alignItems: "center" }}>
-            {v ? (
-              <NextLink href={refLink(f, v)} style={{ color: tokens.colorBrandForegroundLink, textDecoration: "none", fontWeight: 600 }}>
-                {title || "—"}
-              </NextLink>
-            ) : (
-              "—"
-            )}
+          <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+            <Input root={{ style: { flex: 1, minWidth: 0 } }} value={title} readOnly style={roStyle} />
+            {f.refHref && v && <OpenRef href={refLink(f, v)} label={openLabel} />}
           </div>
         );
         break;
