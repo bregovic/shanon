@@ -53,6 +53,7 @@ import type { UiLabels } from "@/server/ui";
 import { DeleteDialog } from "./delete-dialog";
 import { DocuRefButton } from "./docuref-panel";
 import { HistoryButton } from "./history-panel";
+import { RecordMailsButton } from "./record-mails-panel";
 import { ImportButton } from "./import-dialog";
 import { InlineLines } from "./inline-lines";
 import { LinePickButton, type LinePickSpec } from "./line-pick";
@@ -685,6 +686,7 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             <ToolbarDivider />
             <DocuRefButton objectId={p.objectId} recordId={p.id} recordTitle={p.recordTitle} canWrite={p.canAttach} labels={p.labels.docuref} />
             <HistoryButton objectId={p.objectId} recordId={p.id} recordTitle={p.recordTitle} labels={p.labels.history} />
+            <RecordMailsButton objectId={p.objectId} recordId={p.id} recordTitle={p.recordTitle} labels={p.labels.recordMails} />
           </>
         )}
         {(p.canDelete || p.showDelete) && (

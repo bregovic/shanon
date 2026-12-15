@@ -45,6 +45,7 @@ import { DeleteDialog } from "./delete-dialog";
 import { DocuRefButton } from "./docuref-panel";
 import { FavoriteStar, FolderPicker, useFavorites } from "./favorites";
 import { HistoryButton } from "./history-panel";
+import { RecordMailsButton } from "./record-mails-panel";
 import { ImportButton } from "./import-dialog";
 import { ActionBar, Crumbs, PageContent, Spacer } from "./page";
 import { RecordDrawer } from "./record-drawer";
@@ -423,6 +424,12 @@ export function ObjectListView(p: ObjectListProps) {
           recordId={selected.length === 1 ? String(selected[0].id) : null}
           recordTitle={selected.length === 1 ? String(selected[0][p.titleField] ?? p.label) : ""}
           labels={p.labels.history}
+        />
+        <RecordMailsButton
+          objectId={p.objectId}
+          recordId={selected.length === 1 ? String(selected[0].id) : null}
+          recordTitle={selected.length === 1 ? String(selected[0][p.titleField] ?? p.label) : ""}
+          labels={p.labels.recordMails}
         />
         {p.canCreate && <ImportButton objectId={p.objectId} labels={p.labels.importer} hasImages={p.columns.some((c) => c.image) || p.groups.some((g) => g.fields.some((f) => f.image))} onDone={() => setReload((n) => n + 1)} dataQuery={viewQuery} />}
         <Button appearance="subtle" icon={<ArrowDownload24Regular />} title={p.labels.export} aria-label={p.labels.export} onClick={() => (window.location.href = exportHref())} />

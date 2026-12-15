@@ -29,6 +29,8 @@ summary: Přehled zkratek po oblastech (všude, seznam, formulář, mřížka ř
 
 **Přílohy.** Tlačítko **Přílohy** je u každého záznamu (poznámky a soubory do 10 MB). Záznamy, které vznikly z dokladu – daňová transakce, účetní doklad, řádek hlavní knihy, položka salda – ukazují i přílohy toho dokladu (např. sken faktury dodavatele) s označením „z dokladu …“; soubor je uložený jednou u dokladu a smazat ho jde jen tam. Vydaná faktura, zálohová faktura a účtenka mají v přílohách své **PDF** (vzniká při otevření z tiskové šablony).
 
+**Komunikace.** Tlačítko **Komunikace** je u každého záznamu: ukazuje e-maily, které o něm odešly – komu, kdy, kdo je odeslal, jestli se povedlo odeslat a jestli zpráva **došla** (doručeno, čeká, odmítnuto). Hromadné rozeslání má řádek za každého adresáta, takže je vidět, komu zpráva nedošla, a tlačítkem **Poslat znovu** jde doposlat jen jemu – třeba vyúčtování akce jednomu člověku. Doposláním vznikne nová zpráva, původní v přehledu zůstane.
+
 **Sloučit.** U položek označte v seznamu dva a více záznamů stejného výrobku a zvolte **Sloučit**: ponechá se položka s nejnižším číslem, prodeje, faktury, slevy a přílohy ostatních se převedou na ni a ostatní se smažou. Cena je vyšší z cen, dodavatel zůstane jen shodný, z názvu zmizí „(dodavatel)“. Sloučit nejde vrátit.
 
 ## Formulář

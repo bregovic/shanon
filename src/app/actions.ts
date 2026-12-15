@@ -27,6 +27,7 @@ import { countAllRecords, deleteRecord, getObject, getRecord, inTenant, listReco
 import { prisma, withTenant } from "@/server/db";
 import { MAX_FILE_BYTES, addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setDocuRefType, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
+import { recordMails, resendMail, type RecordMail } from "@/server/record-mails";
 import { applyImportMap, decodeText, detectImportMap, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
 import { runMigration, type MigrationReport } from "@/server/migration";
 import { importIssuedIsdoc, importIssuedIsdocMany, isdocXml } from "@/server/isdoc-import";
@@ -1555,6 +1556,26 @@ export async function historyAction(objectId: string, recordId: string): Promise
   try {
     const t = await getT(s.lang, s.ctx.tenantId);
     return { ok: true, data: await recordHistory(s.ctx, objectId, recordId, t, s.lang) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Komunikace záznamu: které e-maily o něm odešly (právo = právo číst záznam). */
+export async function recordMailsAction(objectId: string, recordId: string): Promise<ActionResult<RecordMail[]>> {
+  const s = await requireSession();
+  try {
+    return { ok: true, data: await recordMails(s.ctx, objectId, recordId) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Poslat znovu: kopie odeslané zprávy jako nový koncept a odeslat ji (síť mimo transakci). */
+export async function resendMailAction(mailId: string): Promise<ActionResult<{ to: string; test: boolean }>> {
+  const s = await requireSession();
+  try {
+    return { ok: true, data: await resendMail(s.ctx, mailId) };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

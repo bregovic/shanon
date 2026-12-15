@@ -246,6 +246,22 @@ export function uiLabels(t: T) {
       close: t("@SYS:Close"),
       actions: { create: t("@SYS:Created"), update: t("@SYS:Updated"), delete: t("@SYS:Deleted"), docuref: t("@SYS:AttachmentChange") },
     },
+    recordMails: {
+      mails: t("@SYS:Communication"),
+      noMails: t("@SYS:NoCommunication"),
+      close: t("@SYS:Close"),
+      resend: t("@SYS:ResendMail"),
+      sentTo: t("@SYS:MailActualTo"),
+      status: { sent: t("@SYS:MailLogSent"), test: t("@SYS:MailLogTest"), failed: t("@SYS:MailLogFailed"), notConfigured: t("@SYS:MailLogNotConfigured") },
+      delivery: {
+        pending: t("@SYS:MailDeliveryPending"),
+        delivered: t("@SYS:MailDeliveryDelivered"),
+        delayed: t("@SYS:MailDeliveryDelayed"),
+        bounced: t("@SYS:MailDeliveryBounced"),
+        complained: t("@SYS:MailDeliveryComplained"),
+        unknown: t("@SYS:MailDeliveryUnknown"),
+      },
+    },
     favorites: { add: t("@SYS:AddFavorite"), remove: t("@SYS:RemoveFavorite") },
     export: t("@SYS:Export"),
     importer: {
