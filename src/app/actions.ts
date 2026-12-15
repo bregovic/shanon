@@ -292,7 +292,11 @@ export async function deleteRecordsAction(objectId: string, ids: string[]): Prom
 export async function deleteCheckAction(
   objectId: string,
   ids: string[],
-): Promise<ActionResult<{ id: string; title: string; ok: boolean; reason?: string; refs: { label: string; count: number; titles: string[]; href?: string }[] }[]>> {
+): Promise<
+  ActionResult<
+    { id: string; title: string; ok: boolean; reason?: string; refs: { label: string; count: number; titles: string[]; href?: string }[]; withLines?: { label: string; count: number }[] }[]
+  >
+> {
   const s = await requireSession();
   try {
     const t = await getT(s.lang, s.ctx.tenantId);
@@ -305,6 +309,7 @@ export async function deleteCheckAction(
         ok: r.ok,
         reason: r.reason ? t(r.reason.label, Object.fromEntries(Object.entries(r.reason.params).map(([k, v]) => [k, v.startsWith("@") ? t(v) : v]))) : undefined,
         refs: r.refs.map((x) => ({ label: t(x.label), count: x.count, titles: x.titles, href: x.href })),
+        withLines: r.withLines?.map((x) => ({ label: t(x.label), count: x.count })),
       })),
     };
   } catch (e) {

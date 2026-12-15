@@ -104,7 +104,7 @@ export const event = defineObject({
     allDay: { edt: Edts.NoYes, label: "@GAB:EventAllDay" },
     start: { edt: Edts.DateTime, label: "@GAB:EventStart", mandatory: true },
     end: { edt: Edts.DateTime, label: "@GAB:EventEnd", help: "@GAB:EventEndHelp", aliases: ["konec akce", "do", "end"] },
-    location: { edt: EventPlace },
+    location: { edt: EventPlace, mapLink: true },
     description: { edt: Edts.Notes },
     subjectId: { edt: refEdt("gab.subject", "@GAB:EventSubject"), help: "@GAB:EventSubjectHelp", aliases: ["týká se", "tyka se", "organizátor", "organizer"] },
     price: { edt: Edts.Price, help: "@GAB:EventPriceHelp", aliases: ["cena", "price"] },
@@ -168,7 +168,7 @@ export const event = defineObject({
   // upravené výskyty řady: smažou se s ní
   lines: [
     // pozvaní, jejich odpovědi z pozvánky a skutečná účast (revize při vyúčtování)
-    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, details: [{ label: "@GAB:AttSubject", fields: ["subjectId", "contactId"] }], columns: ["name", "contactId", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note", "costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId"] },
+    { object: "gab.eventAttendee", field: "eventId", label: "@GAB:Attendees", inline: true, details: [{ label: "@GAB:AttSubject", fields: ["subjectId", "contactId"] }], columns: ["name", "contactId", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "attended", "costWeight", "expPaid", "expShare", "expBalance", "claimInvoiceId", "responseNote", "note"] },
     { object: "gab.eventExpense", field: "eventId", label: "@GAB:Expenses", columns: ["date", "kind", "description", "payerId", "km", "amount", "forAll", "documentId", "apInvoiceId"] },
     { object: "gab.eventShop", field: "eventId", label: "@GAB:Shops", columns: ["name", "buyerId", "status", "vendorId", "expenseId", "orderId"] },
     { object: "gab.eventRequest", field: "eventId", label: "@GAB:Requests", columns: ["shopId", "description", "qty", "unit", "attendeeId", "personal", "status"] },
@@ -192,12 +192,6 @@ export const event = defineObject({
 });
 
 /** Záznam události → tvar pro .ics a opakování. */
-/**
- * Odkaz na navigaci k místu akce. Mapy Google: `dir/?api=1` otevře rovnou navigaci k zadané
- * adrese v telefonu i na počítači a nepotřebuje souřadnice ani klíč k API.
- */
-export const navigateLink = (location: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(location.trim())}`;
-
 export function toCalEvent(r: RecordData): CalEvent {
   return {
     id: String(r.id),

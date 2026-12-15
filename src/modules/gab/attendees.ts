@@ -64,10 +64,10 @@ export const eventAttendee = defineObject({
     response: { edt: enumEdt(EventResponse), mandatory: true, default: "none" },
     arriveDate: { edt: Edts.TransDate, label: "@GAB:AttArrive" },
     leaveDate: { edt: Edts.TransDate, label: "@GAB:AttLeave" },
-    responseNote: { edt: Edts.Description, label: "@GAB:AttResponseNote" },
+    responseNote: { edt: Edts.Description, label: "@GAB:AttResponseNote", gridNote: true },
     respondedAt: { edt: Edts.DateTime, label: "@GAB:AttRespondedAt", readOnly: true },
     attended: { edt: enumEdt(EventPresence), mandatory: true, default: "unknown", help: "@GAB:AttAttendedHelp" },
-    note: { edt: Edts.Description },
+    note: { edt: Edts.Description, gridNote: true },
     costWeight: { edt: CostWeight, mandatory: true, default: "1.00", help: "@GAB:CostWeightHelp" },
     invitedAt: { edt: Edts.DateTime, label: "@GAB:EventInvitedAt", readOnly: true },
     // klíč odkazu v pozvánce (odpověď bez přihlášení)
@@ -81,7 +81,7 @@ export const eventAttendee = defineObject({
     settleVs: { edt: SettleVs, readOnly: true },
   },
   titleField: "name",
-  list: ["eventId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note"],
+  list: ["eventId", "name", "contactId", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "attended", "responseNote", "note"],
   form: [
     { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "contactId", "inviteStatus", "invitedAt"] },
     { label: "@GAB:AttResponse", fields: ["response", "arriveDate", "leaveDate", "responseNote", "respondedAt"] },
@@ -179,11 +179,19 @@ export async function attendeePartners(data: DataApi, eventId: string, modules?:
   return out;
 }
 
-/** Po odeslání: komu pozvánka odešla, má stav Odesláno a čas pozvání. */
-export async function markInvited(data: DataApi, eventId: string, emails: string[]) {
-  if (!emails.length) return;
+/**
+ * Po odeslání: komu pozvánka odešla, má stav Odesláno a čas pozvání. Odesláno dostanou i ti,
+ * za které odpovídá kontaktní osoba na té adrese — pozvánka na ně byla v její zprávě
+ * (`byContact` = klíče účastníků zastoupených úspěšně odeslanými adresami).
+ */
+export async function markInvited(data: DataApi, eventId: string, emails: string[], byContact: string[] = []) {
+  if (!emails.length && !byContact.length) return;
   const now = new Date().toISOString();
-  for (const a of await data.find("gab.eventAttendee", { eventId, email: { in: emails } }, { take: 5000 }))
+  const rows = [
+    ...(emails.length ? await data.find("gab.eventAttendee", { eventId, email: { in: emails } }, { take: 5000 }) : []),
+    ...(byContact.length ? await data.find("gab.eventAttendee", { eventId, token: { in: byContact } }, { take: 5000 }) : []),
+  ];
+  for (const a of new Map(rows.map((a) => [String(a.id), a])).values())
     await data.update("gab.eventAttendee", String(a.id), { inviteStatus: "sent", invitedAt: now });
 }
 
@@ -242,12 +250,22 @@ export async function representativesOf(data: DataApi, attendees: RecordData[]):
  *
  * V náhledu před uložením nezakládá — transakce se vrací a odkaz by vedl na nic.
  */
+/** E-mail subjektu: pole E-mail, jinak první kontakt druhu e-mail. */
+export async function subjectEmail(data: DataApi, subjectId: string): Promise<string | null> {
+  const s = await data.get("gab.subject", subjectId);
+  if (s?.email) return String(s.email).toLowerCase();
+  const [c] = await data.find("gab.contact", { subjectId, kind: "email" }, { take: 1, orderBy: { createdAt: "asc" } });
+  return c?.value ? String(c.value).toLowerCase() : null;
+}
+
 async function linkSubject(data: DataApi, d: RecordData, preview = false): Promise<string | null> {
   const email = String(d.email ?? "").trim().toLowerCase();
   const name = String(d.name ?? "").trim();
   for (const where of [...(email ? [{ email }] : []), ...(name && name !== email ? [{ name }] : [])]) {
     const hits = await data.find("gab.subject", where, { take: 2 });
-    if (hits.length === 1) return String(hits[0].id);
+    // adresa zmocněnce: subjekt kontaktní osoby je někdo jiný než účastník
+    if (hits.length === 1 && String(hits[0].id) !== String(d.contactId ?? "")) return String(hits[0].id);
+    if (hits.length === 1) continue;
     if (hits.length > 1) return null;
   }
   if (preview || (!name && !email)) return null;
@@ -256,18 +274,32 @@ async function linkSubject(data: DataApi, d: RecordData, preview = false): Promi
 
 export const attendeeHandlers: Record<string, ObjectHandlers> = {
   "gab.eventAttendee": {
-    async beforeSave(ctx, d) {
+    async beforeSave(ctx, d, isNew) {
       if (d.email) d.email = String(d.email).trim().toLowerCase();
       if (!d.subjectId) d.subjectId = await linkSubject(ctx.data, d, ctx.preview);
       // jméno, e-mail a kontaktní osobu vzít ze subjektu (u dítěte je to pořád tentýž rodič,
-      // nemá smysl ho vyplňovat u každé akce znovu); ručně zadaná hodnota má přednost
-      if (d.subjectId && (!d.name || !d.email || !d.contactId)) {
+      // nemá smysl ho vyplňovat u každé akce znovu); ručně zadaná hodnota má přednost.
+      // Jen při založení a při změně subjektu — jinak by se smazaný e-mail hned vrátil
+      // a nešel by vymazat (dítě bez vlastní adresy chodí pozvánka přes kontaktní osobu).
+      const before = !isNew && d.id ? await ctx.data.get("gab.eventAttendee", String(d.id)) : null;
+      const fromSubject = isNew || (!!d.subjectId && String(d.subjectId) !== String(before?.subjectId ?? ""));
+      if (d.subjectId && fromSubject && (!d.name || !d.email || !d.contactId)) {
         const s = await ctx.data.get("gab.subject", String(d.subjectId));
         if (!d.name) d.name = s?.name ?? null;
         if (!d.email && s?.email) d.email = String(s.email).toLowerCase();
         if (!d.contactId && s?.contactId && String(s.contactId) !== String(d.subjectId)) d.contactId = s.contactId;
       }
-      if (!d.name) d.name = d.email ?? null;
+      // kontaktní osoba = adresa, kam pozvánka půjde: její e-mail se doplní při výběru a jde
+      // přepsat i smazat (doplňuje se jen při změně kontaktní osoby, jinak by se smazaný vrátil)
+      if (d.contactId && (isNew || String(d.contactId) !== String(before?.contactId ?? ""))) {
+        // adresa předchozího zmocněnce patřila jemu: nahradí se adresou nového
+        const wasContacts = before?.contactId && before?.email ? String(before.email) === (await subjectEmail(ctx.data, String(before.contactId))) : false;
+        if (!d.email || wasContacts) {
+          const mail = await subjectEmail(ctx.data, String(d.contactId));
+          if (mail) d.email = mail;
+        }
+      }
+      if (!d.name) d.name = d.email ?? (before?.name as string) ?? null;
       if (!d.token) d.token = newRsvpToken();
       // účast Byl / Byl částečně: prázdný příjezd a odjezd = začátek a konec akce (částečnou pak stačí upravit)
       if ((d.attended === "yes" || d.attended === "partial") && (!d.arriveDate || !d.leaveDate) && d.eventId) {

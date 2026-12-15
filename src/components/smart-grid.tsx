@@ -517,12 +517,13 @@ export function SmartGrid({
       const bold = c.name === titleField ? 1.08 : 1;
       for (const r of sample) px = Math.max(px, textPx(displayValue(c, r, lang)) * bold + (narrow ? 24 : 32));
       const min = c.kind === "bool" ? (narrow ? 56 : 72) : narrow ? 52 : 64;
-      w[c.name] = Math.min(Math.max(Math.round(px), min), narrow ? 220 : c.kind === "text" ? 420 : 360);
+      // dlouhá poznámka se v mřížce nerozlézá: celý text je v detailu
+      w[c.name] = Math.min(Math.max(Math.round(px), min), narrow ? 220 : c.gridNote ? 180 : c.kind === "text" ? 420 : 360);
     }
     return w;
   }, [rows, columns, lang, titleField, narrow]);
   const flexCol = useMemo(() => {
-    const texts = columns.filter((c) => (c.kind === "string" || c.kind === "text") && c.name !== titleField);
+    const texts = columns.filter((c) => (c.kind === "string" || c.kind === "text") && c.name !== titleField && !c.gridNote);
     return texts.sort((a, b) => (widths[b.name] ?? 0) - (widths[a.name] ?? 0))[0]?.name;
   }, [columns, widths, titleField]);
   const minTableWidth = columns.reduce((a, c) => a + (widths[c.name] ?? 120), selectable ? 44 : 0);

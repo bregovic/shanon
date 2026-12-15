@@ -9,7 +9,7 @@ import { ADMIN, can } from "@/core/security";
 import { toCalEvent, withSkips } from "@/modules/gab/calendar";
 import { companyHolidays, companyNameDays } from "@/modules/gab/holidays";
 import { inviteAttendees, markInvited, rsvpPath } from "@/modules/gab/attendees";
-import { navigateLink } from "@/modules/gab/calendar";
+import { navigateLink } from "@/lib/maps";
 import { closeWorkItems } from "@/modules/wf/work";
 import { buildIcs, occurrences, pragueDay, pragueToUtc, type CalEvent } from "@/modules/gab/ics";
 import { holidaysInYear } from "@/lib/holidays";
@@ -249,11 +249,11 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       const byEmail = new Map(members.map((m) => [String(m.email ?? "").toLowerCase(), m]));
       // účastníci zadaní ručně (bez seznamu i adres): e-mail z řádku, jinak ze subjektu (subjekt nebo jeho kontakt)
       manual = await manualAttendeeEmails(api, id);
-      // kontaktní osoby: dostanou pozvánku i když samy účastníky nejsou (odpovídají za své děti)
       families = await attendeeFamilies(api, id);
-      manual = [...new Set([...manual, ...families.keys()])];
       const all = [...new Set([...emails.map((e) => e.toLowerCase()), ...listed.emails, ...manual])];
-      if (!all.length) throw new UserError("@GAB:EventNoInvitees");
+      if (!all.length && !families.size) throw new UserError("@GAB:EventNoInvitees");
+      // kontaktní osoby dostanou zprávu, ale účastníky akce se tím nestávají (jen zastupují)
+      manual = [...new Set([...manual, ...families.keys()])];
       const people = all.map((email) => ({
         email,
         name: (byEmail.get(email)?.name as string) || null,
@@ -263,7 +263,7 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
     },
     client,
   );
-  if (!tokens.size) throw new UserError("@GAB:EventAllInvited");
+  if (!tokens.size && !families.size) throw new UserError("@GAB:EventAllInvited");
   // řada + její upravené výskyty (samostatné události, řada je vynechá) v jedné příloze
   const [events, holidays] = await inTenant(
     ctx,
@@ -308,28 +308,26 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
   const bodyFor = (email: string) => {
     const token = tokens.get(email);
     const family = families.get(email) ?? [];
+    // vlastní účast zástupce: jen když na té adrese je účastník, kterého sám nezastupuje
+    // (zastoupení sdílejí adresu zmocněnce, takže klíč z ní může patřit některému z nich)
+    const mine = new Set(family.map((f) => f.token));
+    const ownToken = token && !mine.has(token) ? token : undefined;
     // kontaktní osoba, která sama účastníkem není: stránka pozvánky prvního, za koho odpovídá
-    const own = token ?? family[0]?.token;
+    const own = ownToken ?? family[0]?.token;
     if (!own) return undefined;
     const u = `${base}${rsvpPath(ctx.tenantId, own)}`;
-    /** odpověď za každého zvlášť: jméno a tři odkazy s jeho vlastním klíčem */
-    const forEach = family
-      .filter((f) => f.token !== token)
-      .map((f) => {
-        const fu = `${base}${rsvpPath(ctx.tenantId, f.token)}`;
-        return `**${f.name}** – [${t("@GAB:AttYes")}](${fu}?r=yes) [${t("@GAB:AttPartial")}](${fu}?r=partial) [${t("@GAB:AttNo")}](${fu}?r=no)`;
-      });
+    // za koho odpovídá: v e-mailu jen seznam jmen, účast se zaškrtá na stránce pozvánky
+    const names = family.map((f) => `• ${f.name}`).join("\n");
     return [
       // logo akce decentně v textu (obrázek ze stránky pozvánky), ne jako příloha
       ...(ev.logo ? [`![${ce.title.replace(/[[\]]/g, "")}](${u}/img/logo?v=${ev.logo})`] : []),
       fill(t("@GAB:EventInviteBody")).replace(/\n{3,}/g, "\n\n").trim(),
       // místo akce je v textu zprávy (šablona `{place}`), tohle k němu přidá navigaci
       ...(ce.location ? [`[${t("@GAB:AttNavigate")}](${navigateLink(ce.location)})`] : []),
-      ...(forEach.length ? [t(token ? "@GAB:AttAskAlsoFor" : "@GAB:AttAskFor")] : []),
-      ...forEach,
-      ...(token ? [t("@GAB:AttAsk"), `[${t("@GAB:AttYes")}](${u}?r=yes) [${t("@GAB:AttPartial")}](${u}?r=partial) [${t("@GAB:AttNo")}](${u}?r=no)`] : []),
+      ...(ownToken ? [t("@GAB:AttAsk"), `[${t("@GAB:AttYes")}](${u}?r=yes) [${t("@GAB:AttPartial")}](${u}?r=partial) [${t("@GAB:AttNo")}](${u}?r=no)`] : []),
+      ...(names ? [t(ownToken ? "@GAB:AttAskAlsoFor" : "@GAB:AttAskFor"), names, `[${t("@GAB:AttAnswerFor")}](${u})`] : []),
       t("@GAB:AttAddToCalendar"),
-      `[${t("@GAB:AttIcs")}](${u}/ics) [${t("@GAB:AttGoogle")}](${google})`,
+      `[${t("@GAB:AttIcs")}](${u}/ics) · [${t("@GAB:AttGoogle")}](${google})`,
       ...(expenses ? [t("@GAB:EventPortalAsk"), `[${t("@GAB:EventPortalOpen")}](${u}?vydaj=1)`] : []),
     ].join("\n\n");
   };
@@ -340,7 +338,9 @@ export async function sendEventInvite(ctx: Ctx, id: string, client?: PrismaClien
       async (s) => {
         const api = s.sys().api();
         const sent = (await api.find("int.mail", { parentId: mailId, status: "sent" }, { take: 5000 })).map((m) => String(m.mailTo).toLowerCase());
-        await markInvited(api, id, sent);
+        // zastoupení dostali pozvánku ve zprávě své kontaktní osoby → taky Odesláno
+        const byContact = sent.flatMap((e) => (families.get(e) ?? []).map((f) => f.token));
+        await markInvited(api, id, sent, byContact);
         if (sent.length) {
           await api.update("gab.event", id, { invitedAt: new Date().toISOString() });
           await closeWorkItems(api, { sourceKey: `gab.event:${id}:invite` });
@@ -377,7 +377,9 @@ function joinMax(list: string[], max: number): string {
  */
 async function manualAttendeeEmails(api: DataApi, eventId: string): Promise<string[]> {
   const rows = await api.find("gab.eventAttendee", { eventId }, { take: 5000 });
-  const missing = rows.filter((a) => !String(a.email ?? "").trim() && a.subjectId);
+  // kdo má kontaktní osobu, tomu se adresa ze subjektu nedoplňuje: pozvánka jde přes ni
+  // (jinak by se smazaný e-mail účastníka při každém rozeslání vracel)
+  const missing = rows.filter((a) => !String(a.email ?? "").trim() && a.subjectId && !a.contactId);
   if (missing.length) {
     const ids = [...new Set(missing.map((a) => String(a.subjectId)))];
     const mail = new Map<string, string>();
@@ -401,7 +403,8 @@ async function manualAttendeeEmails(api: DataApi, eventId: string): Promise<stri
  * nezapisuje: podle e-mailu se účastníci párují, takže sourozenci se stejnou adresou by splynuli.
  */
 async function attendeeFamilies(api: DataApi, eventId: string): Promise<Map<string, { name: string; token: string }[]>> {
-  const rows = (await api.find("gab.eventAttendee", { eventId }, { take: 5000 })).filter((a) => a.contactId);
+  // jen ti, kdo pozvánku ještě nemají (stav Odesláno = už ji dostali ve zprávě kontaktní osoby)
+  const rows = (await api.find("gab.eventAttendee", { eventId }, { take: 5000 })).filter((a) => a.contactId && a.inviteStatus !== "sent");
   const out = new Map<string, { name: string; token: string }[]>();
   if (!rows.length) return out;
   const ids = [...new Set(rows.map((a) => String(a.contactId)))];

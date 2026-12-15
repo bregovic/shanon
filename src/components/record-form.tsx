@@ -35,6 +35,7 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { navigateGuarded } from "./unsaved-guard";
 import { Copy20Regular, Mail20Regular, Open24Regular } from "@fluentui/react-icons";
+import { navigateLink } from "@/lib/maps";
 import { pasteImageAction, searchRefs, shareMailDraftAction, shareMailSendAction, subjectEmailsAction, uploadFileFieldAction, uploadImageAction } from "@/app/actions";
 import { displayValue, type FieldMeta, objectHref, refLink } from "@/lib/meta";
 
@@ -137,6 +138,18 @@ export function RecordForm({
     }
     onChange(name, value, title, Object.keys(also).length ? also : undefined);
   };
+  /** adresa s odkazem na navigaci: pole beze změny, pod ním odkaz do map */
+  const withMap = (f: FieldMeta, el: React.ReactNode) =>
+    f.mapLink && values[f.name] ? (
+      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        {el}
+        <a href={navigateLink(String(values[f.name]))} target="_blank" rel="noreferrer" style={{ fontSize: tokens.fontSizeBase200, alignSelf: "flex-start" }}>
+          {f.mapLink}
+        </a>
+      </div>
+    ) : (
+      el
+    );
   const control = (f: FieldMeta, bare: boolean) =>
     f.image ? (
       <ImageField f={f} value={values[f.name] as string | null} record={record} disabled={readOnly} onChange={onChange} />
@@ -155,19 +168,22 @@ export function RecordForm({
         </Button>
       </Field>
     ) : (
-      <FieldInput
-        f={optionsFor(f, values)}
-        where={lookupWhere(f, values)}
-        value={values[f.name]}
-        title={titles[f.name]}
-        error={errors[f.name]}
-        disabled={readOnly || !!f.readOnly}
-        onChange={change}
-        openLabel={openLabel}
-        linkId={f.linkIdField ? String(values[f.linkIdField] ?? "") : undefined}
-        linkObject={f.linkObjectField ? String(values[f.linkObjectField] ?? "") : undefined}
-        bare={bare}
-      />
+      withMap(
+        f,
+        <FieldInput
+          f={optionsFor(f, values)}
+          where={lookupWhere(f, values)}
+          value={values[f.name]}
+          title={titles[f.name]}
+          error={errors[f.name]}
+          disabled={readOnly || !!f.readOnly}
+          onChange={change}
+          openLabel={openLabel}
+          linkId={f.linkIdField ? String(values[f.linkIdField] ?? "") : undefined}
+          linkObject={f.linkObjectField ? String(values[f.linkObjectField] ?? "") : undefined}
+          bare={bare}
+        />,
+      )
     );
   if (rows) {
     const needle = fold(q.trim());

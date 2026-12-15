@@ -9,7 +9,8 @@ import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
-import { navigateLink, toCalEvent, withSkips } from "@/modules/gab/calendar";
+import { toCalEvent, withSkips } from "@/modules/gab/calendar";
+import { navigateLink } from "@/lib/maps";
 import { companyHolidays } from "@/modules/gab/holidays";
 import { kmRate, participants } from "@/modules/gab/expenses";
 import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
@@ -59,6 +60,11 @@ export interface RsvpInfo {
   background: string | null;
   /** pozadí na výšku pro mobil (do 600 px šířky), jinak null = použije se hlavní */
   backgroundMobile: string | null;
+  /**
+   * Za koho ještě odpovídám: účastníci se stejnou kontaktní osobou (rodič odpovídá za své děti
+   * jedním odkazem). Každý má vlastní klíč — odpověď se ukládá jemu. Prázdné = nikdo.
+   */
+  family: { token: string; name: string; response: string }[];
   /** Portál pro výdaje akce (`/p/<kód>?akce=<klíč>`), jinak null */
   portal: string | null;
   /** výdaje přímo na stránce pozvánky (akce má Portál pro výdaje), jinak null */
@@ -202,6 +208,29 @@ async function load(tenantId: string, token: string, client: PrismaClient) {
     client,
   );
   return found ? { ctx, company: row.company.name, tenantCode: tenant.code, ...found } : null;
+}
+
+/**
+ * Koho otevřený účastník zastupuje nebo s kým ho zastupuje tentýž člověk: pozvánka jde kontaktní
+ * osobě a ta na jedné stránce odpoví za všechny. Sám účastník v seznamu není.
+ */
+async function familyOf(l: NonNullable<Awaited<ReturnType<typeof load>>>, client: PrismaClient) {
+  const contactId = l.a.contactId ? String(l.a.contactId) : null;
+  const ownSubject = l.a.subjectId ? String(l.a.subjectId) : null;
+  if (!contactId && !ownSubject) return [];
+  return inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      // zastoupení stejnou osobou (sourozenci) + ti, které zastupuje sám otevřený účastník
+      const ids = [...new Set([contactId, ownSubject].filter(Boolean) as string[])];
+      const rows = await api.find("gab.eventAttendee", { eventId: l.a.eventId, contactId: { in: ids } }, { take: 200 });
+      return rows
+        .filter((x) => String(x.id) !== String(l.a.id) && x.token)
+        .map((x) => ({ token: String(x.token), name: String(x.name ?? x.email ?? ""), response: String(x.response ?? "none") }));
+    },
+    client,
+  );
 }
 
 /** konec akce (u opakované konec řady), po něm odpověď nejde změnit */
@@ -647,6 +676,7 @@ export async function rsvpInfo(tenantId: string, token: string, client: PrismaCl
     logo: imgUrl(tenantId, token, "logo", l.ev.logo),
     background: imgUrl(tenantId, token, "bg", l.ev.backgroundImage),
     backgroundMobile: imgUrl(tenantId, token, "bgm", l.ev.backgroundImageMobile),
+    family: await familyOf(l, client),
     portal: expensesOn(l.ev) ? `/p/${l.tenantCode}?akce=${token}` : null,
     expenses: await rsvpExpenses(l, client),
   };

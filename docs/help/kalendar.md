@@ -65,9 +65,13 @@ poznámku). Odpověď jde měnit, dokud akce neskončí.
 ### Za koho odpovídám
 
 Má-li účastník **kontaktní osobu** (u dítěte rodič), jde pozvánka na adresu té kontaktní osoby – a to
-**jedna zpráva se jmény všech**, za které odpovídá, u každého jména vlastní **Účast / Částečná účast / Neúčast**.
-Kontaktní osoba dostane pozvánku, i když sama účastníkem není. Vlastní adresa účastníka zůstává jeho:
-podle e-mailu se účastníci párují, takže sourozenci se stejnou adresou by splynuli.
+**jedna zpráva se seznamem jmen**, za která odpovídá, a s tlačítkem **Zadat účast**. Na stránce pozvánky
+pak u každého jména zaškrtne Přijdu / Jen část / Nepřijdu; odpověď se ukládá hned a dá se měnit.
+Kontaktní osoba dostane pozvánku, i když sama účastníkem není.
+
+Výběrem kontaktní osoby se účastníkovi doplní **její e-mail** (jde přepsat i smazat). Adresu si účastník
+může mít vlastní – podle e-mailu se účastníci párují, takže sourozenci se stejnou adresou by splynuli;
+proto se adresa zmocněnce doplňuje jen při výběru kontaktní osoby, ne při každém uložení.
 
 Kontaktní osobu stačí zadat **jednou v adresáři** (Subjekt → Kontakty → **Kontaktní osoba**) – účastník akce
 si ji odtud vezme sám a v přehledu účastníků je vidět ve sloupci **Kontaktní osoba**. U konkrétní akce ji jde

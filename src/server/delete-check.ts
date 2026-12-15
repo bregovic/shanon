@@ -33,6 +33,12 @@ export interface DeleteCheckRow {
   /** proč nejde smazat (label + parametry) */
   reason?: { label: LabelRef; params: Record<string, string> };
   refs: DeleteRef[];
+  /**
+   * Co se smaže s ním: vlastní řádky (účastníci akce, řádky dokladu). Počítá se jen u jednoho
+   * záznamu — mazání z detailu, kde si lze splést záznam s řádkem; u výběru by počet dotazů
+   * rostl s počtem vybraných.
+   */
+  withLines?: { label: LabelRef; count: number }[];
 }
 
 const REF_TITLES = 5;
@@ -88,6 +94,24 @@ export async function deleteCheck(ctx: Ctx, objectId: string, ids: string[], cli
     );
   } catch (e) {
     if (!(e instanceof DryRun)) throw e;
+  }
+
+  // 1b. co zmizí s ním (jeden záznam = mazání z detailu)
+  const only = ids.length === 1 ? rows.get(ids[0]) : undefined;
+  const ownLines = (def.lines ?? []).filter((x) => x.owned !== false && ctx.modules.has(x.object.split(".")[0]));
+  if (only?.ok && ownLines.length) {
+    only.withLines = await inTenant(
+      ctx,
+      async (s) => {
+        const out: { label: LabelRef; count: number }[] = [];
+        for (const l of ownLines) {
+          const { total } = await s.list(l.object, { filter: { [l.field]: ids[0] }, pageSize: 1 });
+          if (total) out.push({ label: l.label, count: total });
+        }
+        return out;
+      },
+      client,
+    );
   }
 
   // 2. kde je záznam použitý (jen u těch, na které něco odkazuje)

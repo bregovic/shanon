@@ -26,7 +26,7 @@ beforeAll(async () => {
       name: "CP",
       adminEmail: `cp-${run}@test.local`,
       adminPassword: "heslo-12345",
-      modules: ["gab", "gl", "ar", "prt"],
+      modules: ["gab", "gl", "ar", "prt", "int"],
       company: { code: "C", name: "Oddíl" },
     })
   ).ctx;
@@ -93,5 +93,73 @@ describe("kontaktní osoba účastníka", () => {
     // dítě bez odběratele u rodiče se přeskočí jménem dítěte, vedoucí fakturu dostane
     expect(res.skipped).toEqual(["Dítě Bez"]);
     expect(res.created).toBe(1);
+  });
+
+  it("e-mail: kontaktní osoba ho doplní, vlastní zadání i smazání zůstane", async () => {
+    const rodic = await save("gab.subject", { name: "Olga Dvořáková", type: "person", email: "olga@test.local" });
+    const ev = await save("gab.event", { title: "Schůzka", allDay: true, start: "2027-10-01T00:00:00Z" });
+    // výběr kontaktní osoby = adresa, kam pozvánka půjde
+    const dite = await save("gab.eventAttendee", { eventId: ev.id, name: "Mája Dvořáková", contactId: rodic.id });
+    expect(dite.email).toBe("olga@test.local");
+
+    // vlastní adresa účastníka má přednost a zůstane
+    const upr = await saveRecord(T, "gab.eventAttendee", String(dite.id), { ...dite, email: "maja@test.local" }, undefined, client);
+    expect(upr.email).toBe("maja@test.local");
+
+    // smazaný e-mail se nevrací (dítě bez vlastní adresy: pozvánka jde přes kontaktní osobu)
+    const bez = await saveRecord(T, "gab.eventAttendee", String(dite.id), { ...upr, email: null }, undefined, client);
+    expect(bez.email ?? null).toBeNull();
+    expect(bez.name).toBe("Mája Dvořáková");
+
+    // subjekt s vlastní adresou: smazání taky vydrží
+    const host = await save("gab.subject", { name: "Zdeněk Host", type: "person", email: "zdenek@test.local" });
+    const u = await save("gab.eventAttendee", { eventId: ev.id, name: "Zdeněk Host", subjectId: host.id });
+    expect(u.email).toBe("zdenek@test.local");
+    const u2 = await saveRecord(T, "gab.eventAttendee", String(u.id), { ...u, email: null }, undefined, client);
+    expect(u2.email ?? null).toBeNull();
+  });
+
+  it("pozvánka zástupci: jeden e-mail se jmény, účast se zadává na stránce", async () => {
+    const rodic = await save("gab.subject", { name: "Hana Veselá", type: "person", email: "hana@test.local" });
+    const ev = await save("gab.event", { title: "Besídka", allDay: true, start: "2027-12-01T00:00:00Z" });
+    const deti = [];
+    for (const n of ["Ivan Veselý", "Jitka Veselá"]) deti.push(await save("gab.eventAttendee", { eventId: ev.id, name: n, contactId: rodic.id }));
+
+    await save("int.connection", { code: "TEST-MAIL", name: "Test", kind: "mail", driver: "mailTest", fromEmail: "oddil@test.local", active: true });
+    const { sendEventInvite } = await import("@/server/calendar");
+    await sendEventInvite(T, String(ev.id), client);
+    // jedna zpráva rodiči (sám účastníkem není), v ní obě jména a tlačítko na zadání účasti
+    const mails = (await rows("int.mail", { sourceId: String(ev.id) })).filter((m) => m.parentId);
+    expect(mails.map((m) => String(m.mailTo))).toEqual(["hana@test.local"]);
+    const body = String(mails[0].body);
+    expect(body).toContain("• Ivan Veselý");
+    expect(body).toContain("• Jitka Veselá");
+    expect(body).toContain("Zadat účast");
+    // odkazy na odpověď za jednotlivce v e-mailu nejsou, zaškrtává se na stránce
+    expect(body).not.toContain("?r=yes](");
+
+    // obě děti mají Odesláno (pozvánka na ně byla ve zprávě rodiče), rodič účastníkem není
+    const att = await rows("gab.eventAttendee", { eventId: String(ev.id) });
+    expect(att.map((a) => String(a.name)).sort()).toEqual(["Ivan Veselý", "Jitka Veselá"]);
+    expect(att.every((a) => a.inviteStatus === "sent" && a.invitedAt)).toBe(true);
+    // druhé odeslání už nemá komu: všichni pozvánku mají
+    await expect(sendEventInvite(T, String(ev.id), client)).rejects.toThrow();
+
+    // stránka pozvánky: druhý ze sourozenců je v seznamu „Odpovídáte i za“ i se svým klíčem
+    const { rsvpInfo, rsvpAnswer } = await import("@/server/event-rsvp");
+    const info = (await rsvpInfo(T.tenantId, String(deti[0].token), client))!;
+    expect(info.family.map((f) => f.name)).toEqual(["Jitka Veselá"]);
+    expect(await rsvpAnswer(T.tenantId, info.family[0].token, { answer: "yes" }, client)).toBe(true);
+    expect((await rows("gab.eventAttendee", { eventId: String(ev.id) })).find((a) => a.name === "Jitka Veselá")?.response).toBe("yes");
+  });
+
+  it("smazání akce řekne, kolik účastníků s ní zmizí", async () => {
+    const ev = await save("gab.event", { title: "Výlet", allDay: true, start: "2027-11-01T00:00:00Z" });
+    for (const n of ["Alice", "Bob"]) await save("gab.eventAttendee", { eventId: ev.id, name: n });
+    const { deleteCheck } = await import("@/server/delete-check");
+    const [row] = await deleteCheck(T, "gab.event", [String(ev.id)], client);
+    expect(row.ok).toBe(true);
+    expect(row.title).toBe("Výlet");
+    expect(row.withLines?.find((x) => x.label === "@GAB:Attendees")?.count).toBe(2);
   });
 });

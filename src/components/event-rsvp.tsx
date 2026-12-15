@@ -111,6 +111,17 @@ const useStyles = makeStyles({
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
     paddingTop: "14px",
   },
+  family: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    paddingTop: "14px",
+  },
+  famRow: { display: "flex", flexDirection: "column", gap: "6px" },
+  famName: { fontWeight: 600 },
+  famChoices: { display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px" },
+  famChoice: { padding: "8px 6px", fontSize: tokens.fontSizeBase200 },
 });
 
 const ANSWERS = [
@@ -143,7 +154,24 @@ const dayLabel = (d: string) =>
   });
 
 /** `openExpense` = tlačítko Zadat výdaj z pozvánky: rovnou otevřít zápis výdaje */
-export function EventRsvp({ action, expenseAction, ics, info, preset, openExpense = false }: { action: string; expenseAction: string; ics: string; info: RsvpInfo; preset: "yes" | "partial" | "no" | null; openExpense?: boolean }) {
+export function EventRsvp({
+  action,
+  base,
+  expenseAction,
+  ics,
+  info,
+  preset,
+  openExpense = false,
+}: {
+  action: string;
+  /** `/api/rsvp/<tenant>` — odpověď za zastoupené se ukládá na jejich vlastní klíč */
+  base: string;
+  expenseAction: string;
+  ics: string;
+  info: RsvpInfo;
+  preset: "yes" | "partial" | "no" | null;
+  openExpense?: boolean;
+}) {
   const s = useStyles();
   const multi = info.days.length > 1;
   const [answer, setAnswer] = useState<string>(preset ?? (info.response !== "none" ? info.response : ""));
@@ -178,6 +206,23 @@ export function EventRsvp({ action, expenseAction, ics, info, preset, openExpens
       setBusy(false);
     }
   }
+
+  // odpověď za zastoupené (děti): klíč každého zvlášť, ukládá se hned po kliknutí
+  const [fam, setFam] = useState<Record<string, string>>(() => Object.fromEntries(info.family.map((f) => [f.token, f.response !== "none" ? f.response : ""])));
+  const [famBusy, setFamBusy] = useState<string>("");
+  const sendFor = async (token: string, a: string) => {
+    setFamBusy(token);
+    setError("");
+    try {
+      const r = await fetch(`${base}/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: a, note: "" }) });
+      if (!r.ok) throw new Error();
+      setFam((p) => ({ ...p, [token]: a }));
+    } catch {
+      setError("Odpověď se nepodařilo uložit. Zkuste to prosím znovu.");
+    } finally {
+      setFamBusy("");
+    }
+  };
 
   // Účast / Neúčast z tlačítka v e-mailu: zapsat hned (jen jednou, v prohlížeči — ne kontrolou pošty)
   const auto = useRef(false);
@@ -331,6 +376,37 @@ export function EventRsvp({ action, expenseAction, ics, info, preset, openExpens
               {error && <Text style={{ color: tokens.colorPaletteRedForeground1 }}>{error}</Text>}
             </>
           )
+        )}
+
+        {/* za koho ještě odpovídám (rodič za děti): jméno a účast u každého zvlášť */}
+        {!info.closed && info.family.length > 0 && (
+          <div className={s.family}>
+            <Text weight="semibold" size={400}>
+              Odpovídáte i za
+            </Text>
+            {info.family.map((f) => (
+              <div key={f.token} className={s.famRow}>
+                <Text className={s.famName}>{f.name}</Text>
+                <div className={s.famChoices} role="radiogroup" aria-label={f.name}>
+                  {ANSWERS.map((a) => (
+                    <button
+                      key={a.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={fam[f.token] === a.value}
+                      disabled={!!famBusy}
+                      className={mergeClasses(s.choice, s.famChoice, fam[f.token] === a.value && s[a.value])}
+                      onClick={() => void sendFor(f.token, a.value)}
+                    >
+                      {a.icon}
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {famBusy && <Spinner size="tiny" />}
+          </div>
         )}
 
         <div className={mergeClasses(s.row, s.foot)}>

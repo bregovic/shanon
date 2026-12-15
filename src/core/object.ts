@@ -78,6 +78,13 @@ export interface FieldDef {
    * obrázek: pole drží id souboru (DocuRef); formulář ukáže náhled, nahrání
    * tlačítkem i přetažením, grid miniaturu, import bere cestu k souboru
    */
+  /**
+   * Dlouhá poznámka: v mřížce užší sloupec a nedostane zbytek volného místa (to patří názvu).
+   * Celý text je vidět v detailu záznamu.
+   */
+  gridNote?: boolean;
+  /** Adresa: pod polem odkaz Navigovat k místu (mapy). */
+  mapLink?: boolean;
   image?: boolean;
   /**
    * soubor libovolného druhu (do 10 MB): pole drží id přílohy (DocuRef); formulář nahrání tlačítkem i přetažením

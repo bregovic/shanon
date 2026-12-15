@@ -30,6 +30,10 @@ export interface FieldMeta {
   linkObjectField?: string;
   /** číslo se nesčítá v řádku Celkem */
   noTotal?: boolean;
+  /** dlouhá poznámka (`FieldDef.gridNote`): v mřížce užší sloupec, zbytek místa nedostane */
+  gridNote?: boolean;
+  /** adresa (`FieldDef.mapLink`): popisek odkazu na navigaci pod polem */
+  mapLink?: string;
   /** pole rozšíření (hodnota v record.ext) */
   ext?: boolean;
   /** tajný údaj — zadává se, nezobrazuje */

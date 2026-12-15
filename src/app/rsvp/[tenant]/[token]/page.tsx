@@ -20,6 +20,7 @@ export default async function RsvpPage({ params, searchParams }: { params: Promi
   return (
     <EventRsvp
       action={`/api/rsvp/${tenant}/${token}`}
+      base={`/api/rsvp/${tenant}`}
       expenseAction={`/api/rsvp/${tenant}/${token}/expense`}
       ics={`/rsvp/${tenant}/${token}/ics`}
       info={info}

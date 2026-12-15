@@ -10,7 +10,14 @@ import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface
 import { deleteCheckAction } from "@/app/actions";
 import type { UiLabels } from "@/server/ui";
 
-type Check = { id: string; title: string; ok: boolean; reason?: string; refs: { label: string; count: number; titles: string[]; href?: string }[] };
+type Check = {
+  id: string;
+  title: string;
+  ok: boolean;
+  reason?: string;
+  refs: { label: string; count: number; titles: string[]; href?: string }[];
+  withLines?: { label: string; count: number }[];
+};
 
 export function DeleteDialog({
   open,
@@ -67,7 +74,13 @@ export function DeleteDialog({
             ) : !rows ? (
               <Spinner size="tiny" label={labels.deleteChecking} labelPosition="after" />
             ) : !bad.length ? (
-              labels.deleteAllOk.replace("{n}", String(n))
+              // jeden záznam: říct který a co s ním zmizí (z detailu se dá splést záznam s řádkem)
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <Text>{n === 1 && ok[0] ? labels.deleteOne.replace("{title}", ok[0].title) : labels.deleteAllOk.replace("{n}", String(n))}</Text>
+                {!!ok[0]?.withLines?.length && (
+                  <Text size={200}>{labels.deleteWithLines.replace("{list}", ok[0].withLines.map((x) => `${x.label} (${x.count})`).join(", "))}</Text>
+                )}
+              </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <Text>{ok.length ? labels.deleteSomeOk.replace("{ok}", String(ok.length)).replace("{n}", String(n)) : labels.deleteNoneOk}</Text>
