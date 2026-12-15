@@ -57,12 +57,17 @@ export interface GridLabels {
   clear: string;
   clearAll: string;
   loadMore: string;
+  /** Vybrat všech <n> napříč stránkami (mřížka řádků má vlastní selectAll) */
+  selectAllPages: string;
   empty: string;
   records: string;
   selected: string;
   total: string;
   help: [string, string][];
 }
+
+/** nejvíc záznamů, které Označit vše vybere napříč stránkami */
+const SELECT_ALL_MAX = 1000;
 
 interface Props {
   objectId: string;
@@ -459,6 +464,31 @@ export function SmartGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setKey]);
 
+  /**
+   * Označit vše napříč stránkami: dotáhne zbývající stránky a označí všechno. Strop drží výběr
+   * v rozumné velikosti — hromadné akce (mazání, zaúčtování) běží v jedné transakci s limitem 20 s,
+   * takže „úplně všechno“ u desetitisíců záznamů by stejně neprošlo. Nad strop se označí první část.
+   */
+  const [selectingAll, setSelectingAll] = useState(false);
+  const selectAllPages = async () => {
+    setSelectingAll(true);
+    // starší rozpracované načítání zahodit, ať nepřepíše dotažené řádky
+    const my = ++reqId.current;
+    const have = rows.slice();
+    let p = page;
+    while (have.length < Math.min(total, SELECT_ALL_MAX)) {
+      p += 1;
+      const res = await listAction(objectId, { filters: view.filters, sort: view.sort, dir: view.dir, page: p, pageSize, filter: JSON.parse(fixedKey) });
+      if (my !== reqId.current) return setSelectingAll(false);
+      if (!res.ok || !res.data.rows.length) break;
+      have.push(...res.data.rows);
+    }
+    setRows(have);
+    setPage(p);
+    setSelected(new Set(have.slice(0, SELECT_ALL_MAX).map((r) => String(r.id))));
+    setSelectingAll(false);
+  };
+
   const selectedRows = useMemo(() => rows.filter((r) => selected.has(String(r.id))), [rows, selected]);
   useEffect(() => onSelectionChange?.(selectedRows), [selectedRows, onSelectionChange]);
 
@@ -645,6 +675,12 @@ export function SmartGrid({
           {labels.records}: {total}
           {selected.size > 0 && ` · ${labels.selected}: ${selected.size}`}
         </span>
+        {/* celá stránka označená a dole je toho víc: nabídnout výběr napříč stránkami */}
+        {allSelected && rows.length < total && (
+          <Button size="small" appearance="subtle" disabled={selectingAll} onClick={() => void selectAllPages()}>
+            {selectingAll ? <Spinner size="extra-tiny" /> : `${labels.selectAllPages} ${Math.min(total, SELECT_ALL_MAX)}`}
+          </Button>
+        )}
         {filterCount > 0 && (
           <Button size="small" appearance="subtle" icon={<FilterDismiss24Regular />} onClick={() => setView((v) => ({ ...v, filters: {} }))}>
             {labels.clearAll}

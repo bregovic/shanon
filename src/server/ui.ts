@@ -208,6 +208,7 @@ export function uiLabels(t: T) {
       clear: t("@SYS:Clear"),
       clearAll: t("@SYS:ClearAll"),
       loadMore: t("@SYS:LoadMore"),
+      selectAllPages: t("@SYS:SelectAllRows"),
       empty: t("@SYS:Empty"),
       records: t("@SYS:Records"),
       selected: t("@SYS:Selected"),
