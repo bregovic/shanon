@@ -216,8 +216,10 @@ export const importBatch = defineObject({
   defaultSort: { field: "loadedAt", dir: "desc" },
   actions: [
     { id: "load", label: "@XDAR:Load", upload: ".csv,.xlsx,.xls,.txt" },
-    // hromadně ze seznamu dávek: víc souborů naráz (dávky se použijí od nejstarší)
-    { id: "apply", label: "@XDAR:ApplyImport", when: { field: "applied", equals: false }, bulk: true },
+    // hromadně ze seznamu dávek: víc souborů naráz (dávky se použijí od nejstarší).
+    // Bez omezení na nezapsané dávky: zápis sám pozná, že není co dělat, a u zapsané dávky umí dopočítat
+    // žádost o dar, která mezitím zmizela. S omezením šlo jednou zapsanou dávku zopakovat jen smazáním.
+    { id: "apply", label: "@XDAR:ApplyImport", bulk: true },
   ],
 });
 

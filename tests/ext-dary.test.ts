@@ -293,6 +293,9 @@ describe("Dary – zpracování bankovního deníku", () => {
     expect(l4.status).toBe("same");
     await runAction(T, "xdar.importBatch", String(batch4.id), "apply", client);
     expect((await getRecord(T, "xdar.webRequest", String(web.id), client))!.requestId).toBeTruthy();
+    // zapsanou dávku jde spustit znovu (jinak by osiřelou žádost nešlo dopočítat jinak než smazáním dávky)
+    expect((await getRecord(T, "xdar.importBatch", String(batch4.id), client))!.applied).toBe(true);
+    expect((await runAction(T, "xdar.importBatch", String(batch4.id), "apply", client))!.message).toContain("Není co zapsat");
 
     // dávka, kde není co zapsat, se neoznačí jako zapsaná
     const batch5 = await save("xdar.importBatch", {});
