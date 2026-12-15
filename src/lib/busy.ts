@@ -50,9 +50,21 @@ export function busyProgress(done: number, total: number) {
 
 let watching = false;
 let lastInput = 0;
+/** Má fetch tuhle hlavičku? (headers může být Headers, pole dvojic i prostý objekt) */
+function header(h: HeadersInit | undefined, name: string): boolean {
+  if (!h) return false;
+  if (h instanceof Headers) return h.has(name);
+  if (Array.isArray(h)) return h.some(([k]) => k.toLowerCase() === name);
+  return Object.keys(h).some((k) => k.toLowerCase() === name);
+}
+
 /**
  * Počítat serverové akce Next.js (volá jednou hostitel proužku). Akce bez popisu jen ty, kterým těsně
  * předcházelo kliknutí / klávesa (do 5 s — Next.js akce řadí za sebe) — obnova na pozadí (zvoneček, seznamy) proužek neukazuje.
+ *
+ * Počítá i přechody na jinou stránku (otevření dokladu, seznamu): ty jdou jako RSC požadavek, ne jako
+ * akce, takže se dřív nepočítaly a při otevírání formuláře proužek nenaskočil. Načítání na pozadí
+ * (`Next-Router-Prefetch`) se nepočítá — jinak by proužek blikal nad odkazy, na které uživatel jen najel.
  */
 export function watchServerActions() {
   if (watching || typeof window === "undefined") return;
@@ -63,8 +75,9 @@ export function watchServerActions() {
   const orig = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const h = init?.headers;
-    const isAction = !!h && (h instanceof Headers ? h.has("next-action") : Array.isArray(h) ? h.some(([k]) => k.toLowerCase() === "next-action") : Object.keys(h).some((k) => k.toLowerCase() === "next-action"));
-    if (!isAction || (labelled === 0 && Date.now() - lastInput > 5000)) return orig(input, init);
+    const isAction = header(h, "next-action");
+    const isNavigation = header(h, "rsc") && !header(h, "next-router-prefetch");
+    if ((!isAction && !isNavigation) || (labelled === 0 && Date.now() - lastInput > 5000)) return orig(input, init);
     begin();
     return orig(input, init).finally(end);
   };
