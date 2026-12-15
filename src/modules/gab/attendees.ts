@@ -56,6 +56,8 @@ export const eventAttendee = defineObject({
   fields: {
     eventId: { edt: refEdt("gab.event", "@GAB:Event"), mandatory: true },
     subjectId: { edt: refEdt("gab.subject", "@GAB:AttSubject"), help: "@GAB:AttSubjectHelp" },
+    /** kdo účastníka zastupuje (rodič dítěte): dostává jeho poštu a platí za něj */
+    contactId: { edt: refEdt("gab.subject", "@GAB:AttContact"), help: "@GAB:AttContactHelp" },
     name: { edt: Edts.Name },
     email: { edt: Edts.Email },
     inviteStatus: { edt: enumEdt(InviteStatus), mandatory: true, default: "none", help: "@GAB:AttInviteStatusHelp" },
@@ -81,7 +83,7 @@ export const eventAttendee = defineObject({
   titleField: "name",
   list: ["eventId", "name", "email", "inviteStatus", "response", "arriveDate", "leaveDate", "responseNote", "attended", "note"],
   form: [
-    { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "inviteStatus", "invitedAt"] },
+    { label: "@GAB:Attendee", fields: ["eventId", "subjectId", "name", "email", "contactId", "inviteStatus", "invitedAt"] },
     { label: "@GAB:AttResponse", fields: ["response", "arriveDate", "leaveDate", "responseNote", "respondedAt"] },
     { label: "@GAB:AttAttended", fields: ["attended", "note"] },
     { label: "@GAB:EventExpenses", fields: ["costWeight", "expPaid", "expShare", "expBalance", "settleVs", "claimInvoiceId"] },
@@ -194,6 +196,40 @@ export async function presenceFromResponses(data: DataApi, eventId: string): Pro
     n++;
   }
   return n;
+}
+
+/**
+ * Kdo účastníka zastupuje: kontaktní osoba, jinak on sám. Jeden zdroj pravdy pro poštu i fakturaci,
+ * ať pozvánka, vyúčtování a pohledávka nemůžou skončit u někoho jiného.
+ *
+ * Vrací subjekt adresáře (podle něj se hledá odběratel) a e-mail, na který se píše. E-mail kontaktní
+ * osoby se bere z adresáře — účastník má svůj vlastní, ale ten je při zastupování k ničemu
+ * (dítě e-mail nemá, nebo ho nečte).
+ */
+export interface Representative {
+  /** subjekt adresáře, který platí a kterému se fakturuje */
+  subjectId: string | null;
+  email: string;
+  name: string;
+  /** zastupuje ho někdo jiný (rodič) — e-mail nese podíly víc účastníků */
+  byContact: boolean;
+}
+
+/** Zástupci účastníků jedním dotazem na adresář (ne dotaz za účastníka). */
+export async function representativesOf(data: DataApi, attendees: RecordData[]): Promise<Map<string, Representative>> {
+  const ids = [...new Set(attendees.map((a) => String(a.contactId ?? "")).filter(Boolean))];
+  const contacts = new Map((ids.length ? await data.find("gab.subject", { id: { in: ids } }, { take: ids.length }) : []).map((c) => [String(c.id), c]));
+  const out = new Map<string, Representative>();
+  for (const a of attendees) {
+    const c = a.contactId ? contacts.get(String(a.contactId)) : undefined;
+    out.set(
+      String(a.id),
+      c
+        ? { subjectId: String(c.id), email: String(c.email ?? "").trim().toLowerCase(), name: String(c.name ?? ""), byContact: true }
+        : { subjectId: a.subjectId ? String(a.subjectId) : null, email: String(a.email ?? "").trim().toLowerCase(), name: String(a.name ?? a.email ?? ""), byContact: false },
+    );
+  }
+  return out;
 }
 
 /**

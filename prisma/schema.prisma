@@ -1262,6 +1262,7 @@ model GabSubject {
   gabContact_subject           GabContact[]           @relation("GabContact_subject")
   gabEvent_subject             GabEvent[]             @relation("GabEvent_subject")
   gabEventAttendee_subject     GabEventAttendee[]     @relation("GabEventAttendee_subject")
+  gabEventAttendee_contact     GabEventAttendee[]     @relation("GabEventAttendee_contact")
   gabMailingListMember_subject GabMailingListMember[] @relation("GabMailingListMember_subject")
   glDimensionValue_subject     GlDimensionValue[]     @relation("GlDimensionValue_subject")
   taxTrans_subject             TaxTrans[]             @relation("TaxTrans_subject")
@@ -1518,6 +1519,7 @@ model GabEventAttendee {
   companyId      String    @map("company_id") @db.Uuid
   eventId        String    @map("event_id") @db.Uuid
   subjectId      String?   @map("subject_id") @db.Uuid
+  contactId      String?   @map("contact_id") @db.Uuid
   name           String?   @db.VarChar(120)
   email          String?   @db.VarChar(254)
   inviteStatus   String    @default("none") @map("invite_status") @db.VarChar(40)
@@ -1546,6 +1548,7 @@ model GabEventAttendee {
   company                       SysCompany             @relation("GabEventAttendee_company", fields: [companyId], references: [id], onDelete: Restrict)
   event                         GabEvent               @relation("GabEventAttendee_event", fields: [eventId], references: [id], onDelete: Restrict)
   subject                       GabSubject?            @relation("GabEventAttendee_subject", fields: [subjectId], references: [id], onDelete: Restrict)
+  contact                       GabSubject?            @relation("GabEventAttendee_contact", fields: [contactId], references: [id], onDelete: Restrict)
   claimInvoice                  ArInvoice?             @relation("GabEventAttendee_claimInvoice", fields: [claimInvoiceId], references: [id], onDelete: Restrict)
   gabEventExpense_payer         GabEventExpense[]      @relation("GabEventExpense_payer")
   gabEventExpenseShare_attendee GabEventExpenseShare[] @relation("GabEventExpenseShare_attendee")
@@ -1558,6 +1561,7 @@ model GabEventAttendee {
   @@index([tenantId, companyId])
   @@index([eventId])
   @@index([subjectId])
+  @@index([contactId])
   @@index([claimInvoiceId])
   @@index([tenantId, companyId, eventId, email])
   @@index([tenantId, companyId, token])

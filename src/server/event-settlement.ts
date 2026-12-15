@@ -7,7 +7,7 @@ import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
 import { toCents } from "@/core/money";
-import { rsvpPath } from "@/modules/gab/attendees";
+import { representativesOf, rsvpPath } from "@/modules/gab/attendees";
 import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
 import { accountingCurrencyId } from "@/modules/gl/posting";
 import { inTenant, type Ctx } from "./data";
@@ -32,36 +32,39 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
       if (!ev.settledAt) throw new UserError("@GAB:SettlementNotReady");
       const base = await accountingCurrencyId(api, ctx.companyId ?? null);
       const cur = String((base ? await api.get("sys.currency", base) : null)?.code ?? "CZK");
-      const att = (await api.find("gab.eventAttendee", { eventId: id }, { take: 5000 })).filter(
-        (a) => String(a.email ?? "").includes("@") && a.token && (toCents(a.expShare ?? 0) !== BigInt(0) || toCents(a.expPaid ?? 0) !== BigInt(0)),
+      const all = (await api.find("gab.eventAttendee", { eventId: id }, { take: 5000 })).filter(
+        (a) => a.token && (toCents(a.expShare ?? 0) !== BigInt(0) || toCents(a.expPaid ?? 0) !== BigInt(0)),
       );
+      // komu psát: kontaktní osoba (rodič) místo účastníka — jeden e-mail pak nese podíly víc účastníků
+      const rep = await representativesOf(api, all);
+      const att = all.filter((a) => (rep.get(String(a.id))?.email ?? "").includes("@"));
       if (!att.length) throw new UserError("@GAB:SettlementNoRecipients");
-      const reports = new Map<string, { a: RecordData; r: SettlementReport }>();
-      for (const a of att) reports.set(String(a.email).toLowerCase(), { a, r: await settlementReport(api, ev, a, cur) });
+      const byEmail = new Map<string, { a: RecordData; r: SettlementReport }[]>();
+      for (const a of att) {
+        const email = rep.get(String(a.id))!.email;
+        byEmail.set(email, [...(byEmail.get(email) ?? []), { a, r: await settlementReport(api, ev, a, cur) }]);
+      }
       const title = String(ev.title ?? "");
       const mail = await api.create("int.mail", {
         subject: t("@GAB:SettlementSubject", { title }).slice(0, 250),
         body: t("@GAB:SettlementIntro", { title }),
-        mailTo: [...reports.keys()].reduce((acc, e) => (acc.length + e.length + 2 > 500 ? acc : acc ? `${acc}; ${e}` : e), ""),
+        mailTo: [...byEmail.keys()].reduce((acc, e) => (acc.length + e.length + 2 > 500 ? acc : acc ? `${acc}; ${e}` : e), ""),
         status: "draft",
         reference: title.slice(0, 200),
         sourceObject: "gab.event",
         sourceId: id,
       } as RecordData);
-      return { title, reports, mailId: String(mail.id) };
+      return { title, byEmail, mailId: String(mail.id) };
     },
     client,
   );
   const base = publicUrl();
-  const bodyFor = (email: string) => {
-    const x = prep.reports.get(email);
-    if (!x) return undefined;
-    const { a, r } = x;
+  /** vyúčtování jednoho účastníka (bez úvodní věty — ta je ve zprávě jednou) */
+  const blockFor = (a: RecordData, r: SettlementReport) => {
     const u = `${base}${rsvpPath(ctx.tenantId, String(a.token))}`;
     const bal = Number(r.balance);
     const m = (v: string) => money(v, r.currency, lang);
     return [
-      t("@GAB:SettlementIntro", { title: prep.title }),
       [t("@GAB:SettlementTotal", { v: m(r.total) }), t("@GAB:SettlementShare", { v: m(r.share) }), t("@GAB:SettlementPaid", { v: m(r.paid) })].join("\n"),
       ...(r.mutual && r.transfers.length
         ? // vzájemné platby: každý převod zvlášť, kdo platí, má QR na účet příjemce
@@ -84,7 +87,15 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
       `[${t("@GAB:SettlementOpen")}](${u})`,
     ].join("\n\n");
   };
-  const emails = [...prep.reports.keys()];
+  const bodyFor = (email: string) => {
+    const list = prep.byEmail.get(email);
+    if (!list?.length) return undefined;
+    const intro = t("@GAB:SettlementIntro", { title: prep.title });
+    if (list.length === 1) return [intro, blockFor(list[0].a, list[0].r)].join("\n\n");
+    // kontaktní osoba za víc účastníků: úvod jednou a pak oddíl za každého, ať je jasné, za koho co je
+    return [intro, t("@GAB:SettlementForOthers", { n: String(list.length) }), ...list.map(({ a, r }) => `**${String(a.name ?? "")}**\n\n${blockFor(a, r)}`)].join("\n\n");
+  };
+  const emails = [...prep.byEmail.keys()];
   const r = await sendMailRecord(ctx, prep.mailId, client, { separately: true, extra: emails, bodyFor, only: new Set(emails) });
   await inTenant(
     ctx,

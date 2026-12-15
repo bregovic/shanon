@@ -11,6 +11,7 @@ import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { saveSettlement } from "@/modules/gl/settlement";
 import { accountingCurrencyId, currencyRounding } from "@/modules/gl/posting";
+import { representativesOf } from "./attendees";
 
 export const EventSplit = defineEnum({
   id: "GabEventSplit",
@@ -397,18 +398,35 @@ export async function eventClaims(data: DataApi, eventId: string, t: (r: string,
   const dims = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`dim${n}`, ev[`dim${n}`] ?? null]).filter(([, v]) => v));
   const out = { created: 0, skipped: [] as string[] };
   const todo = (await data.find("gab.eventAttendee", { eventId }, { take: 5000 })).filter((a) => !a.claimInvoiceId && toCents(a.expShare ?? 0) > BigInt(0));
-  const subj = [...new Set(todo.map((a) => String(a.subjectId ?? "")).filter(Boolean))];
-  const custOf = new Map((subj.length ? await data.find("ar.customer", { subjectId: { in: subj } }, { take: subj.length }) : []).map((c) => [String(c.subjectId), c]));
+  // kdo za koho platí: kontaktní osoba (rodič) dostane jednu fakturu za všechny, koho zastupuje
+  const rep = await representativesOf(data, todo);
+  const byPayer = new Map<string, RecordData[]>();
   for (const a of todo) {
-    const cust = custOf.get(String(a.subjectId ?? ""));
-    if (!cust) {
+    const payer = rep.get(String(a.id))?.subjectId;
+    if (!payer) {
       out.skipped.push(String(a.name ?? a.email ?? a.id));
       continue;
     }
+    byPayer.set(payer, [...(byPayer.get(payer) ?? []), a]);
+  }
+  const subj = [...byPayer.keys()];
+  const custOf = new Map((subj.length ? await data.find("ar.customer", { subjectId: { in: subj } }, { take: subj.length }) : []).map((c) => [String(c.subjectId), c]));
+  for (const [payer, group] of byPayer) {
+    const cust = custOf.get(payer);
+    if (!cust) {
+      for (const a of group) out.skipped.push(String(a.name ?? a.email ?? a.id));
+      continue;
+    }
     const inv = await data.create("ar.invoice", { customerId: cust.id, description: String(ev.title).slice(0, 255) });
-    await data.create("ar.invoiceLine", { invoiceId: inv.id, description: t("@GAB:ClaimLine", { title: String(ev.title) }).slice(0, 255), qty: 1, unitPrice: a.expShare, ...dims });
-    await data.update("gab.eventAttendee", String(a.id), { claimInvoiceId: inv.id });
-    out.created++;
+    for (const a of group) {
+      // zastoupený účastník má na faktuře vlastní řádek, ať rodič pozná, za koho platí
+      const line = rep.get(String(a.id))?.byContact
+        ? t("@GAB:ClaimLineFor", { title: String(ev.title), name: String(a.name ?? a.email ?? "") })
+        : t("@GAB:ClaimLine", { title: String(ev.title) });
+      await data.create("ar.invoiceLine", { invoiceId: inv.id, description: line.slice(0, 255), qty: 1, unitPrice: a.expShare, ...dims });
+      await data.update("gab.eventAttendee", String(a.id), { claimInvoiceId: inv.id });
+      out.created++;
+    }
   }
   return out;
 }
