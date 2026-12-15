@@ -491,7 +491,24 @@ async function applyBatch(ctx: EventContext, batch: RecordData): Promise<ActionO
   const t = ctx.t;
   const lines = await data.find("xdar.importLine", { batchId: batch.id }, { take: 10000, orderBy: { rowNum: "asc" } });
   if (!lines.length) throw new UserError("@XDAR:NothingLoaded");
-  const todo = lines.filter((l) => l.status === "new" || (l.status === "changed" && l.apply));
+  // Řádek beze změny, jehož žádost o dar už neexistuje (smazaná při úklidu), se musí zpracovat taky.
+  // Porovnání dávky běží proti žádostem z webu, ne proti žádostem o dar — bez téhle opravy by žádost
+  // nikdy nevznikla znovu a v tabulce by zůstaly žádosti z webu, na které se uživatel nemá jak podívat.
+  const same = lines.filter((l) => l.status === "same" && l.webRequestId);
+  const orphan = new Set<string>();
+  if (same.length) {
+    const webs = await data.find("xdar.webRequest", { id: { in: [...new Set(same.map((l) => String(l.webRequestId)))] } }, { take: 10000 });
+    const byId = new Map(webs.map((w) => [String(w.id), w]));
+    const reqIds = [...new Set(webs.map((w) => w.requestId).filter(Boolean).map(String))];
+    const live = new Set((reqIds.length ? await data.find("xdar.request", { id: { in: reqIds } }, { take: 10000 }) : []).map((r) => String(r.id)));
+    for (const l of same) {
+      const w = byId.get(String(l.webRequestId));
+      if (w && (!w.requestId || !live.has(String(w.requestId)))) orphan.add(String(l.id));
+    }
+  }
+  const todo = lines.filter((l) => l.status === "new" || (l.status === "changed" && l.apply) || orphan.has(String(l.id)));
+  // dávka, ve které není co zapsat, se nesmí označit jako zapsaná — jinak to vypadá, že import proběhl
+  if (!todo.length) return { message: t("@XDAR:NothingToApply"), warn: true };
   const [params] = await data.find("xdar.parameters", {}, { take: 1 });
   const finder = await DonorFinder.load(
     data,

@@ -282,5 +282,23 @@ describe("Dary – zpracování bankovního deníku", () => {
     await expect(save("xdar.requestPayment", { requestId: rEva.id, paymentId: pay51.id })).rejects.toThrow();
     await runAction(T, "xdar.request", String(rJan.id), "cancel", client);
     expect([(await getRecord(T, "xdar.request", String(rJan.id), client))!.status, (await rows("xdar.requestPayment", { requestId: rJan.id })).length]).toEqual(["cancelled", 0]);
+
+    // smazaná žádost o dar se opakovaným importem obnoví: porovnání běží proti žádostem z webu, takže
+    // bez toho by řádek zůstal „beze změny“ navždy a žádost z webu by v tabulce osiřela
+    const web = await webOf("A1");
+    await inTenant(T, (sx) => sx.sys().api().update("xdar.webRequest", String(web.id), { requestId: null }), client);
+    const batch4 = await save("xdar.importBatch", {});
+    await runAction(T, "xdar.importBatch", String(batch4.id), "load", client, csv([ROWS[0]]));
+    const [l4] = await rows("xdar.importLine", { batchId: batch4.id });
+    expect(l4.status).toBe("same");
+    await runAction(T, "xdar.importBatch", String(batch4.id), "apply", client);
+    expect((await getRecord(T, "xdar.webRequest", String(web.id), client))!.requestId).toBeTruthy();
+
+    // dávka, kde není co zapsat, se neoznačí jako zapsaná
+    const batch5 = await save("xdar.importBatch", {});
+    await runAction(T, "xdar.importBatch", String(batch5.id), "load", client, csv([ROWS[0]]));
+    const r5 = await runAction(T, "xdar.importBatch", String(batch5.id), "apply", client);
+    expect(r5!.message).toContain("Není co zapsat");
+    expect((await getRecord(T, "xdar.importBatch", String(batch5.id), client))!.applied).toBe(false);
   });
 });
