@@ -346,8 +346,9 @@ export class Session {
     return this.system ? this : new Session(this.tx, this.ctx, true);
   }
 
-  eventCtx(objectId: string): EventContext {
+  eventCtx(objectId: string, preview = false): EventContext {
     return {
+      ...(preview ? { preview: true } : {}),
       tenantId: this.ctx.tenantId,
       companyId: this.ctx.companyId,
       userId: this.ctx.userId,
@@ -1050,7 +1051,7 @@ export class Session {
 
     // náhled: doplněné hodnoty (výchozí, z položky, čísla) bez zápisu — chyby a neúplnost nevadí
     if (opts.preview) {
-      const pctx = this.eventCtx(objectId);
+      const pctx = this.eventCtx(objectId, true);
       for (const h of handlersFor(this.ctx, objectId)) {
         try {
           await h.beforeSave?.(pctx, merged, isNew);

@@ -55,7 +55,7 @@ export const eventAttendee = defineObject({
   scope: "company",
   fields: {
     eventId: { edt: refEdt("gab.event", "@GAB:Event"), mandatory: true },
-    subjectId: { edt: refEdt("gab.subject", "@GAB:AttSubject") },
+    subjectId: { edt: refEdt("gab.subject", "@GAB:AttSubject"), help: "@GAB:AttSubjectHelp" },
     name: { edt: Edts.Name },
     email: { edt: Edts.Email },
     inviteStatus: { edt: enumEdt(InviteStatus), mandatory: true, default: "none", help: "@GAB:AttInviteStatusHelp" },
@@ -150,17 +150,11 @@ export async function attendeePartners(data: DataApi, eventId: string, modules?:
   const profiles = { "ap.vendor": on("ap") ? await profile("ap.postingProfile") : null, "ar.customer": on("ar") ? await profile("ar.postingProfile") : null };
   for (const a of await data.find("gab.eventAttendee", { eventId }, { take: 5000 })) {
     const email = String(a.email ?? "").trim().toLowerCase();
-    let subjectId = a.subjectId ? String(a.subjectId) : null;
-    if (!subjectId && email) {
-      const hits = await data.find("gab.subject", { email }, { take: 2 });
-      if (hits.length === 1) subjectId = String(hits[0].id);
-    }
+    // starší účastníci bez vazby (vznikli před samočinným napojením) — stejná pravidla jako při uložení
+    const subjectId = a.subjectId ? String(a.subjectId) : await linkSubject(data, a);
     if (!subjectId) {
-      if (!a.name && !email) {
-        out.skipped.push(String(a.id));
-        continue;
-      }
-      subjectId = String((await data.create("gab.subject", { name: String(a.name || email).slice(0, 120), type: "person", ...(email ? { email } : {}) })).id);
+      out.skipped.push(String(a.id));
+      continue;
     }
     if (!a.subjectId) await data.update("gab.eventAttendee", String(a.id), { subjectId });
     let vendorId: string | null = null;
@@ -202,10 +196,33 @@ export async function presenceFromResponses(data: DataApi, eventId: string): Pro
   return n;
 }
 
+/**
+ * Vazba účastníka na adresář: účastníka jde zadat volným jménem, subjekt se k němu najde
+ * nebo založí sám při uložení (účastník pak funguje jako partner — faktury, vyúčtování).
+ *
+ * Hledá nejdřív podle e-mailu (spolehlivý klíč), pak podle přesného jména. Víc shod =
+ * nehádat a nechat nenapojené (jako u párování plateb): vazba na cizího člověka je horší
+ * než chybějící a třetí stejný subjekt taky. Nenajde-li nic, subjekt založí.
+ *
+ * V náhledu před uložením nezakládá — transakce se vrací a odkaz by vedl na nic.
+ */
+async function linkSubject(data: DataApi, d: RecordData, preview = false): Promise<string | null> {
+  const email = String(d.email ?? "").trim().toLowerCase();
+  const name = String(d.name ?? "").trim();
+  for (const where of [...(email ? [{ email }] : []), ...(name && name !== email ? [{ name }] : [])]) {
+    const hits = await data.find("gab.subject", where, { take: 2 });
+    if (hits.length === 1) return String(hits[0].id);
+    if (hits.length > 1) return null;
+  }
+  if (preview || (!name && !email)) return null;
+  return String((await data.create("gab.subject", { name: (name || email).slice(0, 120), type: "person", ...(email ? { email } : {}) })).id);
+}
+
 export const attendeeHandlers: Record<string, ObjectHandlers> = {
   "gab.eventAttendee": {
     async beforeSave(ctx, d) {
       if (d.email) d.email = String(d.email).trim().toLowerCase();
+      if (!d.subjectId) d.subjectId = await linkSubject(ctx.data, d, ctx.preview);
       if (d.subjectId && (!d.name || !d.email)) {
         const s = await ctx.data.get("gab.subject", String(d.subjectId));
         if (!d.name) d.name = s?.name ?? null;

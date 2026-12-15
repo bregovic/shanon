@@ -195,6 +195,12 @@ export interface EventContext {
   t: (ref: LabelRef, params?: Record<string, string>) => string;
   /** zapnuté moduly tenanta (obsluha jiného modulu se podle toho vypne) */
   modules?: ReadonlySet<string>;
+  /**
+   * Náhled před uložením (`previewRecord`): `beforeSave` se volá, ale zápis se vrátí zpět
+   * a `afterSave` neproběhne. Obsluha, která zakládá jiné záznamy, to tu musí přeskočit —
+   * v náhledu by ukázala odkaz na záznam, který po vrácení transakce neexistuje.
+   */
+  preview?: boolean;
 }
 
 export type ValidationErrors = Record<string, LabelRef>;
