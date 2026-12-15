@@ -752,4 +752,26 @@ describe("výdaje akce – nákupní seznam", () => {
     const rez2 = (await getRecord(T, "gab.eventShop", String(rez.id), client))!;
     expect((await rows("ap.orderLine", { orderId: String(rez2.orderId) })).map((x) => [x.description, Number(x.qty)])).toEqual([["Krkovice (kg)", 2]]);
   });
+  it("Rozdělit podle položek si položky z účtenky načte samo", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords } = await import("@/server/data");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-si-${run}`, name: "S", adminEmail: `si-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "int"], company: { code: "S", name: "Oddíl" } })).ctx;
+    const rows = async (o: string, filter: Record<string, string>) => (await listRecords(T, o, { filter, pageSize: 200 }, client)).rows;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výlet", allDay: true, start: "2027-06-01T00:00:00Z", settleType: "journal" }, undefined, client);
+    const anna = await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: "Anna", response: "yes" }, undefined, client);
+    const doc = await saveRecord(T, "int.document", null, { fileName: "u.pdf", eventId: ev.id }, undefined, client);
+    for (const [i, [d, n, r]] of [["Chléb", "100", "12"], ["Přepravka", "50", "0"]].entries())
+      await saveRecord(T, "int.documentLine", null, { documentId: doc.id, lineNum: i + 1, description: d, amountNet: n, taxRate: r }, undefined, client);
+    const exp = await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-06-01", description: "Nákup", amount: "162", payerId: anna.id }, undefined, client);
+    await client.$executeRawUnsafe(`UPDATE gab_event_expense SET document_id = $1::uuid WHERE id = $2::uuid`, String(doc.id), String(exp.id));
+
+    // bez jediné položky: dřív skončilo chybou „není co dělit“, teď se položky načtou a zálohu na obal rozdělí
+    await runAction(T, "gab.eventExpense", String(exp.id), "splitItems", client);
+    expect((await rows("gab.eventExpenseItem", { expenseId: String(exp.id) })).map((x) => x.description)).toEqual(["Chléb"]);
+    const parts = await rows("gab.eventExpense", { parentId: String(exp.id) });
+    expect(parts.map((x) => [x.description, Number(x.amount)])).toEqual([["Nákup – zálohy na obaly", 50]]);
+  });
 });

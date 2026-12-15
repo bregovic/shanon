@@ -122,6 +122,8 @@ interface Column {
   label: string;
   fields: FieldMeta[];
   width: number;
+  /** nejširší textový sloupec: bere volné místo do šířky formuláře (`width` je pak jen minimum) */
+  flex?: boolean;
 }
 
 /**
@@ -289,11 +291,15 @@ export function InlineLines({
           width: Math.max(columnWidth(f), Math.min(200, Math.round(f.label.length * 7.2) + 44)),
         });
     }
-    // nejdelší textový sloupec (popis, text) je nejširší, ale jen na pohodlně čitelnou šířku —
-    // mřížka se neroztahuje přes celou obrazovku (zbytek zůstane vpravo volný)
+    // nejdelší textový sloupec (popis, text) bere volné místo, aby mřížka vyplnila šířku formuláře
+    // a nepůsobila úzce vedle ostatních skupin polí; `TEXT_WIDTH` je jeho minimum.
+    // Na širokém monitoru ji drží v mezích sám formulář, ne mřížka.
     const texts = out.filter((c) => c.fields[0].kind === "string" && (c.fields[0].maxLength ?? 0) >= 100);
     const wide = texts.sort((a, b) => (b.fields[0].maxLength ?? 0) - (a.fields[0].maxLength ?? 0))[0];
-    if (wide) wide.width = TEXT_WIDTH;
+    if (wide) {
+      wide.width = TEXT_WIDTH;
+      wide.flex = true;
+    }
     return out;
   }, [metas, parentField]);
 
@@ -762,7 +768,12 @@ export function InlineLines({
         </div>
       )}
       <div className={s.wrap} style={{ maxHeight: "calc(100vh - 260px)" }}>
-        <table className={s.table} style={{ width: columns.reduce((a, c) => a + c.width, (readOnly ? 0 : 32) + (dims ? 40 : 8)) }}>
+        <table
+          className={s.table}
+          // vyplní šířku formuláře; součet sloupců je minimum (užší obrazovka = posouvání do strany).
+          // Volné místo bere sloupec `flex` (má width: auto, zbytek má pevné px a `table-layout: fixed`).
+          style={{ width: "100%", minWidth: columns.reduce((a, c) => a + c.width, (readOnly ? 0 : 32) + (dims ? 40 : 8)) }}
+        >
           <thead>
             <tr>
               {!readOnly && (
@@ -777,7 +788,7 @@ export function InlineLines({
               )}
               {columns.map((c) =>
                 gridLabels ? (
-                  <th key={c.key} className={s.th} style={{ width: c.width, padding: 0 }} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+                  <th key={c.key} className={s.th} style={{ width: c.flex ? "auto" : c.width, padding: 0 }} aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
                     <ColumnMenu
                       col={{ ...c.fields[0], name: c.key, label: c.label, align: c.fields[0].kind === "decimal" || c.fields[0].kind === "int" ? "right" : c.fields[0].align }}
                       view={{ filters, sort: sort?.key, dir: sort?.dir === -1 ? "desc" : "asc" }}
@@ -797,7 +808,7 @@ export function InlineLines({
                 <th
                   key={c.key}
                   className={`${s.th} ${s.sortable} ${c.fields[0].kind === "decimal" ? s.num : ""}`}
-                  style={{ width: c.width }}
+                  style={{ width: c.flex ? "auto" : c.width }}
                   onClick={() => toggleSort(c.key)}
                   aria-sort={sort?.key === c.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                   title={labels.sortHint ?? "Seřadit (klikněte znovu pro opačné pořadí, potřetí zrušit)"}
