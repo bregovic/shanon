@@ -9,6 +9,8 @@ import { Button, Field, makeStyles, mergeClasses, Select, Spinner, Text, Textare
 import { CalendarAdd24Regular, CheckmarkCircle24Filled, DismissCircle24Filled, QuestionCircle24Filled } from "@fluentui/react-icons";
 import type { RsvpInfo } from "@/server/event-rsvp";
 import { RsvpExpensesBox } from "./event-rsvp-expenses";
+import { RsvpProfileBox } from "./event-rsvp-profile";
+import { Person24Regular } from "@fluentui/react-icons";
 
 const useStyles = makeStyles({
   page: {
@@ -173,6 +175,7 @@ export function EventRsvp({
   openExpense?: boolean;
 }) {
   const s = useStyles();
+  const [showProfile, setShowProfile] = useState(false);
   const multi = info.days.length > 1;
   const [answer, setAnswer] = useState<string>(preset ?? (info.response !== "none" ? info.response : ""));
   const [note, setNote] = useState(info.note);
@@ -316,6 +319,16 @@ export function EventRsvp({
         {info.expenses && (openExpense || going || info.attended === "yes" || info.attended === "partial") && !editing && !busy && (
           <RsvpExpensesBox action={expenseAction} data={info.expenses} openExpense={openExpense} />
         )}
+
+        {/* Mé údaje: co o něm vedeme, a účty pro vrácení peněz — až na vyžádání */}
+        {!editing && !busy && (
+          <div>
+            <Button appearance="subtle" size="small" icon={<Person24Regular />} onClick={() => setShowProfile((x) => !x)}>
+              {showProfile ? "Skrýt mé údaje" : "Mé údaje"}
+            </Button>
+          </div>
+        )}
+        {showProfile && !editing && !busy && <RsvpProfileBox data={info.profile} action={expenseAction} />}
 
         {info.closed ? (
           <Text className={s.muted}>Akce už proběhla, odpověď nejde změnit.</Text>

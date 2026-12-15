@@ -675,7 +675,10 @@ export function InlineLines({
         )}
       </TabList>
       <span style={{ flex: 1 }} />
-      {/* standard: Nový a Smazat vždy na stejném místě, neaktivní místo mizející (mazání řádků je vedle jejich zakládání) */}
+      {/* vlastní tlačítka sekce (Import, akce řádku) napřed, ať dvojice Nový a Smazat drží ve všech sekcích
+          stejné místo úplně vpravo; neaktivní místo mizející (mazání řádků je vedle jejich zakládání) */}
+      {rowActions?.({ lineId: current?.id ?? null, reload: () => void reload() })}
+      {toolbar}
       {!readOnly && (
         <>
           <Button size="small" appearance="subtle" icon={<Add20Regular />} disabled={rows.some((r) => !r.id)} onClick={() => void addRow()}>
@@ -686,8 +689,6 @@ export function InlineLines({
           </Button>
         </>
       )}
-      {rowActions?.({ lineId: current?.id ?? null, reload: () => void reload() })}
-      {toolbar}
     </div>
   );
 

@@ -69,6 +69,16 @@ export interface RsvpInfo {
   portal: string | null;
   /** výdaje přímo na stránce pozvánky (akce má Portál pro výdaje), jinak null */
   expenses: RsvpExpenses | null;
+  /** Mé údaje: co o účastníkovi vedeme v adresáři (účty si spravuje sám) */
+  profile: RsvpProfile;
+}
+
+export interface RsvpProfile {
+  name: string;
+  email: string | null;
+  phone: string | null;
+  /** bankovní účty osoby; `isDefault` = na něj chodí vrácené peníze z vyúčtování */
+  accounts: { id: string; label: string; isDefault: boolean }[];
 }
 
 export interface RsvpExpense {
@@ -684,7 +694,60 @@ export async function rsvpInfo(tenantId: string, token: string, client: PrismaCl
     family: await familyOf(l, client),
     portal: expensesOn(l.ev) ? `/p/${l.tenantCode}?akce=${token}` : null,
     expenses: await rsvpExpenses(l, client),
+    profile: await profileOf(l, client),
   };
+}
+
+/** Mé údaje: jméno, kontakty ze subjektu (jen ke čtení) a vlastní bankovní účty. */
+async function profileOf(l: NonNullable<Awaited<ReturnType<typeof load>>>, client: PrismaClient): Promise<RsvpProfile> {
+  const subjectId = l.a.subjectId ? String(l.a.subjectId) : null;
+  const base: RsvpProfile = { name: String(l.a.name ?? ""), email: l.a.email ? String(l.a.email) : null, phone: null, accounts: [] };
+  if (!subjectId) return base;
+  return inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const subj = await api.get("gab.subject", subjectId);
+      const contacts = await api.find("gab.contact", { subjectId }, { take: 50 });
+      const phone = contacts.find((c) => String(c.kind) === "phone" && c.value);
+      const accounts = await api.find("gab.bankAccount", { subjectId }, { take: 50 });
+      return {
+        name: String(subj?.name ?? base.name),
+        email: base.email ?? (subj?.email ? String(subj.email) : null) ?? (contacts.find((c) => String(c.kind) === "email" && c.value)?.value as string) ?? null,
+        phone: phone ? String(phone.value) : (subj?.phone ? String(subj.phone) : null),
+        accounts: accounts
+          .filter((x) => !x.blocked)
+          .map((x) => ({ id: String(x.id), label: String(x.accountNum || x.iban || ""), isDefault: !!x.isDefault }))
+          .filter((x) => x.label),
+      };
+    },
+    client,
+  );
+}
+
+/**
+ * Mé údaje ze stránky pozvánky: přidání účtu a volba toho, na který chodí vrácené peníze.
+ * Kontakty se odsud nemění (e-mail je adresa pozvánky) — ty opraví pořadatel.
+ */
+export async function rsvpProfile(tenantId: string, token: string, input: { op: string; account?: string; id?: string }, client: PrismaClient = prisma): Promise<string | null> {
+  const l = await load(tenantId, token, client);
+  if (!l) return "Neplatný odkaz.";
+  return inTenant(
+    l.ctx,
+    async (s) => {
+      const api = s.sys().api();
+      if (input.op === "account") return saveAttendeeAccount(api, l.a, String(input.account ?? ""));
+      if (input.op !== "default") return "Neznámá operace.";
+      const subjectId = l.a.subjectId ? String(l.a.subjectId) : null;
+      const mine = subjectId ? await api.find("gab.bankAccount", { subjectId }, { take: 50 }) : [];
+      const pick = mine.find((x) => String(x.id) === String(input.id ?? ""));
+      if (!pick) return "Účet nenalezen.";
+      for (const x of mine) if (x.isDefault && x.id !== pick.id) await api.update("gab.bankAccount", String(x.id), { isDefault: false });
+      if (!pick.isDefault) await api.update("gab.bankAccount", String(pick.id), { isDefault: true });
+      return null;
+    },
+    client,
+  );
 }
 
 export interface RsvpInput {

@@ -269,6 +269,28 @@ describe("kontaktní osoba účastníka", () => {
     expect(values.token ?? null).toBeNull();
   });
 
+  it("Mé údaje: kontakty ke čtení, účty si účastník spravuje sám", async () => {
+    const subj = await save("gab.subject", { name: "Hana Účtová", type: "person", email: "hana.u@test.local" });
+    await save("gab.contact", { subjectId: subj.id, kind: "phone", value: "+420777123456" });
+    const ev = await save("gab.event", { title: "Schůze", allDay: true, start: "2027-06-01T00:00:00Z", settleType: "journal", settlePayment: "mutual" });
+    const a = await save("gab.eventAttendee", { eventId: ev.id, name: "Hana Účtová", subjectId: subj.id, email: "hana.u@test.local" });
+    const { rsvpInfo, rsvpProfile } = await import("@/server/event-rsvp");
+    const info = (await rsvpInfo(T.tenantId, String(a.token), client))!;
+    expect(info.profile).toMatchObject({ name: "Hana Účtová", email: "hana.u@test.local", phone: "+420777123456", accounts: [] });
+
+    // přidání účtu z pozvánky a druhý účet; vybraný dostane příznak pro vrácení peněz
+    expect(await rsvpProfile(T.tenantId, String(a.token), { op: "account", account: "123456789/0100" }, client)).toBeNull();
+    expect(await rsvpProfile(T.tenantId, String(a.token), { op: "account", account: "987654321/0800" }, client)).toBeNull();
+    const dva = (await rsvpInfo(T.tenantId, String(a.token), client))!.profile.accounts;
+    expect(dva.map((x) => x.label).sort()).toEqual(["123456789/0100", "987654321/0800"]);
+    expect(dva.filter((x) => x.isDefault).map((x) => x.label)).toEqual(["987654321/0800"]);
+    const prvni = dva.find((x) => x.label === "123456789/0100")!;
+    expect(await rsvpProfile(T.tenantId, String(a.token), { op: "default", id: prvni.id }, client)).toBeNull();
+    expect((await rsvpInfo(T.tenantId, String(a.token), client))!.profile.accounts.filter((x) => x.isDefault).map((x) => x.label)).toEqual(["123456789/0100"]);
+    // nesmysl se nepřijme
+    expect(await rsvpProfile(T.tenantId, String(a.token), { op: "account", account: "neplatny" }, client)).toBeTruthy();
+  });
+
   it("smazání akce řekne, kolik účastníků s ní zmizí", async () => {
     const ev = await save("gab.event", { title: "Výlet", allDay: true, start: "2027-11-01T00:00:00Z" });
     for (const n of ["Alice", "Bob"]) await save("gab.eventAttendee", { eventId: ev.id, name: n });
