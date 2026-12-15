@@ -252,6 +252,8 @@ model SysDocuRef {
   note      String?
   mime      String?  @db.VarChar(120)
   size      Int?
+  /// jen interní příloha: neposílá se e-mailem (pozvánka, zpráva k dokladu) ani se nekopíruje dál
+  internal  Boolean  @default(false)
   /// kde leží obsah souboru: db (sys_file_blob) nebo s3 (úložiště tenanta)
   storage   String?  @db.VarChar(10)
   storageKey String? @map("storage_key") @db.VarChar(255)

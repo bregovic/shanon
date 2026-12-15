@@ -516,7 +516,8 @@ export function SmartGrid({
       let px = narrow ? textPx(c.label.slice(0, 12)) + 46 : textPx(c.label.slice(0, 22)) + 52;
       const bold = c.name === titleField ? 1.08 : 1;
       for (const r of sample) px = Math.max(px, textPx(displayValue(c, r, lang)) * bold + (narrow ? 24 : 32));
-      const min = c.kind === "bool" ? (narrow ? 56 : 72) : narrow ? 52 : 64;
+      // datum se v mřížce i edituje (pole s kalendářem), takže potřebuje víc místa než jeho text
+      const min = c.kind === "bool" ? (narrow ? 56 : 72) : c.kind === "datetime" ? (narrow ? 150 : 178) : c.kind === "date" ? (narrow ? 118 : 136) : narrow ? 52 : 64;
       // dlouhá poznámka se v mřížce nerozlézá: celý text je v detailu
       w[c.name] = Math.min(Math.max(Math.round(px), min), narrow ? 220 : c.gridNote ? 180 : c.kind === "text" ? 420 : 360);
     }

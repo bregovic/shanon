@@ -225,6 +225,26 @@ describe("kontaktní osoba účastníka", () => {
     expect(body).toContain(String(otecAtt.token));
   });
 
+  it("Účast za sebe i za zastoupené vyplní příjezd a odjezd podle akce", async () => {
+    const rodic = await save("gab.subject", { name: "Olga Dlouhá", type: "person", email: "olga@test.local" });
+    const ev = await save("gab.event", { title: "Víkend", allDay: true, start: "2027-05-07T00:00:00Z", end: "2027-05-09T00:00:00Z" });
+    const ja = await save("gab.eventAttendee", { eventId: ev.id, name: "Olga Dlouhá", subjectId: rodic.id, email: "olga@test.local" });
+    const dite = await save("gab.eventAttendee", { eventId: ev.id, name: "Pavla Dlouhá", contactId: rodic.id });
+    const { rsvpAnswer } = await import("@/server/event-rsvp");
+    expect(await rsvpAnswer(T.tenantId, String(ja.token), { answer: "yes" }, client)).toBe(true);
+    expect(await rsvpAnswer(T.tenantId, String(dite.token), { answer: "yes" }, client)).toBe(true);
+    const att = await rows("gab.eventAttendee", { eventId: String(ev.id) });
+    for (const a of att) {
+      expect(a.response).toBe("yes");
+      expect(String(a.arriveDate).slice(0, 10)).toBe("2027-05-07");
+      expect(String(a.leaveDate).slice(0, 10)).toBe("2027-05-09");
+    }
+    // Neúčast rozsah zase uklidí
+    expect(await rsvpAnswer(T.tenantId, String(dite.token), { answer: "no" }, client)).toBe(true);
+    const po = (await rows("gab.eventAttendee", { eventId: String(ev.id) })).find((a) => a.name === "Pavla Dlouhá")!;
+    expect(po.arriveDate ?? null).toBeNull();
+  });
+
   it("dílčí úprava účastníka nepřegeneruje klíč odpovědi", async () => {
     const ev = await save("gab.event", { title: "Klíč", allDay: true, start: "2027-04-01T00:00:00Z" });
     const a = await save("gab.eventAttendee", { eventId: ev.id, name: "Klára Klíčová", email: "klara@test.local" });

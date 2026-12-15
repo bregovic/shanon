@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Button,
+  Checkbox,
   CounterBadge,
   Drawer,
   DrawerBody,
@@ -23,7 +24,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { ArrowUpload24Regular, Attach24Regular, Delete24Regular, Dismiss24Regular, Document24Regular, DocumentPdf24Regular, Note24Regular } from "@fluentui/react-icons";
-import { addNoteAction, deleteDocuRefAction, docuRefCountAction, docuRefListAction, docuRefTypesAction, setDocuRefTypeAction } from "@/app/actions";
+import { addNoteAction, deleteDocuRefAction, docuRefCountAction, docuRefListAction, docuRefTypesAction, setDocuRefInternalAction, setDocuRefTypeAction } from "@/app/actions";
 import type { DocuRefItem } from "@/server/docuref";
 
 export interface DocuRefLabels {
@@ -42,6 +43,9 @@ export interface DocuRefLabels {
   /** druh přílohy: popisek, obecná, podpis */
   docType: string;
   docTypes: Record<string, string>;
+  /** jen interní (neposílat e-mailem) */
+  internal: string;
+  internalHint: string;
 }
 
 const useStyles = makeStyles({
@@ -263,6 +267,12 @@ function PanelBody({
     await load();
   };
 
+  const setInternal = async (id: string, internal: boolean) => {
+    const r = await setDocuRefInternalAction(id, internal);
+    if (!r.ok) return setError(r.message);
+    setError(undefined);
+    setItems((x) => (x ?? []).map((i) => (i.id === id ? { ...i, internal } : i)));
+  };
   const setType = async (id: string, docType: string) => {
     const r = await setDocuRefTypeAction(id, docType || null);
     if (!r.ok) return setError(r.message);
@@ -339,6 +349,16 @@ function PanelBody({
                   {it.source && `${it.kind !== "pdf" ? " · " : ""}${labels.fromSource.replace("{doc}", it.source.title)}`}
                 </div>
                 {it.note && <div className={s.note}>{it.note}</div>}
+                {/* jen interní: příloha zůstane u záznamu a nepřiloží se k odchozí poště */}
+                {it.kind === "file" && !it.source && (canWrite || it.internal) && (
+                  <Checkbox
+                    checked={!!it.internal}
+                    disabled={!canWrite}
+                    label={labels.internal}
+                    title={labels.internalHint}
+                    onChange={(_, d) => void setInternal(it.id, !!d.checked)}
+                  />
+                )}
                 {it.kind === "file" && !it.source && (canWrite || it.docType) && (it.mime?.startsWith("image/") || Object.keys(orgTypes).length > 0) && (
                   <Select
                     size="small"

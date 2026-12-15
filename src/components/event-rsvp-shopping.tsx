@@ -32,7 +32,8 @@ export function ShoppingBox({ data, action, onReceipt }: { data: RsvpShopping; a
   const [what, setWhat] = useState("");
   const [qty, setQty] = useState("1");
   const [unit, setUnit] = useState("");
-  const [shop, setShop] = useState(data.shops[0]?.id ?? OTHER);
+  // výchozí „Kdekoli“: obchod není povinný (dopsat ho jde, až se ví, kde se nakoupí)
+  const [shop, setShop] = useState(ANY);
   const [shopName, setShopName] = useState("");
   const [personal, setPersonal] = useState(false);
 
@@ -53,7 +54,7 @@ export function ShoppingBox({ data, action, onReceipt }: { data: RsvpShopping; a
   async function add() {
     if (!what.trim()) return setError("Napište, co koupit.");
     if (shop === OTHER && !shopName.trim()) return setError("Napište, v jakém obchodě.");
-    const ok = await send({ op: "add", description: what, qty, unit, ...(shop === OTHER ? { shopName } : shop ? { shopId: shop } : {}), personal });
+    const ok = await send({ op: "add", description: what, qty, unit, ...(shop === OTHER ? { shopName } : shop && shop !== ANY ? { shopId: shop } : {}), personal });
     if (ok) {
       setWhat("");
       setQty("1");
@@ -146,7 +147,7 @@ export function ShoppingBox({ data, action, onReceipt }: { data: RsvpShopping; a
                   {x.name}
                 </option>
               ))}
-              <option value={ANY}>Kdekoli</option>
+              <option value={ANY}>Kdekoli / zatím nevím</option>
               <option value={OTHER}>Jiný obchod…</option>
             </Select>
           </Field>

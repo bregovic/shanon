@@ -23,6 +23,8 @@ export interface DocuRefItem {
   kind: "note" | "file" | "pdf";
   /** druh přílohy (`DOCU_TYPES`), prázdné = obecná */
   docType?: string | null;
+  /** jen interní: neposílá se e-mailem ani nekopíruje dál (pracovní podklad pořadatele) */
+  internal?: boolean;
   /** odkaz na soubor (pdf); jinak /api/files/<id> */
   href?: string;
   /** příloha dokladu, ze kterého záznam vznikl (jen ke čtení): „Faktura dodavatele FP26001“ */
@@ -100,10 +102,11 @@ async function linkedSources(s: Session, ctx: Ctx, objectId: string, recordId: s
   return { self: { objectId, recordId, title: title(objectId, start) }, sources };
 }
 
-const toItem = (r: { id: string; kind: string; docType?: string | null; name: string; note: string | null; mime: string | null; size: number | null; createdAt: Date; createdBy: string | null }, source?: Linked): DocuRefItem => ({
+const toItem = (r: { id: string; kind: string; docType?: string | null; internal?: boolean; name: string; note: string | null; mime: string | null; size: number | null; createdAt: Date; createdBy: string | null }, source?: Linked): DocuRefItem => ({
   id: r.id,
   kind: r.kind as "note" | "file",
   docType: r.docType ?? null,
+  internal: !!r.internal,
   name: r.name,
   note: r.note,
   mime: r.mime,
@@ -292,6 +295,21 @@ export async function deleteDocuRef(ctx: Ctx, id: string, client?: PrismaClient)
       await s.tx.sysDocuRef.delete({ where: { id } });
       await s.audit(ref.objectId, ref.recordId, "docuref", { [`docuref:${ref.id}`]: ref.name }, null);
       await fileHooks(s, ctx, [id]);
+    },
+    client,
+  );
+}
+
+/** Jen interní příloha: nepřikládá se k poště (pozvánka, zpráva k dokladu) ani se nekopíruje dál. */
+export async function setDocuRefInternal(ctx: Ctx, id: string, internal: boolean, client?: PrismaClient) {
+  const ref = await inTenant(ctx, (s) => s.tx.sysDocuRef.findFirst({ where: { id, tenantId: ctx.tenantId } }), client);
+  if (!ref) throw new UserError("@SYS:NotFound");
+  await checkRecord(ctx, ref.objectId, ref.recordId, "write", client);
+  await inTenant(
+    ctx,
+    async (s) => {
+      await s.tx.sysDocuRef.update({ where: { id }, data: { internal } });
+      await s.audit(ref.objectId, ref.recordId, "docuref", { [`docuref:${ref.id}`]: ref.internal ? "1" : "" }, { [`docuref:${ref.id}`]: internal ? "1" : "" });
     },
     client,
   );

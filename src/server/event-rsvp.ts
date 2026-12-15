@@ -702,8 +702,10 @@ export async function rsvpAnswer(tenantId: string, token: string, input: RsvpInp
   if (!l || closed(l.ev)) return false;
   const days = eventDays(l.ev);
   const day = (v: unknown) => (typeof v === "string" && DAY.test(v) && days.includes(v) ? v : null);
-  const arrive = answer === "partial" ? day(input.arrive) : null;
-  const leave = answer === "partial" ? day(input.leave) : null;
+  // Účast = celá akce: příjezd a odjezd jsou její první a poslední den (částečná si je zadává sama,
+  // Neúčast je nechá prázdné) — organizátor tak má v přehledu rovnou od kdy do kdy
+  const arrive = answer === "partial" ? day(input.arrive) : answer === "yes" ? (days[0] ?? null) : null;
+  const leave = answer === "partial" ? day(input.leave) : answer === "yes" ? (days[days.length - 1] ?? null) : null;
   if ((input.arrive && answer === "partial" && !arrive) || (input.leave && answer === "partial" && !leave) || (arrive && leave && leave < arrive)) return false;
   const note =
     String(input.note ?? "")
@@ -715,7 +717,8 @@ export async function rsvpAnswer(tenantId: string, token: string, input: RsvpInp
   const t = await getT("cs", tenantId);
   const label = t(answer === "yes" ? "@GAB:AttYes" : answer === "partial" ? "@GAB:AttPartial" : "@GAB:AttNo");
   const fmt = (d: string | null) => (d ? `${Number(d.slice(8, 10))}. ${Number(d.slice(5, 7))}.` : "");
-  const span = arrive || leave ? ` (${fmt(arrive)}–${fmt(leave)})` : "";
+  // rozsah ve zprávě jen u částečné účasti; u celé akce je to jen šum (v záznamu data jsou)
+  const span = answer === "partial" && (arrive || leave) ? ` (${fmt(arrive)}–${fmt(leave)})` : "";
   const who = String(l.a.name || l.a.email || "");
   const notifyTo = String(l.cal?.notifyEmail ?? "").trim();
   const mailId = await inTenant(

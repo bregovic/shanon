@@ -312,6 +312,8 @@ export function uiLabels(t: T) {
       fromSource: t("@SYS:AttachmentFrom"),
       docType: t("@SYS:AttachmentType"),
       docTypes: { "": t("@SYS:AttachmentGeneral"), signature: t("@SYS:AttachmentSignature") },
+      internal: t("@SYS:AttachmentInternal"),
+      internalHint: t("@SYS:AttachmentInternalHint"),
     },
     actions: {
       new: t("@SYS:New"),

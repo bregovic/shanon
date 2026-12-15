@@ -10,7 +10,7 @@ import type { SettlementReport } from "@/modules/gab/settle-journal";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, Select, Spinner, Text, tokens } from "@fluentui/react-components";
-import { Attach16Regular, Delete16Regular, Dismiss16Regular, PeopleMoney24Regular, PhoneAdd24Regular, Receipt24Regular, VehicleCar24Regular } from "@fluentui/react-icons";
+import { Attach16Regular, Cart24Regular, Delete16Regular, Dismiss16Regular, PeopleMoney24Regular, PhoneAdd24Regular, Receipt24Regular, VehicleCar24Regular } from "@fluentui/react-icons";
 import type { RsvpExpenses } from "@/server/event-rsvp";
 import { ShoppingBox } from "./event-rsvp-shopping";
 
@@ -233,6 +233,7 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
   const s = useStyles();
   const router = useRouter();
   const [kind, setKind] = useState<Kind | null>(null);
+  const [showShop, setShowShop] = useState(false);
   // z tlačítka Zadat výdaj v pozvánce: dialog otevřít až po načtení stránky (otevřený už při vykreslení na serveru
   // zůstal průhledný a bez odezvy) a jen jednou — `vydaj` z adresy pryč, ať se po potvrzení účasti neotevře znovu
   const wantOpen = useRef<boolean | null>(null);
@@ -275,7 +276,8 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
         <PeopleMoney24Regular />
         <Text weight="semibold">Výdaje za akci</Text>
       </div>
-      {data.shopping && <ShoppingBox data={data.shopping} action={action} onReceipt={(x) => (setDone(""), setShop(x), setKind("expense"))} />}
+      {/* nákupní seznam až na vyžádání, ať stránka nezačíná formulářem */}
+      {data.shopping && showShop && <ShoppingBox data={data.shopping} action={action} onReceipt={(x) => (setDone(""), setShop(x), setKind("expense"))} />}
       {data.settlement && <SettlementBox r={data.settlement} action={action} />}
       {data.account && <AccountBox mine={data.account.mine} action={action} />}
       {!data.mine.length && !data.settlement && <Text>Zaplatili jste něco za ostatní (nákup, jízdenky, palivo)? Zapište to sem i s fotkou účtenky, rozpočítá se mezi účastníky.</Text>}
@@ -288,6 +290,11 @@ export function RsvpExpensesBox({ action, data, openExpense = false }: { action:
           {data.carRate && (
             <Button icon={<VehicleCar24Regular />} onClick={() => (setDone(""), setKind("car"))}>
               Zapsat jízdu autem
+            </Button>
+          )}
+          {data.shopping && (
+            <Button icon={<Cart24Regular />} onClick={() => setShowShop((x) => !x)}>
+              {showShop ? "Skrýt nákup" : data.shopping.requests.length ? `Nákup (${data.shopping.requests.length})` : "Nákup"}
             </Button>
           )}
         </div>

@@ -214,8 +214,10 @@ export function whenText(e: { start: string; end?: string | null; allDay?: boole
   const end = e.end ? new Date(e.end) : null;
   const day = (d: Date) => d.toLocaleDateString(loc, { timeZone: "Europe/Prague", weekday: "long", day: "numeric", month: "numeric", year: "numeric" });
   const time = (d: Date) => d.toLocaleTimeString(loc, { timeZone: "Europe/Prague", hour: "numeric", minute: "2-digit" });
-  if (e.allDay) {
-    const last = end ? new Date(end.getTime() - 1) : start;
+  // celodenní akce (i ta, které čas nikdo nezadal, tedy půlnoc–půlnoc) jen daty, bez „0:00“
+  const midnight = (d: Date) => d.toLocaleTimeString("cs-CZ", { timeZone: "Europe/Prague", hour: "2-digit", minute: "2-digit" }) === "00:00";
+  if (e.allDay || (midnight(start) && (!end || midnight(end)))) {
+    const last = end && end.getTime() > start.getTime() ? new Date(end.getTime() - 1) : start;
     return pragueDay(last) !== pragueDay(start) ? `${day(start)} – ${day(last)}` : day(start);
   }
   if (!end) return `${day(start)} ${time(start)}`;

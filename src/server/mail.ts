@@ -213,7 +213,8 @@ export async function sendMail(ctx: Ctx, id: string, client?: PrismaClient, o: {
       const to = parseAddresses(m.mailTo);
       if (!to.length) throw new UserError("@INT:MailNoRecipient");
       const cc = parseAddresses(m.mailCc);
-      const refs = await s.tx.sysDocuRef.findMany({ where: { tenantId: ctx.tenantId, objectId: "int.mail", recordId: { in: [id, ...(m.parentId ? [String(m.parentId)] : [])] }, kind: "file" }, orderBy: { createdAt: "asc" } });
+      // interní příloha zprávy (pracovní podklad) se neodesílá
+      const refs = await s.tx.sysDocuRef.findMany({ where: { tenantId: ctx.tenantId, objectId: "int.mail", recordId: { in: [id, ...(m.parentId ? [String(m.parentId)] : [])] }, kind: "file", internal: false }, orderBy: { createdAt: "asc" } });
       // vzhled e-mailu: hlavička s firmou, kontakty organizace, odpovědi na e-mail organizace
       const org = (await api.find("org.entity", {}, { take: 1 }).catch(() => []))[0];
       const company = ctx.companyId ? await api.get("sys.company", ctx.companyId) : null;

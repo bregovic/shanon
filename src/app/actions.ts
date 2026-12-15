@@ -25,7 +25,7 @@ import { registry } from "@/registry";
 import { clearLoginLock, isAnyAdmin, login, logout, requireSession, setCompany } from "@/server/auth";
 import { countAllRecords, deleteRecord, getObject, getRecord, inTenant, listRecords, objectActions, previewRecord, refOptions, runAction, saveRecord } from "@/server/data";
 import { prisma, withTenant } from "@/server/db";
-import { MAX_FILE_BYTES, addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setDocuRefType, setImage, type DocuRefItem } from "@/server/docuref";
+import { MAX_FILE_BYTES, addFile, addNote, countDocuRefs, deleteDocuRef, imageMime, listDocuRefs, setDocuRefInternal, setDocuRefType, setImage, type DocuRefItem } from "@/server/docuref";
 import { recordHistory, type HistoryEntry } from "@/server/history";
 import { recordMails, resendMail, type RecordMail } from "@/server/record-mails";
 import { applyImportMap, decodeText, detectImportMap, importRecords, imagesFromUploads, readTable, type ImportReport } from "@/server/import";
@@ -1527,6 +1527,16 @@ export async function docuRefTypesAction(): Promise<ActionResult<Record<string, 
     if (!s.ctx.companyId || !s.ctx.modules.has("org") || !can(s.ctx.perms, "org.attachmentType", "read")) return { ok: true, data: {} };
     const r = await listRecords(s.ctx, "org.attachmentType", { lang: s.lang, pageSize: 500, filters: { blocked: "ne" }, sort: "sortOrder", dir: "asc" });
     return { ok: true, data: Object.fromEntries(r.rows.map((x) => [String(x.code), String(x.name)])) };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+export async function setDocuRefInternalAction(id: string, internal: boolean): Promise<ActionResult> {
+  const s = await requireSession();
+  try {
+    await setDocuRefInternal(s.ctx, id, internal);
+    return { ok: true, data: undefined };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }
