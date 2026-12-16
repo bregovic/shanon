@@ -15,7 +15,7 @@ import { defineObject } from "@/core/object";
 import { processJournal } from "./process";
 import { journalFromStatement } from "@/modules/bank/payments";
 import { DarDirection, DarNameCase, DarPartnerType, DarSource, DarStatus } from "./model";
-import { ImportLineStatus, RequestKind, RequestStatus, importBatch, importLine, request, requestHandlers, requestPayment, webRequest } from "./requests";
+import { ImportLineStatus, MatchState, RequestKind, RequestStatus, importBatch, importLine, request, requestHandlers, requestPayment, webRequest } from "./requests";
 import { donorKey, SUBJECT_FIELDS } from "./donors";
 import { confirmationPrintable } from "./confirm";
 
@@ -208,7 +208,7 @@ export default defineExtension({
   module: {
     icon: "Gift",
     dependsOn: ["gl", "bank", "ar", "prt"],
-    enums: [DarSource, DarDirection, DarPartnerType, DarNameCase, DarStatus, RequestKind, RequestStatus, ImportLineStatus],
+    enums: [DarSource, DarDirection, DarPartnerType, DarNameCase, DarStatus, RequestKind, RequestStatus, MatchState, ImportLineStatus],
     objects: [parameters, signer, rule, payment, request, requestPayment, webRequest, donorKey, importBatch, importLine],
     printables: [confirmationPrintable],
     numberSeqs: [{ code: "XDARREQ", name: "@XDAR:Requests", format: "ZD{YY}{#####}", usedFor: "xdar.request" }],
@@ -323,7 +323,16 @@ export default defineExtension({
       DocType: "Doklad",
       FirstName: "Jméno",
       LastName: "Příjmení",
-      DonorName: "Dárce",
+      DonorName: "Jméno dárce",
+      MatchState: "Shoda údajů",
+      MatchNote: "Co nesedí",
+      MtUnknown: "Nelze ověřit",
+      MtOk: "Sedí",
+      MtName: "Jméno nesedí",
+      MtAddress: "Adresa nesedí",
+      MtNoCard: "Žádost nemá kartu dárce",
+      MtNothingToCheck: "Není co porovnat – chybí žádost z webu i platba",
+      MtWarn: "Pozor, údaje nesedí: {note}",
       BirthDate: "Datum narození",
       RegNo: "IČO",
       Street: "Ulice",
@@ -384,6 +393,7 @@ export default defineExtension({
       DonorKey: "VS dárce",
       DonorKeys: "VS dárců",
       DonorCard: "Karta dárce",
+      CardChanges: "Změny karty",
       DnNew: "Nový dárce – založí se karta",
       DnFound: "{name} (podle {by})",
       DnBy_account: "účtu",
@@ -541,7 +551,16 @@ export default defineExtension({
       DocType: "Document",
       FirstName: "First name",
       LastName: "Last name",
-      DonorName: "Donor",
+      DonorName: "Donor name",
+      MatchState: "Data match",
+      MatchNote: "Differences",
+      MtUnknown: "Cannot verify",
+      MtOk: "Matches",
+      MtName: "Name differs",
+      MtAddress: "Address differs",
+      MtNoCard: "The request has no donor card",
+      MtNothingToCheck: "Nothing to compare — no web request and no payment",
+      MtWarn: "Careful, the data does not match: {note}",
       BirthDate: "Date of birth",
       RegNo: "Company ID",
       Street: "Street",
@@ -602,6 +621,7 @@ export default defineExtension({
       DonorKey: "Donor variable symbol",
       DonorKeys: "Donor variable symbols",
       DonorCard: "Donor card",
+      CardChanges: "Card changes",
       DnNew: "New donor – a card will be created",
       DnFound: "{name} (by {by})",
       DnBy_account: "account",

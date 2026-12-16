@@ -313,6 +313,11 @@ export interface ObjectDef {
   /** uložený záznam s řádky (i neupravitelnými v mřížce) má hlavičku sbalenou — rovnou řádky */
   collapseHeader?: boolean;
   /**
+   * v mřížce stačí kód záznamu („911000“ místo „911000 · Fond darů“), celý titulek je v bublině
+   * po najetí. Protiklad `titleRef` (partner: jen název). Platí pro každý odkaz na tento objekt.
+   */
+  refCodeOnly?: boolean;
+  /**
    * netransakční číselník (adresář, účty, položky…), který mohou firmy sdílet
    * ve virtuální společnosti (Správa systému → Virtuální společnosti)
    */

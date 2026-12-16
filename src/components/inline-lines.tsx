@@ -138,7 +138,7 @@ function columnWidth(f: FieldMeta): number {
   if (f.kind === "int") return 64;
   if (f.kind === "enum") return 120;
   // účet hlavní knihy jen číslem (název v bublině), partner / ostatní s názvem
-  if (f.kind === "ref") return f.refObject === "gl.account" ? 110 : 180;
+  if (f.kind === "ref") return f.refCodeOnly ? 110 : 180;
   const len = f.maxLength ?? 60;
   return len <= 10 ? 80 : len <= 20 ? 104 : len <= 60 ? 160 : 220;
 }
@@ -147,8 +147,9 @@ function columnWidth(f: FieldMeta): number {
 const TEXT_WIDTH = 320;
 
 /** Odkaz v mřížce: účet hlavní knihy jen číslem („911000 · Fond darů“ → „911000“). */
-// účet a sdílený sloupec (Účet deníku: odběratel / dodavatel / banka…) jen číslem, název v bublině po najetí
-const gridTitle = (f: FieldMeta, title: string) => (f.refObject === "gl.account" || f.gridColumn ? title.split(" · ")[0] : title);
+// objekt s refCodeOnly (účet) a sdílený sloupec (Účet deníku: odběratel / dodavatel / banka…) jen číslem,
+// název v bublině po najetí
+const gridTitle = (f: FieldMeta, title: string) => (f.refCodeOnly || f.gridColumn ? title.split(" · ")[0] : title);
 
 const visible = (f: FieldMeta, v: Values) => !f.visibleWhen || f.visibleWhen.in.includes(String(v[f.visibleWhen.field] ?? ""));
 let seq = 0;

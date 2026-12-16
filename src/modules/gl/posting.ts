@@ -240,6 +240,9 @@ export async function postVoucher(data: DataApi, req: PostingRequest): Promise<R
       date: req.date,
       accountId: l.accountId,
       amount: l.amount,
+      // MD a Dal ze znaménka částky: jeden zápis má vždy jen jednu stranu
+      debit: toCents(l.amount) > BigInt(0) ? l.amount : "0.00",
+      credit: toCents(l.amount) < BigInt(0) ? fromCents(-toCents(l.amount)) : "0.00",
       currencyId: l.currencyId ?? null,
       amountCur: l.amountCur ?? null,
       text: l.text ?? req.description ?? null,

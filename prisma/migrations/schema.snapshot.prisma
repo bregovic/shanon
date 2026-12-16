@@ -2324,6 +2324,8 @@ model GlTrans {
   dim5       String?  @db.VarChar(20)
   dim6       String?  @db.VarChar(20)
   amount     Decimal  @db.Decimal(18, 2)
+  debit      Decimal? @db.Decimal(18, 2)
+  credit     Decimal? @db.Decimal(18, 2)
   currencyId String?  @map("currency_id") @db.Uuid
   amountCur  Decimal? @map("amount_cur") @db.Decimal(18, 2)
   text       String?  @db.VarChar(255)
@@ -8442,6 +8444,8 @@ model XdarRequest {
   status         String    @default("waiting") @db.VarChar(40)
   message        String?   @db.VarChar(500)
   matchedAmount  Decimal?  @map("matched_amount") @db.Decimal(18, 2)
+  matchState     String?   @default("unknown") @map("match_state") @db.VarChar(40)
+  matchNote      String?   @map("match_note") @db.VarChar(500)
   issueDate      DateTime? @map("issue_date") @db.Date
   donorName      String?   @map("donor_name") @db.VarChar(120)
   donorAddress   String?   @map("donor_address") @db.VarChar(250)
@@ -8616,7 +8620,8 @@ model XdarImportLine {
   externalId   String?  @map("external_id") @db.VarChar(80)
   donorName    String?  @map("donor_name") @db.VarChar(120)
   vs           String?  @db.VarChar(10)
-  donor        String?  @db.VarChar(1000)
+  donor        String?  @db.VarChar(250)
+  donorChanges String?  @map("donor_changes") @db.VarChar(1000)
   message      String?  @db.VarChar(1000)
   values       String?
   webRequestId String?  @map("web_request_id") @db.Uuid

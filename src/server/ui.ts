@@ -71,6 +71,7 @@ function meta(name: string, f: FieldDef, t: T, ext = false, users?: Ctx["users"]
     refHref: e.refObject ? objectHref(e.refObject) : undefined,
     refList: e.refObject ? !opensInPage(e.refObject) : undefined,
     refNameOnly: e.refObject ? !!registry.objects.get(e.refObject)?.titleRef || undefined : undefined,
+    refCodeOnly: e.refObject ? !!registry.objects.get(e.refObject)?.refCodeOnly || undefined : undefined,
     linkHref: f.linkTo?.object ? objectHref(f.linkTo.object) : undefined,
     linkList: f.linkTo?.object ? !opensInPage(f.linkTo.object) : undefined,
     linkObjectField: f.linkTo?.objectField,

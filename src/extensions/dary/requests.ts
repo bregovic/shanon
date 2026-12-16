@@ -15,7 +15,7 @@ import { UserError, type ActionFile, type ActionOutcome, type DataApi, type Even
 import { defineObject } from "@/core/object";
 import { fromCents, toCents } from "@/core/money";
 import { accountIdentity, DarPartnerType, donorName } from "./model";
-import { cardChanges, createDonor, DonorFinder, donorSnapshot, newCustomer, registerKeys, writeCard, type FoundDonor } from "./donors";
+import { cardChanges, cardFacts, createDonor, DonorFinder, donorSnapshot, matchCheck, newCustomer, registerKeys, writeCard, type FoundDonor, type MatchCheck } from "./donors";
 
 /** porovnání názvů sloupců a textů: bez diakritiky, velikosti a oddělovačů */
 const norm = (s: string) =>
@@ -42,6 +42,20 @@ export const RequestStatus = defineEnum({
     { value: "matched", label: "@XDAR:RqMatched", color: "brand" },
     { value: "issued", label: "@XDAR:RqIssued", color: "success" },
     { value: "cancelled", label: "@XDAR:RqCancelled" },
+  ],
+});
+/**
+ * Shoda údajů žádosti s kartou dárce — vedle stavu žádosti (ten řídí postup Čeká → Spárováno → Vystaveno).
+ * Jen upozorňuje, vystavení potvrzení neblokuje.
+ */
+export const MatchState = defineEnum({
+  id: "XDarMatchState",
+  label: "@XDAR:MatchState",
+  values: [
+    { value: "unknown", label: "@XDAR:MtUnknown" },
+    { value: "ok", label: "@XDAR:MtOk", color: "success" },
+    { value: "name", label: "@XDAR:MtName", color: "warning" },
+    { value: "address", label: "@XDAR:MtAddress", color: "warning" },
   ],
 });
 export const ImportLineStatus = defineEnum({
@@ -137,6 +151,9 @@ export const request = defineObject({
     status: { edt: enumEdt(RequestStatus), mandatory: true, default: "waiting", readOnly: true },
     message: { edt: S("XDarRqMessage", "@XDAR:Message", 500), readOnly: true },
     matchedAmount: { edt: Edts.Amount, label: "@XDAR:MatchedAmount", readOnly: true },
+    /** kontrola, že žádost a karta dárce patří k sobě (jméno, adresa) — jen upozornění */
+    matchState: { edt: enumEdt(MatchState), label: "@XDAR:MatchState", default: "unknown", readOnly: true },
+    matchNote: { edt: S("XDarRqMatchNote", "@XDAR:MatchNote", 500), readOnly: true },
     // potvrzení: datum vystavení a údaje dárce v okamžiku vystavení (opakovaný tisk = stejné potvrzení)
     issueDate: { edt: Edts.TransDate, label: "@XDAR:IssueDate", readOnly: true },
     donorName: { edt: S("XDarRqDonor", "@XDAR:DonorName", 120), readOnly: true },
@@ -148,10 +165,13 @@ export const request = defineObject({
     notes: { edt: Edts.Notes },
   },
   titleField: "requestNum",
-  list: ["requestNum", "customerId", "year", "periodFrom", "periodTo", "matchedAmount", "status", "message", "issueDate", "emailedAt"],
+  list: ["requestNum", "customerId", "year", "periodFrom", "periodTo", "matchedAmount", "status", "matchState", "message", "issueDate", "emailedAt"],
+  // hlavička jen to podstatné (bez platby a karty zůstane prázdná), podrobnosti žádosti jsou v řádcích
   form: [
-    { label: "@SYS:General", fields: ["requestNum", "customerId", "year", "periodFrom", "periodTo", "status", "message", "matchedAmount", "notes"] },
+    { label: "@SYS:General", fields: ["requestNum", "customerId", "year", "periodFrom", "periodTo", "matchedAmount", "status"] },
+    { label: "@XDAR:MatchState", fields: ["matchState", "matchNote", "message"] },
     { label: "@XDAR:Confirmation", fields: ["issueDate", "donorName", "donorAddress", "donorRegNo", "donorBirthDate", "emailedAt", "emailedTo"] },
+    { label: "@SYS:Notes", fields: ["notes"] },
   ],
   lines: [
     { object: "xdar.requestPayment", field: "requestId", label: "@XDAR:LinkedPayments", columns: ["paymentId", "date", "amount", "vs", "counterAccount", "manual", "reason", "linkedBy", "linkedAt"] },
@@ -164,7 +184,7 @@ export const request = defineObject({
     { id: "match", label: "@XDAR:Match", bulk: true, when: { field: "status", in: OPEN } },
     { id: "issue", label: "@XDAR:Issue", bulk: true, when: { field: "status", equals: "matched" } },
     { id: "email", label: "@XDAR:IssueAndSend", outside: true, module: "int", bulk: true, group: "print", when: { field: "status", in: ["matched", "issued"] } },
-    { id: "cancel", label: "@XDAR:Cancel", when: { field: "status", in: OPEN } },
+    { id: "cancel", label: "@XDAR:Cancel", group: "more", when: { field: "status", in: OPEN } },
   ],
   mail: { numField: "requestNum", amountField: "matchedAmount", dateField: "issueDate", subject: "@XDAR:MailSubject", body: "@XDAR:MailBody", prepare: "issue" },
 });
@@ -212,7 +232,7 @@ export const importBatch = defineObject({
   titleField: "fileName",
   list: ["fileName", "loadedAt", "summary", "applied"],
   form: [{ label: "@SYS:General", fields: ["fileName", "loadedAt", "summary", "applied"] }],
-  lines: [{ object: "xdar.importLine", field: "batchId", label: "@XDAR:ImportLines", owned: true, columns: ["rowNum", "status", "apply", "donorName", "vs", "donor", "message", "customerId", "requestId"] }],
+  lines: [{ object: "xdar.importLine", field: "batchId", label: "@XDAR:ImportLines", owned: true, columns: ["rowNum", "status", "apply", "donorName", "vs", "donor", "customerId", "requestId", "message"] }],
   defaultSort: { field: "loadedAt", dir: "desc" },
   actions: [
     { id: "load", label: "@XDAR:Load", upload: ".csv,.xlsx,.xls,.txt" },
@@ -238,8 +258,10 @@ export const importLine = defineObject({
     externalId: { edt: S("XDarIlExt", "@XDAR:ExternalId", 80), readOnly: true },
     donorName: { edt: S("XDarIlName", "@XDAR:DonorName", 120), readOnly: true },
     vs: { edt: S("XDarIlVs", "@XDAR:Vs", 10), readOnly: true },
-    /** dárce v adresáři: nalezený / nový a co se na kartě změní */
-    donor: { edt: S("XDarIlDonor", "@XDAR:DonorCard", 1000), readOnly: true },
+    /** dárce v adresáři: nalezený (podle čeho) / nový — krátce do mřížky */
+    donor: { edt: S("XDarIlDonor", "@XDAR:DonorCard", 250), readOnly: true },
+    /** rozpis změn karty („Ulice: Polní 2 → Polní 22“) — dlouhý text, jen v podrobnostech řádku */
+    donorChanges: { edt: S("XDarIlChanges", "@XDAR:CardChanges", 1000), readOnly: true },
     message: { edt: S("XDarIlMsg", "@XDAR:Message", 1000), readOnly: true },
     values: { edt: defineEdt({ id: "XDarIlValues", kind: "text", label: "@XDAR:Values" }), readOnly: true },
     webRequestId: { edt: refEdt("xdar.webRequest", "@XDAR:WebRequest"), optionalRef: true, readOnly: true },
@@ -247,8 +269,11 @@ export const importLine = defineObject({
     requestId: { edt: refEdt("xdar.request", "@XDAR:Request"), optionalRef: true, readOnly: true },
   },
   titleField: "rowNum",
-  list: ["rowNum", "status", "apply", "donorName", "vs", "donor", "message", "customerId", "requestId"],
-  form: [{ label: "@SYS:General", fields: ["batchId", "rowNum", "status", "apply", "externalId", "donorName", "vs", "donor", "message", "webRequestId", "customerId", "requestId"] }],
+  list: ["rowNum", "status", "apply", "donorName", "vs", "donor", "customerId", "requestId", "message"],
+  form: [
+    { label: "@SYS:General", fields: ["batchId", "rowNum", "status", "apply", "externalId", "donorName", "vs", "webRequestId", "customerId", "requestId"] },
+    { label: "@XDAR:DonorCard", fields: ["donor", "donorChanges", "message"] },
+  ],
   defaultSort: { field: "rowNum", dir: "asc" },
 });
 
@@ -375,15 +400,18 @@ const fieldLabel = (f: string) => `@XDAR:${LABEL_OF[f] ?? f}`;
 
 const issueText = (t: EventContext["t"], list: FoundDonor["issues"]) => list.map((i) => t(i.label, i.params));
 
-/** Dárce řádku pro náhled: nalezený (podle čeho) a změny karty, nebo nový. */
-function donorPreview(t: EventContext["t"], finder: DonorFinder, values: RecordData): { text: string; customerId: string | null; issues: string[] } {
+/**
+ * Dárce řádku pro náhled: do mřížky krátce (nový / nalezený podle čeho), rozpis změn karty zvlášť —
+ * slepený do jednoho sloupce se nedal přečíst.
+ */
+function donorPreview(t: EventContext["t"], finder: DonorFinder, values: RecordData): { text: string; changes: string; customerId: string | null; issues: string[] } {
   const f = finder.find(values);
   const issues = issueText(t, f.issues);
-  if (!f.subjectId) return { text: t("@XDAR:DnNew"), customerId: null, issues };
+  if (!f.subjectId) return { text: t("@XDAR:DnNew"), changes: "", customerId: null, issues };
   const subject = finder.subjects.get(f.subjectId) ?? {};
   const changes = cardChanges(t, subject, finder.addresses.get(f.subjectId) ?? null, values);
   const head = t("@XDAR:DnFound", { name: String(subject.name ?? ""), by: t(`@XDAR:DnBy_${f.by}`) });
-  return { text: changes.length ? `${head}; ${t("@XDAR:DnChanges")}: ${changes.join("; ")}` : `${head}; ${t("@XDAR:DnNoChange")}`, customerId: f.customerId, issues };
+  return { text: `${head}; ${t(changes.length ? "@XDAR:DnChanges" : "@XDAR:DnNoChange")}`, changes: changes.join("; "), customerId: f.customerId, issues };
 }
 
 async function loadBatch(ctx: EventContext, batch: RecordData, file?: ActionFile) {
@@ -456,7 +484,8 @@ async function loadBatch(ctx: EventContext, batch: RecordData, file?: ActionFile
       externalId: values.externalId,
       donorName: values.donorName,
       vs: values.vs,
-      donor: donor?.text.slice(0, 1000) ?? null,
+      donor: donor?.text.slice(0, 250) ?? null,
+      donorChanges: donor?.changes.slice(0, 1000) || null,
       message: [...msgs, ...(donor?.issues ?? [])].join("; ").slice(0, 1000) || null,
       values: JSON.stringify(values),
       webRequestId: have?.id ?? null,
@@ -620,6 +649,20 @@ export async function matchRequest(ctx: EventContext, req: RecordData): Promise<
   return recalc(ctx, String(req.id), issues);
 }
 
+/**
+ * Sedí žádost na kartu dárce? Porovná se jméno a adresa z nejnovější žádosti z webu a jména plátců
+ * připojených plateb. Výsledek jen upozorňuje — vystavení potvrzení neblokuje.
+ */
+async function requestMatch(ctx: EventContext, req: RecordData, links: RecordData[]): Promise<MatchCheck> {
+  const data = ctx.data;
+  const card = await cardFacts(data, String(req.customerId));
+  const [web] = await data.find("xdar.webRequest", { requestId: req.id }, { take: 1, orderBy: { requestedAt: "desc" } });
+  const ids = links.map((l) => String(l.paymentId));
+  const pays = ids.length ? await data.find("xdar.payment", { id: { in: ids } }, { take: 1000 }) : [];
+  const payers = [...new Set(pays.map((p) => String(p.counterName ?? "")).filter(Boolean))];
+  return matchCheck(ctx.t, card, web ?? null, payers);
+}
+
 /** Součet a stav žádosti podle připojených plateb (vystavená a stornovaná se nemění). */
 async function recalc(ctx: EventContext, id: string, issues?: string[]): Promise<string> {
   const data = ctx.data;
@@ -633,6 +676,9 @@ async function recalc(ctx: EventContext, id: string, issues?: string[]): Promise
     const list = issues ?? [];
     patch.status = list.length ? "review" : links.length ? "matched" : "waiting";
     patch.message = list.join("; ").slice(0, 500) || null;
+    const chk = await requestMatch(ctx, req, links);
+    patch.matchState = chk.state;
+    patch.matchNote = chk.note || null;
   }
   await data.update("xdar.request", id, patch);
   return String(patch.status ?? req.status);
@@ -644,6 +690,8 @@ async function issueRequest(ctx: EventContext, req: RecordData): Promise<ActionO
   if (req.status !== "matched") throw new UserError("@XDAR:ErrNotMatched", { num: String(req.requestNum ?? "") });
   const d = await donorSnapshot(ctx.data, String(req.customerId));
   if (!d.address) throw new UserError("@XDAR:ErrNoAddress", { name: d.name, num: String(req.requestNum ?? "") });
+  // nesedící jméno nebo adresa vystavení nebrání, jen se na ně upozorní (rozhodnutí uživatele 16. 12. 2026)
+  const warn = String(req.matchState ?? "") === "name" || String(req.matchState ?? "") === "address";
   await ctx.data.update("xdar.request", String(req.id), {
     status: "issued",
     issueDate: today(),
@@ -653,7 +701,8 @@ async function issueRequest(ctx: EventContext, req: RecordData): Promise<ActionO
     donorBirthDate: d.birthDate || null,
     message: null,
   });
-  return { message: ctx.t("@XDAR:IssuedMsg", { num: String(req.requestNum ?? "") }) };
+  const msg = ctx.t("@XDAR:IssuedMsg", { num: String(req.requestNum ?? "") });
+  return warn ? { message: `${msg} ${ctx.t("@XDAR:MtWarn", { note: String(req.matchNote ?? "") })}`, warn: true } : { message: msg };
 }
 
 export const requestHandlers: Record<string, ObjectHandlers> = {

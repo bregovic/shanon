@@ -22,6 +22,8 @@ export interface FieldMeta {
   refList?: boolean;
   /** odkaz na partnera (cíl s titleRef): v seznamu jen název, bez čísla */
   refNameOnly?: boolean;
+  /** odkaz na objekt s refCodeOnly (účet hlavní knihy): v mřížce jen kód, celý titulek v bublině */
+  refCodeOnly?: boolean;
   /** text jako odkaz (`FieldDef.linkTo`): cesta seznamu cíle, otevírá se v seznamu, pole s id */
   linkHref?: string;
   linkList?: boolean;
@@ -95,8 +97,9 @@ export function displayValue(f: FieldMeta, row: RecordData, lang: string): strin
       return f.options?.find((o) => o.value === v)?.label ?? String(v);
     case "ref": {
       const t = String((row._titles as RecordData | undefined)?.[f.name] ?? "");
-      // „DOD00001 · Masna Novák“ → „Masna Novák“
-      return f.refNameOnly && t.includes(" · ") ? t.slice(t.indexOf(" · ") + 3) : t;
+      // „DOD00001 · Masna Novák“ → „Masna Novák“ (partner), „911000 · Fond darů“ → „911000“ (účet)
+      if (f.refNameOnly && t.includes(" · ")) return t.slice(t.indexOf(" · ") + 3);
+      return f.refCodeOnly && t.includes(" · ") ? t.slice(0, t.indexOf(" · ")) : t;
     }
     default:
       return String(v);

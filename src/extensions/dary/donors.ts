@@ -317,3 +317,87 @@ export async function donorSnapshot(data: DataApi, customerId: string) {
     email: String(s?.email ?? ""),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Kontrola, že žádost a karta dárce patří k sobě
+// ---------------------------------------------------------------------------
+
+/** Porovnávací tvar textu: bez diakritiky, malá písmena, jedna mezera, bez interpunkce. */
+const norm = (v: unknown) =>
+  String(v ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[.,;/\\-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Jméno jako setříděná slova — „Jan Novák“ a „Novák Jan“ je stejný člověk, titul ani čárka nevadí. */
+export const nameKey = (v: unknown) => norm(v).split(" ").filter(Boolean).sort().join(" ");
+
+/** Adresa jako setříděná slova (ulice i číslo popisné dohromady), PSČ jen číslice. */
+const addressKey = (street: unknown, city: unknown, zip: unknown) =>
+  [nameKey(`${String(street ?? "")} ${String(city ?? "")}`), String(zip ?? "").replace(/\D/g, "")].join("|");
+
+/** Jméno a adresa karty dárce po částech (pro porovnání se žádostí). */
+export async function cardFacts(data: DataApi, customerId: string): Promise<{ name: string; street: string; city: string; zip: string } | null> {
+  const c = await data.get("ar.customer", customerId);
+  const s = c?.subjectId ? await data.get("gab.subject", String(c.subjectId)) : null;
+  if (!s) return null;
+  const addrs = await data.find("gab.address", { subjectId: s.id }, { take: 10 });
+  const a = addrs.find((x) => x.kind === "registered") ?? addrs[0] ?? null;
+  const num = a ? [a.houseNo, a.orientNo].filter(Boolean).join("/") : "";
+  return {
+    name: String(s.name ?? ""),
+    street: `${String(a?.street ?? "")} ${num}`.trim(),
+    city: String(a?.city ?? ""),
+    zip: String(a?.zipCode ?? ""),
+  };
+}
+
+/**
+ * Jméno plátce z výpisu sedí na kartu? Banka ho ořezává na 20 znaků a píše ho v libovolném pořadí,
+ * takže stačí, když se každé slovo plátce potká se slovem karty (jedno je začátkem druhého).
+ */
+export function payerFits(payer: string, cardName: string): boolean {
+  const a = norm(payer).split(" ").filter(Boolean);
+  const b = norm(cardName).split(" ").filter(Boolean);
+  if (!a.length || !b.length) return true;
+  return a.every((w) => b.some((x) => x.startsWith(w) || w.startsWith(x)));
+}
+
+export interface MatchCheck {
+  state: "unknown" | "ok" | "name" | "address";
+  note: string;
+}
+
+/**
+ * Sedí žádost na kartu dárce? Porovnává jméno a adresu ze žádosti a jména plátců připojených plateb
+ * s kartou. Chybějící údaj se nepovažuje za rozpor — porovnává se jen to, co obě strany mají.
+ */
+export function matchCheck(t: (label: string, params?: Record<string, string>) => string, card: { name: string; street: string; city: string; zip: string } | null, request: RecordData | null, payerNames: string[]): MatchCheck {
+  if (!card) return { state: "unknown", note: t("@XDAR:MtNoCard") };
+  const notes: string[] = [];
+  let name = false;
+  let address = false;
+  const diff = (label: string, a: string, b: string) => notes.push(`${t(label)}: ${a} → ${b}`);
+
+  if (request && String(request.donorName ?? "").trim() && nameKey(request.donorName) !== nameKey(card.name)) {
+    name = true;
+    diff("@XDAR:DonorName", String(request.donorName), card.name);
+  }
+  if (request && String(request.city ?? "").trim()) {
+    const want = addressKey(request.street, request.city, request.zip);
+    if (want !== addressKey(card.street, card.city, card.zip)) {
+      address = true;
+      diff("@XDAR:Address", [request.street, request.zip, request.city].filter(Boolean).join(" "), [card.street, card.zip, card.city].filter(Boolean).join(" "));
+    }
+  }
+  for (const p of payerNames) {
+    if (!p.trim() || payerFits(p, card.name)) continue;
+    name = true;
+    diff("@XDAR:CounterName", p, card.name);
+  }
+  if (!request && !payerNames.length) return { state: "unknown", note: t("@XDAR:MtNothingToCheck") };
+  return { state: name ? "name" : address ? "address" : "ok", note: notes.join("; ").slice(0, 500) };
+}

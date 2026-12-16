@@ -600,8 +600,10 @@ export function SmartGrid({
                   {columns.map((c) => {
                     const text = displayValue(c, r, lang);
                     const neg = c.kind === "decimal" && String(r[c.name] ?? "").startsWith("-");
+                    // účet jen číslem (refCodeOnly): celý titulek „911000 · Fond darů“ v bublině po najetí
+                    const full = c.refCodeOnly ? String((r._titles as Record<string, string> | undefined)?.[c.name] ?? "") : "";
                     return (
-                      <TableCell key={c.name} className={`${s.cell} ${neg ? s.neg : ""}`} style={{ textAlign: c.align }}>
+                      <TableCell key={c.name} className={`${s.cell} ${neg ? s.neg : ""}`} style={{ textAlign: c.align }} title={full && full !== text ? full : undefined}>
                         {c.kind === "enum" && c.options?.find((o) => o.value === r[c.name])?.color ? (
                           <Badge appearance="tint" color={c.options.find((o) => o.value === r[c.name])!.color as BadgeColor} shape="rounded">
                             {text}

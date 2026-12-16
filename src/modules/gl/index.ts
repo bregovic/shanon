@@ -348,6 +348,8 @@ export const account = defineObject({
   labelPlural: "@GL:Accounts",
   scope: "company",
   shareable: true,
+  // v mřížkách stačí číslo účtu, název se ukáže v bublině (účtová osnova je dlouhá a číslo nese smysl)
+  refCodeOnly: true,
   fields: {
     accountNum: { edt: AccountNum, mandatory: true },
     name: { edt: Edts.Name, mandatory: true },
@@ -494,14 +496,20 @@ export const trans = defineObject({
     ...dimFields(),
     /** kladná = MD (debet), záporná = D (kredit) */
     amount: { edt: Edts.Amount, mandatory: true, label: "@GL:AmountSigned" },
+    /**
+     * MD a Dal rozepsané ze znaménka částky (jako v AX): v seznamu se dají sčítat po stranách
+     * (obraty MD / obraty Dal). Plní je `postVoucher` — jiná cesta do hlavní knihy nevede.
+     */
+    debit: { edt: Edts.Amount, label: "@GL:Debit", readOnly: true },
+    credit: { edt: Edts.Amount, label: "@GL:Credit", readOnly: true },
     currencyId: { edt: CurrencyRef },
     amountCur: { edt: Edts.AmountCur, label: "@GL:AmountCur" },
     text: { edt: Edts.Description, label: "@GL:Text" },
   },
   titleField: "text",
-  list: ["date", "voucherId", "accountId", ...DIM_NAMES, "amount", "currencyId", "amountCur", "text"],
+  list: ["date", "voucherId", "accountId", ...DIM_NAMES, "debit", "credit", "currencyId", "amountCur", "text"],
   form: [
-    { label: "@SYS:General", fields: ["voucherId", "date", "accountId", "amount", "text"] },
+    { label: "@SYS:General", fields: ["voucherId", "date", "accountId", "debit", "credit", "amount", "text"] },
     { label: "@GL:Dimensions", fields: DIM_NAMES },
     { label: "@SYS:Currency", fields: ["currencyId", "amountCur"] },
   ],
