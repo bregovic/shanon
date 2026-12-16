@@ -859,7 +859,7 @@ export function InlineLines({
           </thead>
           <tbody ref={tbody}>
             {shownRows.map((r) => (
-              <RowView key={r.key} row={r} s={s} open={groupOpen(r)} picked={!!r.id && selected.has(r.id)} current={r.key === active} onEnter={() => setActive(r.key)} onLeave={() => void save(r.key)}>
+              <RowView key={r.key} row={r} s={s} open={groupOpen(r)} picked={!!r.id && selected.has(r.id)} current={r.key === active} focusable={readOnly} onEnter={() => setActive(r.key)} onLeave={() => void save(r.key)}>
                 {!readOnly && (
                   <td className={s.td} style={{ textAlign: "center" }}>
                     {r.id && (
@@ -932,12 +932,16 @@ export function InlineLines({
 }
 
 /** Řádek: uloží se, když z něj odejde fokus (klik jinam, Tab za poslední pole, šipka). */
-function RowView({ row, s, open, picked, current, onEnter, onLeave, children }: { row: EditRow; s: ReturnType<typeof useStyles>; open: boolean; picked?: boolean; current?: boolean; onEnter?: () => void; onLeave: () => void; children: React.ReactNode }) {
+function RowView({ row, s, open, picked, current, focusable, onEnter, onLeave, children }: { row: EditRow; s: ReturnType<typeof useStyles>; open: boolean; picked?: boolean; current?: boolean; focusable?: boolean; onEnter?: () => void; onLeave: () => void; children: React.ReactNode }) {
   return (
     <>
       <tr
         data-row={row.key}
         className={[row.error ? s.bad : row.dirty ? s.dirty : !row.id ? s.newRow : "", open ? s.open : "", picked ? s.picked : "", current ? s.current : ""].join(" ").trim() || undefined}
+        // zaúčtovaný doklad nemá v řádku co zaostřit (jen texty), tak řádek vybere klik —
+        // jinak by záložky Obecné a Dimenze pořád ukazovaly poslední řádek
+        tabIndex={focusable ? 0 : undefined}
+        onClick={onEnter}
         onFocus={onEnter}
         onBlur={(e) => {
           const to = e.relatedTarget as Node | null;
