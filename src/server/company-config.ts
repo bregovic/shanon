@@ -242,7 +242,8 @@ export async function captureConfigAction(ctx: Ctx, id: string, client?: PrismaC
   await addFile(ctx, "sys.companyConfig", id, { name: `konfigurace-${String(rec.code)}.json`, type: "application/json", data }, client);
   await inTenant(
     ctx,
-    (s) => s.sys().save("sys.companyConfig", id, { capturedAt: pkg.capturedAt, sourceCompany: pkg.company, objectCount: pkg.tables.length, recordCount: records }),
+    // readOnly pole doplňuje jen logika, a ta si o to musí říct (`system: true`)
+    (s) => s.sys().save("sys.companyConfig", id, { capturedAt: pkg.capturedAt, sourceCompany: pkg.company, objectCount: pkg.tables.length, recordCount: records }, { system: true }),
     client,
   );
   return { message: msg(ctx, "@SYS:ConfigCaptured", { objects: pkg.tables.length, records }) };
@@ -269,7 +270,7 @@ export async function restoreConfigAction(ctx: Ctx, id: string, dryRun: boolean,
           recordCount: pkg.tables.reduce((n, t) => n + t.rows.length, 0),
           withMaster: !!pkg.scope?.master,
           withConnections: !!pkg.scope?.connections,
-        }),
+        }, { system: true }),
       client,
     );
   const r = await applyConfig(ctx, pkg, { dryRun, lang }, client);
