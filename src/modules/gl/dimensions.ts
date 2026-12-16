@@ -130,7 +130,7 @@ export async function resolveDims(
   data: DataApi,
   account: RecordData,
   dims: Dims,
-  opts: { manual: boolean; partner?: string | null; defs?: DimDef[] },
+  opts: { manual: boolean; partner?: string | null; defs?: DimDef[]; known?: Map<string, boolean> },
 ): Promise<Dims> {
   const defs = opts.defs ?? (await activeDimensions(data));
   const out: Dims = {};
@@ -150,10 +150,41 @@ export async function resolveDims(
       v = null;
     }
     if (req === "mandatory" && !v) throw new UserError("@GL:DimMandatory", { dim: d.name, account: acc });
-    if (v && !(await dimValueExists(data, d, v))) throw new UserError("@GL:DimValueUnknown", { dim: d.name, value: v });
+    // hodnoty celého dokladu ověřuje `knownDimValues` jedním dotazem na dimenzi; jinak dotaz za hodnotu
+    if (v) {
+      const known = opts.known?.get(`${d.slot}|${v}`);
+      if (!(known ?? (await dimValueExists(data, d, v)))) throw new UserError("@GL:DimValueUnknown", { dim: d.name, value: v });
+    }
     out[f] = v;
   }
   return out;
+}
+
+/**
+ * Existence hodnot dimenzí pro celý doklad: jeden dotaz na dimenzi, ne na řádek (zaúčtování stovek
+ * řádků se jinak ptá za každý řádek znovu). Klíč mapy je „pořadí|HODNOTA“.
+ */
+export async function knownDimValues(data: DataApi, defs: DimDef[], lines: Dims[], partner?: string | null): Promise<Map<string, boolean>> {
+  const map = new Map<string, boolean>();
+  for (const d of defs) {
+    const f = dimField(d.slot);
+    const codes = [...new Set([...lines.map((l) => (l[f] ? String(l[f]).trim().toUpperCase() : "")), d.source === "partner" && partner ? String(partner).trim().toUpperCase() : ""].filter(Boolean))];
+    if (!codes.length) continue;
+    const have = new Set<string>();
+    if (d.source !== "partner") {
+      for (const r of await data.find("gl.dimensionValue", { dimensionId: d.id, code: { in: codes }, blocked: false }, { take: 1000 })) have.add(String(r.code));
+    } else {
+      for (const obj of ["ar.customer", "ap.vendor"]) {
+        try {
+          for (const r of await data.find(obj, { accountNum: { in: codes } }, { take: 1000 })) have.add(String(r.accountNum));
+        } catch {
+          /* modul není zapnutý */
+        }
+      }
+    }
+    for (const c of codes) map.set(`${d.slot}|${c}`, have.has(c));
+  }
+  return map;
 }
 
 async function dimValueExists(data: DataApi, d: DimDef, v: string): Promise<boolean> {

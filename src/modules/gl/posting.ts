@@ -7,7 +7,7 @@ import { fromCents, sumCents, toCents } from "@/core/money";
 import { UserError, type ValidationErrors, type DataApi, type EventContext, type ObjectHandlers, type RecordData } from "@/core/module";
 import { convertCents, rateFor } from "@/modules/sys/currency";
 import { clearSettlements, lineAmount, linePartner, settleStatusOf } from "./settlement";
-import { activeDimensions, defaultDimsOf, dimsOf, LINE_REF_FIELDS, requirementsFor, resolveDims, type Dims } from "./dimensions";
+import { activeDimensions, defaultDimsOf, dimsOf, knownDimValues, LINE_REF_FIELDS, requirementsFor, resolveDims, type Dims } from "./dimensions";
 
 export interface PostingLine {
   accountId: string;
@@ -220,7 +220,10 @@ export async function postVoucher(data: DataApi, req: PostingRequest): Promise<R
     }
     return out;
   };
-  const dims = await Promise.all(req.lines.map((l) => resolveDims(data, accounts.get(l.accountId)!, withDefaults(l), { manual, partner: req.partner, defs })));
+  const lineDims = req.lines.map(withDefaults);
+  // existenci hodnot ověřit najednou: počet dotazů pak nezávisí na počtu řádků dokladu
+  const known = await knownDimValues(data, defs, lineDims, req.partner);
+  const dims = await Promise.all(req.lines.map((l, i) => resolveDims(data, accounts.get(l.accountId)!, lineDims[i], { manual, partner: req.partner, defs, known })));
   // ručně zadané číslo dokladu, které už v účetnictví je (Parametry HK → Kontroly; opravné deníky)
   if (req.voucherNum) await checkVoucherDuplicate(data, String(req.voucherNum), req.date);
   if (req.dryRun) return {} as RecordData;
