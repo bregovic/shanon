@@ -26,6 +26,8 @@ export const COMPANY_FIELDS: PrintField[] = [
   { path: "company.name", label: "@PRT:CompanyName" },
   { path: "company.tradeName", label: "@PRT:TradeName" },
   { path: "company.address", label: "@PRT:CompanyAddress" },
+  { path: "company.addrStreet", label: "@PRT:AddrStreet" },
+  { path: "company.addrCity", label: "@PRT:AddrCity" },
   { path: "company.regNo", label: "@PRT:CompanyRegNo" },
   { path: "company.vatId", label: "@PRT:CompanyVatId" },
   { path: "company.registration", label: "@PRT:Registration" },
@@ -111,6 +113,9 @@ export async function companyData(data: DataApi, companyId: string | null, curre
     name: String(org?.legalName ?? company?.name ?? ""),
     tradeName: org?.tradeName && org.tradeName !== org.legalName ? String(org.tradeName) : "",
     address: addressLine(org) ?? "",
+    /** adresa po řádcích: ulice s číslem a pod ní PSČ s obcí (sestava je může tisknout zvlášť) */
+    addrStreet: `${org?.street ?? ""} ${[org?.houseNo, org?.orientNo].filter(Boolean).join("/")}`.trim(),
+    addrCity: `${org?.zipCode ?? ""} ${org?.city ?? ""}`.trim(),
     /** obec sídla (místo vystavení) */
     city: String(org?.city ?? ""),
     regNo: (org?.regNo ?? company?.regNo ?? "") as string,

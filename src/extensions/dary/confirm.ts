@@ -21,6 +21,12 @@ const day = (v: unknown) => {
 };
 const czk = (v: unknown) => Number(v ?? 0).toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** „Polní 22, 140 00 Praha 4“ → ulice zvlášť a PSČ s obcí zvlášť (dělí poslední čárka). */
+const splitAddress = (a: string) => {
+  const i = a.lastIndexOf(", ");
+  return i < 0 ? { addrStreet: a, addrCity: "" } : { addrStreet: a.slice(0, i), addrCity: a.slice(i + 2) };
+};
+
 async function confirmationDataset(data: DataApi, companyId: string | null, id: string) {
   const r = await data.get("xdar.request", id);
   if (!r) throw new Error("not found");
@@ -89,7 +95,7 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
       draft: issued ? "" : "NÁHLED – potvrzení zatím není vystavené",
       count: String(links.length),
     },
-    donor: { ...donor, ident },
+    donor: { ...donor, ident, ...splitAddress(donor.address) },
     signatures,
     lines: links.map((l) => ({ date: l.date, vs: l.vs ?? "", amount: l.amount })),
     vat: [],
@@ -116,14 +122,16 @@ function confirmationLayout(): PrintLayout {
       // obdarovaný
       H("orgH", 15, 41, 85, "OBDAROVANÝ"),
       T("orgN", 15, 46, 85, 5, "{company.name}", { size: 10, bold: true, color: INK }),
-      T("orgA", 15, 51, 85, 9, "{company.address}", { size: 9, color: INK }),
+      T("orgA", 15, 51, 85, 4.5, "{company.addrStreet}", { size: 9, color: INK }),
+      T("orgA2", 15, 55.5, 85, 4.5, "{company.addrCity}", { size: 9, color: INK }),
       T("orgI", 15, 60, 85, 5, "IČO {company.regNo}", { size: 9, color: INK }),
       T("orgR", 15, 65, 85, 8, "{company.registration}", { size: 7.5, color: MUTED }),
       // dárce
       { id: "donBox", type: "rect", x: 106, y: 39, w: 89, h: 34, style: { fill: PANEL, color: PANEL } },
       H("donH", 110, 41, 82, "DÁRCE"),
       T("donN", 110, 46, 82, 5, "{donor.name}", { size: 10, bold: true, color: INK }),
-      T("donA", 110, 51, 82, 9, "{donor.address}", { size: 9, color: INK }),
+      T("donA", 110, 51, 82, 4.5, "{donor.addrStreet}", { size: 9, color: INK }),
+      T("donA2", 110, 55.5, 82, 4.5, "{donor.addrCity}", { size: 9, color: INK }),
       T("donI", 110, 60, 82, 5, "{donor.ident}", { size: 9, color: INK }),
       // text potvrzení
       T("text", 15, 82, 180, 22, "{doc.text}", { size: 10, color: INK }),
@@ -151,10 +159,12 @@ function confirmationLayout(): PrintLayout {
       ...[["", 15], ["2", 139], ["3", 77]].flatMap(([n, x]) => {
         const show = (e: PrintElement): PrintElement => (n ? { ...e, showIf: `doc.signer${n}` } : e);
         return [
-          show({ id: `sign${n}Img`, type: "image" as const, x: Number(x) + 8, y: 170, w: 40, h: 15, field: `sig.signer${n}`, style: { align: "center" } }),
+          // obrázek se v rámečku zarovnává na střed, takže podpis sedí kolem 182,5 mm — spodní tahy
+          // (háček u „j“, podtržení) tak přesahují čáru na 186 mm, jako když se podepisuje na papír
+          show({ id: `sign${n}Img`, type: "image" as const, x: Number(x) + 8, y: 175, w: 40, h: 15, field: `sig.signer${n}`, style: { align: "center" } }),
           show({ id: `signLine${n}`, type: "line" as const, x: Number(x), y: 186, w: 56, h: 1, style: { color: "#9ca3af" } }),
-          show(T(`signer${n}`, Number(x), 188, 56, 5, `{doc.signer${n}}`, { size: 10, bold: true, align: "center", color: INK })),
-          show(T(`signer${n}Role`, Number(x), 193, 56, 5, `{doc.signer${n}Role}`, { size: 9, align: "center", color: MUTED })),
+          show(T(`signer${n}`, Number(x), 190, 56, 5, `{doc.signer${n}}`, { size: 10, bold: true, align: "center", color: INK })),
+          show(T(`signer${n}Role`, Number(x), 195, 56, 5, `{doc.signer${n}Role}`, { size: 9, align: "center", color: MUTED })),
         ];
       }),
       T("stamp", 15, 202, 180, 6, "{doc.signNote}", { size: 7.5, color: MUTED }),
@@ -190,6 +200,8 @@ export const confirmationPrintable: PrintableDef = {
     { path: "doc.signerRole", label: "@XDAR:SignerRole" },
     { path: "donor.name", label: "@XDAR:DonorName" },
     { path: "donor.address", label: "@XDAR:Address" },
+    { path: "donor.addrStreet", label: "@PRT:AddrStreet" },
+    { path: "donor.addrCity", label: "@PRT:AddrCity" },
     { path: "donor.ident", label: "@XDAR:DonorIdent" },
   ],
   lineFields: [
