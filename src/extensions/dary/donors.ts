@@ -332,12 +332,19 @@ const norm = (v: unknown) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/** Akademické tituly a hodnosti — v porovnání jména se k nim nepřihlíží (na výpisu je titul, na kartě ne). */
+const TITLES = new Set(["ing", "bc", "bca", "mgr", "mga", "mudr", "mddr", "mvdr", "judr", "rndr", "phdr", "paeddr", "pharmdr", "thdr", "thlic", "licth", "prof", "doc", "dr", "csc", "drsc", "phd", "ph", "dis", "mba", "lldr", "llm", "arch"]);
+
+/** Slova jména k porovnání: bez titulů a bez iniciál, setříděná — „Jan Novák“ a „Novák Jan“ je stejný člověk. */
+const nameWords = (v: unknown) => norm(v).split(" ").filter((w) => w.length > 1 && !TITLES.has(w)).sort();
+
 /** Jméno jako setříděná slova — „Jan Novák“ a „Novák Jan“ je stejný člověk, titul ani čárka nevadí. */
-export const nameKey = (v: unknown) => norm(v).split(" ").filter(Boolean).sort().join(" ");
+export const nameKey = (v: unknown) => nameWords(v).join(" ");
 
 /** Adresa jako setříděná slova (ulice i číslo popisné dohromady), PSČ jen číslice. */
+// pozor: na rozdíl od jména se u adresy krátká slova zahodit nesmějí — „Polní 5“ a „Polní 9“ není totéž
 const addressKey = (street: unknown, city: unknown, zip: unknown) =>
-  [nameKey(`${String(street ?? "")} ${String(city ?? "")}`), String(zip ?? "").replace(/\D/g, "")].join("|");
+  [norm(`${String(street ?? "")} ${String(city ?? "")}`).split(" ").filter(Boolean).sort().join(" "), String(zip ?? "").replace(/\D/g, "")].join("|");
 
 /** Jméno a adresa karty dárce po částech (pro porovnání se žádostí). */
 export async function cardFacts(data: DataApi, customerId: string): Promise<{ name: string; street: string; city: string; zip: string } | null> {
@@ -360,8 +367,8 @@ export async function cardFacts(data: DataApi, customerId: string): Promise<{ na
  * takže stačí, když se každé slovo plátce potká se slovem karty (jedno je začátkem druhého).
  */
 export function payerFits(payer: string, cardName: string): boolean {
-  const a = norm(payer).split(" ").filter(Boolean);
-  const b = norm(cardName).split(" ").filter(Boolean);
+  const a = nameWords(payer);
+  const b = nameWords(cardName);
   if (!a.length || !b.length) return true;
   return a.every((w) => b.some((x) => x.startsWith(w) || w.startsWith(x)));
 }
