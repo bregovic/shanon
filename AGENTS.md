@@ -553,6 +553,10 @@ ta používá stejné komponenty a akce.
   Po paměti čtení transakce: řádek deníku 16 ms, faktura se 3 řádky 60 ms, zaúčtování 49 ms, e-shop kategorie
   250 položek 22 ms, přehled 18 ms, košík 10 položek 31 ms.
   Výpis zboží e-shopu nesmí dotazovat za položku: číselníky přes `catalogReads`, zásoba hromadně `stockOf` (`shop/catalog.ts`).
+  Měřítko 16. 12. 2026 (**TEST, Postgres na Railway** — časy s latencí sítě, s PGlite se nedají srovnávat;
+  dotazy na operaci ano): řádek deníku 13, faktura se 3 řádky 75 (4 transakce × ~19 opakovaných číselníků),
+  zaúčtování faktury 54, seznamy 5–11, předvaha 5, e-shop přehled 13 a kategorie 16, košík 16, subjekt +
+  odběratel 19 (3000 subjektů) / 35 (150 subjektů, jiný poměr režie). Dočasné organizace `perf-*` po běhu smazat.
   `perf.ts` vypisuje i **počet dotazů na operaci** (na stroji nezávislý; `--trace=<operace>` = které dotazy se opakují).
   Měřítko 4. 12. 2026 (PGlite, dotazů na operaci): řádek deníku 13, faktura se 3 řádky 68 (4 transakce), zaúčtování
   faktury 56, seznam 5–11, předvaha 5, e-shop přehled 13 a kategorie 16 (nezávisí na počtu položek), košík 16 (nezávisí
