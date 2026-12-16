@@ -19,6 +19,12 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
     (`{ in: [...] }`) a spárovat v paměti; číselníky jednou za operaci;
   - opakované čtení v jedné transakci obsluhuje paměť čtení datové služby (`get` / `find`); zápis mimo
     `save` / `remove` (`updateMany`, SQL, `ROLLBACK TO SAVEPOINT`) = zavolat `forgetReads(tx)`;
+  - **nastavení** (objekty druhu `setup` + měny) se pamatuje krátce i **mezi transakcemi** v procesu
+    (`SETUP_TTL`, výchozí 5 s; `SHANON_SETUP_CACHE=off` vypne, v testech je vypnutá): doklad = víc transakcí
+    se stejnými číselníky. Zápis přes datovou službu i `forgetReads` ji zahodí hned, transakce, která do
+    objektu zapsala, si do ní nic neuloží; kmenová data, doklady ani uživatelé se nepamatují nikdy.
+    Jiná instance appky drží staré nastavení nejdéle TTL — proto do paměti nepatří nic, co se čte kvůli
+    rozhodnutí o jedinečnosti (čísla z řad si bere `nextNumber` zámkem přes SQL, ne přes `find`);
   - seznamy jen po stránkách na serveru (`listRecords`), součty agregací v DB, ne sčítáním v JS;
   - dlouhé operace po dávkách (`IMPORT_BATCH`, limit transakce 20 s), síť mimo transakci (`outside`);
   - veřejné stránky (e-shop, portál) mají pevný počet dotazů na stránku bez ohledu na velikost katalogu;

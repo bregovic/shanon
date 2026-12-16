@@ -310,10 +310,81 @@ const clone = <T>(v: T): T => (v === null ? v : structuredClone(v));
 
 /** Zahodit paměť čtení transakce (celou, nebo jen objektů) — po zápisu mimo `save` / `remove`. */
 export function forgetReads(tx: object, objectIds?: string[]) {
+  forgetSetupReads(objectIds);
+  markDirty(tx, objectIds);
   const m = READS.get(tx);
   if (!m) return;
   if (!objectIds) m.clear();
   else for (const o of objectIds) m.delete(o);
+}
+
+// ---------------------------------------------------------------------------
+// Paměť nastavení v procesu (přes transakce jednoho dokladu)
+// ---------------------------------------------------------------------------
+
+/**
+ * Nastavení čte každá transakce znovu: založení faktury se třemi řádky jsou čtyři transakce (hlavička a tři
+ * řádky, každá vlastní požadavek) a v každé se znovu čtou tytéž parametry, skupiny, platební podmínky a účty.
+ * Hodnoty **nastavení** se proto pamatují krátce i mezi transakcemi (`SETUP_TTL`).
+ *
+ * Bezpečnost: pamatují se jen objekty druhu „nastavení“ (`DATA_KINDS`) a měny — nikdy kmenová data, doklady,
+ * uživatelé ani relace. Klíč nese organizaci i firmu (žádné míchání nájemců). Zápis přes `save` / `remove`
+ * i `forgetReads` paměť v tomto procesu zahodí okamžitě; druhá instance appky ji drží nejdéle TTL, proto
+ * TTL krátké. Čísla z řad to neovlivní — `nextNumber` si je bere zámkem přes SQL, ne přes `find`.
+ * Vypnutí: `SHANON_SETUP_CACHE=off`, delší/kratší paměť `SHANON_SETUP_TTL` (ms).
+ */
+const SETUP_CACHE = new Map<string, Map<string, { at: number; v: RecordData | RecordData[] | null }>>();
+// v testech vypnuto: testy mění nastavení i mimo datovou službu a čekají, že se změna projeví hned
+const SETUP_TTL = process.env.SHANON_SETUP_CACHE === "off" || process.env.VITEST ? 0 : Math.max(0, Number(process.env.SHANON_SETUP_TTL ?? 5000) || 0);
+const SETUP_LIMIT = 5000;
+/** měny jsou číselník organizace (mimo `DATA_KINDS`, které nese jen objekty firmy) */
+const SETUP_EXTRA = new Set(["sys.currency"]);
+
+const setupCacheable = (objectId: string) => SETUP_TTL > 0 && (DATA_KINDS.get(objectId)?.kind === "setup" || SETUP_EXTRA.has(objectId));
+
+/**
+ * Objekty, do kterých transakce zapsala. Co si taková transakce přečte, je její nepotvrzený stav — do paměti
+ * procesu to nesmí (po návratu transakce by tam zůstala hodnota, která nikdy neplatila). `null` = zapsala
+ * neznámo kam (hromadný zápis, návrat k savepointu), z té transakce se nepamatuje nic.
+ */
+const DIRTY = new WeakMap<object, Set<string> | null>();
+
+function markDirty(tx: object, objectIds?: string[]) {
+  if (!objectIds) return void DIRTY.set(tx, null);
+  const cur = DIRTY.get(tx);
+  if (cur === null) return;
+  if (!cur) DIRTY.set(tx, new Set(objectIds));
+  else for (const o of objectIds) cur.add(o);
+}
+
+/** Smí se čtení tohoto objektu uložit do paměti procesu? (Transakce do něj nesmí být zapsala.) */
+function setupWritable(tx: object, objectId: string): boolean {
+  const d = DIRTY.get(tx);
+  return d !== null && !d?.has(objectId);
+}
+
+/** Zahodit paměť nastavení v procesu (celou, nebo jen objektů). */
+export function forgetSetupReads(objectIds?: string[]) {
+  if (!objectIds) SETUP_CACHE.clear();
+  else for (const o of objectIds) SETUP_CACHE.delete(o);
+}
+
+function setupRead(objectId: string, key: string): { v: RecordData | RecordData[] | null } | null {
+  const m = SETUP_CACHE.get(objectId);
+  const e = m?.get(key);
+  if (!e) return null;
+  if (Date.now() - e.at > SETUP_TTL) {
+    m!.delete(key);
+    return null;
+  }
+  return e;
+}
+
+function setupWrite(objectId: string, key: string, v: RecordData | RecordData[] | null) {
+  let m = SETUP_CACHE.get(objectId);
+  if (!m) SETUP_CACHE.set(objectId, (m = new Map()));
+  if (m.size > SETUP_LIMIT) m.clear();
+  m.set(key, { at: Date.now(), v: clone(v) });
 }
 
 function readCache(tx: object, objectId: string) {
@@ -688,9 +759,16 @@ export class Session {
     const cache = readCache(this.tx, objectId);
     const key = `g|${this.readScope}|${id}`;
     if (cache.has(key)) return clone(cache.get(key) as RecordData | null);
+    // nastavení se pamatuje i mezi transakcemi (doklad = víc transakcí, stejné číselníky)
+    const shared = setupCacheable(objectId) ? setupRead(objectId, `${this.ctx.tenantId}|${key}`) : null;
+    if (shared) {
+      cache.set(key, clone(shared.v));
+      return clone(shared.v as RecordData | null);
+    }
     const row = await delegate(this.tx, def).findFirst({ where: { id, ...scopeWhere(this.ctx, def) } });
     const out = row ? serialize(def, row) : null;
     cache.set(key, clone(out));
+    if (setupCacheable(objectId) && setupWritable(this.tx, objectId)) setupWrite(objectId, `${this.ctx.tenantId}|${key}`, out);
     return out;
   }
 
@@ -705,8 +783,16 @@ export class Session {
       key = null; // nečitelná podmínka (BigInt…) — bez paměti
     }
     if (key && cache.has(key)) return clone(cache.get(key) as RecordData[]);
+    const shared = key && setupCacheable(objectId) ? setupRead(objectId, `${this.ctx.tenantId}|${key}`) : null;
+    if (shared && key) {
+      cache.set(key, clone(shared.v));
+      return clone(shared.v as RecordData[]);
+    }
     const out = await this.findRaw(def, where, take, orderBy);
-    if (key && out.length <= FIND_CACHE_MAX_ROWS) cache.set(key, clone(out));
+    if (key && out.length <= FIND_CACHE_MAX_ROWS) {
+      cache.set(key, clone(out));
+      if (setupCacheable(objectId) && key && setupWritable(this.tx, objectId)) setupWrite(objectId, `${this.ctx.tenantId}|${key}`, out);
+    }
     return out;
   }
 
