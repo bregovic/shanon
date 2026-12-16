@@ -559,10 +559,12 @@ ta používá stejné komponenty a akce.
   Po paměti čtení transakce: řádek deníku 16 ms, faktura se 3 řádky 60 ms, zaúčtování 49 ms, e-shop kategorie
   250 položek 22 ms, přehled 18 ms, košík 10 položek 31 ms.
   Výpis zboží e-shopu nesmí dotazovat za položku: číselníky přes `catalogReads`, zásoba hromadně `stockOf` (`shop/catalog.ts`).
-  Měřítko 16. 12. 2026 (**TEST, Postgres na Railway** — časy s latencí sítě, s PGlite se nedají srovnávat;
-  dotazy na operaci ano): řádek deníku 13, faktura se 3 řádky 75 (4 transakce × ~19 opakovaných číselníků),
-  zaúčtování faktury 54, seznamy 5–11, předvaha 5, e-shop přehled 13 a kategorie 16, košík 16, subjekt +
-  odběratel 19 (3000 subjektů) / 35 (150 subjektů, jiný poměr režie). Dočasné organizace `perf-*` po běhu smazat.
+  Měřítko 16. 12. 2026 (**TEST, Postgres na Railway** — časy s latencí sítě a kolísáním sdíleného kontejneru,
+  s PGlite se nedají srovnávat; dotazy na operaci ano), **s pamětí nastavení** (bez ní v závorce): řádek deníku
+  10 (13), faktura se 3 řádky 43,5 (75), zaúčtování faktury 35,6 (54), seznamy 5–11, předvaha 4,2 (5),
+  e-shop přehled 6,2 (13), kategorie 6,1 (14), košík 6,3 (16), položka e-shopu 5,3 (13), subjekt + odběratel 33.
+  Srovnání časů dělat jen A/B na stejném běhu (`SHANON_SETUP_CACHE=off`): paměť nastavení ušetřila 25–45 % času.
+  Dočasné organizace `perf-*` po běhu smazat.
   `perf.ts` vypisuje i **počet dotazů na operaci** (na stroji nezávislý; `--trace=<operace>` = které dotazy se opakují).
   Měřítko 4. 12. 2026 (PGlite, dotazů na operaci): řádek deníku 13, faktura se 3 řádky 68 (4 transakce), zaúčtování
   faktury 56, seznam 5–11, předvaha 5, e-shop přehled 13 a kategorie 16 (nezávisí na počtu položek), košík 16 (nezávisí
