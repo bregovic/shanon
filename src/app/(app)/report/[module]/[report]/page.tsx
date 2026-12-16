@@ -42,6 +42,7 @@ export default async function ReportPage({ params }: { params: Promise<{ module:
       description={def.description ? t(def.description) : ""}
       params={paramDefs}
       initial={initial}
+      files={(def.files ?? []).map((f) => ({ id: f.id, label: t(f.label) }))}
       lang={s.lang}
       labels={{ run: t("@SYS:Run"), export: t("@SYS:Export"), total: t("@SYS:Total"), empty: t("@SYS:Empty") }}
     />

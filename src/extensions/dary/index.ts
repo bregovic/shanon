@@ -15,6 +15,7 @@ import { defineObject } from "@/core/object";
 import { processJournal } from "./process";
 import { journalFromStatement } from "@/modules/bank/payments";
 import { DarDirection, DarNameCase, DarPartnerType, DarSource, DarStatus } from "./model";
+import { axExport } from "./ax-export";
 import { ImportLineStatus, MatchState, RequestKind, RequestStatus, importBatch, importLine, request, requestHandlers, requestPayment, webRequest } from "./requests";
 import { donorKey, SUBJECT_FIELDS } from "./donors";
 import { confirmationPrintable } from "./confirm";
@@ -211,9 +212,11 @@ export default defineExtension({
     enums: [DarSource, DarDirection, DarPartnerType, DarNameCase, DarStatus, RequestKind, RequestStatus, MatchState, ImportLineStatus],
     objects: [parameters, signer, rule, payment, request, requestPayment, webRequest, donorKey, importBatch, importLine],
     printables: [confirmationPrintable],
+    reports: [axExport],
     numberSeqs: [{ code: "XDARREQ", name: "@XDAR:Requests", format: "ZD{YY}{#####}", usedFor: "xdar.request" }],
     menu: [
       { label: "@XDAR:Name", items: [{ object: "xdar.request" }, { object: "xdar.payment" }, { object: "xdar.importBatch" }] },
+      { label: "@SYS:Reports", kind: "reports", items: [{ href: "/report/xdar/axExport", label: "@XDAR:AxExport" }] },
       { label: "@SYS:Setup", items: [{ object: "xdar.parameters" }, { object: "xdar.rule" }, { object: "xdar.donorKey" }] },
     ],
   },
@@ -231,6 +234,14 @@ export default defineExtension({
         "Žádosti z webu: import exportu webového formuláře (CSV, Excel) s náhledem; dárce se najde podle účtu, VS, IČO nebo e-mailu a karta v adresáři se přepíše nejnovějšími údaji (jinak se založí).\n" +
         "Žádost o dar = dárce a kalendářní rok: připojí se jeho příchozí dary v roce; z žádosti se vystaví potvrzení o daru (tisk, PDF, odeslání e-mailem, i hromadně).\n" +
         "Nastavení: Dary → Parametry (dimenze účelu, účet neroztříděných darů) a Pravidla podle VS.",
+      AxExport: "Export do AX",
+      AxExportDesc: "Zápisy hlavní knihy za období do dvou souborů pro import v AX: hodnoty dimenze partnera a řádky deníku. Pořadí sloupců a kódování Windows-1250 odpovídá importním třídám AX; deník a název dimenze se vybírají až v dialogu AX.",
+      AxPartnerDim: "Dimenze partnera",
+      AxDimCount: "Sloupců dimenzí v AX",
+      AxPartnerCol: "Pozice partnera v AX",
+      AxHeader: "První řádek s názvy sloupců",
+      AxFilePartners: "Dimenze partnera (CSV)",
+      AxFileJournal: "Řádky deníku (CSV)",
       Parameters: "Parametry darů",
       PurposeDimension: "Dimenze účelu daru",
       IncomingAccount: "Účet neroztříděných darů",
@@ -459,6 +470,14 @@ export default defineExtension({
         "Automatic donation processing (Parameters): after a statement import a bank journal is created and processed — incoming payments by the donation rules, outgoing by the bank posting rules (fees); unrecognised lines stay without an account. Post and transfer then posts the complete vouchers and moves the rest to a new journal.\n" +
         "Donation requests: import from a web form (CSV, Excel) with preview, matching with payments by variable symbol and account.\n" +
         "Setup: Donations → Parameters (purpose dimension, unsorted donations account) and Variable-symbol rules.",
+      AxExport: "Export to AX",
+      AxExportDesc: "General ledger entries for a period into two files for import in AX: partner dimension values and journal lines. Column order and Windows-1250 encoding follow the AX import classes; the journal and the dimension name are chosen in the AX dialog.",
+      AxPartnerDim: "Partner dimension",
+      AxDimCount: "Dimension columns in AX",
+      AxPartnerCol: "Partner column in AX",
+      AxHeader: "First row with column names",
+      AxFilePartners: "Partner dimension (CSV)",
+      AxFileJournal: "Journal lines (CSV)",
       Parameters: "Donation parameters",
       PurposeDimension: "Purpose dimension",
       IncomingAccount: "Unsorted donations account",

@@ -7,7 +7,7 @@
 import type { DataApi, RecordData } from "./module";
 import type { LabelRef } from "./labels";
 
-export type ReportParamKind = "date" | "bool" | "dimension" | "ref";
+export type ReportParamKind = "date" | "bool" | "dimension" | "ref" | "text";
 
 export interface ReportParam {
   name: string;
@@ -33,6 +33,29 @@ export interface ReportResult {
   /** mezisoučty / oddíly (zvýrazněné řádky) mají `_level` 1 */
 }
 
+export interface ReportRunContext {
+  companyId: string | null;
+  t: (ref: LabelRef, p?: Record<string, string>) => string;
+}
+
+/**
+ * Soubor ke stažení vedle výsledku sestavy (CSV pro cizí systém). Skládání souboru (oddělovač,
+ * uvozovky, konce řádků, kódování) dělá jádro — sestava dodá jen buňky jako texty.
+ */
+export interface ReportFileDef {
+  id: string;
+  label: LabelRef;
+  /** název souboru bez přípony; `{od}` a `{do}` nahradí parametry `dateFrom` / `dateTo` */
+  fileName: string;
+  /** kódování: starší systémy (AX 2012) čtou jednobajtové Windows-1250, jinak UTF-8 s BOM */
+  charset?: "utf8" | "cp1250";
+  /** oddělovač sloupců, výchozí „;“ */
+  delimiter?: string;
+  /** řádek s názvy sloupců; bez něj začíná soubor rovnou daty (importy to tak často chtějí) */
+  header?: string[];
+  build(data: DataApi, params: RecordData, ctx: ReportRunContext): Promise<string[][]>;
+}
+
 export interface ReportDef {
   id: string;
   label: LabelRef;
@@ -40,7 +63,9 @@ export interface ReportDef {
   /** objekty, které uživatel musí smět číst */
   requires: string[];
   params: ReportParam[];
-  run(data: DataApi, params: RecordData, ctx: { companyId: string | null; t: (ref: LabelRef, p?: Record<string, string>) => string }): Promise<ReportResult>;
+  run(data: DataApi, params: RecordData, ctx: ReportRunContext): Promise<ReportResult>;
+  /** soubory ke stažení (tlačítka v liště sestavy) */
+  files?: ReportFileDef[];
 }
 
 export function defineReport(def: ReportDef): ReportDef {

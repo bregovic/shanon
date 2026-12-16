@@ -54,7 +54,9 @@ export function ReportView(p: {
   report: string;
   crumbs: { label: string; href?: string }[];
   description: string;
-  params: { name: string; kind: "date" | "bool" | "dimension" | "ref"; label: string; options?: { value: string; label: string }[] }[];
+  params: { name: string; kind: "date" | "bool" | "dimension" | "ref" | "text"; label: string; options?: { value: string; label: string }[] }[];
+  /** soubory ke stažení (CSV pro cizí systém) */
+  files?: { id: string; label: string }[];
   initial: { params: Row; columns: Col[]; rows: Row[] };
   lang: string;
   labels: { run: string; export: string; total: string; empty: string };
@@ -98,6 +100,11 @@ export function ReportView(p: {
         <Button icon={<ArrowDownload24Regular />} title={p.labels.export} onClick={() => (window.location.href = `/api/report/${p.module}/${p.report}?${query}`)}>
           <span className={st.btnLabel}>{p.labels.export}</span>
         </Button>
+        {(p.files ?? []).map((f) => (
+          <Button key={f.id} icon={<ArrowDownload24Regular />} title={f.label} onClick={() => (window.location.href = `/api/report/${p.module}/${p.report}/${f.id}?${query}`)}>
+            <span className={st.btnLabel}>{f.label}</span>
+          </Button>
+        ))}
       </ActionBar>
       <PageContent>
         {p.description && <Text className={st.desc}>{p.description}</Text>}
