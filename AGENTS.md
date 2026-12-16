@@ -442,7 +442,7 @@ všechny objekty**. Nový objekt nepotřebuje žádnou novou stránku ani endpoi
 |---|---|---|
 | Oprávnění | `src/core/security.ts`, kontrola v `data.ts` | uživatel → firmy (`sys_user_company`) → role v dané firmě → modul/objekt → Číst / Upravovat / Mazat; superuživatel vše; správce firmy vše ve svých firmách kromě `adminOnly` (firmy, role) |
 | Číselné řady | `ObjectDef.numberSeq`, `ModuleDef.numberSeqs` | řada podle Použití (objekt), jinak podle kódu; tenant mění formát, další číslo i přiřazení |
-| Výchozí nastavení | `ModuleDef.setup`, `src/server/setup.ts` | zakládá jen chybějící (řady, účty, deník GEN, DPH); samo při založení firmy, zapnutí modulu a nasazení |
+| Výchozí nastavení | `ModuleDef.setup`, `src/server/setup.ts` | zakládá jen chybějící (řady, účty, deník GEN, DPH); samo při založení firmy a zapnutí modulu, **u existujících firem jen na vyžádání** `npm run db:setup` (nasazení ho nespouští — vracelo by smazané záznamy) |
 | Součty | `ListParams.totals` | řádek Celkem pod gridem — součty číselných sloupců za celý výběr |
 | Proklik | odkazy ve formuláři (tlačítko Otevřít) i v gridu | na číselníky, nastavení, subjekty… |
 | Přílohy (DocuRef) | `src/server/docuref.ts`, tlačítko Přílohy | poznámky a soubory do 10 MB, právo = právo na záznam, mažou se se záznamem |

@@ -1,7 +1,10 @@
 /**
- * Doplní výchozí nastavení (src/server/setup.ts) ve všech firmách všech
- * tenantů. Idempotentní — běží při každém nasazení (db:deploy), aby nové
- * výchozí řady a číselníky dostali i existující tenanti.
+ * Doplní výchozí nastavení (src/server/setup.ts) ve všech firmách všech tenantů.
+ *
+ * **Spouští se jen na vyžádání** (`npm run db:setup`), ne při nasazení: firma si nastavení upravuje
+ * a mazání je její rozhodnutí — doplňování při každém nasazení vracelo smazané záznamy zpátky
+ * (rozhodnutí uživatele 16. 12. 2026). Nová firma a zapnutí modulu dostanou nastavení samy,
+ * tudy se doplňuje jen to, co přibylo existujícím tenantům.
  */
 import "dotenv/config";
 import { dependencyClosure } from "../src/core/module";
