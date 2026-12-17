@@ -3,6 +3,7 @@
  * na analytiku bankovního účtu pro QR (221), bankovní výpis podle VS a částky spáruje a účtenku označí jako zaplacenou.
  */
 import { beforeAll, describe, expect, it } from "vitest";
+import { glBalance } from "./gl-helpers";
 import { createPrisma } from "@/server/db";
 import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
@@ -21,7 +22,7 @@ describe("QR platba v pokladně", () => {
   let item: string;
   const api = <T>(fn: (a: DataApi) => Promise<T>) => inTenant(P, (s) => fn(s.sys().api()), client);
   const acc = async (num: string) => String((await listRecords(P, "gl.account", { filter: { accountNum: num } }, client)).rows[0].id);
-  const bal = async (num: string) => (await listRecords(P, "gl.trans", { filter: { accountId: await acc(num) }, totals: true }, client)).totals!.amount;
+  const bal = async (num: string) => glBalance(await listRecords(P, "gl.trans", { filter: { accountId: await acc(num) }, totals: true }, client));
 
   beforeAll(async () => {
     P = (await provisionTenant(client, { code: `t-posqr-${run}`, name: "Posqr", adminEmail: `posqr-${run}@test.local`, adminPassword: "heslo-12345", modules: ["pos", "bank"], company: { code: "QR", name: "QR s.r.o.", regNo: "12345678", vatId: "CZ12345678" } })).ctx;

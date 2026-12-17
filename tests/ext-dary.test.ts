@@ -183,8 +183,9 @@ describe("Dary – zpracování bankovního deníku", () => {
     const loaded = await runAction(T, "xdar.importBatch", String(batch.id), "load", client, csv(ROWS));
     expect(loaded && loaded.message).toBe("Nové 5, beze změny 0, změněné 0, chybné 3.");
     const il = new Map((await rows("xdar.importLine", { batchId: batch.id })).map((l) => [Number(l.rowNum), l]));
-    expect(il.get(2)!.donor).toContain("Alfa Trade s.r.o. (podle účtu); na kartě se změní: IČO: – → 12345678");
-    expect(il.get(2)!.donor).toContain("Obec: – → Praha");
+    expect(il.get(2)!.donor).toBe("Alfa Trade s.r.o. (podle účtu); na kartě se změní");
+    expect(il.get(2)!.donorChanges).toContain("IČO: – → 12345678");
+    expect(il.get(2)!.donorChanges).toContain("Obec: – → Praha");
     expect(il.get(3)!.donor).toContain("Známá Dárkyně (podle VS)");
     expect([il.get(4)!.status, il.get(4)!.message]).toEqual(["error", "Účet ukazuje na jiného dárce než VS 500888"]);
     expect(il.get(5)!.donor).toBe("Nový dárce – založí se karta");
@@ -217,7 +218,7 @@ describe("Dary – zpracování bankovního deníku", () => {
     await runAction(T, "xdar.importBatch", String(batch2.id), "load", client, csv([ROWS[0], ROWS[1].replace("Polní 2", "Polní 22")]));
     const il2 = (await rows("xdar.importLine", { batchId: batch2.id })).sort((x, y) => Number(x.rowNum) - Number(y.rowNum));
     expect(il2.map((l) => l.status)).toEqual(["same", "changed"]);
-    expect([il2[1].message, il2[1].donor]).toEqual(["Ulice: Polní 2 → Polní 22", "Známá Dárkyně (podle VS); na kartě se změní: Ulice: Polní 2 → Polní 22"]);
+    expect([il2[1].message, il2[1].donor, il2[1].donorChanges]).toEqual(["Ulice: Polní 2 → Polní 22", "Známá Dárkyně (podle VS); na kartě se změní", "Ulice: Polní 2 → Polní 22"]);
     await runAction(T, "xdar.importBatch", String(batch2.id), "apply", client);
     expect((await rows("gab.address", { subjectId: known.id }))[0].street).toBe("Polní 2");
     const batch3 = await save("xdar.importBatch", {});

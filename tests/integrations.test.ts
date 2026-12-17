@@ -4,6 +4,7 @@
  * Síť je nahrazená — skutečný Playground ověřuje ruční skript (viz AGENTS.md).
  */
 import { enableModulesWithSetup } from "@/server/company-modules";
+import { glBalance } from "./gl-helpers";
 import { companyModules } from "@/server/modules";
 import { createHash, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import forge from "node-forge";
@@ -1143,7 +1144,7 @@ describe("objednávky a zálohy", () => {
     await runAction(T, "bank.statement", String(st.id), "post", client);
     let adv = (await getRecord(T, "ar.advance", String(adv0.id), client))!;
     expect([adv.paidAmount, adv.status]).toEqual(["500.00", "paid"]);
-    const bal = async (num: string) => (await listRecords(T, "gl.trans", { filter: { accountId: await acc(num) }, totals: true }, client)).totals!.amount;
+    const bal = async (num: string) => glBalance(await listRecords(T, "gl.trans", { filter: { accountId: await acc(num) }, totals: true }, client));
     // daňový doklad k platbě: DPH 21 % z 500 = 86,78 (324 / 343), daň na výstupu k datu platby
     expect([await bal("221000"), await bal("324000"), await bal("343000")]).toEqual(["500.00", "-413.22", "-86.78"]);
     expect([adv.taxDocNum, adv.taxBase, adv.taxAmount]).toEqual([expect.stringMatching(/^DZ26\d{5}$/), "413.22", "86.78"]);

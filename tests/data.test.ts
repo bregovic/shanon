@@ -3,6 +3,7 @@
  * (lokálně: npm run db:local, pak npx prisma migrate deploy && npx tsx scripts/rls.ts).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { glBalance } from "./gl-helpers";
 import { UserError } from "@/core/module";
 import { createPrisma } from "@/server/db";
 import {
@@ -454,7 +455,7 @@ describe("banka a úhrady", () => {
     const posted = (await getRecord(A, "bank.statement", String(st.id), client))!;
     expect(posted.status).toBe("posted");
     const gl = (await listRecords(A, "gl.trans", { filter: { voucherId: posted.voucherId }, totals: true }, client));
-    expect(gl.totals!.amount).toBe("0.00");
+    expect(glBalance(gl)).toBe("0.00");
     expect(gl.rows.filter((t) => T(t).accountId === "221000").map((t) => t.amount).sort()).toEqual(["-45.00", "-605.00", "1000.00", "121.00", "1210.00"].sort());
 
     // saldo: plně uhrazená vyrovnaná, částečná zbývá 1420, dodavatel vyrovnán

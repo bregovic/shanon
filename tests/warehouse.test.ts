@@ -4,6 +4,7 @@
  * přijatá faktura bez objednávky, dostupnost.
  */
 import { describe, expect, it } from "vitest";
+import { glBalance } from "./gl-helpers";
 import { createPrisma } from "@/server/db";
 import { getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
@@ -142,7 +143,7 @@ describe("ocenění zásob", () => {
     const [par] = await rows(T, "whs.parameters");
     await save(T, "whs.parameters", { valuation: true }, String(par.id));
     const acc = async (n: string) => String((await rows(T, "gl.account", { accountNum: `${n}000` }))[0].id);
-    const bal = async (n: string) => (await listRecords(T, "gl.trans", { filter: { accountId: await acc(n) }, totals: true }, client)).totals!.amount;
+    const bal = async (n: string) => glBalance(await listRecords(T, "gl.trans", { filter: { accountId: await acc(n) }, totals: true }, client));
     const [main] = await rows(T, "whs.warehouse");
     const [grp] = await rows(T, "inv.itemGroup");
     const [unit] = await rows(T, "inv.unit");

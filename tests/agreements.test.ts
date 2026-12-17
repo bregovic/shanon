@@ -3,6 +3,7 @@
  * → úhrada bankou → aktivní do konce období + zaúčtovaná faktura → dávka: další výzva, blokace po lhůtě.
  */
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { glBalance } from "./gl-helpers";
 import { createPrisma } from "@/server/db";
 import { deleteRecord, getRecord, inTenant, listRecords, runAction, saveRecord, type Ctx } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
@@ -84,7 +85,7 @@ describe("prodejní smlouva", () => {
     expect([a.status, a.paidUntil]).toEqual(["active", a.periodTo]);
     const inv = (await listRecords(T, "ar.invoice", { filter: { agreementId: agr.id } }, client)).rows;
     expect(inv.map((i) => [i.status, i.amountGross, i.advanceAmount])).toEqual([["posted", "10000.00", "10000.00"]]);
-    const bal = async (num: string) => (await listRecords(T, "gl.trans", { filter: { accountId: await acc(num) }, totals: true }, client)).totals!.amount;
+    const bal = async (num: string) => glBalance(await listRecords(T, "gl.trans", { filter: { accountId: await acc(num) }, totals: true }, client));
     // výnos bez DPH (10 000 / 1,21) na účtu výnosů položky / skupiny
     const rev = (await listRecords(T, "gl.trans", { filter: { voucherId: inv[0].voucherId } }, client)).rows;
     const accNum = new Map((await listRecords(T, "gl.account", { pageSize: 500 }, client)).rows.map((x) => [x.id, String(x.accountNum)]));
