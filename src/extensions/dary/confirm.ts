@@ -6,6 +6,7 @@
 import type { DataApi, RecordData } from "@/core/module";
 import type { PrintElement, PrintLayout, PrintableDef, PrintSignatures } from "@/core/print";
 import { COMPANY_FIELDS, companyData } from "@/modules/prt/printables";
+import { personName } from "@/modules/gab/person-name";
 import { donorSnapshot } from "./donors";
 
 /** Výchozí text potvrzení; {amount} {from} {to} {year} se doplní. */
@@ -54,7 +55,8 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
   // podepisující: seznam v Parametrech darů (osoba z adresáře + funkce, podle pořadí), jinak dřívější jedno jméno
   const signRows = params ? (await data.find("xdar.signer", { parametersId: params.id }, { take: 10 })).sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0)) : [];
   const people = signRows.length ? await data.find("gab.subject", { id: { in: signRows.map((x) => String(x.subjectId)) } }, { take: 10 }) : [];
-  const nameOf = new Map(people.map((p) => [String(p.id), String(p.name ?? "")]));
+  // jméno s tituly („MUDr. Jana Nová, Ph.D.“) – tituly jsou na kartě osoby v adresáři
+  const nameOf = new Map(people.map((p) => [String(p.id), personName(p)]));
   const signers = signRows.length
     ? signRows.map((x) => ({ name: nameOf.get(String(x.subjectId)) ?? "", role: String(x.role ?? ""), subjectId: String(x.subjectId) }))
     : params?.signerName ? [{ name: String(params.signerName), role: String(params.signerRole ?? ""), subjectId: "" }] : [];

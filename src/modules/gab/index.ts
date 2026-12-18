@@ -63,6 +63,7 @@ const Street = defineEdt({ id: "Street", kind: "string", label: "@GAB:Street", m
 const City = defineEdt({ id: "City", kind: "string", label: "@GAB:City", maxLength: 80 });
 const ZipCode = defineEdt({ id: "ZipCode", kind: "string", label: "@GAB:ZipCode", maxLength: 10 });
 const ContactValue = defineEdt({ id: "ContactValue", kind: "string", label: "@GAB:ContactValue", maxLength: 254 });
+const PersonTitle = defineEdt({ id: "PersonTitle", kind: "string", label: "@GAB:TitleBefore", maxLength: 30, transform: "trim" });
 const SubjectRef = refEdt("gab.subject", "@GAB:Subject");
 const SubjBankAccount = defineEdt({ id: "SubjectBankAccountNum", kind: "string", label: "@GAB:AccountNum", maxLength: 30, pattern: /^(\d{1,6}-)?\d{2,10}\/\d{4}$/, patternMessage: "@GAB:AccountNumHelp", transform: "trim" });
 const SubjIban = defineEdt({ id: "SubjectIban", kind: "string", label: "@GAB:Iban", maxLength: 34, pattern: /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/, patternMessage: "@GAB:IbanHelp", transform: "upper" });
@@ -109,6 +110,9 @@ export const subject = defineObject({
     notes: { edt: Edts.Notes },
     // osoba: datum narození (nepovinné; věk pro rozšíření, např. oddíly podle věku)
     birthDate: { edt: Edts.TransDate, label: "@GAB:BirthDate", visibleWhen: { field: "type", in: ["person"] }, aliases: ["narozen", "narozena", "datum narozeni", "birth date", "date of birth"] },
+    // akademické tituly osoby; do jména se nepíšou (párování plátců a hledání je ignoruje), tiskne je sestava
+    titleBefore: { edt: PersonTitle, label: "@GAB:TitleBefore", visibleWhen: { field: "type", in: ["person"] }, aliases: ["titul", "titul pred jmenem", "title before"] },
+    titleAfter: { edt: PersonTitle, label: "@GAB:TitleAfter", visibleWhen: { field: "type", in: ["person"] }, aliases: ["titul za jmenem", "title after"] },
     // dodavatel / odběratel: zaškrtnutí (i sloupcem v importu) založí kartu, pokud chybí; karta smazaná = příznak zmizí
     isVendor: { edt: Edts.NoYes, label: "@GAB:IsVendor", help: "@GAB:IsVendorHelp", module: "ap", aliases: ["dodavatel", "vendor"] },
     isCustomer: { edt: Edts.NoYes, label: "@GAB:IsCustomer", help: "@GAB:IsCustomerHelp", module: "ar", aliases: ["odběratel", "odberatel", "customer"] },
@@ -132,7 +136,7 @@ export const subject = defineObject({
   titleField: "name",
   list: ["name", "type", "contactId", "regNo", "vatId", "vatReliability", "email", "phone", "birthDate"],
   form: [
-    { label: "@SYS:General", fields: ["name", "type", "birthDate", "country", "docLanguage", "isVendor", "isCustomer"] },
+    { label: "@SYS:General", fields: ["name", "type", "titleBefore", "titleAfter", "birthDate", "country", "docLanguage", "isVendor", "isCustomer"] },
     { label: "@SYS:Identification", fields: ["regNo", "vatId", "vatReliability", "vatCheckedAt", "taxOffice", "crmKey", "crmRecordId"] },
     { label: "@GAB:Contacts", fields: ["email", "phone", "contactId", "notes"] },
     { label: "@GL:Dimensions", fields: DIM_NAMES },
@@ -476,6 +480,8 @@ export default defineModule({
       Functions: "Funkce",
       Lookup: "Založit podle IČO / DIČ",
       BirthDate: "Datum narození",
+      TitleBefore: "Titul před jménem",
+      TitleAfter: "Titul za jménem",
       IsVendor: "Dodavatel",
       IsVendorHelp: "Zaškrtnutí založí kartu dodavatele (i při importu). Zrušení kartu nesmaže.",
       IsCustomer: "Odběratel",
@@ -955,6 +961,8 @@ export default defineModule({
       Functions: "Functions",
       Lookup: "Create by company ID / VAT ID",
       BirthDate: "Date of birth",
+      TitleBefore: "Title before name",
+      TitleAfter: "Title after name",
       IsVendor: "Vendor",
       IsVendorHelp: "Ticking it creates the vendor card (also on import). Unticking does not delete the card.",
       IsCustomer: "Customer",

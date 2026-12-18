@@ -1273,6 +1273,8 @@ model GabSubject {
   docLanguage    String?   @map("doc_language") @db.VarChar(40)
   notes          String?
   birthDate      DateTime? @map("birth_date") @db.Date
+  titleBefore    String?   @map("title_before") @db.VarChar(30)
+  titleAfter     String?   @map("title_after") @db.VarChar(30)
   isVendor       Boolean   @default(false) @map("is_vendor")
   isCustomer     Boolean   @default(false) @map("is_customer")
   vatReliability String?   @map("vat_reliability") @db.VarChar(40)
