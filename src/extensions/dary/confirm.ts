@@ -6,6 +6,7 @@
 import type { DataApi, RecordData } from "@/core/module";
 import type { PrintElement, PrintLayout, PrintableDef, PrintSignatures } from "@/core/print";
 import { COMPANY_FIELDS, companyData } from "@/modules/prt/printables";
+import { castkaSlovy } from "@/lib/amount-words";
 import { personName } from "@/modules/gab/person-name";
 import { donorSnapshot } from "./donors";
 
@@ -82,6 +83,8 @@ async function confirmationDataset(data: DataApi, companyId: string | null, id: 
       periodTo: to,
       year: String(r.year ?? ""),
       amount,
+      // částka slovy („pět set korun českých“) – na potvrzeních o daru bývá zvykem
+      amountWords: castkaSlovy(amount),
       text,
       place,
       // „V Praze dne 7. 12. 2026“; bez vyplněného místa obec sídla v 1. pádě („Praha, 7. 12. 2026“ — skloňovat ji nejde spolehlivě),
@@ -151,6 +154,7 @@ function confirmationLayout(): PrintLayout {
           { field: "amount", label: "Částka Kč", width: 35, align: "right", format: "money" },
         ],
       },
+      T("totWords", 140, 129, 55, 10, "slovy: {doc.amountWords}", { size: 7.5, italic: true, color: MUTED, align: "right" }),
       { id: "totBox", type: "rect", x: 140, y: 108, w: 55, h: 20, style: { fill: ACCENT, color: ACCENT } },
       T("totH", 143, 110, 49, 5, "DAR CELKEM", { size: 7.5, bold: true, color: "#dbe7f3", align: "right" }),
       T("tot", 143, 116, 49, 9, "{doc.amount:money} Kč", { size: 15, bold: true, color: "#ffffff", align: "right" }),
@@ -194,6 +198,7 @@ export const confirmationPrintable: PrintableDef = {
     { path: "doc.periodFrom", label: "@XDAR:PeriodFrom", format: "date" },
     { path: "doc.periodTo", label: "@XDAR:PeriodTo", format: "date" },
     { path: "doc.amount", label: "@XDAR:MatchedAmount", format: "money" },
+    { path: "doc.amountWords", label: "@XDAR:AmountWords" },
     { path: "doc.text", label: "@XDAR:ConfirmationText" },
     { path: "doc.place", label: "@XDAR:IssuePlace" },
     { path: "doc.placeDate", label: "@XDAR:IssuePlace" },
