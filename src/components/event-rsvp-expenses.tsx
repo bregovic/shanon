@@ -163,10 +163,13 @@ function AccountBox({ mine, action }: { mine: string | null; action: string }) {
 /** Vyúčtování účastníka: souhrn, doplatek s QR platbou (na účet organizace, VS) nebo vzájemné převody, přehled výdajů akce. */
 function SettlementBox({ r, action }: { r: SettlementReport; action: string }) {
   const [qr, setQr] = useState<string | null>(null);
+  // u zastoupení (rodič za děti) se platí jednou částkou za celou skupinu, proto i QR patří skupině
+  const pay = r.group?.qr ?? r.qr;
   useEffect(() => {
-    if (r.qr) void QRCode.toDataURL(r.qr, { margin: 1, width: 220 }).then(setQr).catch(() => setQr(null));
-  }, [r.qr]);
+    if (pay) void QRCode.toDataURL(pay, { margin: 1, width: 220 }).then(setQr).catch(() => setQr(null));
+  }, [pay]);
   const bal = Number(r.balance);
+  const gbal = r.group ? Number(r.group.balance) : null;
   // částky pod sebou: stejně široké číslice, aby šly srovnat očima
   const row = (label: string, v: string, strong = false) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
@@ -185,8 +188,16 @@ function SettlementBox({ r, action }: { r: SettlementReport; action: string }) {
       {bal < 0 && row("Doplatíte", String(-bal), true)}
       {bal > 0 && row("Dostanete zpět", String(bal), true)}
       {bal === 0 && <Text weight="semibold">Máte vyrovnáno.</Text>}
+      {r.group && gbal !== null && (
+        <>
+          <Text>Platíte za: {r.group.names.join(", ")}</Text>
+          {gbal < 0 && row("Dohromady doplatíte", String(-gbal), true)}
+          {gbal > 0 && row("Dohromady dostanete zpět", String(gbal), true)}
+          {gbal === 0 && <Text weight="semibold">Dohromady máte vyrovnáno.</Text>}
+        </>
+      )}
       {r.mutual && r.transfers.length > 0 && <TransfersBox r={r} action={action} />}
-      {!r.mutual && bal < 0 && (
+      {!r.mutual && (r.group ? gbal! < 0 : bal < 0) && (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, marginTop: 6 }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- QR z data: URL */}
           {qr && <img src={qr} alt="QR platba" width={220} height={220} />}
@@ -198,7 +209,7 @@ function SettlementBox({ r, action }: { r: SettlementReport; action: string }) {
           )}
         </div>
       )}
-      {!r.mutual && bal > 0 && <Text>Pošleme vám je na účet{r.vs ? ` (VS ${r.vs})` : ""}.</Text>}
+      {!r.mutual && (r.group ? gbal! > 0 : bal > 0) && <Text>Pošleme vám je na účet{r.vs ? ` (VS ${r.vs})` : ""}.</Text>}
       <details>
         <summary style={{ cursor: "pointer" }}>Výdaje, které se vás týkají ({r.expenses.length})</summary>
         {r.expenses.map((x, i) => (

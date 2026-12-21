@@ -60,8 +60,8 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     client,
   );
   const base = publicUrl();
-  /** vyúčtování jednoho účastníka (bez úvodní věty — ta je ve zprávě jednou) */
-  const blockFor = (a: RecordData, r: SettlementReport) => {
+  /** vyúčtování jednoho účastníka (bez úvodní věty — ta je ve zprávě jednou); `pay` = i platební část */
+  const blockFor = (a: RecordData, r: SettlementReport, pay = true) => {
     const u = `${base}${rsvpPath(ctx.tenantId, String(a.token))}`;
     const bal = Number(r.balance);
     const m = (v: string) => money(v, r.currency, lang);
@@ -75,14 +75,17 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
               ...(x.pay && x.qr ? [`![QR](${u}/img/qr-${x.id}?v=${Math.round(Number(x.amount) * 100)})`] : []),
             ].join("\n\n"),
           )
-        : [
-            bal < 0
-              ? t("@GAB:SettlementOwe", { v: m(String(-bal)), account: r.account ?? "–", vs: r.vs ?? "–" })
-              : bal > 0
-                ? t("@GAB:SettlementBack", { v: m(r.balance) })
-                : t("@GAB:SettlementEven"),
-            ...(bal < 0 && r.qr ? [`![QR](${u}/img/qr?v=${r.vs ?? ""}${Math.round(-bal * 100)})`] : []),
-          ]),
+        : !pay
+          ? // zastoupení: částka za celou rodinu je v souhrnu pod oddíly, tady jen rozdíl bez výzvy k platbě
+            [bal < 0 ? t("@GAB:SettlementOweShort", { v: m(String(-bal)) }) : bal > 0 ? t("@GAB:SettlementBack", { v: m(r.balance) }) : t("@GAB:SettlementEven")]
+          : [
+              bal < 0
+                ? t("@GAB:SettlementOwe", { v: m(String(-bal)), account: r.account ?? "–", vs: r.vs ?? "–" })
+                : bal > 0
+                  ? t("@GAB:SettlementBack", { v: m(r.balance) })
+                  : t("@GAB:SettlementEven"),
+              ...(bal < 0 && r.qr ? [`![QR](${u}/img/qr?v=${r.vs ?? ""}${Math.round(-bal * 100)})`] : []),
+            ]),
       ...(r.mutual && r.transfers.some((x) => !x.pay) && !r.myAccount ? [t("@GAB:SettlementGiveAccount")] : []),
       // jen výdaje, které se ho týkají: u každého jeho podíl, u vlastního výdaje poznámka, že ho zaplatil
       `${t("@GAB:SettlementExpenses")}\n${r.expenses
@@ -101,8 +104,27 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     if (!list?.length) return undefined;
     const intro = t("@GAB:SettlementIntro", { title: prep.title });
     if (list.length === 1) return [intro, blockFor(list[0].a, list[0].r)].join("\n\n");
-    // kontaktní osoba za víc účastníků: úvod jednou a pak oddíl za každého, ať je jasné, za koho co je
-    return [intro, t("@GAB:SettlementForOthers", { n: String(list.length) }), ...list.map(({ a, r }) => `**${String(a.name ?? "")}**\n\n${blockFor(a, r)}`)].join("\n\n");
+    // kontaktní osoba za víc účastníků: úvod jednou, oddíl za každého a nakonec jedna platba za všechny
+    const g = list.find(({ r }) => r.group)?.r;
+    const gbal = g ? Number(g.group!.balance) : 0;
+    const u = `${base}${rsvpPath(ctx.tenantId, String(list[0].a.token))}`;
+    const m = (v: string) => money(v, list[0].r.currency, lang);
+    const souhrn = !g
+      ? []
+      : [
+          gbal < 0
+            ? t("@GAB:SettlementGroupOwe", { v: m(String(-gbal)), account: g.account ?? "–", vs: g.vs ?? "–" })
+            : gbal > 0
+              ? t("@GAB:SettlementGroupBack", { v: m(g.group!.balance) })
+              : t("@GAB:SettlementEven"),
+          ...(gbal < 0 && g.group!.qr ? [`![QR](${u}/img/qrg?v=${g.vs ?? ""}${Math.round(-gbal * 100)})`] : []),
+        ];
+    return [
+      intro,
+      t("@GAB:SettlementForOthers", { n: String(list.length) }),
+      ...list.map(({ a, r }) => `**${String(a.name ?? "")}**\n\n${blockFor(a, r, false)}`),
+      ...souhrn,
+    ].join("\n\n");
   };
   const emails = [...prep.byEmail.keys()];
   const r = await sendMailRecord(ctx, prep.mailId, client, { separately: true, extra: emails, bodyFor, only: new Set(emails) });

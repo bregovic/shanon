@@ -2,6 +2,8 @@
  * Vyúčtování akce deníkem (typ vyúčtování Deník — soukromé osoby, bez faktur): po rozúčtování má každý účastník
  * čistý rozdíl (zaplatil − podíl, jako Settle Up). Deník akce dá každému jedinou položku salda proti vnitřnímu
  * zúčtování (Parametry adresáře, 395): kdo doplácí = pohledávka (odběratel), komu se vrací = závazek (dodavatel).
+ * Položka patří plátci: koho zastupuje kontaktní osoba (rodič děti), ten je v jejím řádku — jedna částka a jeden
+ * variabilní symbol za celou rodinu, ne platba za každé dítě zvlášť.
  * Saldo účastníků na jiných pohledávkách / závazcích (378 / 379 z Parametrů adresáře), ne na obchodních 311 / 321.
  * Platby přes organizaci: řádek nese variabilní symbol účastníka, výpis ho spáruje sám. Vzájemně: převody mezi
  * účastníky (`settle-transfers.ts`), potvrzené se zapíšou zápočtem.
@@ -10,7 +12,7 @@
 import { czIban, spayd } from "@/core/print";
 import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
-import { attendeePartners } from "./attendees";
+import { attendeePartners, representativesOf } from "./attendees";
 import { expenseSplits, settleEvent } from "./expenses";
 import { gabParams, settleAccounts } from "./parameters";
 import { planTransfers, subjectAccounts } from "./settle-transfers";
@@ -18,21 +20,35 @@ import { planTransfers, subjectAccounts } from "./settle-transfers";
 type T = (r: string, p?: Record<string, string>) => string;
 const zero = BigInt(0);
 
-/** Variabilní symboly účastníkům bez něj: 10 číslic, jedinečné v organizaci (jeden dotaz na kontrolu). */
-async function assignVs(data: DataApi, att: RecordData[]): Promise<void> {
-  const need = att.filter((a) => !a.settleVs);
-  if (!need.length) return;
-  for (let round = 0; round < 5; round++) {
-    const want = need.filter((a) => !a.settleVs).map(() => `9${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`);
-    if (!want.length) return;
-    const taken = new Set((await data.find("gab.eventAttendee", { settleVs: { in: want } }, { take: want.length })).map((a) => String(a.settleVs)));
-    let i = 0;
-    for (const a of need.filter((x) => !x.settleVs)) {
-      const vs = want[i++];
-      if (taken.has(vs)) continue;
-      a.settleVs = vs;
-      await data.update("gab.eventAttendee", String(a.id), { settleVs: vs });
+/**
+ * Variabilní symboly: jeden na skupinu plátce (zastoupené děti sdílejí symbol rodiče, ať rodina platí jednou),
+ * 10 číslic, jedinečné v organizaci (jeden dotaz na kolo). Členům skupiny se zapíše stejný symbol.
+ */
+async function assignVs(data: DataApi, groups: RecordData[][]): Promise<void> {
+  const write = async (members: RecordData[], vs: string) => {
+    for (const m of members) {
+      if (String(m.settleVs ?? "") === vs) continue;
+      m.settleVs = vs;
+      await data.update("gab.eventAttendee", String(m.id), { settleVs: vs });
     }
+  };
+  // skupina, kde už někdo symbol má, si ho nechá (platby s ním mohly odejít)
+  const need: RecordData[][] = [];
+  for (const g of groups) {
+    const has = g.find((m) => m.settleVs)?.settleVs;
+    if (has) await write(g, String(has));
+    else need.push(g);
+  }
+  for (let round = 0; round < 5 && need.length; round++) {
+    const want = need.map(() => `9${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`);
+    const taken = new Set((await data.find("gab.eventAttendee", { settleVs: { in: want } }, { take: want.length })).map((a) => String(a.settleVs)));
+    const left: RecordData[][] = [];
+    for (const [i, g] of need.entries()) {
+      if (taken.has(want[i])) left.push(g);
+      else await write(g, want[i]);
+    }
+    need.length = 0;
+    need.push(...left);
   }
 }
 
@@ -47,8 +63,17 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
   const accs = await settleAccounts(data);
   const clearing = accs.clearing;
   if (!clearing) throw new UserError("@GAB:ClearingAccountMissing");
-  await assignVs(data, att);
-  const subj = [...new Set(att.map((a) => String(a.subjectId ?? "")).filter(Boolean))];
+  // jedna položka salda na plátce: zastoupené děti (kontaktní osoba) jdou do řádku rodiče a sdílejí jeho symbol
+  const rep = await representativesOf(data, att);
+  const byPayer = new Map<string, RecordData[]>();
+  const noPayer: RecordData[] = [];
+  for (const a of att) {
+    const payer = rep.get(String(a.id))?.subjectId;
+    if (!payer) noPayer.push(a);
+    else byPayer.set(payer, [...(byPayer.get(payer) ?? []), a]);
+  }
+  await assignVs(data, [...byPayer.values()]);
+  const subj = [...byPayer.keys()];
   const [custs, vends] = subj.length
     ? await Promise.all([data.find("ar.customer", { subjectId: { in: subj } }, { take: subj.length }), data.find("ap.vendor", { subjectId: { in: subj } }, { take: subj.length })])
     : [[], []];
@@ -63,21 +88,28 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
   }
   const skipped: string[] = [];
   let lines = 0;
-  for (const a of att) {
-    const name = String(a.name || a.email || a.id);
-    const bal = toCents(a.expBalance ?? 0);
+  const nameOf = (a: RecordData) => String(a.name || a.email || a.id);
+  for (const a of noPayer) skipped.push(nameOf(a));
+  for (const [payer, group] of byPayer) {
+    const bal = group.reduce((s, a) => s + toCents(a.expBalance ?? 0), zero);
+    // jméno plátce a za koho platí; sám za sebe = jen jeho jméno
+    const r = rep.get(String(group[0].id))!;
+    const mine = group.filter((a) => rep.get(String(a.id))!.byContact).map(nameOf);
+    const name = mine.length ? `${r.name || nameOf(group[0])} (${mine.join(", ")})` : nameOf(group[0]);
     const text = t("@GAB:SettleJournalLine", { title: String(ev.title), name }).slice(0, 255);
-    const base = { journalId: journal!.id, date: today, text, vs: a.settleVs, offsetType: "ledger", offsetAccountId: clearing, ...evDims };
-    // účet salda účastníka: jiné pohledávky / závazky (Parametry adresáře), prázdné = účet skupiny partnera
+    const base = { journalId: journal!.id, date: today, text, vs: group[0].settleVs, offsetType: "ledger", offsetAccountId: clearing, ...evDims };
+    // rozdíly skupiny se vyruší (rodič doplácí za jedno dítě tolik, kolik dostane za druhé) → žádný řádek
+    if (bal === zero) continue;
+    // účet salda plátce: jiné pohledávky / závazky (Parametry adresáře), prázdné = účet skupiny partnera
     if (bal < zero) {
-      const cust = custs.find((c) => String(c.subjectId) === String(a.subjectId ?? ""));
+      const cust = custs.find((c) => String(c.subjectId) === payer);
       if (!cust) {
         skipped.push(name);
         continue;
       }
       await data.create("gl.journalLine", { ...base, accountType: "customer", customerId: cust.id, partnerAccountId: accs.receivable, debit: fromCents(-bal), credit: null });
     } else {
-      const vend = vends.find((v) => String(v.subjectId) === String(a.subjectId ?? ""));
+      const vend = vends.find((v) => String(v.subjectId) === payer);
       if (!vend) {
         skipped.push(name);
         continue;
@@ -111,7 +143,7 @@ export async function reopenSettlement(data: DataApi, eventId: string, withJourn
 export interface SettlementReport {
   title: string;
   currency: string;
-  /** jen výdaje, které se účastníka týkají: má na nich podíl, nebo je sám zaplatil (`mine` = jeho podíl) */
+  /** jen výdaje, které se účastníka týkají: má na nich podíl, nebo je sám zaplatil (`mine` = jeho podíl) */
   expenses: { date: string; description: string; payer: string; amount: string; mine: string | null; paidByMe: boolean }[];
   total: string;
   paid: string;
@@ -126,6 +158,11 @@ export interface SettlementReport {
   transfers: { id: string; pay: boolean; name: string; amount: string; account: string | null; qr: string | null; paidAt: string | null }[];
   /** účet účastníka pro vrácení (zadaný na stránce pozvánky) */
   myAccount: string | null;
+  /**
+   * Zastoupení: účastníky se stejným plátcem (kontaktní osoba) vyrovnává deník jednou položkou, takže i platba je
+   * jedna — souhrn za všechny, koho plátce platí, se stejným symbolem. Null = účastník platí jen sám za sebe.
+   */
+  group: { names: string[]; balance: string; qr: string | null } | null;
 }
 
 /** Bankovní účet pro doplatky: z Parametrů adresáře, jinak výchozí účet firmy, jinak první. */
@@ -142,7 +179,7 @@ async function settleAccount(data: DataApi): Promise<{ iban: string; label: stri
   }
 }
 
-/** Vyúčtování jednoho účastníka: výdaje akce, jeho podíl, zaplaceno, rozdíl a QR na doplatek. */
+/** Vyúčtování jednoho účastníka: výdaje akce, jeho podíl, zaplaceno, rozdíl a QR na doplatek (u zastoupení za celou skupinu). */
 export async function settlementReport(data: DataApi, ev: RecordData, a: RecordData, currency: string): Promise<SettlementReport> {
   const att = await data.find("gab.eventAttendee", { eventId: ev.id }, { take: 5000 });
   const names = new Map(att.map((x) => [String(x.id), String(x.name || x.email || "")]));
@@ -154,12 +191,25 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
   const exps = allExps.filter((x) => mineOf(x) !== null || String(x.payerId ?? "") === String(a.id));
   const bal = toCents(a.expBalance ?? 0);
   const mutual = ev.settlePayment === "mutual" && ev.settleType === "journal";
-  const acc = bal < zero && !mutual ? await settleAccount(data) : null;
+  const acc = !mutual ? await settleAccount(data) : null;
   const tr = mutual ? (await data.find("gab.eventTransfer", { eventId: ev.id }, { take: 5000 })).filter((x) => x.fromId === a.id || x.toId === a.id) : [];
   const byId = new Map(att.map((x) => [String(x.id), x]));
   const subj = [a, ...tr.map((x) => byId.get(String(x.fromId === a.id ? x.toId : x.fromId)))].map((x) => String(x?.subjectId ?? "")).filter(Boolean);
   const accs = await subjectAccounts(data, [...new Set(subj)]);
   const accOf = (x: RecordData | undefined) => (x?.subjectId ? (accs.get(String(x.subjectId)) ?? null) : null);
+  // skupina plátce: kdo má stejnou kontaktní osobu, platí jednou částkou (jako řádek deníku)
+  const rep = mutual ? null : await representativesOf(data, att);
+  const payer = rep?.get(String(a.id));
+  const groupAtt = rep && payer?.subjectId ? att.filter((x) => rep.get(String(x.id))?.subjectId === payer.subjectId) : [];
+  const groupBal = groupAtt.reduce((s, x) => s + toCents(x.expBalance ?? 0), zero);
+  const group =
+    groupAtt.length > 1
+      ? {
+          names: groupAtt.map((x) => String(x.name || x.email || "")),
+          balance: fromCents(groupBal),
+          qr: groupBal < zero && acc ? spayd({ iban: acc.iban, amount: fromCents(-groupBal), currency, vs: (a.settleVs as string) || null, message: String(ev.title ?? "").slice(0, 60) }) : null,
+        }
+      : null;
   return {
     title: String(ev.title ?? ""),
     currency,
@@ -176,8 +226,8 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
     share: fromCents(toCents(a.expShare ?? 0)),
     balance: fromCents(bal),
     vs: (a.settleVs as string) || null,
-    qr: acc ? spayd({ iban: acc.iban, amount: fromCents(-bal), currency, vs: (a.settleVs as string) || null, message: String(ev.title ?? "").slice(0, 60) }) : null,
-    account: acc?.label ?? null,
+    qr: acc && bal < zero && !group ? spayd({ iban: acc.iban, amount: fromCents(-bal), currency, vs: (a.settleVs as string) || null, message: String(ev.title ?? "").slice(0, 60) }) : null,
+    account: (bal < zero || (group && toCents(group.balance) < zero)) ? (acc?.label ?? null) : null,
     mutual,
     transfers: tr.map((x) => {
       const pay = x.fromId === a.id;
@@ -195,5 +245,6 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
       };
     }),
     myAccount: accOf(a)?.label ?? null,
+    group,
   };
 }

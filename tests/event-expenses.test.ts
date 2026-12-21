@@ -577,6 +577,53 @@ describe("výdaje akce – účtenka u vyúčtování deníkem", () => {
   });
 });
 
+describe("výdaje akce – deník po plátcích", () => {
+  it("zastoupené děti jdou do jednoho řádku rodiče, sdílejí symbol a platí se jednou", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, getRecord, inTenant } = await import("@/server/data");
+    const { settlementReport } = await import("@/modules/gab/settle-journal");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-dj-${run}`, name: "D", adminEmail: `dj-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int", "bank"], company: { code: "D", name: "Oddíl" } })).ctx;
+    const acc221 = (await listRecords(T, "gl.account", { filter: { accountNum: "221000" }, pageSize: 1 }, client)).rows[0];
+    await saveRecord(T, "bank.account", null, { code: "UCET", name: "Účet oddílu", accountNum: "19-2000145399/0800", isDefault: true, glAccountId: acc221.id }, undefined, client);
+    const rodic = await saveRecord(T, "gab.subject", null, { name: "Jana Malá", type: "person", email: `jana-${run}@test.local` }, undefined, client);
+    const ev = await saveRecord(T, "gab.event", null, { title: "Tábor", allDay: true, start: "2027-07-01T00:00:00Z", end: "2027-07-02T21:59:59Z", settleType: "journal" }, undefined, client);
+    const id: Record<string, string> = {};
+    for (const n of ["Ema", "Filip"]) id[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, contactId: rodic.id, response: "yes" }, undefined, client)).id);
+    id.Petr = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: "Petr Vedoucí", email: `petr-${run}@test.local`, response: "yes" }, undefined, client)).id);
+    // Petr zaplatil 900 za všechny tři → každý podíl 300, Petr +600, děti po −300
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-07-01", description: "Jídlo", amount: "900", payerId: id.Petr }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+
+    const evAfter = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    const lines = (await listRecords(T, "gl.journalLine", { filter: { journalId: String(evAfter.settleJournalId) }, pageSize: 20 }, client)).rows;
+    // dva řádky: rodič doplácí 600 za obě děti, Petr dostane 600 zpět (ne tři řádky po dětech)
+    expect(lines.length).toBe(2);
+    const cust = lines.find((l) => l.accountType === "customer")!;
+    expect(Number(cust.debit)).toBe(600);
+    expect(String(cust.text)).toContain("Jana Malá");
+    expect(String(cust.text)).toContain("Ema");
+    expect(Number(lines.find((l) => l.accountType === "vendor")!.credit)).toBe(600);
+    // obě děti mají stejný variabilní symbol = jedna platba za rodinu
+    const att = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    const vs = Object.fromEntries(att.map((a) => [String(a.name), String(a.settleVs ?? "")]));
+    expect(vs.Ema).toMatch(/^9\d{9}$/);
+    expect(vs.Filip).toBe(vs.Ema);
+    expect(vs.Petr).not.toBe(vs.Ema);
+    expect(String(cust.vs)).toBe(vs.Ema);
+    // vyúčtování dítěte: QR na celou rodinu (600), ne jen na jeho podíl
+    const ema = att.find((a) => a.name === "Ema")!;
+    const rep = await inTenant(T, (s) => settlementReport(s.sys().api(), evAfter, ema, "CZK"), client);
+    expect(rep.group?.names.sort()).toEqual(["Ema", "Filip"]);
+    expect(Number(rep.group?.balance)).toBe(-600);
+    expect(rep.qr).toBeNull();
+    expect(rep.group?.qr).toContain("AM:600.00");
+    expect(rep.group?.qr).toContain(`X-VS:${vs.Ema}`);
+  });
+});
+
 describe("výdaje akce – vyúčtování jen s vlastními výdaji", () => {
   it("v přehledu účastníka jsou jen výdaje, kde má podíl nebo je zaplatil, s jeho podílem", async () => {
     const { createPrisma } = await import("@/server/db");

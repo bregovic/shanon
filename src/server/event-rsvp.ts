@@ -925,7 +925,7 @@ export async function rsvpIcs(tenantId: string, token: string, client: PrismaCli
 export async function rsvpImage(tenantId: string, token: string, kind: string, client: PrismaClient = prisma): Promise<{ data: Buffer; mime: string } | null> {
   const l = await load(tenantId, token, client);
   // QR platba doplatku z vyúčtování (obrázek do e-mailu s vyúčtováním)
-  if (kind === "qr" || kind.startsWith("qr-")) {
+  if (kind === "qr" || kind === "qrg" || kind.startsWith("qr-")) {
     if (!l?.ev.settledAt) return null;
     const qr = await inTenant(
       l.ctx,
@@ -934,7 +934,10 @@ export async function rsvpImage(tenantId: string, token: string, kind: string, c
         const base = await accountingCurrencyId(api, l.ctx.companyId ?? null);
         const cur = base ? await api.get("sys.currency", base) : null;
         const r = await settlementReport(api, l.ev, l.a, String(cur?.code ?? "CZK"));
-        return kind === "qr" ? r.qr : (r.transfers.find((x) => `qr-${x.id}` === kind)?.qr ?? null);
+        if (kind === "qr") return r.qr;
+        // qrg = platba za celou skupinu plátce (rodič za své děti)
+        if (kind === "qrg") return r.group?.qr ?? null;
+        return r.transfers.find((x) => `qr-${x.id}` === kind)?.qr ?? null;
       },
       client,
     );
