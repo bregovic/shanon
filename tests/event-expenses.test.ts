@@ -622,6 +622,54 @@ describe("výdaje akce – deník po plátcích", () => {
     expect(rep.group?.qr).toContain("AM:600.00");
     expect(rep.group?.qr).toContain(`X-VS:${vs.Ema}`);
   });
+
+  it("vzájemné platby jdou mezi plátci: rodina pošle jednu platbu, rodič neplatí svým dětem", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, listRecords, getRecord, inTenant } = await import("@/server/data");
+    const { settlementReport } = await import("@/modules/gab/settle-journal");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-mt-${run}`, name: "V", adminEmail: `mt-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "V", name: "Oddíl" } })).ctx;
+    const rodic = await saveRecord(T, "gab.subject", null, { name: "Jana Malá", type: "person", email: `jana-mt-${run}@test.local` }, undefined, client);
+    await saveRecord(T, "gab.bankAccount", null, { subjectId: rodic.id, accountNum: "123456789/0800", isDefault: true }, undefined, client);
+    // Deník + Vzájemně: účastníci si posílají peníze přímo, přes účet organizace nic nejde
+    const ev = await saveRecord(T, "gab.event", null, { title: "Výlet", allDay: true, start: "2027-09-01T00:00:00Z", end: "2027-09-02T21:59:59Z", settleType: "journal", settlePayment: "mutual" }, undefined, client);
+    const id: Record<string, string> = {};
+    for (const n of ["Ema", "Filip"]) id[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, contactId: rodic.id, response: "yes" }, undefined, client)).id);
+    id.Petr = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: "Petr Vedoucí", email: `petr-mt-${run}@test.local`, response: "yes" }, undefined, client)).id);
+    // rodič zaplatil 1200 za všechny tři (podíl 400), Petr nic → Petr dluží 400, rodina má +400
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-09-01", description: "Vstupné", amount: "1200", payerId: id.Ema }, undefined, client);
+    await runAction(T, "gab.event", String(ev.id), "settleJournal", client);
+
+    // jediný převod: Petr → rodina (ne tři převody po dětech a ne platba rodiče vlastním dětem)
+    const tr = (await listRecords(T, "gab.eventTransfer", { filter: { eventId: String(ev.id) }, pageSize: 20 }, client)).rows;
+    expect(tr.length).toBe(1);
+    expect(Number(tr[0].amount)).toBe(400);
+    expect(String(tr[0].fromId)).toBe(id.Petr);
+    expect([id.Ema, id.Filip]).toContain(String(tr[0].toId));
+
+    const evAfter = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    const att = (await listRecords(T, "gab.eventAttendee", { filter: { eventId: String(ev.id) }, pageSize: 10 }, client)).rows;
+    const rep = async (name: string) => inTenant(T, (s) => settlementReport(s.sys().api(), evAfter, att.find((a) => a.name === name)!, "CZK"), client);
+    // Petr posílá jednou, a to rodiči (jméno plátce), na jeho účet
+    const petr = await rep("Petr Vedoucí");
+    expect(petr.transfers.length).toBe(1);
+    expect(petr.transfers[0]).toMatchObject({ pay: true, name: "Jana Malá", amount: "400.00", account: "123456789/0800" });
+    // obě děti vidí tentýž převod skupiny (peníze přijdou rodiči) a součet za rodinu
+    const ema = await rep("Ema");
+    const filip = await rep("Filip");
+    expect(ema.transfers.map((x) => x.id)).toEqual(filip.transfers.map((x) => x.id));
+    expect(ema.transfers[0]).toMatchObject({ pay: false, name: "Petr Vedoucí", amount: "400.00" });
+    expect(Number(ema.group?.balance)).toBe(400);
+    expect(ema.group?.payer).toBe("Jana Malá");
+    // potvrzený převod se zúčtuje proti saldu rodiče, ne dítěte
+    await runAction(T, "gab.eventTransfer", String(tr[0].id), "confirmPaid", client);
+    const line = (await listRecords(T, "gl.journalLine", { pageSize: 50 }, client)).rows.find((l) => l.accountType === "vendor" && Number(l.debit) === 400)!;
+    expect(String(line.text)).toContain("Jana Malá");
+    const vend = (await listRecords(T, "ap.vendor", { filter: { subjectId: String(rodic.id) }, pageSize: 2 }, client)).rows;
+    expect(String(line.vendorId)).toBe(String(vend[0].id));
+  });
 });
 
 describe("výdaje akce – vyúčtování jen s vlastními výdaji", () => {

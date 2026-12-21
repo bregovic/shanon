@@ -190,9 +190,9 @@ function SettlementBox({ r, action }: { r: SettlementReport; action: string }) {
       {bal === 0 && <Text weight="semibold">Máte vyrovnáno.</Text>}
       {r.group && gbal !== null && (
         <>
-          <Text>Platíte za: {r.group.names.join(", ")}</Text>
-          {gbal < 0 && row("Dohromady doplatíte", String(-gbal), true)}
-          {gbal > 0 && row("Dohromady dostanete zpět", String(gbal), true)}
+          <Text>{r.group.payer ? `Platí za vás ${r.group.payer}, společně s: ${r.group.names.join(", ")}` : `Platíte za: ${r.group.names.join(", ")}`}</Text>
+          {gbal < 0 && row(r.group.payer ? "Dohromady doplatí" : "Dohromady doplatíte", String(-gbal), true)}
+          {gbal > 0 && row(r.group.payer ? "Dohromady dostane zpět" : "Dohromady dostanete zpět", String(gbal), true)}
           {gbal === 0 && <Text weight="semibold">Dohromady máte vyrovnáno.</Text>}
         </>
       )}

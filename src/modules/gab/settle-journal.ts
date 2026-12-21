@@ -15,7 +15,7 @@ import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { attendeePartners, representativesOf } from "./attendees";
 import { expenseSplits, settleEvent } from "./expenses";
 import { gabParams, settleAccounts } from "./parameters";
-import { planTransfers, subjectAccounts } from "./settle-transfers";
+import { payerGroups, planTransfers, subjectAccounts } from "./settle-transfers";
 
 type T = (r: string, p?: Record<string, string>) => string;
 const zero = BigInt(0);
@@ -119,7 +119,7 @@ export async function eventSettleJournal(data: DataApi, eventId: string, t: T, m
     lines++;
   }
   // vzájemné platby: kdo komu kolik (potvrzené převody zůstanou)
-  if (ev.settlePayment === "mutual") await planTransfers(data, eventId, att);
+  if (ev.settlePayment === "mutual") await planTransfers(data, eventId, att, rep);
   await data.update("gab.event", eventId, { settledAt: new Date().toISOString(), ...(journal ? { settleJournalId: journal.id } : {}) });
   return { journalId: journal ? String(journal.id) : null, lines, skipped };
 }
@@ -160,9 +160,10 @@ export interface SettlementReport {
   myAccount: string | null;
   /**
    * Zastoupení: účastníky se stejným plátcem (kontaktní osoba) vyrovnává deník jednou položkou, takže i platba je
-   * jedna — souhrn za všechny, koho plátce platí, se stejným symbolem. Null = účastník platí jen sám za sebe.
+   * jedna — souhrn za všechny, koho plátce platí, se stejným symbolem (u vzájemných plateb jeden převod za rodinu).
+   * `payer` = jméno plátce, dívá-li se zastoupený účastník (platí za něj někdo jiný). Null = platí jen sám za sebe.
    */
-  group: { names: string[]; balance: string; qr: string | null } | null;
+  group: { names: string[]; balance: string; qr: string | null; payer: string | null } | null;
 }
 
 /** Bankovní účet pro doplatky: z Parametrů adresáře, jinak výchozí účet firmy, jinak první. */
@@ -192,21 +193,29 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
   const bal = toCents(a.expBalance ?? 0);
   const mutual = ev.settlePayment === "mutual" && ev.settleType === "journal";
   const acc = !mutual ? await settleAccount(data) : null;
-  const tr = mutual ? (await data.find("gab.eventTransfer", { eventId: ev.id }, { take: 5000 })).filter((x) => x.fromId === a.id || x.toId === a.id) : [];
+  // skupina plátce: kdo má stejnou kontaktní osobu, platí jednou částkou — tak to vyrovnává deník i vzájemné převody
+  const rep = await representativesOf(data, att);
+  const payer = rep.get(String(a.id));
+  const me = payerGroups(att, rep).holderOf.get(String(a.id)) ?? String(a.id);
+  const tr = mutual ? (await data.find("gab.eventTransfer", { eventId: ev.id }, { take: 5000 })).filter((x) => String(x.fromId) === me || String(x.toId) === me) : [];
   const byId = new Map(att.map((x) => [String(x.id), x]));
-  const subj = [a, ...tr.map((x) => byId.get(String(x.fromId === a.id ? x.toId : x.fromId)))].map((x) => String(x?.subjectId ?? "")).filter(Boolean);
-  const accs = await subjectAccounts(data, [...new Set(subj)]);
-  const accOf = (x: RecordData | undefined) => (x?.subjectId ? (accs.get(String(x.subjectId)) ?? null) : null);
-  // skupina plátce: kdo má stejnou kontaktní osobu, platí jednou částkou (jako řádek deníku)
-  const rep = mutual ? null : await representativesOf(data, att);
-  const payer = rep?.get(String(a.id));
-  const groupAtt = rep && payer?.subjectId ? att.filter((x) => rep.get(String(x.id))?.subjectId === payer.subjectId) : [];
+  // účty a jména vždy plátcovy: za zastoupené dítě posílá i přijímá rodič
+  const subjOf = (x: RecordData | undefined) => (x ? (rep.get(String(x.id))?.subjectId ?? (x.subjectId ? String(x.subjectId) : null)) : null);
+  const others = tr.map((x) => byId.get(String(String(x.fromId) === me ? x.toId : x.fromId)));
+  const accs = await subjectAccounts(data, [...new Set([a, ...others].map((x) => subjOf(x)).filter((s): s is string => !!s))]);
+  const accOf = (x: RecordData | undefined) => {
+    const s = subjOf(x);
+    return s ? (accs.get(s) ?? null) : null;
+  };
+  const payerName = (x: RecordData | undefined) => (x ? rep.get(String(x.id))?.name || String(x.name || x.email || "") : "");
+  const groupAtt = payer?.subjectId ? att.filter((x) => rep.get(String(x.id))?.subjectId === payer.subjectId) : [];
   const groupBal = groupAtt.reduce((s, x) => s + toCents(x.expBalance ?? 0), zero);
   const group =
     groupAtt.length > 1
       ? {
           names: groupAtt.map((x) => String(x.name || x.email || "")),
           balance: fromCents(groupBal),
+          payer: payer?.byContact ? payer.name || null : null,
           qr: groupBal < zero && acc ? spayd({ iban: acc.iban, amount: fromCents(-groupBal), currency, vs: (a.settleVs as string) || null, message: String(ev.title ?? "").slice(0, 60) }) : null,
         }
       : null;
@@ -230,17 +239,17 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
     account: (bal < zero || (group && toCents(group.balance) < zero)) ? (acc?.label ?? null) : null,
     mutual,
     transfers: tr.map((x) => {
-      const pay = x.fromId === a.id;
+      const pay = String(x.fromId) === me;
       const other = byId.get(String(pay ? x.toId : x.fromId));
       const oacc = pay ? accOf(other) : null;
       const amount = fromCents(toCents(x.amount ?? 0));
       return {
         id: String(x.id),
         pay,
-        name: String(other?.name || other?.email || ""),
+        name: payerName(other),
         amount,
         account: oacc?.label ?? null,
-        qr: oacc && !x.paidAt ? spayd({ iban: oacc.iban, amount, currency, message: `${String(ev.title ?? "")} – ${String(a.name || "")}`.slice(0, 60) }) : null,
+        qr: oacc && !x.paidAt ? spayd({ iban: oacc.iban, amount, currency, message: `${String(ev.title ?? "")} – ${payerName(a)}`.slice(0, 60) }) : null,
         paidAt: x.paidAt ? String(x.paidAt) : null,
       };
     }),

@@ -209,11 +209,16 @@ export async function attendeePartners(data: DataApi, eventId: string, modules?:
       out.portal++;
     }
   }
-  // zástupci (kontaktní osoba účastníka) — fakturuje se jim, kartu odběratele tedy potřebují taky
-  if (on("ar")) {
-    for (const contactId of new Set(attendees.map((a) => String(a.contactId ?? "")).filter(Boolean))) {
-      const { created } = await ensurePartner(data, contactId, "ar.customer");
-      if (created) out.customers++;
+  // zástupci (kontaktní osoba účastníka): saldo zastoupených nese plátce, takže potřebuje obě karty —
+  // odběratele, když rodina doplácí (faktura, pohledávka), dodavatele, když se jí vrací
+  for (const contactId of new Set(attendees.map((a) => String(a.contactId ?? "")).filter(Boolean))) {
+    for (const obj of ["ap.vendor", "ar.customer"] as const) {
+      if (!on(obj.split(".")[0])) continue;
+      const { created } = await ensurePartner(data, contactId, obj);
+      if (created) {
+        if (obj === "ap.vendor") out.vendors++;
+        else out.customers++;
+      }
     }
   }
   return out;

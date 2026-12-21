@@ -96,18 +96,49 @@ export function minTransfers(bal: { id: string; cents: bigint }[]): Transfer[] {
   return [...out, ...best];
 }
 
-/** Navrhnout převody akce: nepotvrzené se smažou, potvrzené se odečtou od rozdílů a zbytek se rozdělí znovu. */
-export async function planTransfers(data: DataApi, eventId: string, att: RecordData[]): Promise<number> {
+/** Kdo za účastníka platí (z `representativesOf`) — bez importu modulu účastníků (kruh). */
+export type Payer = { subjectId: string | null; byContact: boolean; name: string };
+
+/**
+ * Skupiny plátců: účastníci se stejnou kontaktní osobou platí jednou částkou, tak jako je vyrovnává deník.
+ * Převod ale patří účastníkovi, ne subjektu — za skupinu ho nese plátce sám (`byContact` = false), a není-li
+ * mezi účastníky (rodič na akci nejel), první zastoupený; jménem a účtem pak stejně vystupuje plátce.
+ */
+export function payerGroups(att: RecordData[], rep: ReadonlyMap<string, Payer>): { holderOf: Map<string, string>; groups: Map<string, RecordData[]> } {
+  const by = new Map<string, RecordData[]>();
+  for (const a of att) {
+    const key = rep.get(String(a.id))?.subjectId ?? `a:${a.id}`;
+    by.set(key, [...(by.get(key) ?? []), a]);
+  }
+  const holderOf = new Map<string, string>();
+  const groups = new Map<string, RecordData[]>();
+  for (const g of by.values()) {
+    const holder = String((g.find((x) => !rep.get(String(x.id))?.byContact) ?? g[0]).id);
+    groups.set(holder, g);
+    for (const x of g) holderOf.set(String(x.id), holder);
+  }
+  return { holderOf, groups };
+}
+
+/**
+ * Navrhnout převody akce: nepotvrzené se smažou, potvrzené se odečtou od rozdílů a zbytek se rozdělí znovu.
+ * Počítá se po plátcích — rodina pošle jednu platbu (rodič neplatí svým dětem) a dostane jednu zpět.
+ */
+export async function planTransfers(data: DataApi, eventId: string, att: RecordData[], rep: ReadonlyMap<string, Payer>): Promise<number> {
   const all = await data.find("gab.eventTransfer", { eventId }, { take: 5000 });
-  const bal = new Map(att.map((a) => [String(a.id), toCents(a.expBalance ?? 0)]));
+  const { holderOf } = payerGroups(att, rep);
+  const at = (id: unknown) => holderOf.get(String(id)) ?? String(id);
+  const bal = new Map<string, bigint>();
+  const add = (id: string, c: bigint) => bal.set(id, (bal.get(id) ?? zero) + c);
+  for (const a of att) add(at(a.id), toCents(a.expBalance ?? 0));
   for (const x of all) {
     if (!x.paidAt) {
       await data.remove("gab.eventTransfer", String(x.id));
       continue;
     }
     const c = toCents(x.amount ?? 0);
-    bal.set(String(x.fromId), (bal.get(String(x.fromId)) ?? zero) + c);
-    bal.set(String(x.toId), (bal.get(String(x.toId)) ?? zero) - c);
+    add(at(x.fromId), c);
+    add(at(x.toId), -c);
   }
   const plan = minTransfers([...bal].map(([id, cents]) => ({ id, cents })));
   for (const p of plan) await data.create("gab.eventTransfer", { eventId, fromId: p.from, toId: p.to, amount: fromCents(p.cents) });
@@ -163,9 +194,12 @@ export async function confirmTransfer(data: DataApi, id: string, by: string, t: 
   if (modules && !["gl", "ar", "ap"].every((m) => modules.has(m))) return done;
   const ev = await data.get("gab.event", String(x.eventId));
   const [from, to] = await Promise.all([data.get("gab.eventAttendee", String(x.fromId)), data.get("gab.eventAttendee", String(x.toId))]);
-  if (!ev || !from?.subjectId || !to?.subjectId) return done;
-  const [cust] = await data.find("ar.customer", { subjectId: from.subjectId }, { take: 1 });
-  const [vend] = await data.find("ap.vendor", { subjectId: to.subjectId }, { take: 1 });
+  // saldo nese plátce (kontaktní osoba), stejně jako řádek deníku vyúčtování — zápočet musí jít proti němu
+  const payerOf = (a: RecordData) => String(a.contactId ?? a.subjectId ?? "");
+  const [fromSub, toSub] = [from ? payerOf(from) : "", to ? payerOf(to) : ""];
+  if (!ev || !from || !to || !fromSub || !toSub) return done;
+  const [cust] = await data.find("ar.customer", { subjectId: fromSub }, { take: 1 });
+  const [vend] = await data.find("ap.vendor", { subjectId: toSub }, { take: 1 });
   if (!cust || !vend) return done;
   const accs = await settleAccounts(data);
   const clearing = accs.clearing;
@@ -177,7 +211,10 @@ export async function confirmTransfer(data: DataApi, id: string, by: string, t: 
     journal = await data.create("gl.journal", { journalNameId: jn?.id ?? null, date: new Date().toISOString().slice(0, 10), description: t("@GAB:TransferJournalText", { title: String(ev.title ?? "") }).slice(0, 255), ...evDims });
     await data.update("gab.event", String(ev.id), { mutualJournalId: journal.id });
   }
-  const text = t("@GAB:TransferLine", { from: String(from.name || from.email || ""), to: String(to.name || to.email || ""), title: String(ev.title ?? "") }).slice(0, 255);
+  // v deníku jméno plátce (kdo peníze skutečně posílá), ne zastoupeného účastníka
+  const subs = await data.find("gab.subject", { id: { in: [...new Set([fromSub, toSub])] } }, { take: 2 });
+  const nameOf = (a: RecordData, sub: string) => String(subs.find((s) => String(s.id) === sub)?.name || a.name || a.email || "");
+  const text = t("@GAB:TransferLine", { from: nameOf(from, fromSub), to: nameOf(to, toSub), title: String(ev.title ?? "") }).slice(0, 255);
   const base = { journalId: journal.id, date: new Date().toISOString().slice(0, 10), text, offsetType: "ledger", offsetAccountId: clearing, ...evDims };
   await data.create("gl.journalLine", { ...base, accountType: "vendor", vendorId: vend.id, partnerAccountId: accs.payable, vs: to.settleVs ?? null, debit: x.amount, credit: null });
   await data.create("gl.journalLine", { ...base, accountType: "customer", customerId: cust.id, partnerAccountId: accs.receivable, vs: from.settleVs ?? null, credit: x.amount, debit: null });

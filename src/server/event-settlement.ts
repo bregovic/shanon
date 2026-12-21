@@ -67,7 +67,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     const m = (v: string) => money(v, r.currency, lang);
     return [
       [t("@GAB:SettlementTotal", { v: m(r.total) }), t("@GAB:SettlementShare", { v: m(r.share) }), t("@GAB:SettlementPaid", { v: m(r.paid) })].join("\n"),
-      ...(r.mutual && r.transfers.length
+      ...(r.mutual && r.transfers.length && pay
         ? // vzájemné platby: každý převod zvlášť, kdo platí, má QR na účet příjemce
           r.transfers.map((x) =>
             [
@@ -111,6 +111,14 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     const m = (v: string) => money(v, list[0].r.currency, lang);
     const souhrn = !g
       ? []
+      : g.mutual
+      ? // vzájemně: převody má celá rodina společné (platí plátce), proto jednou pod oddíly
+        g.transfers.map((x) =>
+          [
+            x.pay ? t("@GAB:SettlementPayTo", { v: m(x.amount), name: x.name, account: x.account ?? t("@GAB:SettlementNoAccount") }) : t("@GAB:SettlementFrom", { v: m(x.amount), name: x.name }),
+            ...(x.pay && x.qr ? [`![QR](${u}/img/qr-${x.id}?v=${Math.round(Number(x.amount) * 100)})`] : []),
+          ].join("\n\n"),
+        )
       : [
           gbal < 0
             ? t("@GAB:SettlementGroupOwe", { v: m(String(-gbal)), account: g.account ?? "–", vs: g.vs ?? "–" })
