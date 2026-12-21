@@ -5,7 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { Edts, defineEdt, defineEnum, enumEdt, refEdt } from "@/core/edt";
-import type { DataApi, ObjectHandlers, RecordData } from "@/core/module";
+import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { createPartner } from "./registry-lookup";
 import { pragueDay } from "@/lib/prague";
@@ -100,6 +100,10 @@ export const eventAttendee = defineObject({
   // vybraným poslat pozvánku znovu (aktualizaci) při dalším Poslat pozvánky
   actions: [
     { id: "resend", label: "@GAB:AttResend", icon: "send", bulk: true },
+    // osobní stránka účastníka (pozvánka, výdaje, vyúčtování) — odkaz ke zkopírování je i v detailu
+    { id: "openLink", label: "@GAB:AttOpenLink", icon: "open" },
+    // vyúčtování jen vybraným (celé akci najednou se posílá z pozvánky)
+    { id: "sendSettlement", label: "@GAB:SendSettlement", icon: "mail", outside: true, bulk: true },
     // vyúčtování: skutečnou účast vybraným najednou (příjezd a odjezd se doplní z akce)
     { id: "markAttended", label: "@GAB:AttMarkYes", icon: "check", bulk: true },
     { id: "markAbsent", label: "@GAB:AttMarkNo", bulk: true },
@@ -159,16 +163,29 @@ export async function inviteAttendees(data: DataApi, eventId: string, people: { 
 }
 
 /**
+ * Karta partnera subjektu (odběratel / dodavatel); chybějící založí s účtovacím profilem ZAM, pokud ho firma má.
+ * Jedno místo pro akci Dodavatelé a odběratelé i pro vyúčtování akce (fakturovat lze jen na kartu).
+ */
+export async function ensurePartner(data: DataApi, subjectId: string, objectId: "ap.vendor" | "ar.customer"): Promise<{ partner: RecordData; created: boolean }> {
+  const [found] = await data.find(objectId, { subjectId }, { take: 1 });
+  if (found) return { partner: found, created: false };
+  const partner = await createPartner(data, subjectId, objectId);
+  const [prof] = await data.find(objectId === "ap.vendor" ? "ap.postingProfile" : "ar.postingProfile", { code: "ZAM" }, { take: 1 });
+  if (prof) await data.update(objectId, String(partner.id), { postingProfileId: prof.id });
+  return { partner, created: true };
+}
+
+/**
  * Účastníkům akce založí kartu dodavatele i odběratele (proplácení výdajů a vyúčtování akce) s účtovacím profilem
  * ZAM, pokud ho firma má, a dodavateli přístup do Portálu (Kontakt portálu s e-mailem). Účastník bez subjektu
- * dostane subjekt podle e-mailu (jednoznačně), jinak nový. Co už existuje, se nemění. Vrací počty založených.
+ * dostane subjekt podle e-mailu (jednoznačně), jinak nový. Zastupuje-li účastníka kontaktní osoba (rodič), dostane
+ * kartu odběratele i ona — faktura za podíl jde na ni. Co už existuje, se nemění. Vrací počty založených.
  */
 export async function attendeePartners(data: DataApi, eventId: string, modules?: ReadonlySet<string>): Promise<{ vendors: number; customers: number; portal: number; skipped: string[] }> {
   const out = { vendors: 0, customers: 0, portal: 0, skipped: [] as string[] };
   const on = (m: string) => !modules || modules.has(m);
-  const profile = async (obj: string) => (await data.find(obj, { code: "ZAM" }, { take: 1 }))[0]?.id ?? null;
-  const profiles = { "ap.vendor": on("ap") ? await profile("ap.postingProfile") : null, "ar.customer": on("ar") ? await profile("ar.postingProfile") : null };
-  for (const a of await data.find("gab.eventAttendee", { eventId }, { take: 5000 })) {
+  const attendees = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
+  for (const a of attendees) {
     const email = String(a.email ?? "").trim().toLowerCase();
     // starší účastníci bez vazby (vznikli před samočinným napojením) — stejná pravidla jako při uložení
     const subjectId = a.subjectId ? String(a.subjectId) : await linkSubject(data, a);
@@ -180,18 +197,23 @@ export async function attendeePartners(data: DataApi, eventId: string, modules?:
     let vendorId: string | null = null;
     for (const obj of ["ap.vendor", "ar.customer"] as const) {
       if (!on(obj.split(".")[0])) continue;
-      let [p] = await data.find(obj, { subjectId }, { take: 1 });
-      if (!p) {
-        p = await createPartner(data, subjectId, obj);
-        if (profiles[obj]) await data.update(obj, String(p.id), { postingProfileId: profiles[obj] });
+      const { partner, created } = await ensurePartner(data, subjectId, obj);
+      if (created) {
         if (obj === "ap.vendor") out.vendors++;
         else out.customers++;
       }
-      if (obj === "ap.vendor") vendorId = String(p.id);
+      if (obj === "ap.vendor") vendorId = String(partner.id);
     }
     if (vendorId && email && on("int") && !(await data.find("int.portalContact", { email }, { take: 1 })).length) {
       await data.create("int.portalContact", { email, name: a.name ?? null, vendorId });
       out.portal++;
+    }
+  }
+  // zástupci (kontaktní osoba účastníka) — fakturuje se jim, kartu odběratele tedy potřebují taky
+  if (on("ar")) {
+    for (const contactId of new Set(attendees.map((a) => String(a.contactId ?? "")).filter(Boolean))) {
+      const { created } = await ensurePartner(data, contactId, "ar.customer");
+      if (created) out.customers++;
     }
   }
   return out;
@@ -353,6 +375,11 @@ export const attendeeHandlers: Record<string, ObjectHandlers> = {
       /** Poslat znovu: při dalším Poslat pozvánky dostane aktualizaci. */
       async resend(ctx, a) {
         if (a.inviteStatus === "sent") await ctx.data.update("gab.eventAttendee", String(a.id), { inviteStatus: "changed" });
+      },
+      /** Otevřít osobní stránku účastníka (bez přihlášení, klíč v odkazu). */
+      async openLink(ctx, a) {
+        if (!a.token) throw new UserError("@GAB:AttNoLink");
+        return { href: rsvpPath(ctx.tenantId, String(a.token)) };
       },
       async markAttended(ctx, a) {
         if (a.attended !== "yes") await ctx.data.update("gab.eventAttendee", String(a.id), { attended: "yes" });

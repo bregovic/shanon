@@ -11,7 +11,7 @@ import { czIban, spayd } from "@/core/print";
 import { fromCents, toCents } from "@/core/money";
 import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { attendeePartners } from "./attendees";
-import { settleEvent } from "./expenses";
+import { expenseSplits, settleEvent } from "./expenses";
 import { gabParams, settleAccounts } from "./parameters";
 import { planTransfers, subjectAccounts } from "./settle-transfers";
 
@@ -111,7 +111,8 @@ export async function reopenSettlement(data: DataApi, eventId: string, withJourn
 export interface SettlementReport {
   title: string;
   currency: string;
-  expenses: { date: string; description: string; payer: string; amount: string }[];
+  /** jen výdaje, které se účastníka týkají: má na nich podíl, nebo je sám zaplatil (`mine` = jeho podíl) */
+  expenses: { date: string; description: string; payer: string; amount: string; mine: string | null; paidByMe: boolean }[];
   total: string;
   paid: string;
   share: string;
@@ -145,8 +146,12 @@ async function settleAccount(data: DataApi): Promise<{ iban: string; label: stri
 export async function settlementReport(data: DataApi, ev: RecordData, a: RecordData, currency: string): Promise<SettlementReport> {
   const att = await data.find("gab.eventAttendee", { eventId: ev.id }, { take: 5000 });
   const names = new Map(att.map((x) => [String(x.id), String(x.name || x.email || "")]));
-  const exps = (await data.find("gab.eventExpense", { eventId: ev.id }, { take: 5000 })).sort((x, y) => String(x.date).localeCompare(String(y.date)));
-  const total = exps.reduce((s, x) => s + toCents(x.amount ?? 0), zero);
+  const allExps = (await data.find("gab.eventExpense", { eventId: ev.id }, { take: 5000 })).sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  const total = allExps.reduce((s, x) => s + toCents(x.amount ?? 0), zero);
+  // v přehledu jen to, co se účastníka týká: jeho podíl na výdaji, nebo výdaj, který sám zaplatil
+  const split = await expenseSplits(data, ev, att, allExps);
+  const mineOf = (x: RecordData) => split.parts.get(String(x.id))?.get(String(a.id)) ?? null;
+  const exps = allExps.filter((x) => mineOf(x) !== null || String(x.payerId ?? "") === String(a.id));
   const bal = toCents(a.expBalance ?? 0);
   const mutual = ev.settlePayment === "mutual" && ev.settleType === "journal";
   const acc = bal < zero && !mutual ? await settleAccount(data) : null;
@@ -158,7 +163,14 @@ export async function settlementReport(data: DataApi, ev: RecordData, a: RecordD
   return {
     title: String(ev.title ?? ""),
     currency,
-    expenses: exps.map((x) => ({ date: String(x.date ?? "").slice(0, 10), description: String(x.description ?? ""), payer: x.payerId ? (names.get(String(x.payerId)) ?? "") : "", amount: fromCents(toCents(x.amount ?? 0)) })),
+    expenses: exps.map((x) => ({
+      date: String(x.date ?? "").slice(0, 10),
+      description: String(x.description ?? ""),
+      payer: x.payerId ? (names.get(String(x.payerId)) ?? "") : "",
+      amount: fromCents(toCents(x.amount ?? 0)),
+      mine: mineOf(x) === null ? null : fromCents(mineOf(x)!),
+      paidByMe: String(x.payerId ?? "") === String(a.id),
+    })),
     total: fromCents(total),
     paid: fromCents(toCents(a.expPaid ?? 0)),
     share: fromCents(toCents(a.expShare ?? 0)),

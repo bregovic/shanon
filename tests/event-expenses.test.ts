@@ -577,6 +577,42 @@ describe("výdaje akce – účtenka u vyúčtování deníkem", () => {
   });
 });
 
+describe("výdaje akce – vyúčtování jen s vlastními výdaji", () => {
+  it("v přehledu účastníka jsou jen výdaje, kde má podíl nebo je zaplatil, s jeho podílem", async () => {
+    const { createPrisma } = await import("@/server/db");
+    const { provisionTenant } = await import("@/server/provision");
+    const { saveRecord, runAction, getRecord, inTenant } = await import("@/server/data");
+    const { pickSave } = await import("@/server/line-pick");
+    const { settlementReport } = await import("@/modules/gab/settle-journal");
+    const client = createPrisma();
+    const run = Date.now().toString(36);
+    const T = (await provisionTenant(client, { code: `t-mine-${run}`, name: "M", adminEmail: `mine-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gab", "gl", "ar", "ap", "int"], company: { code: "M", name: "Oddíl" } })).ctx;
+    const ev = await saveRecord(T, "gab.event", null, { title: "Hory", allDay: true, start: "2027-02-01T00:00:00Z", end: "2027-02-03T21:59:59Z", settleType: "journal" }, undefined, client);
+    const ids: Record<string, string> = {};
+    for (const n of ["Anna", "Bohouš", "Cyril"]) ids[n] = String((await saveRecord(T, "gab.eventAttendee", null, { eventId: ev.id, name: n, attended: "yes" }, undefined, client)).id);
+    // výdaj za všechny, výdaj jen pro Bohouše a Cyrila (platí Anna) a výdaj, který Anna zaplatila jen pro Cyrila
+    await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-02-01", description: "Chata", amount: "3000", payerId: ids["Anna"] }, undefined, client);
+    const vlek = await saveRecord(T, "gab.eventExpense", null, { eventId: ev.id, date: "2027-02-02", description: "Vlek", amount: "600", payerId: ids["Anna"] }, undefined, client);
+    await pickSave(T, "gab.eventExpense", String(vlek.id), "gab.eventExpenseShare", [ids["Bohouš"], ids["Cyril"]]);
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+
+    const evAfter = (await getRecord(T, "gab.event", String(ev.id), client))!;
+    const zprava = async (jmeno: string) => {
+      const a = (await getRecord(T, "gab.eventAttendee", ids[jmeno], client))!;
+      return inTenant(T, (s) => settlementReport(s.sys().api(), evAfter, a, "CZK"), client);
+    };
+    // Anna na vlek podíl nemá, ale zaplatila ho — ve svém přehledu ho vidí, bez podílu
+    const anna = await zprava("Anna");
+    expect(anna.expenses.map((x) => x.description)).toEqual(["Chata", "Vlek"]);
+    expect(anna.expenses.find((x) => x.description === "Vlek")).toMatchObject({ mine: null, paidByMe: true });
+    expect(Number(anna.expenses.find((x) => x.description === "Chata")!.mine)).toBe(1000);
+    // Bohouš vidí obojí se svým podílem, celkové výdaje akce zůstávají pro kontext
+    const bohous = await zprava("Bohouš");
+    expect(bohous.expenses.map((x) => [x.description, Number(x.mine), x.paidByMe])).toEqual([["Chata", 1000, false], ["Vlek", 300, false]]);
+    expect(Number(bohous.total)).toBe(3600);
+  });
+});
+
 describe("výdaje akce – vzájemné platby", () => {
   it("nejmenší počet převodů", async () => {
     const { minTransfers } = await import("@/modules/gab/settle-transfers");

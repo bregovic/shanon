@@ -11,7 +11,7 @@ import { UserError, type DataApi, type RecordData } from "@/core/module";
 import { defineObject } from "@/core/object";
 import { saveSettlement } from "@/modules/gl/settlement";
 import { accountingCurrencyId, currencyRounding } from "@/modules/gl/posting";
-import { representativesOf } from "./attendees";
+import { ensurePartner, representativesOf } from "./attendees";
 
 export const EventSplit = defineEnum({
   id: "GabEventSplit",
@@ -306,30 +306,25 @@ async function syncInvoiceAmounts(data: DataApi, expenses: RecordData[], ev: Rec
 }
 
 /**
- * Rozúčtování: podíl každého výdaje mezi účastníky výdaje (za všechny = účastníci akce), rovným dílem nebo podle
- * dnů; zaokrouhlení na haléře, zbytek dostane první (součet podílů = výdaj). Zapíše na účastníky Zaplatil / Podíl /
- * Rozdíl a vrátí řádky.
+ * Podíly na jednotlivých výdajích: výdaj → účastník → částka v haléřích. Jeden zdroj pravdy pro Rozúčtovat
+ * i pro vyúčtování účastníka (ať v přehledu vidí jen výdaje, které se ho týkají, a svůj podíl na nich).
+ * `unassigned` = výdaje, které nemají komu patřit (nikdo z účastníků).
  */
-export async function settleEvent(data: DataApi, eventId: string): Promise<{ rows: SettleRow[]; total: string; unassigned: string[] }> {
-  const ev = await data.get("gab.event", eventId);
-  if (!ev) throw new UserError("@SYS:NotFound");
-  const att = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
+export async function expenseSplits(
+  data: DataApi,
+  ev: RecordData,
+  att: RecordData[],
+  expenses: RecordData[],
+): Promise<{ parts: Map<string, Map<string, bigint>>; unassigned: string[] }> {
   const all = participants(att);
-  const expenses = await data.find("gab.eventExpense", { eventId }, { take: 5000 });
-  await syncInvoiceAmounts(data, expenses, ev);
   const shares = expenses.length ? await data.find("gab.eventExpenseShare", { expenseId: { in: expenses.map((e) => String(e.id)) } }, { take: 50_000 }) : [];
   const forOf = new Map<string, string[]>();
   for (const s of shares) forOf.set(String(s.expenseId), [...(forOf.get(String(s.expenseId)) ?? []), String(s.attendeeId)]);
   const byId = new Map(att.map((a) => [String(a.id), a]));
-  const paid = new Map<string, bigint>();
-  const share = new Map<string, bigint>();
-  const add = (m: Map<string, bigint>, k: string, v: bigint) => m.set(k, (m.get(k) ?? BigInt(0)) + v);
+  const parts = new Map<string, Map<string, bigint>>();
   const unassigned: string[] = [];
-  let total = BigInt(0);
   for (const e of expenses) {
     const cents = toCents(e.amount ?? 0);
-    total += cents;
-    if (e.payerId) add(paid, String(e.payerId), cents);
     const who = (e.forAll ? all.map((a) => String(a.id)) : (forOf.get(String(e.id)) ?? [])).filter((id) => byId.has(id));
     if (!who.length) {
       unassigned.push(String(e.description ?? e.id));
@@ -347,13 +342,38 @@ export async function settleEvent(data: DataApi, eventId: string): Promise<{ row
     if (!w.some((x) => x > 0)) w = who.map(() => 1);
     const sum = w.reduce((a, b) => a + b, 0);
     let rest = cents;
-    const parts = who.map((id, i) => {
+    const split = who.map((id, i) => {
       const p = (cents * BigInt(w[i])) / BigInt(sum);
       rest -= p;
       return p;
     });
-    parts[0] += rest;
-    who.forEach((id, i) => add(share, id, parts[i]));
+    split[0] += rest;
+    parts.set(String(e.id), new Map(who.map((id, i) => [id, split[i]])));
+  }
+  return { parts, unassigned };
+}
+
+/**
+ * Rozúčtování: podíl každého výdaje mezi účastníky výdaje (za všechny = účastníci akce), rovným dílem nebo podle
+ * dnů; zaokrouhlení na haléře, zbytek dostane první (součet podílů = výdaj). Zapíše na účastníky Zaplatil / Podíl /
+ * Rozdíl a vrátí řádky.
+ */
+export async function settleEvent(data: DataApi, eventId: string): Promise<{ rows: SettleRow[]; total: string; unassigned: string[] }> {
+  const ev = await data.get("gab.event", eventId);
+  if (!ev) throw new UserError("@SYS:NotFound");
+  const att = await data.find("gab.eventAttendee", { eventId }, { take: 5000 });
+  const expenses = await data.find("gab.eventExpense", { eventId }, { take: 5000 });
+  await syncInvoiceAmounts(data, expenses, ev);
+  const split = await expenseSplits(data, ev, att, expenses);
+  const paid = new Map<string, bigint>();
+  const share = new Map<string, bigint>();
+  const add = (m: Map<string, bigint>, k: string, v: bigint) => m.set(k, (m.get(k) ?? BigInt(0)) + v);
+  const unassigned = split.unassigned;
+  let total = BigInt(0);
+  for (const e of expenses) {
+    total += toCents(e.amount ?? 0);
+    if (e.payerId) add(paid, String(e.payerId), toCents(e.amount ?? 0));
+    for (const [id, part] of split.parts.get(String(e.id)) ?? []) add(share, id, part);
   }
   // podíly na jednotku zaokrouhlení faktur účetní měny (CZK = celé koruny), aby pohledávky přesně pokryly výdaje:
   // každému dolů na jednotku, zbylé jednotky těm s největším odříznutým zbytkem (součet podílů = součet výdajů)
@@ -389,7 +409,8 @@ export async function settleEvent(data: DataApi, eventId: string): Promise<{ row
 
 /**
  * Pohledávky: každému účastníkovi s podílem vydaná faktura (koncept) na jeho odběratele — jeden řádek „podíl na
- * výdajích akce“ s dimenzemi akce. Už vystavená (odkaz na účastníkovi) se nezakládá znovu. Bez odběratele = přeskočen.
+ * výdajích akce“ s dimenzemi akce. Už vystavená (odkaz na účastníkovi) se nezakládá znovu. Chybějící kartu
+ * odběratele (i u zastupující kontaktní osoby) založí; přeskočen zůstane jen účastník bez vazby na adresář.
  */
 export async function eventClaims(data: DataApi, eventId: string, t: (r: string, p?: Record<string, string>) => string): Promise<{ created: number; skipped: string[] }> {
   const ev = await data.get("gab.event", eventId);
@@ -412,10 +433,16 @@ export async function eventClaims(data: DataApi, eventId: string, t: (r: string,
   const subj = [...byPayer.keys()];
   const custOf = new Map((subj.length ? await data.find("ar.customer", { subjectId: { in: subj } }, { take: subj.length }) : []).map((c) => [String(c.subjectId), c]));
   for (const [payer, group] of byPayer) {
-    const cust = custOf.get(payer);
+    // plátce bez karty odběratele (typicky zastupující rodič) — kartu založíme, fakturovat jinak nejde
+    let cust = custOf.get(payer);
     if (!cust) {
-      for (const a of group) out.skipped.push(String(a.name ?? a.email ?? a.id));
-      continue;
+      try {
+        cust = (await ensurePartner(data, payer, "ar.customer")).partner;
+      } catch {
+        // např. firma nemá skupinu odběratelů — jméno toho, komu se fakturuje, ať je vidět, koho doplnit
+        out.skipped.push(rep.get(String(group[0].id))?.name || String(group[0].name ?? group[0].id));
+        continue;
+      }
     }
     const inv = await data.create("ar.invoice", { customerId: cust.id, description: String(ev.title).slice(0, 255) });
     for (const a of group) {

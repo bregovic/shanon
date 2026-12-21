@@ -23,7 +23,9 @@ const ACTIONS: Record<string, () => Promise<OutsideAction>> = {
   // pozvánka z kalendáře: .ics e-mailem každému pozvanému
   "gab.event:invite": async () => (await import("./calendar")).sendEventInvite,
   // vyúčtování akce každému účastníkovi (přehled výdajů, QR na doplatek)
-  "gab.event:sendSettlement": async () => (await import("./event-settlement")).sendEventSettlement,
+  "gab.event:sendSettlement": async () => async (ctx: Ctx, id: string, client?: PrismaClient) => (await import("./event-settlement")).sendEventSettlement(ctx, id, client),
+  // vyúčtování jen vybraným účastníkům (akce nad účastníky)
+  "gab.eventAttendee:sendSettlement": async () => (await import("./event-settlement")).sendAttendeeSettlement,
   // zpráva vývoje (noční běh) superuživatelům organizace
   "qa.devReport:send": async () => (await import("./dev-report")).sendDevReport,
   // pozvánka do aplikace Portál (systémová pošta)

@@ -2,6 +2,7 @@
  * Poslat vyúčtování akce (akce `gab.event:sendSettlement`, mimo transakci): každému účastníkovi s podílem nebo
  * výdajem e-mail zvlášť — výdaje akce, jeho podíl, zaplaceno, rozdíl; doplatek s QR platbou (obrázek ze stránky
  * pozvánky) na účet organizace s jeho variabilním symbolem a tlačítko na stránku pozvánky s vyúčtováním.
+ * Z akce `gab.eventAttendee:sendSettlement` jen vybraným účastníkům (`onlyAtt`) — ostatním se nic nepošle.
  */
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -18,7 +19,7 @@ import { publicUrl } from "./system-mail";
 const money = (v: string, cur: string, lang: string) => `${Number(v).toLocaleString(lang === "en" ? "en-GB" : "cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
 const day = (d: string, lang: string) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString(lang === "en" ? "en-GB" : "cs-CZ", { day: "numeric", month: "numeric" }) : "");
 
-export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
+export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaClient, onlyAtt?: ReadonlySet<string>): Promise<ActionOutcome | undefined> {
   if (!ctx.modules.has("int")) throw new UserError("@GAB:EventInviteNoMail");
   const lang = ctx.lang ?? "cs";
   const t = await getT(lang, ctx.tenantId);
@@ -33,7 +34,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
       const base = await accountingCurrencyId(api, ctx.companyId ?? null);
       const cur = String((base ? await api.get("sys.currency", base) : null)?.code ?? "CZK");
       const all = (await api.find("gab.eventAttendee", { eventId: id }, { take: 5000 })).filter(
-        (a) => a.token && (toCents(a.expShare ?? 0) !== BigInt(0) || toCents(a.expPaid ?? 0) !== BigInt(0)),
+        (a) => a.token && (!onlyAtt || onlyAtt.has(String(a.id))) && (toCents(a.expShare ?? 0) !== BigInt(0) || toCents(a.expPaid ?? 0) !== BigInt(0)),
       );
       // komu psát: kontaktní osoba (rodič) místo účastníka — jeden e-mail pak nese podíly víc účastníků
       const rep = await representativesOf(api, all);
@@ -83,7 +84,15 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
             ...(bal < 0 && r.qr ? [`![QR](${u}/img/qr?v=${r.vs ?? ""}${Math.round(-bal * 100)})`] : []),
           ]),
       ...(r.mutual && r.transfers.some((x) => !x.pay) && !r.myAccount ? [t("@GAB:SettlementGiveAccount")] : []),
-      `${t("@GAB:SettlementExpenses")}\n${r.expenses.map((e) => `${day(e.date, lang)} ${e.description}${e.payer ? ` (${e.payer})` : ""}: ${m(e.amount)}`).join("\n")}`,
+      // jen výdaje, které se ho týkají: u každého jeho podíl, u vlastního výdaje poznámka, že ho zaplatil
+      `${t("@GAB:SettlementExpenses")}\n${r.expenses
+        .map(
+          (e) =>
+            `${day(e.date, lang)} ${e.description}${e.payer ? ` (${e.payer})` : ""}: ${m(e.amount)}` +
+            (e.mine ? ` · ${t("@GAB:SettlementMyShare", { v: m(e.mine) })}` : "") +
+            (e.paidByMe ? ` · ${t("@GAB:SettlementPaidByMe")}` : ""),
+        )
+        .join("\n")}`,
       `[${t("@GAB:SettlementOpen")}](${u})`,
     ].join("\n\n");
   };
@@ -107,4 +116,18 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     client,
   );
   return r;
+}
+
+/** Poslat vyúčtování jednomu účastníkovi (akce nad účastníky, i nad vybranými): e-mail jde jeho zástupci. */
+export async function sendAttendeeSettlement(ctx: Ctx, attendeeId: string, client?: PrismaClient): Promise<ActionOutcome | undefined> {
+  const eventId = await inTenant(
+    ctx,
+    async (s) => {
+      const a = await s.sys().api().get("gab.eventAttendee", attendeeId);
+      if (!a?.eventId) throw new UserError("@SYS:NotFound");
+      return String(a.eventId);
+    },
+    client,
+  );
+  return sendEventSettlement(ctx, eventId, client, new Set([attendeeId]));
 }

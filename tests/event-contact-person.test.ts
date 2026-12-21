@@ -78,7 +78,7 @@ describe("kontaktní osoba účastníka", () => {
     expect(invoices).toHaveLength(2);
   });
 
-  it("pohledávky: bez odběratele u kontaktní osoby se přeskočí celá skupina", async () => {
+  it("pohledávky: kontaktní osobě bez karty odběratele ji akce založí", async () => {
     const rodic = await save("gab.subject", { name: "Bez Odběratele", type: "person", email: "bez@test.local" });
     const platce = await save("gab.subject", { name: "Platící Vedoucí", type: "person", email: "platce@test.local" });
     await save("ar.customer", { subjectId: platce.id });
@@ -90,9 +90,11 @@ describe("kontaktní osoba účastníka", () => {
 
     const { eventClaims } = await import("@/modules/gab/expenses");
     const res = await inTenant(T, (s) => eventClaims(s.api(), String(ev.id), (r, p2) => (p2?.name ? `${p2.title} – ${p2.name}` : String(p2?.title ?? r))), client);
-    // dítě bez odběratele u rodiče se přeskočí jménem dítěte, vedoucí fakturu dostane
-    expect(res.skipped).toEqual(["Dítě Bez"]);
-    expect(res.created).toBe(1);
+    // rodič bez karty odběratele ji dostane (fakturovat jinak nejde), nic se nepřeskočí
+    expect(res.skipped).toEqual([]);
+    expect(res.created).toBe(2);
+    const karty = await rows("ar.customer", {});
+    expect(karty.some((c) => String(c.subjectId) === String(rodic.id))).toBe(true);
   });
 
   it("e-mail: kontaktní osoba ho doplní, vlastní zadání i smazání zůstane", async () => {

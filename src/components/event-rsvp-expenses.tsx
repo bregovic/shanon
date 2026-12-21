@@ -200,14 +200,18 @@ function SettlementBox({ r, action }: { r: SettlementReport; action: string }) {
       )}
       {!r.mutual && bal > 0 && <Text>Pošleme vám je na účet{r.vs ? ` (VS ${r.vs})` : ""}.</Text>}
       <details>
-        <summary style={{ cursor: "pointer" }}>Výdaje akce ({r.expenses.length})</summary>
+        <summary style={{ cursor: "pointer" }}>Výdaje, které se vás týkají ({r.expenses.length})</summary>
         {r.expenses.map((x, i) => (
           <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "4px 0", borderBottom: "1px solid rgba(0,0,0,.06)" }}>
             <Text>
               {dayLabel(x.date)} · {x.description}
               {x.payer ? ` (${x.payer})` : ""}
+              {x.paidByMe ? " · zaplatil(a) jste ho vy" : ""}
             </Text>
-            <Text>{money(x.amount)}</Text>
+            <Text>
+              {money(x.amount)}
+              {x.mine ? ` · váš podíl ${money(x.mine)}` : ""}
+            </Text>
           </div>
         ))}
       </details>
