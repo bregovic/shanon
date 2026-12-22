@@ -29,7 +29,27 @@ export interface OutgoingMail {
   subject: string;
   text: string;
   html?: string;
-  attachments: { filename: string; content: Buffer; contentType: string }[];
+  /** `cid` = obrázek vložený v těle zprávy (`<img src="cid:…">`), ne příloha pod textem */
+  attachments: { filename: string; content: Buffer; contentType: string; cid?: string }[];
+}
+
+/**
+ * Obrázek vložený v těle zprávy (QR platba vyúčtování). Ukládá se u zprávy (`int.mail.ext.inline`) jako data,
+ * ne jako odkaz na server — zpráva tak zůstane čitelná i po přepočtu nebo zrušení vyúčtování a obrázek se
+ * zobrazí bez načítání z internetu. V těle na něj ukazuje `![popis](cid:<cid>)`.
+ */
+export interface InlineImage {
+  /** jednoznačný v rámci zprávy; v těle `cid:<cid>` */
+  cid: string;
+  mime: string;
+  /** obsah obrázku v base64 */
+  data: string;
+}
+
+/** Obrázky vložené v těle zprávy (`int.mail.ext.inline`), bez poškozených položek. */
+export function inlineImages(m: RecordData): InlineImage[] {
+  const x = (m.ext as { inline?: InlineImage[] } | null | undefined)?.inline;
+  return Array.isArray(x) ? x.filter((i) => i && typeof i.cid === "string" && typeof i.data === "string") : [];
 }
 
 export interface DeliverOptions {

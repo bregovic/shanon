@@ -5,6 +5,8 @@
  * Z akce `gab.eventAttendee:sendSettlement` jen vybraným účastníkům (`onlyAtt`) — ostatním se nic nepošle.
  */
 import "server-only";
+import { createHash } from "node:crypto";
+import QRCode from "qrcode";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
 import { toCents } from "@/core/money";
@@ -60,6 +62,15 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     client,
   );
   const base = publicUrl();
+  // QR platby jako obrázky vložené v těle zprávy (`cid:`), ne odkazy na server: zpráva tak zůstane platná i po
+  // přepočtu nebo zrušení vyúčtování (odkaz `/img/qr-<id převodu>` po přepočtu ukazuje do prázdna) a obrázek se
+  // ukáže i bez načítání z internetu. `cid` = otisk platebního řetězce, takže stejná platba = jeden obrázek.
+  const cidOf = (qr: string) => `qr${createHash("sha1").update(qr).digest("hex").slice(0, 16)}`;
+  const png = new Map<string, string>();
+  for (const list of prep.byEmail.values())
+    for (const { r } of list)
+      for (const qr of [r.qr, r.group?.qr, ...r.transfers.filter((x) => x.pay).map((x) => x.qr)].filter((x): x is string => !!x))
+        if (!png.has(cidOf(qr))) png.set(cidOf(qr), (await QRCode.toBuffer(qr, { margin: 1, width: 300 })).toString("base64"));
   /** vyúčtování jednoho účastníka (bez úvodní věty — ta je ve zprávě jednou); `pay` = i platební část */
   const blockFor = (a: RecordData, r: SettlementReport, pay = true) => {
     const u = `${base}${rsvpPath(ctx.tenantId, String(a.token))}`;
@@ -72,7 +83,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
           r.transfers.map((x) =>
             [
               x.pay ? t("@GAB:SettlementPayTo", { v: m(x.amount), name: x.name, account: x.account ?? t("@GAB:SettlementNoAccount") }) : t("@GAB:SettlementFrom", { v: m(x.amount), name: x.name }),
-              ...(x.pay && x.qr ? [`![QR](${u}/img/qr-${x.id}?v=${Math.round(Number(x.amount) * 100)})`] : []),
+              ...(x.pay && x.qr ? [`![QR](cid:${cidOf(x.qr)})`] : []),
             ].join("\n\n"),
           )
         : !pay
@@ -84,7 +95,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
                 : bal > 0
                   ? t("@GAB:SettlementBack", { v: m(r.balance) })
                   : t("@GAB:SettlementEven"),
-              ...(bal < 0 && r.qr ? [`![QR](${u}/img/qr?v=${r.vs ?? ""}${Math.round(-bal * 100)})`] : []),
+              ...(bal < 0 && r.qr ? [`![QR](cid:${cidOf(r.qr)})`] : []),
             ]),
       ...(r.mutual && r.transfers.some((x) => !x.pay) && !r.myAccount ? [t("@GAB:SettlementGiveAccount")] : []),
       // jen výdaje, které se ho týkají: u každého jeho podíl, u vlastního výdaje poznámka, že ho zaplatil
@@ -107,7 +118,6 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     // kontaktní osoba za víc účastníků: úvod jednou, oddíl za každého a nakonec jedna platba za všechny
     const g = list.find(({ r }) => r.group)?.r;
     const gbal = g ? Number(g.group!.balance) : 0;
-    const u = `${base}${rsvpPath(ctx.tenantId, String(list[0].a.token))}`;
     const m = (v: string) => money(v, list[0].r.currency, lang);
     const souhrn = !g
       ? []
@@ -116,7 +126,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
         g.transfers.map((x) =>
           [
             x.pay ? t("@GAB:SettlementPayTo", { v: m(x.amount), name: x.name, account: x.account ?? t("@GAB:SettlementNoAccount") }) : t("@GAB:SettlementFrom", { v: m(x.amount), name: x.name }),
-            ...(x.pay && x.qr ? [`![QR](${u}/img/qr-${x.id}?v=${Math.round(Number(x.amount) * 100)})`] : []),
+            ...(x.pay && x.qr ? [`![QR](cid:${cidOf(x.qr)})`] : []),
           ].join("\n\n"),
         )
       : [
@@ -125,7 +135,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
             : gbal > 0
               ? t("@GAB:SettlementGroupBack", { v: m(g.group!.balance) })
               : t("@GAB:SettlementEven"),
-          ...(gbal < 0 && g.group!.qr ? [`![QR](${u}/img/qrg?v=${g.vs ?? ""}${Math.round(-gbal * 100)})`] : []),
+          ...(gbal < 0 && g.group!.qr ? [`![QR](cid:${cidOf(g.group!.qr)})`] : []),
         ];
     return [
       intro,
@@ -135,7 +145,12 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     ].join("\n\n");
   };
   const emails = [...prep.byEmail.keys()];
-  const r = await sendMailRecord(ctx, prep.mailId, client, { separately: true, extra: emails, bodyFor, only: new Set(emails) });
+  // obrázky ke zprávě: jen ty, na které se její tělo opravdu odkazuje
+  const inlineFor = (email: string) => {
+    const body = bodyFor(email) ?? "";
+    return [...png].filter(([cid]) => body.includes(`cid:${cid}`)).map(([cid, data]) => ({ cid, mime: "image/png", data }));
+  };
+  const r = await sendMailRecord(ctx, prep.mailId, client, { separately: true, extra: emails, bodyFor, inlineFor, only: new Set(emails) });
   await inTenant(
     ctx,
     async (s) => {

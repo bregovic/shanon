@@ -7,7 +7,7 @@
 import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
-import { parseAddresses } from "@/modules/int/mail";
+import { parseAddresses, type InlineImage } from "@/modules/int/mail";
 import { inTenant, type Ctx } from "./data";
 import { getT } from "./i18n";
 import { sendMail } from "./mail";
@@ -21,7 +21,7 @@ export const LIST_MAX = 300;
  * `extra` = další adresáti mimo pole Komu (ruční účastníci akce – Komu má jen 500 znaků);
  * `bodyFor` = vlastní text pro adresáta (odkazy na odpověď s jeho klíčem), jinak text hromadné zprávy.
  */
-export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient, opts: { separately?: boolean; extra?: string[]; bodyFor?: (email: string) => string | undefined; only?: Set<string> } = {}): Promise<ActionOutcome | undefined> {
+export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient, opts: { separately?: boolean; extra?: string[]; bodyFor?: (email: string) => string | undefined; inlineFor?: (email: string) => InlineImage[]; only?: Set<string> } = {}): Promise<ActionOutcome | undefined> {
   const m = await inTenant(ctx, (s) => s.sys().api().get("int.mail", id), client);
   if (!m) throw new UserError("@SYS:NotFound");
   if (!m.listId && !opts.separately) {
@@ -48,10 +48,12 @@ export async function sendMailRecord(ctx: Ctx, id: string, client?: PrismaClient
         const r = byEmail.get(email);
         if (r?.status === "sent") continue;
         const data = { mailTo: email, subject: m.subject, body: opts.bodyFor?.(email) ?? m.body, reference: m.reference || m.subject, sourceObject: m.sourceObject, sourceId: m.sourceId, connectionId: m.connectionId } as RecordData;
-        if (r) {
-          await api.update("int.mail", String(r.id), data);
-          out.push([email, String(r.id)]);
-        } else out.push([email, String((await api.create("int.mail", { ...data, status: "draft", parentId: id } as RecordData)).id)]);
+        const mailId = r ? (await api.update("int.mail", String(r.id), data), String(r.id)) : String((await api.create("int.mail", { ...data, status: "draft", parentId: id } as RecordData)).id);
+        // obrázky vložené v těle (QR platby): patří ke zprávě, ne k údajům záznamu, proto rovnou do `ext`
+        // (pole rozšíření tudy nechodí) — uložené zůstanou i pro opakované odeslání konceptu
+        const inline = opts.inlineFor?.(email) ?? [];
+        if (inline.length) await s.tx.intMail.update({ where: { id: mailId }, data: { ext: { inline: inline.map((i) => ({ ...i })) } } });
+        out.push([email, mailId]);
       }
       return out;
     },

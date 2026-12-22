@@ -217,7 +217,7 @@ const isSmall = (x: string) => isButtons(x) && x.includes("·");
 
 /** Textová verze: tlačítko „[popisek](odkaz)“ jako „popisek: odkaz“ (řada tlačítek = každé na svém řádku). */
 /** odstavec „![popis](https://…)“ = malý obrázek (logo akce) v textu e-mailu; v textové verzi se vynechá */
-const IMAGE = /^!\[([^\]\n]{0,80})\]\((https?:\/\/[^\s)]+)\)$/;
+const IMAGE = /^!\[([^\]\n]{0,80})\]\((https?:\/\/[^\s)]+|cid:[\w.@-]+)\)$/;
 
 export const mailPlainText = (text: string) =>
   text

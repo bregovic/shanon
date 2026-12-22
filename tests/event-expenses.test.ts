@@ -368,7 +368,14 @@ describe("výdaje akce – vyúčtování deníkem", () => {
     const mm = String(kids.find((x) => String(x.mailTo).startsWith("martin"))?.body);
     expect(mm).toContain("Doplatíte");
     expect(mm).toContain(String(m.settleVs));
-    expect(mm).toContain(`/rsvp/${T.tenantId}/${m.token}/img/qr`);
+    // QR je obrázek vložený v těle zprávy (`cid:`) a jeho data jsou uložená u zprávy — zpráva tak platí i po přepočtu
+    const cid = /!\[QR\]\(cid:(qr[0-9a-f]+)\)/.exec(mm)?.[1];
+    expect(cid).toBeTruthy();
+    const mailM = kids.find((x) => String(x.mailTo).startsWith("martin"))!;
+    const inline = (mailM.ext as { inline?: { cid: string; mime: string; data: string }[] })?.inline ?? [];
+    expect(inline.map((i) => i.cid)).toContain(cid);
+    expect(inline[0].mime).toBe("image/png");
+    expect(Buffer.from(inline[0].data, "base64").subarray(1, 4).toString()).toBe("PNG");
     expect(mm).toContain("Vlak");
     expect(String(kids.find((x) => String(x.mailTo).startsWith("anna"))?.body)).toContain("Dostanete zpět");
     const { rsvpImage, rsvpInfo } = await import("@/server/event-rsvp");

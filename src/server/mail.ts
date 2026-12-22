@@ -10,7 +10,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
 import { ADMIN } from "@/core/security";
 import { writeLog } from "@/modules/int/drivers";
-import { deliverMail, parseAddresses } from "@/modules/int/mail";
+import { deliverMail, inlineImages, parseAddresses } from "@/modules/int/mail";
 import { addFile, readFile } from "./docuref";
 import { logMail, type MailLogInfo } from "./mail-log";
 import { feedbackMailBlock, feedbackUrl, newFeedbackKey } from "./doc-feedback";
@@ -236,11 +236,13 @@ ${feedbackMailBlock(t, feedbackUrl(ctx.tenantId, fb.token))}` : String(m.body ??
     },
     client,
   );
-  const attachments = [];
+  const attachments: { filename: string; content: Buffer; contentType: string; cid?: string }[] = [];
   for (const ref of prep.refs) {
     const f = await readFile(sysCtx(ctx), ref, client);
     attachments.push({ filename: f.name, content: f.data, contentType: f.mime });
   }
+  // obrázky vložené v těle zprávy (QR platby vyúčtování): uložené u zprávy, takže platí i po přepočtu vyúčtování
+  for (const im of inlineImages(prep.m)) attachments.push({ filename: `${im.cid}.png`, content: Buffer.from(im.data, "base64"), contentType: im.mime, cid: im.cid });
   const { m, conn } = prep;
   try {
     // napojení bez vlastního jména odesílatele: název firmy

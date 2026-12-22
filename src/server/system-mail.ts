@@ -128,7 +128,8 @@ export interface PlatformMail {
   fromName?: string;
   /** kam jdou odpovědi (e-mail firmy) */
   replyTo?: string;
-  attachments?: { filename: string; content: Buffer; contentType?: string }[];
+  /** `cid` = obrázek vložený v těle zprávy (`<img src="cid:…">`), ne příloha pod textem */
+  attachments?: { filename: string; content: Buffer; contentType?: string; cid?: string }[];
 }
 
 /**
@@ -157,7 +158,7 @@ export async function sendPlatformMail(m: PlatformMail): Promise<string> {
         text: m.text,
         ...(m.html ? { html: m.html } : {}),
         ...(m.replyTo ? { reply_to: m.replyTo } : {}),
-        ...(m.attachments?.length ? { attachments: m.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) } : {}),
+        ...(m.attachments?.length ? { attachments: m.attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64"), ...(a.cid ? { content_id: a.cid } : {}) })) } : {}),
       }),
       signal: AbortSignal.timeout(30_000),
     });
