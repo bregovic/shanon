@@ -909,6 +909,8 @@ describe("tiskové sestavy", () => {
     expect(czIban("19-2000145399/0800")).toBe("CZ6508000000192000145399");
     expect(czIban("nesmysl")).toBeNull();
     expect(spayd({ iban: "CZ6508000000192000145399", amount: "1210", vs: "FV2026-0001", date: "2026-11-27", message: "Faktura FV*1" })).toBe("SPD*1.0*ACC:CZ6508000000192000145399*AM:1210.00*CC:CZK*X-VS:20260001*DT:20261127*MSG:Faktura FV 1");
+    // pomlčka, en dash a diakritika ve zprávě pro příjemce (NAM26-0022)
+    expect(spayd({ iban: "CZ6508000000192000145399", amount: "10", message: "Výlet - Jan Novák – účast" })).toContain("*MSG:Vylet Jan Novak ucast");
     const { printJob } = await import("@/server/print");
     const { fillText } = await import("@/lib/print-render");
     const P = (await provisionTenant(client, { code: `t-prt-${run}`, name: "Prt", adminEmail: `prt-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ar", "pos", "org"], company: { code: "P", name: "Tisk s.r.o." } })).ctx;

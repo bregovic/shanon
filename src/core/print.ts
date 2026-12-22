@@ -345,7 +345,9 @@ export function czIban(account: string | null | undefined): string | null {
 
 /** Řetězec QR platby (SPAYD) pro bankovní aplikace. */
 export function spayd(p: { iban: string; amount: string | number; currency?: string; vs?: string | null; date?: string | null; message?: string | null }): string {
-  const clean = (s: string) => s.replace(/\*/g, " ").slice(0, 60);
+  // Zpráva pro příjemce: banky přijímají jen základní znaky – bez diakritiky, pomlček a ostatních symbolů (jinak QR odmítnou).
+  const clean = (s: string) =>
+    s.normalize("NFD").replace(/\p{M}/gu, "").replace(/[^A-Za-z0-9 .,:/()+]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
   const parts = [`SPD*1.0*ACC:${p.iban.replace(/\s/g, "")}`, `AM:${Number(p.amount).toFixed(2)}`, `CC:${p.currency ?? "CZK"}`];
   if (p.vs) parts.push(`X-VS:${String(p.vs).replace(/\D/g, "").slice(0, 10)}`);
   if (p.date) parts.push(`DT:${p.date.replace(/-/g, "")}`);
