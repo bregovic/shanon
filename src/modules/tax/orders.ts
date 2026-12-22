@@ -21,6 +21,8 @@ export interface OrderDocs {
   orderLine: string;
   invoiceLine: string;
   advance: string;
+  /** daňový doklad k přijaté / poskytnuté platbě */
+  taxDoc: string;
   /** z čeho se dopočítá VS zálohy */
   vsSource: string;
 }
@@ -73,6 +75,94 @@ export async function releaseOrder(data: DataApi, docs: OrderDocs, invoice: Reco
   if (!invoice.orderId) return;
   const o = await data.get(docs.order, String(invoice.orderId));
   if (o && o.invoiceId === invoice.id) await data.update(docs.order, String(o.id), { status: "confirmed", invoiceId: null });
+}
+
+/**
+ * Daňový doklad k platbě: údaje se berou ze zálohy, základ a daň se počítají z přijaté částky podle daňového
+ * kódu. Doklad s daní se zaúčtuje (Zaúčtovat) a zapíše daňovou transakci; v nulové sazbě zůstane evidovaný.
+ */
+export function taxDocHandlers(docs: OrderDocs, kind: "customer" | "vendor"): ObjectHandlers {
+  const pf = docs.cfg.partnerField;
+  return {
+    async beforeSave(ctx, d, isNew): Promise<ValidationErrors | void> {
+      if (d.advanceId) {
+        const a = await ctx.data.get(docs.advance, String(d.advanceId));
+        if (!a) return { advanceId: "@SYS:NotFound" };
+        if (!d[pf]) d[pf] = a[pf];
+        if (a[pf] !== d[pf]) return { advanceId: "@TAX:AdvanceOtherPartner" };
+        if (isNew) {
+          d.vs ??= a.vs ?? null;
+          d.currencyId ??= a.currencyId ?? null;
+          d.taxCodeId ??= a.taxCodeId ?? null;
+          d.description ??= a.description ?? null;
+          // bez zadané částky se vystavuje doklad na uhrazenou část zálohy
+          if (toCents(d.amount) === BigInt(0)) d.amount = a.paidAmount ?? a.amount;
+        }
+      }
+      if (!d[pf]) return { [pf]: "@SYS:Required" };
+      if (toCents(d.amount) <= BigInt(0)) return { amount: "@SYS:InvalidValue" };
+      const code = d.taxCodeId ? await ctx.data.get("tax.taxCode", String(d.taxCodeId)) : null;
+      const tax = code && Number(code.rate) ? taxFromGross(toCents(d.amount), code.rate) : BigInt(0);
+      d.taxAmount = fromCents(tax);
+      d.taxBase = fromCents(toCents(d.amount) - tax);
+      if (isNew) d.status ??= "draft";
+    },
+    actions: {
+      async post(ctx, doc) {
+        if (doc.status !== "draft") throw new UserError("@GL:Locked");
+        await postTaxDoc(ctx.data, docs, kind, doc);
+      },
+      async cancel(ctx, doc) {
+        if (doc.status === "posted") throw new UserError("@GL:Locked");
+        await ctx.data.update(docs.taxDoc, String(doc.id), { status: "cancelled" });
+      },
+    },
+  };
+}
+
+/** Zaúčtování daňového dokladu k platbě: daň na účet DPH proti účtu záloh a daňová transakce do přiznání. */
+async function postTaxDoc(data: DataApi, docs: OrderDocs, kind: "customer" | "vendor", doc: RecordData) {
+  const tax = toCents(doc.taxAmount);
+  // nulová sazba (přenesená daňová povinnost, osvobození): daň se z platby nepřiznává, doklad jen eviduje platbu
+  if (tax === BigInt(0)) {
+    await data.update(docs.taxDoc, String(doc.id), { status: "recorded" });
+    return;
+  }
+  const code = await data.get("tax.taxCode", String(doc.taxCodeId));
+  if (!code) throw new UserError("@TAX:TaxCode");
+  const s = kind === "customer" ? BigInt(1) : BigInt(-1);
+  const advAcc = await advanceAccount(data, kind, String(doc.advanceId));
+  const partner = await data.get(docs.cfg.partnerObject, String(doc[docs.cfg.partnerField]));
+  const subject = partner ? await data.get("gab.subject", String(partner.subjectId)) : null;
+  const docNum = String(doc.taxDocNum);
+  const date = String(doc.taxDate);
+  const v = await postVoucher(data, {
+    date,
+    description: `${docNum}${subject ? ` · ${subject.name}` : ""}`,
+    sourceObject: docs.taxDoc,
+    sourceId: String(doc.id),
+    partner: (partner?.accountNum as string) ?? null,
+    lines: [
+      { accountId: advAcc, amount: fromCents(s * tax), text: docNum },
+      { accountId: String(code.accountId), amount: fromCents(-s * tax), text: docNum },
+    ],
+  });
+  await data.create("tax.trans", {
+    taxDate: date,
+    taxCodeId: code.id,
+    direction: code.direction,
+    base: doc.taxBase,
+    tax: doc.taxAmount,
+    baseCur: doc.taxBase,
+    taxCur: doc.taxAmount,
+    subjectId: partner?.subjectId ?? null,
+    vatId: subject?.vatId ?? null,
+    documentNum: docNum,
+    voucherId: v.id,
+    sourceObject: docs.taxDoc,
+    sourceId: String(doc.id),
+  });
+  await data.update(docs.taxDoc, String(doc.id), { status: "posted", voucherId: v.id });
 }
 
 export function orderHandlers(docs: OrderDocs): Record<string, ObjectHandlers> {
@@ -180,17 +270,41 @@ export function taxFromGross(gross: bigint, rate: unknown): bigint {
 async function advanceVat(data: DataApi, kind: "customer" | "vendor", a: RecordData, paidAcc: bigint, date: string) {
   if (!a.taxCodeId || !(await vatPayer(data))) return;
   const code = await data.get("tax.taxCode", String(a.taxCodeId));
-  if (!code || !Number(code.rate)) return;
-  const tax = taxFromGross(paidAcc, code.rate);
-  if (tax === BigInt(0)) return;
+  if (!code) return;
+  const tax = Number(code.rate) ? taxFromGross(paidAcc, code.rate) : BigInt(0);
   const s = kind === "customer" ? BigInt(1) : BigInt(-1);
-  const advAcc = await advanceAccount(data, kind, String(a.id));
   const obj = kind === "customer" ? "ar.advance" : "ap.advance";
+  const docObj = kind === "customer" ? "ar.taxDoc" : "ap.taxDoc";
+  const seq = kind === "customer" ? "ARADVT" : "APADVT";
   let docNum = (a.taxDocNum as string) || null;
-  if (!docNum && kind === "customer") docNum = await data.nextNumber("ARADVT");
+  if (!docNum) docNum = await data.nextNumber(seq).catch(() => null);
   docNum ??= String(a.externalNum ?? a.advanceNum);
   const partner = await data.get(kind === "customer" ? "ar.customer" : "ap.vendor", String(a[`${kind}Id`]));
   const subject = partner ? await data.get("gab.subject", String(partner.subjectId)) : null;
+  // doklad k platbě vznikne vždy: s daní se zaúčtuje a jde do přiznání, v nulové sazbě (přenesená daňová
+  // povinnost, osvobození) zůstane evidovaný jako potvrzení platby — daň se z přijaté platby nepřiznává
+  const taxDoc = await data.create(docObj, {
+    [`${kind}Id`]: a[`${kind}Id`],
+    advanceId: a.id,
+    taxDocNum: docNum,
+    ...(kind === "vendor" ? { externalNum: a.externalNum ?? null } : {}),
+    issueDate: date,
+    taxDate: date,
+    vs: a.vs ?? null,
+    currencyId: a.currencyId ?? null,
+    docLanguage: a.docLanguage ?? null,
+    description: a.description ?? null,
+    amount: fromCents(paidAcc),
+    taxCodeId: code.id,
+    taxBase: fromCents(paidAcc - tax),
+    taxAmount: fromCents(tax),
+    status: tax === BigInt(0) ? "recorded" : "posted",
+  });
+  if (tax === BigInt(0)) {
+    await data.update(obj, String(a.id), { taxDocNum: docNum, taxDate: a.taxDate ?? date });
+    return;
+  }
+  const advAcc = await advanceAccount(data, kind, String(a.id));
   const v = await postVoucher(data, {
     date,
     description: `${docNum}${subject ? ` · ${subject.name}` : ""}`,
@@ -202,6 +316,7 @@ async function advanceVat(data: DataApi, kind: "customer" | "vendor", a: RecordD
       { accountId: String(code.accountId), amount: fromCents(-s * tax), text: docNum },
     ],
   });
+  await data.update(docObj, String(taxDoc.id), { voucherId: v.id });
   await data.create("tax.trans", {
     taxDate: date,
     taxCodeId: code.id,
@@ -214,8 +329,8 @@ async function advanceVat(data: DataApi, kind: "customer" | "vendor", a: RecordD
     vatId: subject?.vatId ?? null,
     documentNum: docNum,
     voucherId: v.id,
-    sourceObject: obj,
-    sourceId: String(a.id),
+    sourceObject: docObj,
+    sourceId: String(taxDoc.id),
   });
   await data.update(obj, String(a.id), {
     taxDocNum: docNum,

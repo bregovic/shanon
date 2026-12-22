@@ -153,6 +153,7 @@ export default defineModule({
   labels: {
     cs: {
       DocAdvance: "Zálohová faktura / daňový doklad k platbě",
+      DocTaxDoc: "Daňový doklad k přijaté platbě",
       DocAgreement: "Smlouva (členství, předplatné)",
       ColorMode: "Barvy",
       Parameters: "Parametry tisku",
@@ -335,6 +336,7 @@ export default defineModule({
     },
     en: {
       DocAdvance: "Advance invoice / tax document for payment",
+      DocTaxDoc: "Tax document for received payment",
       DocAgreement: "Agreement (membership, subscription)",
       ColorMode: "Colours",
       ColorColor: "Colour",

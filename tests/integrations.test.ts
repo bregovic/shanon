@@ -1150,7 +1150,10 @@ describe("objednávky a zálohy", () => {
     // daňový doklad k platbě: DPH 21 % z 500 = 86,78 (324 / 343), daň na výstupu k datu platby
     expect([await bal("221000"), await bal("324000"), await bal("343000")]).toEqual(["500.00", "-413.22", "-86.78"]);
     expect([adv.taxDocNum, adv.taxBase, adv.taxAmount]).toEqual([expect.stringMatching(/^DZ26\d{5}$/), "413.22", "86.78"]);
-    const advTax = (await listRecords(T, "tax.trans", { filter: { sourceId: String(adv0.id) } }, client)).rows;
+    // daňový doklad k platbě je samostatný doklad agendy a daňová transakce patří jemu
+    const [taxDoc] = (await listRecords(T, "ar.taxDoc", { filter: { advanceId: String(adv0.id) } }, client)).rows;
+    expect([taxDoc.taxDocNum, taxDoc.amount, taxDoc.taxBase, taxDoc.taxAmount, taxDoc.status]).toEqual([adv.taxDocNum, "500.00", "413.22", "86.78", "posted"]);
+    const advTax = (await listRecords(T, "tax.trans", { filter: { sourceId: String(taxDoc.id) } }, client)).rows;
     expect(advTax.map((t) => [t.base, t.tax, t.direction])).toEqual([["413.22", "86.78", "output"]]);
     // tisk: po platbě daňový doklad k přijaté platbě s rekapitulací DPH
     const { advancePrintable } = await import("@/modules/prt/printables");

@@ -440,6 +440,7 @@ model SysCompany {
   arInvoice_company                ArInvoice[]                @relation("ArInvoice_company")
   arInvoiceLine_company            ArInvoiceLine[]            @relation("ArInvoiceLine_company")
   arAdvance_company                ArAdvance[]                @relation("ArAdvance_company")
+  arTaxDoc_company                 ArTaxDoc[]                 @relation("ArTaxDoc_company")
   arTrans_company                  ArTrans[]                  @relation("ArTrans_company")
   apParameters_company             ApParameters[]             @relation("ApParameters_company")
   apGroup_company                  ApGroup[]                  @relation("ApGroup_company")
@@ -453,6 +454,7 @@ model SysCompany {
   apInvoice_company                ApInvoice[]                @relation("ApInvoice_company")
   apInvoiceLine_company            ApInvoiceLine[]            @relation("ApInvoiceLine_company")
   apAdvance_company                ApAdvance[]                @relation("ApAdvance_company")
+  apTaxDoc_company                 ApTaxDoc[]                 @relation("ApTaxDoc_company")
   apTrans_company                  ApTrans[]                  @relation("ApTrans_company")
   bankStatementFormat_company      BankStatementFormat[]      @relation("BankStatementFormat_company")
   bankStatementFormatField_company BankStatementFormatField[] @relation("BankStatementFormatField_company")
@@ -627,12 +629,14 @@ model SysCurrency {
   arOrder_currency                ArOrder[]              @relation("ArOrder_currency")
   arInvoice_currency              ArInvoice[]            @relation("ArInvoice_currency")
   arAdvance_currency              ArAdvance[]            @relation("ArAdvance_currency")
+  arTaxDoc_currency               ArTaxDoc[]             @relation("ArTaxDoc_currency")
   arTrans_currency                ArTrans[]              @relation("ArTrans_currency")
   apVendor_currency               ApVendor[]             @relation("ApVendor_currency")
   apAgreement_currency            ApAgreement[]          @relation("ApAgreement_currency")
   apOrder_currency                ApOrder[]              @relation("ApOrder_currency")
   apInvoice_currency              ApInvoice[]            @relation("ApInvoice_currency")
   apAdvance_currency              ApAdvance[]            @relation("ApAdvance_currency")
+  apTaxDoc_currency               ApTaxDoc[]             @relation("ApTaxDoc_currency")
   apTrans_currency                ApTrans[]              @relation("ApTrans_currency")
   bankAccount_currency            BankAccount[]          @relation("BankAccount_currency")
   bankPaymentOrderLine_currency   BankPaymentOrderLine[] @relation("BankPaymentOrderLine_currency")
@@ -2297,8 +2301,10 @@ model GlVoucher {
   taxTrans_voucher          TaxTrans[]          @relation("TaxTrans_voucher")
   taxReturn_voucher         TaxReturn[]         @relation("TaxReturn_voucher")
   arInvoice_voucher         ArInvoice[]         @relation("ArInvoice_voucher")
+  arTaxDoc_voucher          ArTaxDoc[]          @relation("ArTaxDoc_voucher")
   arTrans_voucher           ArTrans[]           @relation("ArTrans_voucher")
   apInvoice_voucher         ApInvoice[]         @relation("ApInvoice_voucher")
+  apTaxDoc_voucher          ApTaxDoc[]          @relation("ApTaxDoc_voucher")
   apTrans_voucher           ApTrans[]           @relation("ApTrans_voucher")
   bankStatement_voucher     BankStatement[]     @relation("BankStatement_voucher")
   cashVoucher_voucher       CashVoucher[]       @relation("CashVoucher_voucher")
@@ -2639,10 +2645,12 @@ model TaxCode {
   arOrderLine_taxCode          ArOrderLine[]    @relation("ArOrderLine_taxCode")
   arInvoiceLine_taxCode        ArInvoiceLine[]  @relation("ArInvoiceLine_taxCode")
   arAdvance_taxCode            ArAdvance[]      @relation("ArAdvance_taxCode")
+  arTaxDoc_taxCode             ArTaxDoc[]       @relation("ArTaxDoc_taxCode")
   apGroup_taxCode              ApGroup[]        @relation("ApGroup_taxCode")
   apOrderLine_taxCode          ApOrderLine[]    @relation("ApOrderLine_taxCode")
   apInvoiceLine_taxCode        ApInvoiceLine[]  @relation("ApInvoiceLine_taxCode")
   apAdvance_taxCode            ApAdvance[]      @relation("ApAdvance_taxCode")
+  apTaxDoc_taxCode             ApTaxDoc[]       @relation("ApTaxDoc_taxCode")
   cashVoucher_taxCode          CashVoucher[]    @relation("CashVoucher_taxCode")
   posReceiptLine_taxCode       PosReceiptLine[] @relation("PosReceiptLine_taxCode")
   shopDelivery_taxCode         ShopDelivery[]   @relation("ShopDelivery_taxCode")
@@ -3364,6 +3372,7 @@ model ArCustomer {
   arOrder_customer              ArOrder[]              @relation("ArOrder_customer")
   arInvoice_customer            ArInvoice[]            @relation("ArInvoice_customer")
   arAdvance_customer            ArAdvance[]            @relation("ArAdvance_customer")
+  arTaxDoc_customer             ArTaxDoc[]             @relation("ArTaxDoc_customer")
   arTrans_customer              ArTrans[]              @relation("ArTrans_customer")
   bankStatementLine_customer    BankStatementLine[]    @relation("BankStatementLine_customer")
   posReceipt_customer           PosReceipt[]           @relation("PosReceipt_customer")
@@ -3770,6 +3779,7 @@ model ArAdvance {
   glJournalSettlement_customerAdvance GlJournalSettlement[] @relation("GlJournalSettlement_customerAdvance")
   arAgreement_advance                 ArAgreement[]         @relation("ArAgreement_advance")
   arInvoice_advance                   ArInvoice[]           @relation("ArInvoice_advance")
+  arTaxDoc_advance                    ArTaxDoc[]            @relation("ArTaxDoc_advance")
   arTrans_advance                     ArTrans[]             @relation("ArTrans_advance")
   bankStatementLine_customerAdvance   BankStatementLine[]   @relation("BankStatementLine_customerAdvance")
   shopOrder_advance                   ShopOrder[]           @relation("ShopOrder_advance")
@@ -3782,6 +3792,49 @@ model ArAdvance {
   @@index([taxCodeId])
   @@index([agreementId])
   @@map("ar_advance")
+}
+
+/// ar.taxDoc — generováno z definice objektu
+model ArTaxDoc {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  taxDocNum   String   @map("tax_doc_num") @db.VarChar(20)
+  customerId  String   @map("customer_id") @db.Uuid
+  advanceId   String   @map("advance_id") @db.Uuid
+  issueDate   DateTime @default(now()) @map("issue_date") @db.Date
+  taxDate     DateTime @default(now()) @map("tax_date") @db.Date
+  vs          String?  @db.VarChar(10)
+  currencyId  String?  @map("currency_id") @db.Uuid
+  docLanguage String?  @map("doc_language") @db.VarChar(40)
+  description String?  @db.VarChar(255)
+  amount      Decimal  @db.Decimal(18, 2)
+  taxCodeId   String?  @map("tax_code_id") @db.Uuid
+  taxBase     Decimal? @map("tax_base") @db.Decimal(18, 2)
+  taxAmount   Decimal? @map("tax_amount") @db.Decimal(18, 2)
+  status      String   @default("draft") @db.VarChar(40)
+  voucherId   String?  @map("voucher_id") @db.Uuid
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company  SysCompany   @relation("ArTaxDoc_company", fields: [companyId], references: [id], onDelete: Restrict)
+  customer ArCustomer   @relation("ArTaxDoc_customer", fields: [customerId], references: [id], onDelete: Restrict)
+  advance  ArAdvance    @relation("ArTaxDoc_advance", fields: [advanceId], references: [id], onDelete: Restrict)
+  currency SysCurrency? @relation("ArTaxDoc_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  taxCode  TaxCode?     @relation("ArTaxDoc_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
+  voucher  GlVoucher?   @relation("ArTaxDoc_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([customerId])
+  @@index([advanceId])
+  @@index([currencyId])
+  @@index([taxCodeId])
+  @@index([voucherId])
+  @@map("ar_tax_doc")
 }
 
 /// ar.trans — generováno z definice objektu
@@ -4017,6 +4070,7 @@ model ApVendor {
   apOrder_vendor                ApOrder[]              @relation("ApOrder_vendor")
   apInvoice_vendor              ApInvoice[]            @relation("ApInvoice_vendor")
   apAdvance_vendor              ApAdvance[]            @relation("ApAdvance_vendor")
+  apTaxDoc_vendor               ApTaxDoc[]             @relation("ApTaxDoc_vendor")
   apTrans_vendor                ApTrans[]              @relation("ApTrans_vendor")
   bankStatementLine_vendor      BankStatementLine[]    @relation("BankStatementLine_vendor")
   bankPaymentOrderLine_vendor   BankPaymentOrderLine[] @relation("BankPaymentOrderLine_vendor")
@@ -4420,6 +4474,7 @@ model ApAdvance {
   glJournalSettlement_vendorAdvance GlJournalSettlement[] @relation("GlJournalSettlement_vendorAdvance")
   apAgreement_advance               ApAgreement[]         @relation("ApAgreement_advance")
   apInvoice_advance                 ApInvoice[]           @relation("ApInvoice_advance")
+  apTaxDoc_advance                  ApTaxDoc[]            @relation("ApTaxDoc_advance")
   apTrans_advance                   ApTrans[]             @relation("ApTrans_advance")
   bankStatementLine_vendorAdvance   BankStatementLine[]   @relation("BankStatementLine_vendorAdvance")
 
@@ -4431,6 +4486,50 @@ model ApAdvance {
   @@index([taxCodeId])
   @@index([agreementId])
   @@map("ap_advance")
+}
+
+/// ap.taxDoc — generováno z definice objektu
+model ApTaxDoc {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  taxDocNum   String   @map("tax_doc_num") @db.VarChar(20)
+  externalNum String?  @map("external_num") @db.VarChar(20)
+  vendorId    String   @map("vendor_id") @db.Uuid
+  advanceId   String   @map("advance_id") @db.Uuid
+  issueDate   DateTime @default(now()) @map("issue_date") @db.Date
+  taxDate     DateTime @default(now()) @map("tax_date") @db.Date
+  vs          String?  @db.VarChar(10)
+  currencyId  String?  @map("currency_id") @db.Uuid
+  docLanguage String?  @map("doc_language") @db.VarChar(40)
+  description String?  @db.VarChar(255)
+  amount      Decimal  @db.Decimal(18, 2)
+  taxCodeId   String?  @map("tax_code_id") @db.Uuid
+  taxBase     Decimal? @map("tax_base") @db.Decimal(18, 2)
+  taxAmount   Decimal? @map("tax_amount") @db.Decimal(18, 2)
+  status      String   @default("draft") @db.VarChar(40)
+  voucherId   String?  @map("voucher_id") @db.Uuid
+  ext         Json     @default("{}")
+  version     Int      @default(1)
+  createdAt   DateTime @default(now()) @map("created_at")
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  company  SysCompany   @relation("ApTaxDoc_company", fields: [companyId], references: [id], onDelete: Restrict)
+  vendor   ApVendor     @relation("ApTaxDoc_vendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  advance  ApAdvance    @relation("ApTaxDoc_advance", fields: [advanceId], references: [id], onDelete: Restrict)
+  currency SysCurrency? @relation("ApTaxDoc_currency", fields: [currencyId], references: [id], onDelete: Restrict)
+  taxCode  TaxCode?     @relation("ApTaxDoc_taxCode", fields: [taxCodeId], references: [id], onDelete: Restrict)
+  voucher  GlVoucher?   @relation("ApTaxDoc_voucher", fields: [voucherId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, companyId])
+  @@index([vendorId])
+  @@index([advanceId])
+  @@index([currencyId])
+  @@index([taxCodeId])
+  @@index([voucherId])
+  @@map("ap_tax_doc")
 }
 
 /// ap.trans — generováno z definice objektu

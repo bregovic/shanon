@@ -1163,6 +1163,57 @@ async function advanceDataset(data: DataApi, companyId: string | null, id: strin
   };
 }
 
+/**
+ * Daňový doklad k přijaté platbě (`ar.taxDoc`): data zálohy, ale čísla, datumy a daň z dokladu — doklad
+ * s nulovou sazbou (přenesená daňová povinnost) nese jen potvrzení platby bez rekapitulace DPH.
+ */
+async function taxDocDataset(data: DataApi, companyId: string | null, id: string) {
+  const doc = await data.get("ar.taxDoc", id);
+  if (!doc) throw new Error("not found");
+  const adv = doc.advanceId ? await data.get("ar.advance", String(doc.advanceId)) : null;
+  const base = await advanceDataset(data, companyId, String(doc.advanceId));
+  const cur = doc.currencyId ? await data.get("sys.currency", String(doc.currencyId)) : null;
+  const code = doc.taxCodeId ? await data.get("tax.taxCode", String(doc.taxCodeId)) : null;
+  const rate = String(Number(code?.rate ?? 0));
+  const gross = toCents(doc.amount);
+  const withTax = toCents(doc.taxAmount) > zero;
+  const paidOn = String(doc.taxDate ?? "").split("-").reverse().join(". ");
+  return {
+    ...base,
+    doc: {
+      ...(base.doc as Record<string, unknown>),
+      title: "DAŇOVÝ DOKLAD",
+      subtitle: `k přijaté platbě č. ${doc.taxDocNum}`,
+      number: doc.taxDocNum,
+      date: doc.issueDate,
+      taxDate: doc.taxDate,
+      dueDate: "",
+      vs: doc.vs ?? "",
+      currency: String(cur?.code ?? (base.doc as { currency?: string }).currency ?? "CZK"),
+      description: `Platba ${adv?.advanceNum ? `zálohy ${adv.advanceNum} ` : ""}přijatá ${paidOn}${withTax ? "" : " – daň z platby se nepřiznává, daň odvede zákazník"}`,
+      net: doc.taxBase,
+      tax: doc.taxAmount,
+      gross: doc.amount,
+      paid: doc.amount,
+      due: "0",
+    },
+    lines: [{ description: `Daňový doklad k přijaté platbě${adv?.advanceNum ? ` pro zálohovou fakturu č. ${adv.advanceNum}` : ""}`, qty: "1", unit: "", unitPrice: doc.amount, rate, net: doc.taxBase, tax: doc.taxAmount, gross: doc.amount }],
+    vat: withTax ? [{ rate, base: doc.taxBase, tax: doc.taxAmount, gross: fromCents(gross) }] : [],
+    qr: "",
+  };
+}
+
+export const taxDocPrintable: PrintableDef = {
+  id: "ar.taxDoc",
+  label: "@PRT:DocTaxDoc",
+  defaultPaper: "a4",
+  numberField: "taxDocNum",
+  fields: [...invoicePrintable.fields, { path: "doc.title", label: "@PRT:DocTitle" }],
+  lineFields: invoicePrintable.lineFields,
+  dataset: taxDocDataset,
+  defaultLayout: advanceLayout,
+};
+
 /** Text platby v QR zálohy: záloha ke smlouvě = „Smlouva <číslo>“ (člen zná smlouvu, ne zálohu), jinak „Záloha <číslo>“. */
 async function advanceQrMessage(data: DataApi, adv: RecordData): Promise<string> {
   const agr = adv.agreementId ? await data.get("ar.agreement", String(adv.agreementId)).catch(() => null) : null;

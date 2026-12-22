@@ -10,7 +10,7 @@ import { UserError, type DataApi, type EventContext, type ObjectHandlers, type R
 import { defineObject, type ObjectDef } from "@/core/object";
 import { DIM_NAMES, DupCheck, JournalStatus, dimFields } from "@/modules/gl";
 import { documentLineHandlers, invoiceHandlers, type InvoiceConfig } from "./document";
-import { orderHandlers, releaseOrder, vatPayer } from "./orders";
+import { orderHandlers, releaseOrder, taxDocHandlers, vatPayer } from "./orders";
 import { AgreementLineStatus, AgreementMode, AgreementStatus, agreementDeleteHooks, agreementHandlers, agreementLineObject, agreementObject, agreementParamFields, invoiceScheduleLine, runAgreements, type AgreementDocs } from "./agreements";
 import { postingAccount } from "@/modules/gl/setup";
 import { DEFAULT_PAYMENT_TERM } from "./payment-terms";
@@ -43,6 +43,18 @@ export const OrderStatus = defineEnum({
     { value: "open", label: "@TAX:OrderOpen", color: "warning" },
     { value: "confirmed", label: "@TAX:OrderConfirmed", color: "brand" },
     { value: "invoiced", label: "@TAX:OrderInvoiced", color: "success" },
+    { value: "cancelled", label: "@TAX:OrderCancelled", color: "danger" },
+  ],
+});
+
+/** Stav daňového dokladu k platbě: evidovaný (bez daňového dopadu, např. přenesená daňová povinnost) nebo zaúčtovaný. */
+export const TaxDocStatus = defineEnum({
+  id: "TaxDocStatus",
+  label: "@TAX:TaxDocStatus",
+  values: [
+    { value: "draft", label: "@TAX:TaxDocDraft", color: "warning" },
+    { value: "recorded", label: "@TAX:TaxDocRecorded", color: "brand" },
+    { value: "posted", label: "@TAX:TaxDocPosted", color: "success" },
     { value: "cancelled", label: "@TAX:OrderCancelled", color: "danger" },
   ],
 });
@@ -109,6 +121,8 @@ export interface PartnerLedgerSpec {
   invoiceSeq: string;
   orderSeq: string;
   advanceSeq: string;
+  /** číselná řada daňových dokladů k platbě */
+  taxDocSeq: string;
   /** smlouvy (předplatné na období) */
   agreementSeq: string;
   /** účet záloh (přijaté 324 / poskytnuté 314) — výchozí syntetika */
@@ -586,6 +600,56 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     lockedWhen: { field: "status", equals: "settled" },
   });
 
+  /**
+   * Daňový doklad k přijaté / poskytnuté platbě (§ 28 odst. 2 zákona o DPH): vzniká při úhradě zálohy a dá se
+   * vystavit i ručně. Doklad s daní se zaúčtuje a jde do přiznání; v nulové sazbě (přenesená daňová povinnost,
+   * osvobození) zůstane jen evidovaný — daň se z platby nepřiznává, doklad slouží jako potvrzení platby.
+   */
+  const taxDoc = defineObject({
+    id: id("taxDoc"),
+    table: `${m}_tax_doc`,
+    label: L("TaxDoc"),
+    labelPlural: L("TaxDocs"),
+    scope: "company",
+    fields: {
+      taxDocNum: { edt: Edts.Code, label: L("TaxDocNum"), mandatory: true, readOnly: true },
+      ...(sp.externalNum ? { externalNum: { edt: Edts.Code, label: L("ExternalNum") } } : {}),
+      [partnerId]: { edt: refEdt(id(sp.partner), L("Partner")), mandatory: true },
+      advanceId: { edt: refEdt(id("advance"), L("Advance")), mandatory: true },
+      issueDate: { edt: Edts.TransDate, label: "@TAX:InvoiceDate", mandatory: true, default: "$today" },
+      /** datum přijetí platby = datum uskutečnění zdanitelného plnění dokladu */
+      taxDate: { edt: Edts.TransDate, label: L("TaxDocDate"), mandatory: true, default: "$today" },
+      vs: { edt: Vs },
+      currencyId: { edt: refEdt("sys.currency", "@SYS:Currency") },
+      docLanguage: { edt: enumEdt(DocLanguage), help: "@SYS:DocLanguageDocHelp" },
+      description: { edt: Edts.Description },
+      /** částka přijaté platby včetně daně; základ a daň se z ní dopočítají podle kódu */
+      amount: { edt: Edts.Amount, label: L("TaxDocAmount"), mandatory: true },
+      taxCodeId: { edt: refEdt("tax.taxCode", "@TAX:TaxCode") },
+      taxBase: { edt: Edts.Amount, label: "@TAX:AmountNet", readOnly: true },
+      taxAmount: { edt: Edts.Amount, label: "@TAX:TaxAmount", readOnly: true },
+      status: { edt: enumEdt(TaxDocStatus), mandatory: true, default: "draft", readOnly: true },
+      voucherId: { edt: refEdt("gl.voucher", "@GL:Voucher"), readOnly: true },
+    },
+    titleField: "taxDocNum",
+    titleRef: partnerId,
+    list: ["taxDocNum", ...(sp.externalNum ? ["externalNum"] : []), partnerId, "advanceId", "issueDate", "taxDate", "vs", "currencyId", "amount", "taxBase", "taxAmount", "status"],
+    form: [
+      { label: "@TAX:Header", fields: ["taxDocNum", ...(sp.externalNum ? ["externalNum"] : []), partnerId, "advanceId", "description"] },
+      { label: "@TAX:Dates", fields: ["issueDate", "taxDate", "currencyId", "vs", "docLanguage"] },
+      { label: "@TAX:Amounts", fields: ["amount", "taxCodeId", "taxBase", "taxAmount", "status", "voucherId"] },
+    ],
+    numberSeq: { field: "taxDocNum", seq: sp.taxDocSeq },
+    related: [{ object: "tax.trans", field: "sourceId", label: "@TAX:VatShort" }],
+    defaultSort: { field: "taxDate", dir: "desc" },
+    actions: [
+      { id: "post", label: "@GL:Post", when: { field: "status", equals: "draft" } },
+      { id: "cancel", label: "@TAX:CancelDoc", when: { field: "status", in: ["draft", "recorded"] } },
+      ...(sp.side === 1 ? [{ id: "email", label: "@INT:SendByEmail", outside: true, module: "int", group: "print" as const }] : []),
+    ],
+    lockedWhen: { field: "status", equals: "posted" },
+  });
+
   const agreement = agreementObject(m, L, partnerId, id(sp.partner), sp.agreementSeq);
   const agreementLine = agreementLineObject(m, L);
 
@@ -649,7 +713,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     advance: { object: advance.id, groupAccountField: "advanceAccountId", defaultAccount: sp.advanceAccount },
   };
   const orderCfg: InvoiceConfig = { ...cfg, header: order.id, line: orderLine.id, lineHeaderField: "orderId", lockedStatuses: ["invoiced", "cancelled"], deleteLockedStatuses: ["invoiced"] };
-  const docs = { cfg, order: order.id, orderLine: orderLine.id, invoiceLine: invoiceLine.id, advance: advance.id, vsSource: sp.externalNum ? "externalNum" : "advanceNum" };
+  const docs = { cfg, order: order.id, orderLine: orderLine.id, invoiceLine: invoiceLine.id, advance: advance.id, taxDoc: taxDoc.id, vsSource: sp.externalNum ? "externalNum" : "advanceNum" };
   const inv = invoiceHandlers(cfg);
   const agrDocs: AgreementDocs = { ...docs, agreement: agreement.id, agreementLine: agreementLine.id, parameters: params.id, partnerField: partnerId, sales: sp.side === 1 };
   const agrDel = agreementDeleteHooks(agrDocs);
@@ -659,8 +723,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     cfg,
     /** smlouvy (dávka, portál) */
     agreementDocs: agrDocs,
-    enums: [TransKind, OrderStatus, AdvanceStatus, InvoiceDocType, ApPaymentState, ProfileAccountCode, AgreementStatus, AgreementLineStatus, AgreementMode],
-    objects: [params, group, profile, profileLine, partner, agreement, agreementLine, order, orderLine, invoice, invoiceLine, advance, trans],
+    enums: [TransKind, OrderStatus, AdvanceStatus, TaxDocStatus, InvoiceDocType, ApPaymentState, ProfileAccountCode, AgreementStatus, AgreementLineStatus, AgreementMode],
+    objects: [params, group, profile, profileLine, partner, agreement, agreementLine, order, orderLine, invoice, invoiceLine, advance, taxDoc, trans],
     /** smlouvy: výzvy k platbě na další období a blokace po lhůtě (denně) */
     jobs: [
       {
@@ -694,6 +758,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
         },
       },
       [docs.advance]: { ...orderHandlers(docs)[docs.advance], beforeDelete: agrDel.advance },
+      [taxDoc.id]: taxDocHandlers(docs, sp.side === 1 ? "customer" : "vendor"),
       // faktura z objednávky: smazáním konceptu se objednávka vrátí k fakturaci
       [invoice.id]: { ...inv[invoice.id], beforeDelete: (ctx: EventContext, d: RecordData) => releaseOrder(ctx.data, docs, d) },
       // řádek profilu: partner jen pro „Partner“, skupina jen pro „Skupina“
@@ -739,7 +804,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
       } as ObjectHandlers,
     },
     menu: [
-      { label: L("Module"), items: [{ object: partner.id }, { object: agreement.id }, { object: order.id }, { object: invoice.id }, { object: advance.id }, { object: trans.id }, { object: "gl.journal", href: `/gl/journal?filter.journalType=${sp.side === 1 ? "customerPayment" : "vendorPayment"}`, label: "@GL:JournalsPayment", module: "gl" }, ...(sp.side === -1 ? [{ object: "bank.paymentOrder", module: "bank" }] : [])] },
+      { label: L("Module"), items: [{ object: partner.id }, { object: agreement.id }, { object: order.id }, { object: invoice.id }, { object: advance.id }, { object: taxDoc.id }, { object: trans.id }, { object: "gl.journal", href: `/gl/journal?filter.journalType=${sp.side === 1 ? "customerPayment" : "vendorPayment"}`, label: "@GL:JournalsPayment", module: "gl" }, ...(sp.side === -1 ? [{ object: "bank.paymentOrder", module: "bank" }] : [])] },
       // nahrání dokladů k vytěžení (Integrace), cíl předvolený podle agendy
       { label: L("Module"), kind: "functions" as const, items: [{ href: `/int/doc-import?target=${m}Invoice`, label: "@INT:DocImport", module: "int" }] },
       { label: "@SYS:Setup", items: [{ object: params.id }, { object: group.id }, { object: profile.id }, { object: "tax.paymentTerm" }] },
