@@ -24,6 +24,8 @@ export interface MenuItem {
   module?: string;
   /** stránka jen pro superuživatele (přehledy celé organizace) */
   superOnly?: boolean;
+  /** stránka jen pro správce platformy (`SHANON_PLATFORM_ADMINS`): přehled všech organizací */
+  platformOnly?: boolean;
 }
 
 export interface MenuGroup {

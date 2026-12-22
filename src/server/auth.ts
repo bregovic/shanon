@@ -10,6 +10,7 @@ import { ADMIN, mergePerms, type Perms } from "@/core/security";
 import type { Ctx } from "./data";
 import { prisma, withTenant } from "./db";
 import { companyExtensions, companyModules } from "./modules";
+import { actingUserId, isPlatformAdmin } from "./platform";
 import { recordLogin } from "./usage";
 
 const COOKIE = "shanon_session";
@@ -91,6 +92,10 @@ export interface AppSession {
   adminCompanyIds: string[];
   /** úvodní stránka podle role v aktuální firmě (Pokladník → pokladna, Pracovník → nahrání dokladů); správce nemá */
   homeHref: string | null;
+  /** správce platformy (`SHANON_PLATFORM_ADMINS`): vidí všechny organizace a smí se do nich přepnout */
+  platformAdmin: boolean;
+  /** přepnuto do cizí organizace: název vlastní organizace, kam se správce platformy vrací (jinak null) */
+  actingFor: string | null;
 }
 
 /** Smí spravovat uživatele / nastavení aspoň jedné firmy. */
@@ -105,7 +110,17 @@ export const getSession = cache(async (): Promise<AppSession | null> => {
     include: { user: { include: { companies: true, tenant: { include: { modules: true } } } } },
   });
   if (!session || session.expiresAt < new Date() || !session.user.active) return null;
-  const { user } = session;
+  let { user } = session;
+  // správce platformy přepnutý do cizí organizace: celý kontext (firmy, moduly, práva, uživatelé) se staví pro
+  // servisního uživatele té organizace, takže zápisy, historie změn i oddělení dat sedí (viz `src/server/platform.ts`)
+  const platformAdmin = isPlatformAdmin(user.email);
+  const actId = platformAdmin ? await actingUserId() : null;
+  const home = user.tenant.name;
+  if (actId && actId !== user.id) {
+    const act = await prisma.sysUser.findUnique({ where: { id: actId }, include: { companies: true, tenant: { include: { modules: true } } } });
+    if (act?.active) user = act;
+  }
+  const actingFor = user.id === session.user.id ? null : home;
   const { tenant } = user;
 
   // firmy: superuživatel všechny, ostatní jen přiřazené
@@ -179,6 +194,8 @@ export const getSession = cache(async (): Promise<AppSession | null> => {
     superUser,
     adminCompanyIds,
     homeHref,
+    platformAdmin,
+    actingFor,
   };
 });
 

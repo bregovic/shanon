@@ -24,7 +24,7 @@ import {
   Tooltip,
 } from "@fluentui/react-components";
 import { Building24Regular, Checkmark24Regular, Home24Regular, MoreVertical24Regular, QuestionCircle24Regular, Settings24Regular, SignOut24Regular } from "@fluentui/react-icons";
-import { logoutAction, switchCompanyAction } from "@/app/actions";
+import { logoutAction, switchCompanyAction, switchTenantAction } from "@/app/actions";
 import { NotificationBell } from "./notification-bell";
 import { FavoritesMenu } from "./favorites";
 import { dropStaleGridViews } from "@/lib/grid-view";
@@ -51,10 +51,22 @@ interface Props {
   children: React.ReactNode;
   /** logo organizace aktuální firmy (/api/files/<id>), jinak logo Shanon */
   logoSrc?: string | null;
+  /** správce platformy pracuje v cizí organizaci: upozornění nad hlavičkou a návrat zpět */
+  acting?: { text: string; back: string } | null;
 }
 
 const useStyles = makeStyles({
   root: { display: "flex", flexDirection: "column", minHeight: "100vh" },
+  acting: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    padding: "4px 12px",
+    backgroundColor: tokens.colorPaletteYellowBackground2,
+    color: tokens.colorNeutralForeground1,
+    fontSize: tokens.fontSizeBase200,
+  },
   header: {
     position: "sticky",
     top: 0,
@@ -85,7 +97,7 @@ const useStyles = makeStyles({
   muted: { color: tokens.colorNeutralForeground3, marginLeft: "8px" },
 });
 
-export function AppShell({ modules, companies, companyId, logoSrc, user, labels, menu, children }: Props) {
+export function AppShell({ modules, companies, companyId, logoSrc, user, labels, menu, acting, children }: Props) {
   // klíč = adresa loga: po přepnutí firmy se chyba načtení zapomene
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const logoFailed = !!logoSrc && failedSrc === logoSrc;
@@ -131,6 +143,18 @@ export function AppShell({ modules, companies, companyId, logoSrc, user, labels,
       <ToastHost />
       <BusyBar labels={labels.busy} />
       <UsageHeartbeat />
+      {/* správce platformy v cizí organizaci: ať je na každé stránce vidět, čí data má před sebou */}
+      {acting && (
+        <div className={s.acting}>
+          <span>{acting.text}</span>
+          <form action={switchTenantAction}>
+            <input type="hidden" name="tenantId" value="home" />
+            <Button type="submit" size="small" appearance="transparent">
+              {acting.back}
+            </Button>
+          </form>
+        </div>
+      )}
       <header className={s.header}>
         <Link href={current?.href ?? "/"} className={s.logo} aria-label="Shanon">
           {/* logo organizace aktuální firmy (soubor za přihlášením); nenačte-li se, zůstane Shanon */}

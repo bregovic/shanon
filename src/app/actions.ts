@@ -17,6 +17,7 @@ import { pickOptions, pickSave, type PickOption } from "@/server/line-pick";
 import bcrypt from "bcryptjs";
 import { deleteCheck, usedInText } from "@/server/delete-check";
 import { requestLoginHelp, sendPasswordLink, setPasswordByToken, unusablePasswordHash } from "@/server/user-invite";
+import { switchBack, switchToTenant } from "@/server/platform";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -90,6 +91,20 @@ export async function switchCompanyAction(form: FormData) {
     // poslední použitá firma pro příští přihlášení (Výchozí firma = Poslední použitá)
     await prisma.sysUser.update({ where: { id: s.user.id }, data: { lastCompanyId: id } });
   }
+  revalidatePath("/", "layout");
+}
+
+/**
+ * Správce platformy: přepnutí do cizí organizace (a zpět). Právo má jen e-mail v `SHANON_PLATFORM_ADMINS`
+ * a ověřuje se znovu na serveru — `platform.ts` kontroluje i to, že se opravdu přihlásil on, ne servisní
+ * uživatel cizí organizace, do které je právě přepnutý.
+ */
+export async function switchTenantAction(form: FormData) {
+  const s = await requireSession();
+  if (!s.platformAdmin) throw new UserError("@SYS:NoAccess");
+  const id = String(form.get("tenantId") ?? "");
+  if (id === "home") await switchBack();
+  else await switchToTenant(id, s.user.email, s.user.name, s.tenant.id);
   revalidatePath("/", "layout");
 }
 

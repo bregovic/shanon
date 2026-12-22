@@ -58,6 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       user={{ name: s.user.name, email: s.user.email, initials, admin: isAnyAdmin(s) }}
       labels={{ home: t("@SYS:Home"), settings: t("@SYS:UserSettings"), system: t("@SYS:Settings"), signOut: t("@SYS:SignOut"), search: t("@SYS:MenuSearchShort"), noResults: t("@SYS:MenuNoResults"), recent: t("@SYS:Recent"), noRecent: t("@SYS:NoRecent"), help: t("@SYS:Help"), lang: s.lang, busy: { working: t("@SYS:BusyWorking"), deleting: t("@SYS:BusyDeleting"), importing: t("@SYS:BusyImporting"), seconds: t("@SYS:BusySeconds") }, notices: { title: t("@SYS:Notices"), empty: t("@SYS:NoticesEmpty"), allRead: t("@SYS:NoticesAllRead"), showRead: t("@SYS:NoticesShowRead"), forYou: t("@SYS:NoticesForYou"), operations: t("@SYS:NoticesOperations"), info: t("@SYS:NoticesInfo") } }}
       menu={menuIndex(s, t)}
+      acting={s.actingFor ? { text: t("@SYS:PlatformActing", { tenant: s.tenant.name, home: s.actingFor }), back: t("@SYS:PlatformBack", { home: s.actingFor }) } : null}
     >
       {children}
     </AppShell>
