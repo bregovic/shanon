@@ -65,7 +65,7 @@ export interface Ctx {
   /** varování z obsluh během požadavku (DataApi.warn) — přeložené texty pro UI */
   warnings?: string[];
   /** aktivní finanční dimenze (pořadí → název) — popisky a viditelnost polí dim1…dim6 */
-  dims?: { slot: number; name: string }[];
+  dims?: { slot: number; name: string; id?: string }[];
   /** přihlášený člověk (relace z `auth.ts`); dávky, portály, e-shop a API ne — kdo „osobně“ odeslal e-mail apod. */
   human?: boolean;
   /** uživatelé s přístupem k aktuální firmě (výběr v polích typu uživatel) */

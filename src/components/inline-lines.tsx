@@ -11,20 +11,25 @@
  * nevyrovnaného dokladu (`balance`) jeho číslo a dorovnávací částku. Enter =
  * uložit a na další řádek (první pole, které se nepřebírá), šipky ↑/↓ = o řádek
  * výš/níž ve stejném sloupci, Tab přeskakuje pole, která se plní sama.
+ *
+ * Vložení z Excelu (Ctrl+V v buňce): tabulka se rozloží od vybrané buňky doprava a dolů, chybějící řádky se založí
+ * (`pasteLinesAction`, vše v jedné transakci). Jediná hodnota se vloží do pole běžně.
  */
 import { withBusy } from "@/lib/busy";
 import { compactButtons } from "./page";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Input, makeStyles, Select, Tab, TabList, Text, Tooltip, tokens } from "@fluentui/react-components";
-import { Add20Regular, Delete20Regular, Tag20Regular } from "@fluentui/react-icons";
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, makeStyles, MessageBar, MessageBarActions, MessageBarBody, MessageBarTitle, Select, Tab, TabList, Text, Tooltip, tokens } from "@fluentui/react-components";
+import { Add20Regular, Delete20Regular, Dismiss20Regular, Tag20Regular } from "@fluentui/react-icons";
 import { DimsDialog, DimsEditor, type LineDims } from "./dims-dialog";
 import { ColumnMenu, type GridLabels } from "./smart-grid";
 import { matchesFilter } from "@/core/filter";
-import { deleteRecordsAction, listAction, previewRecordAction, saveRecordAction } from "@/app/actions";
+import { deleteRecordsAction, listAction, pasteLinesAction, previewRecordAction, saveRecordAction } from "@/app/actions";
 import { triggersPreview } from "./use-preview";
 import type { FieldMeta } from "@/lib/meta";
 import { formatDateInput, formatDateTimeInput } from "@/lib/date-input";
+import { parseClipboardTable, pasteColumns, PASTE_MAX_ROWS } from "@/lib/paste-table";
 import { DateInput } from "./date-input";
+import { toast } from "./toast";
 import { lookupWhere, RecordForm, RefCombobox, type Values } from "./record-form";
 import { registerDirtyGrid } from "./unsaved-guard";
 
@@ -117,6 +122,33 @@ const useStyles = makeStyles({
   current: { outline: `1px solid ${tokens.colorBrandStroke2}`, outlineOffset: "-1px" },
   details: { marginTop: "8px", border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusMedium, backgroundColor: tokens.colorNeutralBackground1, padding: "4px 12px 12px" },
 });
+
+/** popisky vkládání z Excelu (`@SYS:Paste…`) */
+export interface PasteLabels {
+  hint: string;
+  busy: string;
+  done: string;
+  failed: string;
+  row: string;
+  tooWide: string;
+  tooMany: string;
+  askTitle: string;
+  askText: string;
+  overwrite: string;
+  append: string;
+  cancel: string;
+  close: string;
+}
+
+/** vložená tabulka připravená k uložení: sloupce mřížky, řádky a uložené řádky, na které vychází */
+interface PastePlan {
+  cols: (number | null)[];
+  rows: string[][];
+  /** v první řádce tabulky byly nadpisy (číslování řádků v hlášení odpovídá Excelu) */
+  head: boolean;
+  fromKey: string;
+  targets: string[];
+}
 
 interface Column {
   key: string;
@@ -219,6 +251,7 @@ export function InlineLines({
     removeSelected?: string;
     clearSelection?: string;
     newLine?: string;
+    paste?: PasteLabels;
     linesTab?: string;
     lineOf?: string;
     detailKeys?: string;
@@ -402,7 +435,7 @@ export function InlineLines({
     for (const c of columns) for (const f of c.fields) if (!f.readOnly) values[f.name] = typeof row.values[f.name] === "string" && f.kind === "decimal" ? String(row.values[f.name]).replace(/\s/g, "").replace(",", ".") || null : (row.values[f.name] ?? null);
     // pole z podrobností a dimenze (nejsou ve sloupcích mřížky)
     for (const d of details ?? []) for (const f of d.fields) if (!f.readOnly) values[f.name] = row.values[f.name] ?? null;
-    for (const d of dims?.defs ?? []) for (const p of [dims!.main, dims!.offset]) values[`${p}${d.slot}`] = row.values[`${p}${d.slot}`] || null;
+    for (const d of dims?.defs ?? []) for (const p of [dims!.main, dims!.offset].filter(Boolean)) values[`${p}${d.slot}`] = row.values[`${p}${d.slot}`] || null;
     // předběžné číslo dokladu z náhledu neposílat — přidělí ho uložení (posune řadu)
     for (const k of pre.current.get(row.key)?.prov ?? []) delete values[k];
     values[parentField] = parentId;
@@ -620,6 +653,87 @@ export function InlineLines({
     onChanged?.();
   };
 
+  // vložení z Excelu: od vybrané buňky doprava a dolů, přes konec řádků se zakládají nové
+  const [pasteAsk, setPasteAsk] = useState<PastePlan | null>(null);
+  const [pasteErrors, setPasteErrors] = useState<string[] | null>(null);
+  const pasting = useRef(false);
+  const onPaste = async (e: React.ClipboardEvent, row: EditRow, colIdx: number) => {
+    if (readOnly || !labels.paste) return;
+    const text = e.clipboardData.getData("text/plain");
+    if (!/[\t\r\n]/.test(text)) return;
+    const table = parseClipboardTable(text);
+    // jediná buňka (Excel za ni přidá konec řádku) = běžné vložení do pole
+    if (!table.length || (table.length === 1 && table[0].length === 1)) return;
+    e.preventDefault();
+    if (pasting.current) return;
+    const { cols, rows: data } = pasteColumns(table, columns.map((c) => c.label), colIdx);
+    if (!data.length) return;
+    if (cols.some((c) => c !== null && c >= columns.length)) return setPasteErrors([labels.paste.tooWide]);
+    if (data.length > PASTE_MAX_ROWS) return setPasteErrors([labels.paste.tooMany]);
+    setPasteErrors(null);
+    const at = shownRows.findIndex((r) => r.key === row.key);
+    const targets = row.id ? shownRows.slice(at, at + data.length).filter((r) => r.id) : [];
+    const plan: PastePlan = { cols, rows: data, head: data.length < table.length, fromKey: row.key, targets: targets.map((r) => r.key) };
+    // rozepsaná změna uloženého řádku se napřed uloží (vkládá se do aktuální verze)
+    for (const r of targets) if (r.dirty && !(await save(r.key))) return;
+    if (targets.length) setPasteAsk(plan);
+    else await runPaste(plan);
+  };
+  const runPaste = async (plan: PastePlan) => {
+    const L = labels.paste;
+    if (!L || pasting.current) return;
+    pasting.current = true;
+    const fresh = rowsRef.current.find((r) => r.key === plan.fromKey && !r.id);
+    const typed = !!fresh?.dirty;
+    try {
+      const pasted = new Set(plan.cols.flatMap((c) => (c === null ? [] : columns[c].fields.map((f) => f.name))));
+      const amounts = balance ? [balance.debit, balance.credit] : [];
+      // částka z dorovnání nesmí zůstat vedle vložené částky na druhé straně
+      const skip = new Set(amounts.some((a) => pasted.has(a)) ? amounts : []);
+      const values = (v: Values, without: (k: string) => boolean) =>
+        Object.fromEntries(Object.entries(v).filter(([k, x]) => !without(k) && x !== null && x !== undefined && x !== "" && typeof x !== "object").map(([k, x]) => [k, typeof x === "string" && /^-?[\d\s]+,\d+$/.test(x) ? x.replace(/\s/g, "").replace(",", ".") : x]));
+      const prev = rowsRef.current.filter((r) => r.id).at(-1);
+      const carried: Values = { ...defaults };
+      for (const f of carry ?? []) carried[f] = prev?.values[f] ?? carried[f];
+      // prázdná buňka vloženého sloupce zůstane prázdná, nepřebírá se z předchozího řádku
+      const base = values(carried, (k) => pasted.has(k) && !(k in defaults));
+      // rozepsaný nový řádek, do kterého se vkládá: co v něm už je, bez hodnot z náhledu (doplní je uložení)
+      const auto = pre.current.get(plan.fromKey)?.auto ?? new Set<string>();
+      const own = fresh && typed ? values(fresh.values, (k) => auto.has(k) || skip.has(k)) : undefined;
+      // během vkládání ho opuštění řádku nesmí uložit podruhé
+      if (fresh && typed) update(fresh.key, { dirty: false });
+      const res = await withBusy({ kind: "text", text: L.busy }, () =>
+        pasteLinesAction(objectId, {
+          parentField,
+          parentId,
+          columns: plan.cols.map((c) => (c === null ? [] : columns[c].fields.map((f) => f.name))),
+          base,
+          rows: plan.rows.map((cells, i) => {
+            const t = plan.targets[i] ? rowsRef.current.find((r) => r.key === plan.targets[i]) : undefined;
+            return { id: t?.id ?? null, version: t?.version, cells, ...(i === 0 && own ? { base: own } : {}) };
+          }),
+        }),
+      );
+      if (!res.ok || res.data.errors.length) {
+        if (fresh && typed) update(fresh.key, { dirty: true });
+        setPasteErrors(res.ok ? res.data.errors.map((x) => `${L.row.replace("{n}", String(x.row + (plan.head ? 1 : 0)))}${x.column ? ` · ${x.column}` : ""}: ${x.message}`) : [res.message]);
+        return;
+      }
+      if (fresh) setRows((cur) => cur.filter((r) => r.key !== fresh.key));
+      // nové řádky označit: Smazat vezme vložení zpět
+      setSelected(new Set(res.data.ids));
+      toast(L.done.replace("{created}", String(res.data.created)).replace("{updated}", String(res.data.updated)));
+      for (const w of res.data.warnings) toast(w, "warning");
+      await reload();
+      onChanged?.();
+    } catch (e) {
+      if (fresh && typed) update(fresh.key, { dirty: true });
+      throw e;
+    } finally {
+      pasting.current = false;
+    }
+  };
+
   const diffs = useMemo(() => groupDiffs(rows, balance), [rows, balance]);
 
   const cell = (row: EditRow, c: Column, colIdx: number) => {
@@ -803,6 +917,49 @@ export function InlineLines({
           )}
         </div>
       )}
+      {pasteErrors && labels.paste && (
+        <MessageBar intent="error" layout="multiline" style={{ marginBottom: 6 }}>
+          <MessageBarBody>
+            <MessageBarTitle>{labels.paste.failed}</MessageBarTitle>
+            <div style={{ maxHeight: 160, overflow: "auto" }}>
+              {pasteErrors.map((x, i) => (
+                <div key={i}>{x}</div>
+              ))}
+            </div>
+          </MessageBarBody>
+          <MessageBarActions containerAction={<Button appearance="transparent" size="small" icon={<Dismiss20Regular />} aria-label={labels.paste.close} onClick={() => setPasteErrors(null)} />} />
+        </MessageBar>
+      )}
+      {pasteAsk && labels.paste && (
+        <Dialog open onOpenChange={(_, d) => !d.open && setPasteAsk(null)}>
+          <DialogSurface>
+            <DialogBody>
+              <DialogTitle>{labels.paste.askTitle}</DialogTitle>
+              <DialogContent>{labels.paste.askText.replace("{n}", String(pasteAsk.targets.length))}</DialogContent>
+              <DialogActions>
+                <Button onClick={() => setPasteAsk(null)}>{labels.paste.cancel}</Button>
+                <Button
+                  onClick={() => {
+                    setPasteAsk(null);
+                    void runPaste(pasteAsk);
+                  }}
+                >
+                  {labels.paste.overwrite}
+                </Button>
+                <Button
+                  appearance="primary"
+                  onClick={() => {
+                    setPasteAsk(null);
+                    void runPaste({ ...pasteAsk, targets: [] });
+                  }}
+                >
+                  {labels.paste.append}
+                </Button>
+              </DialogActions>
+            </DialogBody>
+          </DialogSurface>
+        </Dialog>
+      )}
       <div className={s.wrap} style={{ maxHeight: "calc(100vh - 260px)" }}>
         <table
           className={s.table}
@@ -876,7 +1033,7 @@ export function InlineLines({
                   </td>
                 )}
                 {columns.map((c, i) => (
-                  <td key={c.key} className={`${s.td} ${s.cell}`}>
+                  <td key={c.key} className={`${s.td} ${s.cell}`} onPaste={(e) => void onPaste(e, r, i)}>
                     {cell(r, c, i)}
                   </td>
                 ))}
@@ -916,6 +1073,11 @@ export function InlineLines({
             </Button>
           )}
           {bulkError && <span className={s.warn}>{bulkError}</span>}
+        </div>
+      )}
+      {!readOnly && labels.paste && (
+        <div className={s.hint}>
+          <span className={s.keys}>{labels.paste.hint}</span>
         </div>
       )}
       {balance && rows.some((r) => r.id) && (

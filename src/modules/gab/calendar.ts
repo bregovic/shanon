@@ -12,7 +12,7 @@ import { companyHolidays } from "./holidays";
 import { attendeePartners, presenceFromResponses } from "./attendees";
 import { EventPortal, EventSplit, SettlePayment, SettleType, TravelMode, eventClaims, eventOffsetJournal, settleEvent } from "./expenses";
 import { eventSettleJournal, reopenSettlement } from "./settle-journal";
-import { dimFields } from "@/modules/gl";
+import { DIM_NAMES, dimFields } from "@/modules/gl";
 import { closeWorkItems, createWorkItem } from "@/modules/wf/work";
 
 export const EventRepeat = defineEnum({
@@ -164,7 +164,8 @@ export const event = defineObject({
     { label: "@GAB:EventRepeat", fields: ["repeat", "repeatBy", "repeatEvery", "repeatUntil", "parentId", "occurrenceDate"] },
     { label: "@GAB:EventInvite", fields: ["listId", "attendees", "invitedAt", "sequence", "uid"] },
     { label: "@GAB:EventLook", fields: ["logo", "backgroundImage", "backgroundImageMobile"] },
-    { label: "@GAB:EventExpenses", fields: ["currencyId", "settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "shoppingList", "travelMode", "carRate", "wearRate", "fuelPrice", "dim1", "dim2", "dim3", "dim4", "dim5", "dim6", "offsetJournalId"] },
+    { label: "@GAB:EventExpenses", fields: ["currencyId", "settleType", "settlePayment", "settledAt", "settleJournalId", "mutualJournalId", "settlementSentAt", "splitMode", "expensePortal", "shoppingList", "travelMode", "carRate", "wearRate", "fuelPrice", "offsetJournalId"] },
+    { label: "@GL:Dimensions", fields: DIM_NAMES },
   ],
   defaultSort: { field: "start", dir: "desc" },
   // upravené výskyty řady: smažou se s ní

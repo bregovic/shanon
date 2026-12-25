@@ -1,6 +1,7 @@
 /**
  * Převod definic objektů na popis pro UI (serializovatelný pro klientské komponenty).
  */
+import { PASTE_MAX_ROWS } from "@/lib/paste-table";
 import "server-only";
 import { objectHref, type FieldMeta } from "@/lib/meta";
 import type { FieldDef, ObjectDef } from "@/core/object";
@@ -137,7 +138,7 @@ export function fieldsMeta(ctx: Ctx, def: ObjectDef, t: T): Record<string, Field
     out[n] = meta(n, f, t, false, ctx.users, ctx.tenantUsers);
     // popisek dimenze = její název v tenantovi (Středisko, Zakázka…)
     const dim = f.dimSlot ? ctx.dims?.find((d) => d.slot === f.dimSlot) : undefined;
-    if (dim) out[n] = { ...out[n], label: dim.name };
+    if (dim) out[n] = { ...out[n], label: dim.name, ...(f.edt.kind === "string" ? { dimId: dim.id } : {}) };
   }
   for (const [n, f] of Object.entries(extFields(ctx, def.id))) out[n] = meta(n, f, t, true, ctx.users, ctx.tenantUsers);
   return out;
@@ -170,6 +171,7 @@ export function uiLabels(t: T) {
       button: t("@SYS:DimsButton"),
       tab: t("@SYS:DimsTab"),
       none: t("@SYS:DimsNone"),
+      lineHint: t("@SYS:DimsLineHint"),
     },
     groups: { process: t("@SYS:GroupProcess"), print: t("@SYS:GroupPrint"), inquiry: t("@SYS:GroupInquiry"), more: t("@SYS:GroupMore"), dev: t("@SYS:GroupDev") },
     posting: {
@@ -230,6 +232,21 @@ export function uiLabels(t: T) {
       linesSortHint: t("@SYS:LinesSortHint"),
       clearSelection: t("@SYS:ClearSelection"),
       newLine: t("@SYS:NewLine"),
+      paste: {
+        hint: t("@SYS:PasteLinesHint"),
+        busy: t("@SYS:PasteBusy"),
+        done: t("@SYS:PasteDone"),
+        failed: t("@SYS:PasteFailed"),
+        row: t("@SYS:PasteRow"),
+        tooWide: t("@SYS:PasteTooWide"),
+        tooMany: t("@SYS:PasteTooMany", { max: String(PASTE_MAX_ROWS) }),
+        askTitle: t("@SYS:PasteAskTitle"),
+        askText: t("@SYS:PasteAskText"),
+        overwrite: t("@SYS:PasteOverwrite"),
+        append: t("@SYS:PasteAppend"),
+        cancel: t("@SYS:Cancel"),
+        close: t("@SYS:Close"),
+      },
       linesTab: t("@SYS:LinesTab"),
       lineOf: t("@SYS:LineOf"),
       detailKeys: t("@SYS:DetailKeys"),
@@ -243,7 +260,7 @@ export function uiLabels(t: T) {
       open: t("@SYS:Open"),
       duplicate: t("@SYS:DuplicateRecord"),
       unsaved: { title: t("@SYS:UnsavedTitle"), text: t("@SYS:UnsavedText"), save: t("@SYS:Save"), discard: t("@SYS:UnsavedDiscard"), back: t("@SYS:Cancel") },
-      image: { upload: t("@SYS:ImageUpload"), remove: t("@SYS:ImageRemove"), drop: t("@SYS:ImageDrop"), afterSave: t("@SYS:ImageAfterSave"), pasteHint: t("@SYS:PasteHint"), pasteAfterSave: t("@SYS:PasteAfterSave"), pasteImageTip: t("@SYS:PasteImageTip"), fileDrop: t("@SYS:FileDrop"), fileAfterSave: t("@SYS:FileAfterSave"), fileOpen: t("@SYS:FileOpen"), fileNone: t("@SYS:FileNone") },
+      image: { upload: t("@SYS:ImageUpload"), remove: t("@SYS:ImageRemove"), drop: t("@SYS:ImageDrop"), afterSave: t("@SYS:ImageAfterSave"), pasteHint: t("@SYS:PasteLinesHint"), pasteAfterSave: t("@SYS:PasteAfterSave"), pasteImageTip: t("@SYS:PasteImageTip"), fileDrop: t("@SYS:FileDrop"), fileAfterSave: t("@SYS:FileAfterSave"), fileOpen: t("@SYS:FileOpen"), fileNone: t("@SYS:FileNone") },
     },
     quick: { saveNext: t("@SYS:QuickSaveNext"), close: t("@SYS:Close"), day: t("@SYS:QuickDay"), empty: t("@SYS:QuickEmpty"), hint: t("@SYS:QuickHint"), total: t("@SYS:Total") },
     history: {

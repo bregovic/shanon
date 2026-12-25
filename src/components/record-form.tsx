@@ -1,4 +1,5 @@
 "use client";
+import { DimLookup } from "./dims-dialog";
 import { DateInput } from "./date-input";
 import { ObjectPickerField } from "./object-picker";
 import { ImageTextEditor } from "./image-text-editor";
@@ -496,6 +497,11 @@ function FieldInput({
       control = <RefCombobox f={f} where={where} value={v} title={title ?? ""} disabled={disabled} onChange={onChange} openLabel={openLabel} />;
       break;
     default:
+      // finanční dimenze: nabídka hodnot jako v dialogu dimenzí řádku
+      if (f.dimId && !disabled) {
+        control = <DimLookup size="medium" live dimId={f.dimId} value={v} onChange={(x) => onChange(f.name, x)} />;
+        break;
+      }
       control = (
         <Input
           type={f.secret ? "password" : undefined}

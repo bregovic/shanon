@@ -485,6 +485,82 @@ export function cellValue(f: FieldDef, raw: string, lang: Lang): [unknown, strin
 // Běh importu
 // ---------------------------------------------------------------------------
 
+/**
+ * Odkazy zadané textem (kód, název, „kód · název“) → id záznamu. Číselník se načte jednou na objekt a transakci.
+ * Společné pro import ze souboru a vkládání řádků ze schránky (`paste-lines.ts`).
+ */
+export function refResolver(s: Session) {
+  // odkazy: kód / název cílového záznamu → id (načte se jednou na objekt)
+  const lookups = new Map<string, Map<string, string | null>>();
+  // všechny záznamy se stejným klíčem (nejednoznačný kód → výběr podle lookupFilter řádku)
+  const candidates = new Map<string, Map<string, RecordData[]>>();
+  const lookup = async (target: string) => {
+    if (lookups.has(target)) return lookups.get(target)!;
+    const tdef = getObject(target);
+    const m = new Map<string, string | null>();
+    const all = new Map<string, RecordData[]>();
+    candidates.set(target, all);
+    let current: RecordData | null = null;
+    const put = (k: unknown, id: string) => {
+      const n = norm(String(k ?? ""));
+      if (!n) return;
+      m.set(n, m.has(n) && m.get(n) !== id ? null : id); // null = nejednoznačné
+      if (current && !(all.get(n) ?? []).includes(current)) all.set(n, [...(all.get(n) ?? []), current]);
+    };
+    const rows = await s.sys().find(target, {}, 20000);
+    // záznam bez vlastního názvu (dodavatel, odběratel) i podle názvu odkazu (subjektu)
+    const refField = tdef.list.find((f) => tdef.fields[f]?.edt.kind === "ref");
+    if (refField && !("name" in tdef.fields)) await s.attachRefTitles(tdef, rows);
+    for (const r of rows) {
+      current = r;
+      put(r[tdef.titleField], String(r.id));
+      if ("name" in tdef.fields && tdef.titleField !== "name") put(r.name, String(r.id));
+      else if (refField) put((r._titles as Record<string, string> | undefined)?.[refField], String(r.id));
+    }
+    lookups.set(target, m);
+    return m;
+  };
+  /**
+   * Odkaz, který v mapě není: záznam mohl vzniknout až během tohoto importu (subjekt
+   * účastníka ze řádku výš zakládá obsluha). Dohledá se jedním dotazem podle názvu
+   * a doplní do mapy; jednoznačná shoda, jinak nic (hádat se nesmí).
+   */
+  const lookupLate = async (target: string, raw: string) => {
+    const tdef = getObject(target);
+    const m = lookups.get(target)!;
+    for (const field of [tdef.titleField, ...("name" in tdef.fields && tdef.titleField !== "name" ? ["name"] : [])]) {
+      const hits = await s.sys().find(target, { [field]: raw }, 2);
+      if (hits.length === 1) {
+        const id = String(hits[0].id);
+        m.set(norm(raw), id);
+        return id;
+      }
+      if (hits.length > 1) return undefined;
+    }
+    return undefined;
+  };
+  /** id záznamu; null = nejednoznačné (víc záznamů se stejným kódem), undefined = nenalezeno */
+  const resolve = async (f: FieldDef, raw: string, values: RecordData): Promise<string | null | undefined> => {
+    const target = f.edt.refObject!;
+    const map = await lookup(target);
+    // export dává „kód · název“ — stačí kód
+    const code = raw.includes(" · ") ? raw.split(" · ")[0].trim() : raw;
+    // účet zadaný syntetikou (604) = 604000
+    const keyOf = [norm(raw), norm(code), target === "gl.account" && /^\d{3}$/.test(code) ? `${code}000` : ""].find((k) => k && map.has(k));
+    let id = keyOf ? map.get(keyOf) : undefined;
+    if (id === null && f.lookupFilter) {
+      // stejný kód u víc záznamů: ten, který odpovídá řádku (činnost kontraktu z řádku)
+      const cands = candidates.get(target)?.get(norm(raw)) ?? candidates.get(target)?.get(norm(code)) ?? [];
+      const fit = cands.filter((r) => Object.entries(f.lookupFilter!).every(([tf, src]) => values[src] === undefined || String(r[tf]) === String(values[src])));
+      if (fit.length === 1) id = String(fit[0].id);
+    }
+    return id === undefined ? lookupLate(target, code) : id;
+  };
+  /** už načtená mapa objektu (záznam založený importem se do ní přidá) */
+  const loaded = (target: string) => lookups.get(target);
+  return { lookup, loaded, resolve };
+}
+
 /** chyba svázaného záznamu (`importLines[idx]`) — hlášení u jeho sloupců */
 class LineError extends Error {
   constructor(
@@ -598,55 +674,7 @@ export async function importRecords(
     inTenant(
       ctx,
       async (s) => {
-          // odkazy: kód / název cílového záznamu → id (načte se jednou na objekt)
-          const lookups = new Map<string, Map<string, string | null>>();
-          // všechny záznamy se stejným klíčem (nejednoznačný kód → výběr podle lookupFilter řádku)
-          const candidates = new Map<string, Map<string, RecordData[]>>();
-          const lookup = async (target: string) => {
-            if (lookups.has(target)) return lookups.get(target)!;
-            const tdef = getObject(target);
-            const m = new Map<string, string | null>();
-            const all = new Map<string, RecordData[]>();
-            candidates.set(target, all);
-            let current: RecordData | null = null;
-            const put = (k: unknown, id: string) => {
-              const n = norm(String(k ?? ""));
-              if (!n) return;
-              m.set(n, m.has(n) && m.get(n) !== id ? null : id); // null = nejednoznačné
-              if (current && !(all.get(n) ?? []).includes(current)) all.set(n, [...(all.get(n) ?? []), current]);
-            };
-            const rows = await s.sys().find(target, {}, 20000);
-            // záznam bez vlastního názvu (dodavatel, odběratel) i podle názvu odkazu (subjektu)
-            const refField = tdef.list.find((f) => tdef.fields[f]?.edt.kind === "ref");
-            if (refField && !("name" in tdef.fields)) await s.attachRefTitles(tdef, rows);
-            for (const r of rows) {
-              current = r;
-              put(r[tdef.titleField], String(r.id));
-              if ("name" in tdef.fields && tdef.titleField !== "name") put(r.name, String(r.id));
-              else if (refField) put((r._titles as Record<string, string> | undefined)?.[refField], String(r.id));
-            }
-            lookups.set(target, m);
-            return m;
-          };
-          /**
-           * Odkaz, který v mapě není: záznam mohl vzniknout až během tohoto importu (subjekt
-           * účastníka ze řádku výš zakládá obsluha). Dohledá se jedním dotazem podle názvu
-           * a doplní do mapy; jednoznačná shoda, jinak nic (hádat se nesmí).
-           */
-          const lookupLate = async (target: string, raw: string) => {
-            const tdef = getObject(target);
-            const m = lookups.get(target)!;
-            for (const field of [tdef.titleField, ...("name" in tdef.fields && tdef.titleField !== "name" ? ["name"] : [])]) {
-              const hits = await s.sys().find(target, { [field]: raw }, 2);
-              if (hits.length === 1) {
-                const id = String(hits[0].id);
-                m.set(norm(raw), id);
-                return id;
-              }
-              if (hits.length > 1) return undefined;
-            }
-            return undefined;
-          };
+          const { lookup, loaded, resolve } = refResolver(s);
 
           // hodnoty podle celého souboru (výkaz za období importu) — jen nové záznamy, které je nemají
           let fileDefaults: RecordData = {};
@@ -774,20 +802,7 @@ export async function importRecords(
                 continue;
               }
               if (f.edt.kind === "ref") {
-                const map = await lookup(f.edt.refObject!);
-                // účet zadaný syntetikou (604) = 604000
-                // export dává „kód · název“ — stačí kód
-                const code = raw.includes(" · ") ? raw.split(" · ")[0].trim() : raw;
-                // null = nejednoznačné (víc záznamů se stejným kódem), undefined = nenalezeno
-                const keyOf = [norm(raw), norm(code), f.edt.refObject === "gl.account" && /^\d{3}$/.test(code) ? `${code}000` : ""].find((k) => k && map.has(k));
-                let id = keyOf ? map.get(keyOf) : undefined;
-                if (id === null && f.lookupFilter) {
-                  // stejný kód u víc záznamů: ten, který odpovídá řádku (činnost kontraktu z řádku)
-                  const cands = candidates.get(f.edt.refObject!)?.get(norm(raw)) ?? candidates.get(f.edt.refObject!)?.get(norm(code)) ?? [];
-                  const fit = cands.filter((r) => Object.entries(f.lookupFilter!).every(([tf, src]) => values[src] === undefined || String(r[tf]) === String(values[src])));
-                  if (fit.length === 1) id = String(fit[0].id);
-                }
-                if (id === undefined) id = await lookupLate(f.edt.refObject!, code);
+                const id = await resolve(f, raw, values);
                 if (!id) {
                   err(lineNo(i), c.header, t(id === null ? "@SYS:ImportAmbiguous" : "@SYS:ImportNotFound", { value: raw }));
                   bad = true;
@@ -834,7 +849,7 @@ export async function importRecords(
               if (!existingId) for (const [k, v] of Object.entries(fileDefaults)) if (values[k] === undefined) values[k] = v;
               const saved = await s.save(objectId, existingId, values);
               // odkaz na záznam téhož souboru (strom kategorií): přidat do vyhledávání
-              const self = lookups.get(objectId);
+              const self = loaded(objectId);
               if (self) {
                 for (const k of [saved[def.titleField], "name" in def.fields ? saved.name : null]) {
                   const n = norm(String(k ?? ""));

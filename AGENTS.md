@@ -389,6 +389,10 @@ Architektura: `docs/ARCHITEKTURA.md`. Číst před každou větší změnou.
 - SysLastValue: `FieldDef.rememberLast` — uložení uživatelem zapamatuje hodnotu (`sys.lastValue`, uživatel +
   firma + objekt + pole), nový záznam ji nabídne (u odkazu jen pokud sedí `lookupFilter`). Nový záznam: kurzor
   do prvního prázdného povinného pole; kompaktní hlavička nového dokladu ukazuje jen první skupinu polí.
+- Dimenze řádků dokladu mimo upravitelnou mřížku (faktury, objednávky): `LineDimsPanel` pod řádky pro vybraný řádek, bez sloupců
+  v mřížce; určí se samo (`lineDims` v `[id]/page.tsx`), export a šuplík řádku je mají dál. Na hlavičce vlastní skupina `@GL:Dimensions`.
+- Vložení z Excelu do mřížky řádků (Ctrl+V v `InlineLines`, každá mřížka bez dalšího kódu): `src/lib/paste-table.ts` (rozbor schránky, nadpisy)
+  → `pasteLines` (`src/server/paste-lines.ts`): převod hodnot a odkazů společný s importem (`cellValue`, `refResolver`), jedna transakce, vše nebo nic.
 - Mřížka řádků: Enter = další pole, Shift+Enter = předchozí (na posledním uloží řádek), ↓ na posledním řádku = uložit a nový řádek
   (prázdný řádek se sám nepřidává), podrobnosti vybraného řádku pod mřížkou (`lines[].details`), dimenze účtu
   a protiúčtu v dialogu Ctrl+Shift+D i v záložce Dimenze (jeden `DimsEditor`; `lines[].dims`; protiúčet `offsetDim1…6`,

@@ -56,6 +56,8 @@ export interface FieldMeta {
     texts: { choose: string; title: string; search: string; whole: string; none: string; apply: string; cancel: string; selected: string };
   };
   visibleWhen?: { field: string; in: unknown[] };
+  /** finanční dimenze: id dimenze (nabídka hodnot jako v dialogu dimenzí) */
+  dimId?: string;
   /** mřížka řádků: sdílený sloupec vzájemně se vylučujících polí */
   gridColumn?: string;
   /** výběr omezený hodnotou jiného pole: { pole cíle: pole formuláře } */

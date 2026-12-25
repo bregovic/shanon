@@ -291,9 +291,10 @@ export interface ObjectDef {
     details?: { label: LabelRef; fields: string[]; sections?: { label: LabelRef; fields: string[] }[] }[];
     /**
      * dimenze účtu a protiúčtu (pole <main>1…6 a <offset>1…6) + dialog pro jejich zadání;
-     * `account` / `offsetAccount` = pole účtu (relevantní dimenze), `offsetType` = je-li protiúčet
+     * `account` / `offsetAccount` = pole účtu (relevantní dimenze), `offsetType` = je-li protiúčet.
+     * Řádky mimo upravitelnou mřížku (faktury, objednávky) je mají pod mřížkou samy, bez zadání.
      */
-    dims?: { main: string; offset: string; account: string; offsetAccount: string; offsetType?: string };
+    dims?: { main: string; offset?: string; account?: string; offsetAccount?: string; offsetType?: string };
     /**
      * diskuze (jako v DevOps): řádky jako proud příspěvků — autor, čas, text se snímky; nový příspěvek ve velkém poli.
      * `event` = pole příznaku systémového záznamu (předání, změna stavu) — zobrazí se úsporně;

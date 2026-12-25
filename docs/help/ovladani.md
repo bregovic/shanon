@@ -55,7 +55,12 @@ Nový záznam dá kurzor do prvního povinného nevyplněného pole. Co uložen�
 | `↓` na posledním řádku | Uložit řádek a založit nový |
 | `↑` / `↓` | Předchozí / další řádek |
 | `Ctrl+Shift+D` | Dialog dimenzí účtu a protiúčtu |
+| `Ctrl+V` | Vložit sloupec nebo tabulku zkopírovanou z Excelu |
 | `Shift`+klik na zaškrtnutí | Vybrat rozsah řádků (pak Smazat vybrané) |
+
+**Dimenze řádků faktur a objednávek.** Klikněte na řádek a dimenze zadejte v části **Finanční dimenze řádku** pod řádky; uloží se, jakmile z této části odejdete. U zaúčtovaného dokladu jsou jen ke čtení.
+
+**Vložení z Excelu.** Zkopírujte v Excelu jeden nebo více sloupců, klikněte v mřížce do první buňky a stiskněte `Ctrl+V`. Hodnoty se rozloží od vybrané buňky doprava a dolů a chybějící řádky se založí. Sloupce musí jít za sebou stejně jako v mřížce; když zkopírujete i řádek s nadpisy (stejnými jako v mřížce), na pořadí nezáleží. Vkládáte-li do už uložených řádků, program se zeptá, jestli je přepsat, nebo přidat nové. Účty, partnery a další odkazy pište kódem nebo názvem, výčty popiskem. Je-li některá hodnota chybná, nevloží se nic a nad mřížkou se ukáže, co opravit. Nové řádky zůstanou označené, takže vložení jde hned vzít zpět tlačítkem **Smazat**. Najednou lze vložit 200 řádků, větší tabulku nahrajte tlačítkem **Import**.
 
 V deníku se po otevření kurzor postaví do **Druhu účtu**. Nový řádek přebírá datum, číslo dokladu a text z předchozího a u nevyrovnaného dokladu nabídne dorovnávací částku. Řádky nevyrovnaného dokladu jsou zvýrazněné, vyrovnanost zkontroluje **Ověřit**. Dimenze a protiúčet se doplní výchozí (účet, dodavatel, název deníku).
 

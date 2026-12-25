@@ -46,6 +46,7 @@ import type { ActionIcon as ActionIconName } from "@/core/object";
 import { Add24Regular, ArrowClockwise24Regular, ArrowDownload24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
 import { PostingPreviewDrawer } from "./posting-preview";
 import type { LineDims } from "./dims-dialog";
+import { LineDimsPanel } from "./line-dims-panel";
 import { ChevronDown20Regular, ChevronUp20Regular, People24Regular } from "@fluentui/react-icons";
 import { bulkRecordAction, deleteRecordsAction, runRecordAction, runUploadAction, saveRecordAction, duplicateRecordAction, settleSaveAction } from "@/app/actions";
 import { objectHref, type FieldMeta } from "@/lib/meta";
@@ -228,9 +229,17 @@ function Lines({ spec, parentId, lang, labels, parentActions, functions }: { spe
   return <GridLines spec={spec} parentId={parentId} lang={lang} labels={labels} functions={spec.parentActions ? functions : undefined} />;
 }
 
+/** vybraný řádek dokladu (dimenze pod řádky): uložení řádku stránku překreslí, výběr má zůstat */
+const pickedLine = new Map<string, string>();
+
 function GridLines({ spec, parentId, lang, labels, functions }: { spec: LineSpec; parentId: string; lang: string; labels: UiLabels; functions?: LineFunction[] }) {
   const s = useStyles();
+  const pickKey = `${spec.objectId}:${parentId}`;
+  const [focusLine] = useState(() => (spec.dims && !spec.inline ? pickedLine.get(pickKey) : undefined));
   const [selected, setSelected] = useState<Row[]>([]);
+  useEffect(() => {
+    if (selected.length === 1) pickedLine.set(pickKey, String(selected[0].id));
+  }, [selected, pickKey]);
   const [confirmLines, setConfirmLines] = useState(false);
   const [reload, setReload] = useState(0);
   const [drawer, setDrawer] = useState<{ open: boolean; id: string | null; title: string }>({ open: false, id: null, title: "" });
@@ -372,7 +381,7 @@ function GridLines({ spec, parentId, lang, labels, functions }: { spec: LineSpec
           dims={spec.dims}
           gridLabels={labels.grid}
           lang={lang}
-          labels={{ open: labels.drawer.open, remove: labels.actions.delete, total: labels.grid.total ?? "Σ", empty: labels.grid.empty ?? "", unbalanced: labels.grid.linesUnbalanced, balanced: labels.grid.linesBalanced, keys: labels.grid.linesKeys, select: labels.grid.select, selectAll: labels.grid.selectAll, removeSelected: labels.grid.removeSelected, clearSelection: labels.grid.clearSelection, newLine: labels.grid.newLine, linesTab: spec.label || labels.grid.linesTab, lineOf: labels.grid.lineOf, detailKeys: labels.grid.detailKeys, search: labels.grid.linesSearch, shown: labels.grid.linesShown, resetView: labels.grid.linesReset, sortHint: labels.grid.linesSortHint, dims: labels.dims }}
+          labels={{ open: labels.drawer.open, remove: labels.actions.delete, total: labels.grid.total ?? "Σ", empty: labels.grid.empty ?? "", unbalanced: labels.grid.linesUnbalanced, balanced: labels.grid.linesBalanced, keys: labels.grid.linesKeys, select: labels.grid.select, selectAll: labels.grid.selectAll, removeSelected: labels.grid.removeSelected, clearSelection: labels.grid.clearSelection, newLine: labels.grid.newLine, paste: labels.grid.paste, linesTab: spec.label || labels.grid.linesTab, lineOf: labels.grid.lineOf, detailKeys: labels.grid.detailKeys, search: labels.grid.linesSearch, shown: labels.grid.linesShown, resetView: labels.grid.linesReset, sortHint: labels.grid.linesSortHint, dims: labels.dims }}
           onChanged={() => router.refresh()}
         />
       ) : (
@@ -384,13 +393,19 @@ function GridLines({ spec, parentId, lang, labels, functions }: { spec: LineSpec
         labels={labels.grid}
         initial={spec.initial}
         fixed={{ [spec.field]: parentId }}
-        selectable={spec.editable || !!spec.bulkActions?.length}
+        selectable={spec.editable || !!spec.bulkActions?.length || !!spec.dims}
         reloadKey={reload}
+        focusId={focusLine && spec.initial.rows.some((r) => String(r.id) === focusLine) ? focusLine : undefined}
         maxHeight="420px"
         onOpen={spec.overview || spec.openInPage ? (row) => router.push(objectHref(spec.objectId, String(row.id))) : spec.editable ? open : undefined}
         onSelectionChange={setSelected}
       />
       )}
+      {/* dimenze vybraného řádku pod mřížkou; jediný řádek dokladu se ukáže rovnou */}
+      {!spec.inline && spec.dims && (() => {
+        const lineId = selected.length === 1 ? String(selected[0].id) : !selected.length && spec.initial.rows.length === 1 ? String(spec.initial.rows[0].id) : null;
+        return <LineDimsPanel key={`${lineId}:${reload}`} objectId={spec.objectId} lineId={lineId} titleField={spec.titleField} dims={spec.dims} readOnly={!spec.editable} labels={labels.dims} />;
+      })()}
       {spec.editable && !spec.inline && (
         <RecordDrawer
           objectId={spec.objectId}

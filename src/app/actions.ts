@@ -13,6 +13,7 @@ import { partnerEmails } from "@/modules/gab/contacts";
 import { disableTestEnv, enableTestEnv, testEnvState, type TestEnvState } from "@/modules/int/test-env";
 import { basketForBox, boxByCode, closeBasket, openBaskets, saveBasket, type BasketView } from "@/modules/pos/basket";
 import { duplicateRecord, type DuplicateResult } from "@/server/duplicate";
+import { pasteLines, type PasteInput, type PasteReport } from "@/server/paste-lines";
 import { pickOptions, pickSave, type PickOption } from "@/server/line-pick";
 import bcrypt from "bcryptjs";
 import { deleteCheck, usedInText } from "@/server/delete-check";
@@ -274,6 +275,19 @@ export async function saveRecordAction(
     const saved = await saveRecord(ctx, objectId, id, values, version);
     revalidatePath(objectHref(objectId));
     return { ok: true, data: ctx.warnings.length ? { ...saved, _warnings: ctx.warnings } : saved };
+  } catch (e) {
+    return fail(e, s.lang, s.ctx.tenantId);
+  }
+}
+
+/** Vložení řádků ze schránky (Excel) do mřížky řádků dokladu — vše, nebo nic. */
+export async function pasteLinesAction(objectId: string, input: PasteInput): Promise<ActionResult<PasteReport & { warnings: string[] }>> {
+  const s = await requireSession();
+  try {
+    const ctx = { ...s.ctx, warnings: [] as string[] };
+    const report = await pasteLines(ctx, objectId, input, s.lang);
+    if (report.created || report.updated) revalidatePath(objectHref(objectId));
+    return { ok: true, data: { ...report, warnings: report.errors.length ? [] : ctx.warnings } };
   } catch (e) {
     return fail(e, s.lang, s.ctx.tenantId);
   }

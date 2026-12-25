@@ -104,9 +104,16 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
   const recordTitle = isSingleton(def) ? t(def.label) : isNew ? `${t("@SYS:New")} · ${t(def.label)}` : String(record[def.titleField] ?? t(def.label));
   const mod = registry.modules.get(module)!;
 
-  // aktivní finanční dimenze (dialog dimenzí v mřížce řádků)
+  // řádky dokladu s dimenzemi mimo upravitelnou mřížku (faktury, objednávky): dimenze vybraného řádku
+  // pod mřížkou místo sloupců; povinnost podle účtu řádku
+  const lineDims = (l: NonNullable<typeof def.lines>[number]): typeof l.dims => {
+    const ld = registry.objects.get(l.object);
+    if (l.dims || !ld || l.inline || l.owned === false || l.via || ld.systemOnly || ld.lines?.length || !ld.fields.dim1?.dimSlot) return l.dims;
+    return { main: "dim", account: Object.entries(ld.fields).find(([, f]) => f.edt.refObject === "gl.account")?.[0] };
+  };
+  // aktivní finanční dimenze (dialog dimenzí v mřížce řádků, dimenze pod řádky)
   const dimDefs =
-    !isNew && (def.lines ?? []).some((l) => l.dims)
+    !isNew && (def.lines ?? []).some((l) => lineDims(l))
       ? (await inTenant(s.ctx, (sess) => sess.sys().find("gl.dimension", { active: true }, 6, { position: "asc" })).catch(() => [])).map((d) => ({ slot: Number(d.position), name: String(d.name), id: String(d.id) }))
       : [];
   const lines: LineSpec[] = isNew
@@ -117,6 +124,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
           .map(async (l) => {
             const ld = registry.objects.get(l.object)!;
             const lm = fieldsMeta(s.ctx, ld, t);
+            const ldims = dimDefs.length ? lineDims(l) : undefined;
             // řádky odkazovaného záznamu (kontakty subjektu u odběratele): klíč = hodnota pole záznamu
             const key = l.via ? String(record[l.via] ?? "") : id;
             const initial = await listRecords(s.ctx, ld.id, { filter: { [l.field]: key || "-" }, pageSize: l.inline ? 2000 : 100, maxPageSize: l.inline ? 2000 : undefined, lang: s.lang, totals: true });
@@ -126,7 +134,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
               parentKey: l.via ? key : undefined,
               label: t(l.label),
               titleField: ld.titleField,
-              columns: (l.columns ?? ld.list).filter((f) => f !== l.field && lm[f] && !hiddenFields(s.ctx, ld).includes(f)).map((f) => lm[f]),
+              columns: (l.columns ?? ld.list).filter((f) => f !== l.field && !(ldims && !l.inline && ld.fields[f]?.dimSlot) && lm[f] && !hiddenFields(s.ctx, ld).includes(f)).map((f) => lm[f]),
               groups: formGroups(s.ctx, ld, t, lm, [l.field]),
               defaults: { ...defaults(ld), ...Object.fromEntries(Object.entries(l.inherit ?? {}).map(([lf, pf]) => [lf, record[pf] ?? null])) },
               carry: l.carry,
@@ -138,7 +146,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
                   return { label: t(d.label), fields: pick(d.fields), ...(sections ? { sections } : {}) };
                 })
                 .filter((d) => d.fields.length),
-              dims: l.dims && dimDefs.length ? { ...l.dims, defs: dimDefs } : undefined,
+              dims: ldims ? { ...ldims, defs: dimDefs } : undefined,
               // přehled samostatných dokladů (výpisy účtu, faktury odběratele): jen otevřít
               overview: (l.owned === false && !l.via) || !!ld.systemOnly,
               inline: !!l.inline,

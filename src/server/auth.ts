@@ -165,12 +165,12 @@ export const getSession = cache(async (): Promise<AppSession | null> => {
           companyId
             ? tx.glDimension.findMany({
                 where: { tenantId: tenant.id, active: true, companyId: (await sharedMap(tx, tenant.id, companyId))["gl.dimension"] ?? companyId },
-                select: { position: true, name: true },
+                select: { id: true, position: true, name: true },
                 orderBy: { position: "asc" },
               })
             : [],
         )
-      ).map((d) => ({ slot: d.position, name: d.name }))
+      ).map((d) => ({ slot: d.position, name: d.name, id: d.id }))
     : [];
 
   // uživatelé firmy (superuživatelé + přiřazení) — výběr v polích typu uživatel (řešitel úkolu…)
