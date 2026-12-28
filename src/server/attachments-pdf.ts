@@ -36,7 +36,7 @@ function cover(rows: Row[], title: string, offset: number, locale: string, t: T)
     doc.on("error", reject);
   });
   const x0 = MARGIN + 8;
-  const widths = [58, 82, 88, 165, 72, 56];
+  const widths = [58, 82, 88, 150, 92, 51];
   const money = new Intl.NumberFormat(locale, { minimumFractionDigits: 2 });
   const day = new Intl.DateTimeFormat(locale, { timeZone: "UTC" });
   let y = MARGIN + 8;
@@ -61,7 +61,7 @@ function cover(rows: Row[], title: string, offset: number, locale: string, t: T)
   for (const r of rows) {
     const d = r.doc;
     const page = r.start === null ? (r.notes.length ? "–" : t("@TAX:AttachmentsMissing")) : String(offset + r.start + 1);
-    line([d.date ? day.format(new Date(`${d.date}T00:00:00Z`)) : "", d.num, d.externalNum, [d.partner, ...r.notes].filter(Boolean).join("\n"), money.format(Number(d.gross)), page]);
+    line([d.date ? day.format(new Date(`${d.date}T00:00:00Z`)) : "", d.num, d.externalNum, [d.partner, ...r.notes].filter(Boolean).join("\n"), `${money.format(Number(d.gross))} ${d.currency}`.trim(), page]);
   }
   doc.end();
   return done;

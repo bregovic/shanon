@@ -43,6 +43,7 @@ druhého kalendářního roku po roce DUZP. Daň na výstupu (vydané faktury) p
 Na prvním listu každé přílohy je dole číslo dokladu ze Shanonu.
 
 - období se bere podle DUZP; výchozí je minulý měsíc;
+- **Jen s DPH** vynechá doklady bez daně (mzdy, nákupy od neplátců) i nezaúčtované koncepty; částky jsou v měně dokladu;
 - patří sem i účtenky zaúčtované v deníku, pokud mají DPH;
 - u vydaných faktur se přidá jejich vytištěné PDF;
 - soubor, který do PDF vložit nejde (ISDOC, zaheslované PDF), je u dokladu v seznamu uvedený;

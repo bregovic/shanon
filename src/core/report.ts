@@ -67,6 +67,8 @@ export interface ReportDocument {
   externalNum: string;
   partner: string;
   gross: string;
+  /** měna částky (kód) */
+  currency: string;
   files: FileInfo[];
   /** přidat i vlastní tisk dokladu (vydaná faktura) */
   print?: { object: string; id: string };

@@ -5,6 +5,7 @@
 import { fromCents, toCents } from "@/core/money";
 import type { DataApi, FileInfo, RecordData } from "@/core/module";
 import { defineReport, type ReportDocument, type ReportRunContext } from "@/core/report";
+import { accountingCurrencyId } from "@/modules/gl/posting";
 
 interface Item {
   object: string;
@@ -14,6 +15,8 @@ interface Item {
   externalNum: string;
   partner: string;
   gross: bigint;
+  /** měna částky; prázdné = účetní měna firmy */
+  currencyId: unknown;
   files: number;
 }
 
@@ -40,6 +43,7 @@ async function documents(data: DataApi, p: RecordData, ctx: ReportRunContext): P
         externalNum: String(r.externalNum ?? ""),
         partner: subjects.get(String(partners.get(String(r[partnerField]))?.subjectId)) ?? "",
         gross: toCents(r.amountGross ?? 0),
+        currencyId: r.currencyId ?? null,
         files: 0,
       });
   };
@@ -48,7 +52,8 @@ async function documents(data: DataApi, p: RecordData, ctx: ReportRunContext): P
 
   // doklady s DPH mimo faktury (účtenky v deníku, daňový doklad k přijaté platbě) — podle zdroje daňové transakce
   const directions = [...(p.received ? ["input"] : []), ...(p.issued ? ["output"] : [])];
-  const trans = directions.length ? (await data.find("tax.trans", { taxDate: range, direction: { in: directions } }, { take: 50000 })).filter((t) => t.sourceObject && t.sourceId && !["ap.invoice", "ar.invoice"].includes(String(t.sourceObject))) : [];
+  const all = directions.length ? (await data.find("tax.trans", { taxDate: range, direction: { in: directions } }, { take: 50000 })).filter((t) => t.sourceObject && t.sourceId) : [];
+  const trans = all.filter((t) => !["ap.invoice", "ar.invoice"].includes(String(t.sourceObject)));
   const subjects = await names(trans.map((t) => t.subjectId));
   const bySource = new Map<string, Item>();
   for (const t of trans) {
@@ -62,7 +67,7 @@ async function documents(data: DataApi, p: RecordData, ctx: ReportRunContext): P
       const name = subjects.get(String(t.subjectId));
       if (name && !it.partner.split(", ").includes(name)) it.partner = [it.partner, name].filter(Boolean).join(", ");
     } else
-      bySource.set(key, { object: String(t.sourceObject), id: String(t.sourceId), date: iso(t.taxDate), num: "", externalNum: String(t.documentNum ?? ""), partner: subjects.get(String(t.subjectId)) ?? "", gross: amount, files: 0 });
+      bySource.set(key, { object: String(t.sourceObject), id: String(t.sourceId), date: iso(t.taxDate), num: "", externalNum: String(t.documentNum ?? ""), partner: subjects.get(String(t.subjectId)) ?? "", gross: amount, currencyId: null, files: 0 });
   }
   const byObject = new Map<string, Item[]>();
   for (const it of bySource.values()) byObject.set(it.object, [...(byObject.get(it.object) ?? []), it]);
@@ -72,7 +77,17 @@ async function documents(data: DataApi, p: RecordData, ctx: ReportRunContext): P
     for (const it of items) it.num = String((field && rows.get(it.id)?.[field]) ?? "");
     out.push(...items);
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.num.localeCompare(b.num));
+  // jen s DPH: doklad má aspoň jednu daňovou transakci s nenulovou daní (i bez nároku na odpočet)
+  const taxed = new Set(all.filter((t) => toCents(t.taxFull ?? t.tax) !== BigInt(0)).map((t) => `${t.sourceObject}:${t.sourceId}`));
+  return out.filter((i) => !p.vatOnly || taxed.has(`${i.object}:${i.id}`)).sort((a, b) => a.date.localeCompare(b.date) || a.num.localeCompare(b.num));
+}
+
+/** Kódy měn dokladů; bez měny = účetní měna firmy. */
+async function currencyOf(data: DataApi, items: Item[], companyId: string | null): Promise<(i: Item) => string> {
+  const own = String((await accountingCurrencyId(data, companyId)) ?? "");
+  const ids = [...new Set([own, ...items.map((i) => String(i.currencyId ?? ""))].filter(Boolean))];
+  const codes = new Map((await data.find("sys.currency", { id: { in: ids } }, { take: 200 })).map((c) => [String(c.id), String(c.code)]));
+  return (i) => codes.get(String(i.currencyId ?? own)) ?? "";
 }
 
 async function filesOf(data: DataApi, items: Item[]): Promise<Map<string, FileInfo[]>> {
@@ -96,23 +111,27 @@ export const attachmentsReport = defineReport({
     { name: "dateTo", label: "@TAX:DateTo", kind: "date", default: "$prevMonthEnd" },
     { name: "received", label: "@TAX:AttachmentsReceived", kind: "bool", default: true },
     { name: "issued", label: "@TAX:AttachmentsIssued", kind: "bool", default: false },
+    { name: "vatOnly", label: "@TAX:AttachmentsVatOnly", kind: "bool", default: false },
   ],
   async run(data, p, ctx) {
     const items = await documents(data, p, ctx);
     const files = await filesOf(data, items);
+    const currency = await currencyOf(data, items, ctx.companyId);
     return {
       columns: [
         { name: "date", label: "@TAX:TaxDate", kind: "string" },
         { name: "num", label: "@TAX:DocumentNum", kind: "string" },
         { name: "externalNum", label: "@TAX:AttachmentsExternal", kind: "string" },
         { name: "partner", label: "@TAX:Partner", kind: "string" },
-        { name: "gross", label: "@TAX:AmountGross", kind: "amount", total: true },
+        { name: "gross", label: "@TAX:AmountGross", kind: "amount" },
+        // částka v měně dokladu (jako na příloze), proto bez součtu
+        { name: "currency", label: "@SYS:Currency", kind: "string" },
         { name: "files", label: "@TAX:AttachmentsFiles", kind: "string" },
       ],
       rows: items.map((i) => {
         const n = files.get(`${i.object}:${i.id}`)?.length ?? 0;
         // vydaná faktura má vždy vlastní PDF z tisku
-        return { date: i.date, num: i.num, externalNum: i.externalNum, partner: i.partner, gross: fromCents(i.gross), files: n ? String(n) : i.object === "ar.invoice" ? "PDF" : ctx.t("@TAX:AttachmentsMissing") };
+        return { date: i.date, num: i.num, externalNum: i.externalNum, partner: i.partner, gross: fromCents(i.gross), currency: currency(i), files: n ? String(n) : i.object === "ar.invoice" ? "PDF" : ctx.t("@TAX:AttachmentsMissing") };
       }),
     };
   },
@@ -124,12 +143,14 @@ export const attachmentsReport = defineReport({
       async documents(data, p, ctx): Promise<ReportDocument[]> {
         const items = await documents(data, p, ctx);
         const files = await filesOf(data, items);
+        const currency = await currencyOf(data, items, ctx.companyId);
         return items.map((i) => ({
           date: i.date,
           num: i.num,
           externalNum: i.externalNum,
           partner: i.partner,
           gross: fromCents(i.gross),
+          currency: currency(i),
           files: files.get(`${i.object}:${i.id}`) ?? [],
           print: i.object === "ar.invoice" ? { object: i.object, id: i.id } : undefined,
         }));

@@ -28,14 +28,15 @@ describe("přílohy dokladů za období", () => {
     const vendor = await saveRecord(T, "ap.vendor", null, { subjectId: subj.id, groupId: (await one("ap.group")).id, taxGroupId }, undefined, client);
     const customer = await saveRecord(T, "ar.customer", null, { subjectId: subj.id, groupId: (await one("ar.group")).id, taxGroupId }, undefined, client);
     const itemTaxGroupId = (await one("tax.itemTaxGroup", { code: "S21" })).id;
-    const invoice = async (o: "ap" | "ar", date: string, taxDate: string, num?: string) => {
-      const i = await saveRecord(T, `${o}.invoice`, null, { ...(o === "ap" ? { vendorId: vendor.id, externalNum: num } : { customerId: customer.id }), invoiceDate: date, taxDate }, undefined, client);
+    const eur = (await one("sys.currency", { code: "EUR" })).id;
+    const invoice = async (o: "ap" | "ar", date: string, taxDate: string, num?: string, currencyId?: unknown) => {
+      const i = await saveRecord(T, `${o}.invoice`, null, { ...(o === "ap" ? { vendorId: vendor.id, externalNum: num } : { customerId: customer.id }), invoiceDate: date, taxDate, ...(currencyId ? { currencyId } : {}) }, undefined, client);
       await saveRecord(T, `${o}.invoiceLine`, null, { invoiceId: i.id, description: "Zboží", qty: "1", unitPrice: "100", itemTaxGroupId }, undefined, client);
       return String(i.id);
     };
     const withFiles = await invoice("ap", "2026-11-10", "2026-11-10", "A-1");
     await invoice("ap", "2026-11-20", "2026-11-20", "A-2"); // bez přílohy
-    await invoice("ap", "2026-12-02", "2026-11-30", "A-3"); // vystaveno v prosinci, DUZP listopad
+    await invoice("ap", "2026-12-02", "2026-11-30", "A-3", eur); // vystaveno v prosinci, DUZP listopad
     await invoice("ap", "2026-12-05", "2026-12-05", "A-4"); // mimo období
     const issued = await invoice("ar", "2026-11-15", "2026-11-15");
     await runAction(T, "ar.invoice", issued, "post", client);
@@ -49,12 +50,15 @@ describe("přílohy dokladů za období", () => {
 
     const params = { dateFrom: "2026-11-01", dateTo: "2026-11-30", received: "true", issued: "true" };
     const res = await runReport(s, "tax", "attachments", params);
-    expect(res.rows.map((r) => [r.date, r.externalNum, r.gross, r.files])).toEqual([
-      ["2026-11-10", "A-1", "121.00", "3"],
-      ["2026-11-15", "", "121.00", "PDF"],
-      ["2026-11-20", "A-2", "121.00", "chybí"],
-      ["2026-11-30", "A-3", "121.00", "chybí"],
+    expect(res.rows.map((r) => [r.date, r.externalNum, r.gross, r.currency, r.files])).toEqual([
+      ["2026-11-10", "A-1", "121.00", "CZK", "3"],
+      ["2026-11-15", "", "121.00", "CZK", "PDF"],
+      ["2026-11-20", "A-2", "121.00", "CZK", "chybí"],
+      ["2026-11-30", "A-3", "121.00", "EUR", "chybí"],
     ]);
+
+    // jen s DPH = zaúčtované s daní (koncepty daňové transakce nemají)
+    expect((await runReport(s, "tax", "attachments", { ...params, vatOnly: "true" })).rows.map((r) => r.date)).toEqual(["2026-11-15"]);
 
     const f = await buildReportFile(s, "tax", "attachments", "pdf", params);
     expect([f.name, f.type]).toEqual(["prilohy_2026-11-01_2026-11-30.pdf", "application/pdf"]);
