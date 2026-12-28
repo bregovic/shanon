@@ -32,7 +32,7 @@ describe("export do AX", () => {
   it("řádek deníku má pevné sloupce a za nimi dimenze", () => {
     expect(AX_FIXED_COLUMNS).toBe(26);
     const file = axExport.files?.find((f) => f.id === "journal");
-    expect(file?.charset).toBe("cp1250");
+    expect(file && "charset" in file && file.charset).toBe("cp1250");
     expect(axExport.files?.map((f) => f.id)).toEqual(["partners", "journal"]);
   });
 });

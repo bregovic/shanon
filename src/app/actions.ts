@@ -1923,6 +1923,30 @@ export async function bulkRecordAction(objectId: string, ids: string[], actionId
   return { ok: true, data: { ok, errors } };
 }
 
+/** Stejná změna u víc vybraných řádků (`ObjectDef.bulkEdit`): jen povolená pole, každý řádek jako běžné uložení. */
+export async function bulkEditAction(objectId: string, ids: string[], values: RecordData): Promise<ActionResult<{ ok: number; errors: string[]; message: string }>> {
+  const s = await requireSession();
+  const t = await getT(s.lang, s.ctx.tenantId);
+  const allowed = registry.objects.get(objectId)?.bulkEdit ?? [];
+  const change = Object.fromEntries(Object.entries(values ?? {}).filter(([k]) => allowed.includes(k)));
+  if (!Object.keys(change).length) return { ok: false, message: t("@SYS:NoAccess") };
+  let ok = 0;
+  const errors: string[] = [];
+  for (const id of ids.slice(0, 500)) {
+    try {
+      const ctx = { ...s.ctx, warnings: [] as string[] };
+      await saveRecord(ctx, objectId, String(id), change);
+      errors.push(...ctx.warnings);
+      ok++;
+    } catch (e) {
+      const f = fail(e, s.lang, s.ctx.tenantId);
+      errors.push((await f).message);
+    }
+  }
+  revalidatePath(objectHref(objectId));
+  return { ok: true, data: { ok, errors, message: t("@SYS:BulkEditDone", { n: String(ok) }) } };
+}
+
 /**
  * Integrace → Načíst doklady: jeden soubor = jeden doklad ke zpracování
  * (příloha), volitelně hned vytěžit. Volá se po souborech (limit těla akce).

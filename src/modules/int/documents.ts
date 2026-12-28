@@ -10,6 +10,8 @@
 import { fromCents, mulCents, percentOf, rescale, sumCents, toCents, toScaled } from "@/core/money";
 import { vatPayer } from "@/modules/tax/orders";
 import { UserError, type DataApi, type ObjectHandlers, type RecordData } from "@/core/module";
+import { findDuplicate } from "./duplicates";
+import { vendorLineMemory } from "./line-memory";
 import type { OcrParty, OcrResult } from "./ocr";
 import { createFromRegistry, createPartner, lookupRegistry } from "@/modules/gab/registry-lookup";
 import { taxCodeFor as groupTaxCode } from "@/modules/tax/tax-groups";
@@ -193,6 +195,7 @@ export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promi
   const tg = TARGETS[String(doc.target)];
   let partnerId: string | null = null;
   let subjectId: string | null = null;
+  let moduleOff = false;
   if (!tg) issues.push(t("@INT:DocNoTarget"));
   else if (doc.paymentState === "employee" && !doc.employeeId && !doc.payerVendorId) issues.push(t("@INT:DocNeedEmployee"));
   else if (doc.payerVendorId) {
@@ -219,6 +222,7 @@ export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promi
       else if (p.blocked) issues.push(t("@SYS:PartnerBlocked"));
     } catch {
       issues.push(t("@INT:DocModuleOff"));
+      moduleOff = true;
     }
   }
   if (!doc.issueDate) issues.push(t("@INT:DocNoDate"));
@@ -244,11 +248,9 @@ export async function checkDocument(data: DataApi, doc: RecordData, t: T): Promi
     const rated = lines.find((l) => Number(l.taxRate ?? 0) > 0);
     if (rated) issues.push(t("@INT:DocRcSuspect", { rate: String(Number(rated.taxRate)) }));
   }
-  // duplicita: stejné číslo dokladu u téhož partnera
-  if (tg && partnerId && doc.docNumber && tg.object === "ap.invoice") {
-    const dup = await data.find("ap.invoice", { vendorId: partnerId, externalNum: String(doc.docNumber) }, { take: 1 });
-    if (dup.length) issues.push(t("@INT:DocDuplicate", { num: String(doc.docNumber) }));
-  }
+  // duplicita: stejný soubor, číslo (i jinak zapsané) nebo částka a den — jako první výhrada, ať ji nic neodsune
+  const dup = tg && !moduleOff ? await findDuplicate(data, doc, partnerId, t) : null;
+  if (dup) issues.unshift(dup);
   return data.update("int.document", String(doc.id), {
     subjectId,
     [tg?.field === "customerId" ? "customerId" : "vendorId"]: partnerId,
@@ -285,6 +287,19 @@ function docParty(doc: RecordData): OcrParty | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Hned po vytěžení: IČO / DIČ nového partnera proti registru, ať se špatně přečtené číslo ukáže dřív než při zalistování
+ * (tam se partner jiné firmy nezaloží). Nedostupný registr nic nehlásí.
+ */
+export async function registryIssue(doc: RecordData, t: T, lookup: (query: string) => Promise<{ name: string } | null>): Promise<string | null> {
+  const query = String(doc.regNo || doc.vatId || "");
+  if (!query || !doc.partnerName || doc.vendorId || doc.customerId || !TARGETS[String(doc.target)]) return null;
+  const hit = await lookup(query).catch(() => undefined);
+  if (hit === undefined) return null;
+  if (!hit) return t("@INT:DocNotInRegistry", { query });
+  return sameCompany(hit.name, String(doc.partnerName)) ? null : t("@INT:DocPartnerMismatch", { query, registry: hit.name, doc: String(doc.partnerName) });
 }
 
 /**
@@ -530,6 +545,8 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
     // neplátce DPH: daň z přijatého dokladu je jeho náklad → řádky v cenách s DPH (kód bez daně), celkem = celkem dokladu
     const inclTax = kind === "invoice" && direction === "input" && !rc && !(await vatPayer(data));
     const prices = inclTax ? grossPrices(lines, checked) : null;
+    // účet a nárok na odpočet jako na minulých fakturách dodavatele (majetek má účet z karty)
+    const memory = lineObj === "ap.invoiceLine" && !doc.faAssetId ? await vendorLineMemory(data, String(partnerId), !checked.employeeId && !checked.payerVendorId) : () => ({});
     if (lines.length) {
       for (const [i, l] of lines.entries()) {
         const itemId = l.lineKind ? (kindItem[String(l.lineKind)] ?? null) : null;
@@ -542,6 +559,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
           qty: l.qty ?? 1,
           unitPrice: prices ? prices[i] : (l.unitPrice ?? l.amountNet ?? 0),
           ...(selfTax ? { itemTaxGroupId: selfTax } : await lineTax(rate)),
+          ...memory(l.description),
           ...(kind === "invoice" && l.khItemCode ? { khItemCode: l.khItemCode } : {}),
           ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
           ...docDims(doc),
@@ -555,6 +573,7 @@ export async function listDocument(data: DataApi, doc: RecordData, t: T): Promis
         qty: 1,
         unitPrice: (inclTax ? checked.amountGross : checked.amountNet) ?? checked.amountGross ?? 0,
         ...(await lineTax(rateOf(checked))),
+        ...memory(null),
         ...(lineObj === "ap.invoiceLine" && doc.faAssetId ? { faAssetId: doc.faAssetId } : {}),
         ...docDims(doc),
       });

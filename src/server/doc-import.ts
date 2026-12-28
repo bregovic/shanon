@@ -6,9 +6,11 @@
  * (2) síť bez transakce; (3) transakce: výsledek do mezitabulky + kontrola,
  * zápis do int.log. Chyba → stav Chyba s hláškou (a záznam v int.log).
  */
+import { createHash } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type RecordData } from "@/core/module";
-import { applyExtraction } from "@/modules/int/documents";
+import { lookupRegistry } from "@/modules/gab/registry-lookup";
+import { applyExtraction, registryIssue } from "@/modules/int/documents";
 import { writeLog } from "@/modules/int/drivers";
 import { extractWithOpenAi, OCR_UNAVAILABLE } from "@/modules/int/ocr";
 import { isdocFromFile, parseIsdoc } from "@/modules/prt/isdoc";
@@ -102,6 +104,20 @@ export async function extractDocument(ctx: Ctx, id: string, client?: PrismaClien
   return settleDocument(ctx, id, client);
 }
 
+/** Nový partner, kterého registr vede jinak nebo vůbec → doklad Ke kontrole; výsledek zůstane uložený i bez registru. */
+async function registryCheck(ctx: Ctx, doc: RecordData, client?: PrismaClient): Promise<RecordData | null> {
+  if (doc.status !== "ready" && doc.status !== "attention") return null;
+  return inTenant(
+    ctx,
+    async (s) => {
+      const api = s.sys().api();
+      const issue = await registryIssue(doc, s.sys().eventCtx("int.document").t, (q) => lookupRegistry(api, q));
+      return issue ? api.update("int.document", String(doc.id), { status: "attention", message: [issue, doc.message].filter(Boolean).join(" · ").slice(0, 255) }) : null;
+    },
+    client,
+  );
+}
+
 async function extractOnly(ctx: Ctx, id: string, client?: PrismaClient): Promise<RecordData> {
   // (1) připravit
   const prep = await inTenant(
@@ -120,6 +136,9 @@ async function extractOnly(ctx: Ctx, id: string, client?: PrismaClient): Promise
     client,
   );
   const file = await readFile({ ...ctx, perms: ADMIN }, prep.ref, client);
+  // otisk souboru: kontrola duplicity pozná tentýž soubor pod jiným názvem
+  const fileHash = createHash("sha256").update(file.data).digest("hex");
+  await inTenant(ctx, (s) => s.sys().api().update("int.document", id, { fileHash }), client);
   const c = prep.company;
   // ISDOC (.isdoc, .isdocx, PDF s vloženým ISDOC): údaje přímo z XML, bez vytěžování
   const isdoc = isdocFromFile(file.name, file.data);
@@ -146,7 +165,7 @@ async function extractOnly(ctx: Ctx, id: string, client?: PrismaClient): Promise
   try {
     const r = await extractWithOpenAi(conn, { name: file.name, mime: file.mime, data: file.data }, context);
     // (3) výsledek
-    return await inTenant(
+    const done = await inTenant(
       ctx,
       async (s) => {
         const api = s.sys().api();
@@ -156,6 +175,8 @@ async function extractOnly(ctx: Ctx, id: string, client?: PrismaClient): Promise
       },
       client,
     );
+    // (4) IČO / DIČ nového partnera v registru: výhrada hned, ne až při zalistování
+    return (await registryCheck(ctx, done, client).catch(() => null)) ?? done;
   } catch (e) {
     await inTenant(
       ctx,

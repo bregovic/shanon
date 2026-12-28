@@ -115,6 +115,11 @@ do schránky finančního úřadu — nic se nepodepisuje, podáním je samotná
 
 Odeslání je nevratné a nikdy neproběhne samo. Na testovacím serveru jde jen veřejný test (czebox), ostré podání jen z produkce.
 
+## Přílohy dokladů za období
+
+Sestava [Přílohy dokladů za období](/report/tax/attachments) stáhne všechny přílohy měsíce v jednom PDF – viz
+[Měsíční DPH krok za krokem](/help/mesicni-dph).
+
 ## Nárok na odpočet v jiném období
 
 Přijatou fakturu jde vykázat v pozdějším období (nárok uplatněný později): v **Daňových transakcích** vyberte transakce
@@ -122,7 +127,8 @@ a **Změnit datum vykázání**. DUZP zůstává (v KH se vykáže původní DUZ
 podle data vykázání.
 
 - jen **přijatá plnění** s kódem DPH, který má zapnuté **Nárok lze uplatnit později** (výchozí: přijatá plnění bez samovyměření);
-- datum vykázání nejdřív DUZP, nejvýš 3 roky od DUZP;
+- datum vykázání nejdřív DUZP, nejpozději do konce druhého kalendářního roku po roce DUZP
+  (doklad z listopadu 2026 do 31. 12. 2028; u DUZP do konce roku 2024 platí ještě tři roky);
 - původní ani nové období nesmí mít podané přiznání nebo KH;
 - datum vykázání shodné s DUZP = zpět na vykázání podle DUZP.
 

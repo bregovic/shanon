@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from "next/navigation";
 import {
   Button,
+  ToggleButton,
   Dialog,
   Field,
   Input,
@@ -43,7 +44,9 @@ import { printHref } from "@/lib/station-print";
 import { WorkflowBar, type WorkflowBarLabels } from "./workflow-bar";
 import type { WorkflowBarData } from "@/server/workflow-bar";
 import type { ActionIcon as ActionIconName } from "@/core/object";
-import { Add24Regular, ArrowClockwise24Regular, ArrowDownload24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Open24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
+import { Add24Regular, ArrowClockwise24Regular, ArrowDownload24Regular, ArrowUpload24Regular, Copy24Regular, Delete24Regular, DocumentPdf24Regular, DocumentSearch24Regular, Edit24Regular, Open24Regular, PanelRight24Regular, Print24Regular, QuestionCircle24Regular, Save24Regular } from "@fluentui/react-icons";
+import { AttachmentPreview } from "./attachment-preview";
+import { BulkEditButton } from "./bulk-edit";
 import { PostingPreviewDrawer } from "./posting-preview";
 import type { LineDims } from "./dims-dialog";
 import { LineDimsPanel } from "./line-dims-panel";
@@ -99,6 +102,8 @@ export interface LineSpec {
   openInPage?: boolean;
   /** hromadné akce nad vybranými řádky */
   bulkActions?: { id: string; label: string; icon?: ActionIconName }[];
+  /** pole hromadné změny vybraných řádků (`ObjectDef.bulkEdit`) */
+  bulkEdit?: FieldMeta[];
   /** funkce dokladu zopakovat nad mřížkou řádků (`lines[].parentActions`) */
   parentActions?: boolean;
   sortField?: string;
@@ -120,6 +125,8 @@ export interface ObjectDetailProps {
   titles: Record<string, string>;
   version?: number;
   recordTitle: string;
+  /** originál vedle formuláře (`ObjectDef.attachmentPreview`): výchozí zobrazení */
+  attachmentPreview?: "open" | "closed";
   readOnly: boolean;
   /** přílohy jdou přidávat i k zamčenému dokladu */
   canAttach: boolean;
@@ -184,6 +191,9 @@ const useStyles = makeStyles({
     padding: "0 16px 4px",
   },
   paneButtons: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px", minHeight: "32px", paddingTop: "2px" },
+  // originál dokladu vedle formuláře; na užší obrazovce pod sebou
+  split: { display: "grid", gridTemplateColumns: "minmax(0, 3fr) minmax(320px, 2fr)", gap: "12px", alignItems: "start", "@media (max-width: 1100px)": { gridTemplateColumns: "minmax(0, 1fr)" } },
+  splitMain: { display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 },
   linesTitle: { fontSize: tokens.fontSizeBase500, fontWeight: tokens.fontWeightSemibold, marginRight: "auto" },
 });
 
@@ -293,6 +303,18 @@ function GridLines({ spec, parentId, lang, labels, functions }: { spec: LineSpec
             {a.label}
           </Button>
         ))}
+        {spec.editable && !!spec.bulkEdit?.length && (
+          <BulkEditButton
+            objectId={spec.objectId}
+            ids={selected.map((x) => String(x.id))}
+            fields={spec.bulkEdit}
+            labels={{ ...labels.bulkEdit, cancel: labels.drawer.cancel, open: labels.drawer.open }}
+            onSaved={() => {
+              setReload((n) => n + 1);
+              router.refresh();
+            }}
+          />
+        )}
         {spec.rowPick && !spec.inline && (
           <LinePickButton
             spec={spec.rowPick.spec}
@@ -695,6 +717,29 @@ export function ObjectDetailView(p: ObjectDetailProps) {
       /* bez localStorage */
     }
   };
+  // originál vedle formuláře: volba se pamatuje po objektech
+  const [previewChosen, setPreviewChosen] = useState<string | null>(null);
+  const previewStored = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return localStorage.getItem(`preview:${p.objectId}`) ?? "";
+      } catch {
+        return "";
+      }
+    },
+    () => "",
+  );
+  const preview = !!p.id && !!p.attachmentPreview && (previewChosen || previewStored || p.attachmentPreview) === "open";
+  const showPreview = (on: boolean) => {
+    const v = on ? "open" : "closed";
+    setPreviewChosen(v);
+    try {
+      localStorage.setItem(`preview:${p.objectId}`, v);
+    } catch {
+      /* bez localStorage */
+    }
+  };
   useShortcuts(
     {
       save: !p.readOnly ? () => !drawerOpen() && save() : undefined,
@@ -723,6 +768,11 @@ export function ObjectDetailView(p: ObjectDetailProps) {
           <>
             <ToolbarDivider />
             <DocuRefButton objectId={p.objectId} recordId={p.id} recordTitle={p.recordTitle} canWrite={p.canAttach} labels={p.labels.docuref} />
+            {p.attachmentPreview && (
+              <ToggleButton checked={preview} icon={<PanelRight24Regular />} title={p.labels.attachmentPreview.show} onClick={() => showPreview(!preview)}>
+                {p.labels.attachmentPreview.show}
+              </ToggleButton>
+            )}
             <HistoryButton objectId={p.objectId} recordId={p.id} recordTitle={p.recordTitle} labels={p.labels.history} />
             <RecordMailsButton objectId={p.objectId} recordId={p.id} recordTitle={p.recordTitle} labels={p.labels.recordMails} />
           </>
@@ -817,6 +867,8 @@ export function ObjectDetailView(p: ObjectDetailProps) {
             <MessageBarBody>{message.text}</MessageBarBody>
           </MessageBar>
         )}
+        <div className={preview ? s.split : s.splitMain}>
+        <div className={s.splitMain}>
         {collapsible && !headerOpen ? null : (
         <div className={s.card}>
           {collapsible && (
@@ -874,6 +926,9 @@ export function ObjectDetailView(p: ObjectDetailProps) {
               functions={lineFunctions}
             />
           ))}
+        </div>
+        {preview && <AttachmentPreview objectId={p.objectId} recordId={p.id!} labels={p.labels.attachmentPreview} onClose={() => showPreview(false)} />}
+        </div>
       </PageContent>
 
       {p.printHref && p.printDialog && p.id && (

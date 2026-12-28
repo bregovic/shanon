@@ -6,12 +6,16 @@ import { describe, expect, it } from "vitest";
 import { createPrisma } from "@/server/db";
 import { getRecord, inTenant, listRecords, runAction, saveRecord } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
-import { computeVat } from "@/modules/tax/vat-return";
+import { computeVat, deductionLimit } from "@/modules/tax/vat-return";
 
 const client = createPrisma();
 const run = Date.now().toString(36);
 
 describe("datum vykázání daně", () => {
+  it("lhůta pro odpočet: od 2025 konec druhého kalendářního roku, starší 3 roky", () => {
+    expect([deductionLimit("2026-11-19"), deductionLimit("2025-01-01"), deductionLimit("2024-12-31")]).toEqual(["2028-12-31", "2027-12-31", "2027-12-31"]);
+  });
+
   it("nárok z ledna vykázaný v březnu, hlídání pravidel", async () => {
     const T = (await provisionTenant(client, { code: `t-rd-${run}`, name: "RD", adminEmail: `rd-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ar", "ap", "inv"], company: { code: "R", name: "RD s.r.o.", regNo: "12345678", vatId: "CZ12345678" } })).ctx;
     const C = { ...T, dims: undefined };
@@ -31,9 +35,9 @@ describe("datum vykázání daně", () => {
     expect(deduct(await vat(1))).not.toBe(BigInt(0));
     expect(deduct(await vat(3))).toBe(BigInt(0));
 
-    // před DUZP a po 3 letech ne
+    // před DUZP a po konci druhého kalendářního roku (31. 12. 2028) ne
     await expect(runAction(C, "tax.trans", String(tr.id), "changeReportDate", client, undefined, { date: "2026-01-10" })).rejects.toMatchObject({ label: "@TAX:DeferBefore" });
-    await expect(runAction(C, "tax.trans", String(tr.id), "changeReportDate", client, undefined, { date: "2029-02-01" })).rejects.toMatchObject({ label: "@TAX:DeferTooLate" });
+    await expect(runAction(C, "tax.trans", String(tr.id), "changeReportDate", client, undefined, { date: "2029-01-01" })).rejects.toMatchObject({ label: "@TAX:DeferTooLate" });
     // bez data akce nejde
     await expect(runAction(C, "tax.trans", String(tr.id), "changeReportDate", client)).rejects.toMatchObject({ label: "@SYS:FixErrors" });
 

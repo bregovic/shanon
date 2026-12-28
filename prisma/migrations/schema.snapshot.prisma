@@ -6187,6 +6187,7 @@ model IntDocument {
   resultId        String?   @map("result_id") @db.VarChar(36)
   resultTitle     String?   @map("result_title") @db.VarChar(255)
   raw             String?
+  fileHash        String?   @map("file_hash") @db.VarChar(64)
   source          String?   @default("manual") @db.VarChar(40)
   portalId        String?   @map("portal_id") @db.Uuid
   senderName      String?   @map("sender_name") @db.VarChar(120)
@@ -6238,6 +6239,8 @@ model IntDocument {
   @@index([payerVendorId])
   @@index([eventId])
   @@index([tenantId, companyId, submitterId])
+  @@index([tenantId, companyId, fileHash])
+  @@index([tenantId, companyId, amountGross])
   @@map("int_document")
 }
 

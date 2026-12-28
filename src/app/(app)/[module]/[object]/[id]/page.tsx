@@ -157,6 +157,8 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
               // hromadné akce nad vybranými řádky (deník z vybraných řádků výpisu…)
               bulkActions: can(s.ctx.perms, ld.id, "write") ? (ld.actions ?? []).filter((a) => a.bulk && !a.download && (!a.module || s.ctx.modules.has(a.module))).map((a) => ({ id: a.id, label: t(a.label), icon: a.icon })) : [],
               sortField: ld.defaultSort?.field,
+              // stejná změna u víc vybraných řádků (účet, nárok na odpočet)
+              bulkEdit: (ld.bulkEdit ?? []).filter((f) => lm[f] && !lm[f].readOnly && !hiddenFields(s.ctx, ld).includes(f)).map((f) => ({ ...lm[f], mandatory: false })),
               feed: l.feed
                 ? {
                     ...l.feed,
@@ -243,6 +245,7 @@ export default async function ObjectDetailPage({ params, searchParams }: { param
       canDuplicate={!isNew && !def.systemOnly && !isSingleton(def) && mayWrite}
       mustChange={dup && "values" in dup && dup.mustChange.length ? { fields: Object.fromEntries(dup.mustChange.map((f) => [f, String(dup.values[f] ?? "")])), text: t("@SYS:ChangeKeyOnCopy") } : undefined}
       compactHeader={!!def.compactHeader}
+      attachmentPreview={isNew ? undefined : def.attachmentPreview}
       collapseHeader={!!def.collapseHeader}
       autoCreate={isNew && !!def.numberSeq && (def.lines ?? []).some((l) => l.owned !== false)}
       newLinesHint={t("@SYS:LinesAfterHeader")}

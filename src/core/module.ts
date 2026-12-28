@@ -179,6 +179,8 @@ export interface FileInfo {
   mime: string | null;
   size: number | null;
   docType: string | null;
+  /** jen interní: neposílá se ven */
+  internal: boolean;
   createdAt: Date;
   createdBy: string | null;
 }

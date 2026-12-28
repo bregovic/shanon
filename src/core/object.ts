@@ -234,6 +234,16 @@ export interface ObjectDef {
    * bez přípony, odkaz stromu = vybraná složka) se souborem v poli `field` (`FieldDef.file`)
    */
   fileDrop?: { field: string; nameField: string };
+  /**
+   * řádky dokladu: pole, která jde změnit u víc vybraných řádků najednou (tlačítko Změnit vybrané) —
+   * faktura: účet, položka DPH, kód DPH, nárok na odpočet
+   */
+  bulkEdit?: string[];
+  /**
+   * originál (PDF, fotka z příloh) vedle formuláře: „open“ = rovnou zobrazený, „closed“ = až tlačítkem; volbu si
+   * prohlížeč pamatuje po objektech
+   */
+  attachmentPreview?: "open" | "closed";
   /** tlačítko v liště seznamu otevře dialog bez výběru záznamu (stationDiag = diagnostika počítače, u kterého uživatel sedí) */
   listDialog?: { kind: "stationDiag"; label: LabelRef };
   /**

@@ -579,3 +579,13 @@ ta používá stejné komponenty a akce.
 - Lokální DB bez Dockeru: `npm run db:local` (PGlite, v `.env` `DB_POOL_MAX=1` —
   PGlite neunese souběžná spojení), pak
   `npx prisma migrate deploy && npx tsx scripts/rls.ts && npm run db:seed`.
+
+## Přijaté doklady a přílohy (12/2026)
+
+- **Duplicity** jen v `int/duplicates.ts` (`findDuplicate`, volá `checkDocument`): otisk souboru `int.document.fileHash`, číslo přes
+  `numKey`, částka a den. Vždy výhrada, nikdy zákaz; výhradu dostane jen pozdější doklad (id je časové).
+- **Paměť řádků** `int/line-memory.ts`: účet a `deductPct` z posledních zaúčtovaných faktur dodavatele podle popisu bez čísel.
+- **Hromadná změna řádků** = `ObjectDef.bulkEdit` (seznam polí objektu řádků), server `bulkEditAction` pustí jen tato pole.
+- **Originál vedle formuláře** = `ObjectDef.attachmentPreview` („open“ / „closed“).
+- **Soubory sestavy**: `ReportDef.files` je CSV (`build`) nebo sloučené přílohy (`documents` → `server/attachments-pdf.ts`, `pdf-lib`).
+- **Lhůta pro odpočet** `deductionLimit` (vat-return.ts): od DUZP 2025 konec druhého kalendářního roku, starší 3 roky.

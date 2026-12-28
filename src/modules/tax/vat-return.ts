@@ -96,6 +96,15 @@ const KNOWN = new Set([...OUTPUT_LINES, ...SUPPLY_LINES, ...DEDUCT_LINES, "50"])
 
 /** Výpočet z daňových transakcí období (podle DUZP). `t` přeloží varování. */
 /** Rozhodné datum transakce pro přiznání a KH: datum vykázání (nárok v jiném období), jinak DUZP. */
+/**
+ * Poslední den, kdy jde uplatnit nárok na odpočet (§ 73 odst. 3 ZDPH): nárok vzniklý od 1. 1. 2025 do konce druhého
+ * kalendářního roku po roce, kdy vznikl; starší do 3 let.
+ */
+export const deductionLimit = (duzp: string): string => {
+  const year = Number(duzp.slice(0, 4));
+  return year >= 2025 ? `${year + 2}-12-31` : `${year + 3}${duzp.slice(4)}`;
+};
+
 export const reportDateOf = (t: RecordData) => (t.reportDate ?? t.taxDate) as unknown;
 
 /** Daňové transakce, které patří do období (podle data vykázání, jinak DUZP). */
@@ -438,7 +447,7 @@ export const vatReturnHandlers: Record<string, ObjectHandlers> = {
   "tax.trans": {
     actions: {
       /**
-       * Nárok v jiném období: jen přijatá plnění s kódem, který to dovoluje, dopředu nejvýš 3 roky od DUZP;
+       * Nárok v jiném období: jen přijatá plnění s kódem, který to dovoluje, dopředu nejvýš do zákonné lhůty (`deductionLimit`);
        * původní ani nové období nesmí mít podané přiznání / KH.
        */
       async changeReportDate(ctx, t, _file, input) {
@@ -448,7 +457,7 @@ export const vatReturnHandlers: Record<string, ObjectHandlers> = {
         if (!code?.deferrable) throw new UserError("@TAX:DeferNotAllowed", { code: String(code?.code ?? "") });
         const duzp = ymd(t.taxDate);
         if (date < duzp) throw new UserError("@TAX:DeferBefore", { date: duzp });
-        const limit = `${Number(duzp.slice(0, 4)) + 3}${duzp.slice(4)}`;
+        const limit = deductionLimit(duzp);
         if (date > limit) throw new UserError("@TAX:DeferTooLate", { date: limit });
         for (const d of [reportDateOf(t), date]) {
           const period = await filedPeriodOf(ctx.data, d);

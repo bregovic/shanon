@@ -44,9 +44,11 @@ function fakeOpenAi(result: () => unknown) {
   return calls;
 }
 
+// každý doklad jiný soubor (stejný obsah = duplicita)
+let fileNo = 0;
 async function newDoc(T: Ctx, target = "auto") {
   const d = await saveRecord(T, "int.document", null, { fileName: "faktura.pdf", target }, undefined, client);
-  await addFile(T, "int.document", String(d.id), { name: "faktura.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 faktura") }, client);
+  await addFile(T, "int.document", String(d.id), { name: "faktura.pdf", type: "application/pdf", data: Buffer.from(`%PDF-1.4 faktura ${++fileNo}`) }, client);
   return d;
 }
 

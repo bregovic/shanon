@@ -23,7 +23,8 @@ summary: Nahrání faktur a dalších dokladů, vytěžení, kontrola, založen�
      výpadek služby). Doklad počká, dávka ho zkusí vytěžit znovu a původce dostane úkol; údaje jde doplnit i ručně,
    - **Chyba** – vytěžení dokladu se nepovedlo (zkuste **Vytěžit** znovu).
    - **Zamítnuto** – doklad nebude zpracován. Při zamítnutí jde zapsat důvod, uloží se do *Zprávy* dokladu.
-3. Otevřete doklad, opravte údaje nebo řádky a dejte **Zkontrolovat**.
+3. Otevřete doklad, porovnejte ho s originálem vedle formuláře (tlačítko **Originál** ho skryje nebo ukáže), opravte údaje
+   nebo řádky a dejte **Zkontrolovat**.
 4. **Zalistovat** – chybějícího dodavatele / odběratele založí z registru (ARES podle IČO, VIES podle DIČ, jinak z vytěžených
    údajů) a vznikne koncept faktury, zálohy nebo objednávky s řádky, DPH a přiloženým souborem.
 5. Když koncept ve fakturách (zálohách, objednávkách) smažete, doklad ke zpracování přejde do stavu **Smazáno**.
@@ -40,6 +41,23 @@ dodavatelského portálu se samy nezalistují. Na vzniklou přijatou fakturu pak
 > Dávka *Vytěžení a kontrola nových dokladů* běží každých 15 minut: vytěží nové doklady a předá workflow i vytěžené
 > doklady, které ho ještě nemají.
 
+## Duplicity
+
+Doklad se zastaví *Ke kontrole* s odkazem na nalezený doklad, když
+
+- je nahraný **stejný soubor** (i pod jiným názvem),
+- stejný dodavatel už má fakturu se **stejným číslem** – pomlčky, mezery a úvodní nuly nerozhodují,
+- stejný dodavatel (nebo dodavatel bez IČO a DIČ) má doklad se **stejnou částkou a datem**. U ISDOC, kde je číslo jisté, se
+  dva doklady s různým číslem za duplicitu nepovažují.
+
+Tentýž doklad **Zamítněte**. Když jde opravdu o dva nákupy, **Zalistujte** ho ručně.
+
+## Účet a odpočet podle minula
+
+Řádky přijaté faktury převezmou **nákladový účet** a **nárok na odpočet** z posledních zaúčtovaných faktur téhož dodavatele podle
+popisu řádku (bez čísel). Neznámý popis dostane účet jen tehdy, když dodavatel účtuje všechno na jediný. Opravou a zaúčtováním
+faktury se pravidlo změní pro příště.
+
 ## Na co si dát pozor
 
 - Vytěžené údaje vždy zkontrolujte – hlavně datum zdanitelného plnění a sazby DPH.
@@ -48,6 +66,8 @@ dodavatelského portálu se samy nezalistují. Na vzniklou přijatou fakturu pak
   (balení po 10 ks), se zalistuje jako 1 × částka řádku a množství s cenou zůstane v popisu.
 
 ## Založit partnera a ověřit ho v registru
+
+IČO / DIČ nového partnera se ověří v registru hned po vytěžení, nesoulad je vidět jako výhrada.
 
 Chybějícího dodavatele (u vydaných dokladů odběratele) jde založit ještě před zalistováním tlačítkem **Založit partnera**
 (i pro víc vybraných dokladů v seznamu):

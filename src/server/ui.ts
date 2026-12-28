@@ -316,6 +316,8 @@ export function uiLabels(t: T) {
       mappingDetected: t("@SYS:ImportMappingDetected"),
       fileResult: t("@SYS:ImportFileResult"),
     },
+    bulkEdit: { button: t("@SYS:BulkEdit"), title: t("@SYS:BulkEditTitle"), hint: t("@SYS:BulkEditHint"), apply: t("@SYS:BulkEditApply") },
+    attachmentPreview: { show: t("@SYS:AttachmentPreview"), none: t("@SYS:AttachmentPreviewNone"), open: t("@SYS:AttachmentPreviewOpen"), close: t("@SYS:Close") },
     docuref: {
       attachments: t("@SYS:Attachments"),
       addNote: t("@SYS:AddNote"),

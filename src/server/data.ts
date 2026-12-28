@@ -520,7 +520,7 @@ export class Session {
     if ((q.ids && !q.ids.length) || (q.objects && !q.objects.length)) return [];
     const refs = await this.tx.sysDocuRef.findMany({
       where: { tenantId: this.ctx.tenantId, kind: "file", ...(q.ids ? { id: { in: q.ids } } : {}), ...(q.objects ? { objectId: { in: q.objects } } : {}) },
-      select: { id: true, objectId: true, recordId: true, name: true, mime: true, size: true, docType: true, createdAt: true, createdBy: true },
+      select: { id: true, objectId: true, recordId: true, name: true, mime: true, size: true, docType: true, internal: true, createdAt: true, createdBy: true },
       orderBy: { createdAt: "asc" },
     });
     const byObject = new Map<string, typeof refs>();

@@ -1,6 +1,5 @@
-/** Soubor sestavy (CSV pro cizí systém) — stejné parametry a oprávnění jako stránka sestavy. */
+/** Soubor sestavy (CSV pro cizí systém, přílohy dokladů v PDF) — stejné parametry a oprávnění jako stránka sestavy. */
 import { UserError } from "@/core/module";
-import { csvBytes } from "@/lib/csv-file";
 import { getSession } from "@/server/auth";
 import { getT } from "@/server/i18n";
 import { buildReportFile } from "@/server/report";
@@ -18,10 +17,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ module: 
     if (e instanceof UserError) return new Response(t(e.label, e.params), { status: 403 });
     throw e;
   }
-  const bytes = csvBytes(built.rows, { delimiter: built.file.delimiter, charset: built.file.charset, header: built.file.header });
-  return new Response(new Uint8Array(bytes).buffer as ArrayBuffer, {
+  return new Response(new Uint8Array(built.bytes).buffer as ArrayBuffer, {
     headers: {
-      "Content-Type": "text/csv; charset=" + (built.file.charset === "cp1250" ? "windows-1250" : "utf-8"),
+      "Content-Type": built.type,
       "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(built.name)}`,
       "Cache-Control": "private, no-store",
     },

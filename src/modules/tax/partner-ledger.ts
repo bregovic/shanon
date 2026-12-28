@@ -413,6 +413,7 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
     ],
     lockedWhen: { field: "status", equals: "posted" },
     postingPreview: "post",
+    ...(sp.side === -1 ? { attachmentPreview: "closed" as const } : {}),
   });
 
   const invoiceLine = defineObject({
@@ -451,7 +452,8 @@ export function partnerLedger(sp: PartnerLedgerSpec) {
         : {}),
     },
     titleField: "description",
-    list: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", ...DIM_NAMES, "amountNet", "taxAmount"],
+    bulkEdit: [sp.lineAccountField, "itemTaxGroupId", "taxCodeId", ...(sp.side === -1 ? ["deductPct"] : []), ...DIM_NAMES],
+    list: ["itemId", "description", "qty", "unitId", "unitPrice", sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", ...(sp.side === -1 ? ["deductPct"] : []), ...DIM_NAMES, "amountNet", "taxAmount"],
     form: [
       { label: "@SYS:General", fields: ["invoiceId", "itemId", "description", "qty", "unitId", "unitPrice"] },
       { label: "@GL:Posting", fields: [sp.lineAccountField, "taxGroupId", "itemTaxGroupId", "taxCodeId", ...(sp.side === -1 ? ["deductPct"] : []), "khItemCode", "amountNet", "taxAmount"] },
