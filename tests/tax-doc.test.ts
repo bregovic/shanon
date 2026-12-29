@@ -85,7 +85,8 @@ describe("daňový doklad k platbě", () => {
     expect(p2.vat).toEqual([]);
     expect(String((p2.doc as Record<string, unknown>).description)).toContain("daň odvede zákazník");
 
-    // 5) doklad existuje i v závazcích (přijatý od dodavatele)
+    // 5) doklad existuje i v závazcích (přijatý od dodavatele); firma ze starší verze jeho číselnou řadu nemá → založí se sama
+    await client.sysNumberSeq.deleteMany({ where: { tenantId: T.tenantId, code: "APADVT" } });
     const vg = await one("ap.group", {});
     const vend = await saveRecord(T, "ap.vendor", null, { subjectId: subj.id, groupId: vg.id }, undefined, client);
     const p21 = await one("tax.taxCode", { code: "P21" });

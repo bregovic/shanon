@@ -1022,6 +1022,16 @@ export class Session {
     return n;
   }
 
+  /** Založí chybějící číselnou řadu, kterou definuje modul (`ModuleDef.numberSeqs`). Vrací, jestli ji modul zná. */
+  private async createDeclaredSeq(code: string): Promise<boolean> {
+    const d = [...registry.modules.values()].flatMap((m) => m.numberSeqs ?? []).find((s) => s.code === code);
+    if (!d) return false;
+    const base = { tenantId: this.ctx.tenantId, companyId: this.ctx.companyId! };
+    const usedFor = d.usedFor && !(await this.tx.sysNumberSeq.count({ where: { ...base, usedFor: d.usedFor } })) ? d.usedFor : null;
+    await this.tx.sysNumberSeq.createMany({ data: [{ ...base, code, name: resolveLabel(labelTable, d.name, "cs"), format: d.format, usedFor, continuous: !!d.continuous }], skipDuplicates: true });
+    return true;
+  }
+
   private async nextNumberRaw(seq: string | { id?: string; usedFor?: string; code?: string }, date = new Date()): Promise<string> {
     if (!this.ctx.companyId) throw new UserError("@SYS:NoCompany");
     const by = typeof seq === "string" ? { code: seq } : seq;
@@ -1046,6 +1056,8 @@ export class Session {
     if (by.id) rows = await take(Prisma.sql`id = ${by.id}::uuid`);
     if (!rows.length && by.usedFor) rows = await take(Prisma.sql`used_for = ${by.usedFor}`);
     if (!rows.length && by.code) rows = await take(Prisma.sql`code = ${by.code}`);
+    // řada přibyla v nové verzi a výchozí nastavení u existující firmy neběželo → založit podle modulu
+    if (!rows.length && by.code && (await this.createDeclaredSeq(by.code))) rows = await take(Prisma.sql`code = ${by.code}`);
     if (!rows.length) throw new UserError("@SYS:MissingSeq", { seq: by.code ?? by.usedFor ?? "" });
     return formatSeq(rows[0].format, Number(rows[0].n), date);
   }
