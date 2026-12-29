@@ -386,6 +386,7 @@ model SysCompany {
   gabBankAccount_company           GabBankAccount[]           @relation("GabBankAccount_company")
   gabAddress_company               GabAddress[]               @relation("GabAddress_company")
   gabContactPurpose_company        GabContactPurpose[]        @relation("GabContactPurpose_company")
+  gabCommChannel_company           GabCommChannel[]           @relation("GabCommChannel_company")
   gabContact_company               GabContact[]               @relation("GabContact_company")
   gabCalendar_company              GabCalendar[]              @relation("GabCalendar_company")
   gabEvent_company                 GabEvent[]                 @relation("GabEvent_company")
@@ -755,6 +756,8 @@ model SysBatchJob {
   status      String?   @default("waiting") @db.VarChar(40)
   lastRunAt   DateTime? @map("last_run_at")
   lastMessage String?   @map("last_message") @db.VarChar(255)
+  retryAt     DateTime? @map("retry_at")
+  retryCount  Int?      @default(0) @map("retry_count")
   ext         Json      @default("{}")
   version     Int       @default(1)
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -1287,6 +1290,7 @@ model GabSubject {
   crmKey         String?   @map("crm_key") @db.VarChar(40)
   crmRecordId    String?   @map("crm_record_id") @db.VarChar(40)
   contactId      String?   @map("contact_id") @db.Uuid
+  commChannelId  String?   @map("comm_channel_id") @db.Uuid
   dim1           String?   @db.VarChar(20)
   dim2           String?   @db.VarChar(20)
   dim3           String?   @db.VarChar(20)
@@ -1302,6 +1306,7 @@ model GabSubject {
 
   company                      SysCompany             @relation("GabSubject_company", fields: [companyId], references: [id], onDelete: Restrict)
   contact                      GabSubject?            @relation("GabSubject_contact", fields: [contactId], references: [id], onDelete: Restrict)
+  commChannel                  GabCommChannel?        @relation("GabSubject_commChannel", fields: [commChannelId], references: [id], onDelete: Restrict)
   gabSubject_contact           GabSubject[]           @relation("GabSubject_contact")
   gabBankAccount_subject       GabBankAccount[]       @relation("GabBankAccount_subject")
   gabAddress_subject           GabAddress[]           @relation("GabAddress_subject")
@@ -1323,6 +1328,7 @@ model GabSubject {
 
   @@index([tenantId, companyId])
   @@index([contactId])
+  @@index([commChannelId])
   @@map("gab_subject")
 }
 
@@ -1414,6 +1420,29 @@ model GabContactPurpose {
   @@unique([tenantId, companyId, code])
   @@index([tenantId, companyId])
   @@map("gab_contact_purpose")
+}
+
+/// gab.commChannel — generováno z definice objektu
+model GabCommChannel {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String   @db.VarChar(20)
+  name      String   @db.VarChar(120)
+  sendEmail Boolean  @default(false) @map("send_email")
+  ext       Json     @default("{}")
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy String?  @map("created_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by") @db.Uuid
+
+  company                SysCompany   @relation("GabCommChannel_company", fields: [companyId], references: [id], onDelete: Restrict)
+  gabSubject_commChannel GabSubject[] @relation("GabSubject_commChannel")
+
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId])
+  @@map("gab_comm_channel")
 }
 
 /// gab.contact — generováno z definice objektu

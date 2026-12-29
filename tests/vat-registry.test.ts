@@ -18,7 +18,8 @@ describe("registr plátců DPH", () => {
   it("ověření: spolehlivost, zveřejněné účty, zrušený účet přestane být zveřejněný; výchozí účet dodavatele", async () => {
     const T = (await provisionTenant(client, { code: `t-dph-${run}`, name: "DPH", adminEmail: `dph-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ap", "int"], company: { code: "D", name: "D" } })).ctx;
     const calls: string[] = [];
-    let body = reply("NE", std + iban);
+    // nestandardní účet jen s číslem (bez kódu banky) se vynechá a ověření nezastaví
+    let body = reply("NE", '<ucet datumZverejneni="2014-02-14"><nestandardniUcet cislo="2046840602"/></ucet>' + std + iban);
     vi.stubGlobal("fetch", async (_u: string, init?: RequestInit) => {
       calls.push(String(init?.body ?? ""));
       return new Response(body, { status: 200 });
@@ -55,5 +56,11 @@ describe("registr plátců DPH", () => {
     expect(s.vatReliability).toBe("unreliable");
     accs = (await listRecords(T, "gab.bankAccount", { filter: { subjectId: subj.id }, sort: "accountNum" }, client)).rows;
     expect(accs.find((a) => a.iban === "CZ4701000000271445680277")!.published).toBe(false);
+
+    // registr nedostupný: srozumitelná hláška s příčinou
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+    });
+    await expect(runAction(T, "gab.subject", String(subj.id), "vatCheck", client)).rejects.toMatchObject({ label: "@GAB:VatRegistryFailed", params: { reason: "ECONNRESET" } });
   });
 });

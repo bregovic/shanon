@@ -6,7 +6,7 @@
 import type { DataApi, ObjectHandlers, RecordData } from "@/core/module";
 import { fold } from "@/lib/menu-search";
 
-const FILL = ["regNo", "vatId", "email", "phone", "birthDate", "country"];
+const FILL = ["regNo", "vatId", "email", "phone", "birthDate", "country", "commChannelId"];
 
 const addressKey = (a: RecordData) => `${a.kind}|${fold(String(a.street || a.city || "")).replace(/[^a-z0-9]/g, "")}|${String(a.zipCode ?? "").replace(/\D/g, "")}`;
 const contactKey = (c: RecordData) => {

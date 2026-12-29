@@ -11,6 +11,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { UserError, type ActionOutcome, type RecordData } from "@/core/module";
 import { toCents } from "@/core/money";
 import { representativesOf, rsvpPath } from "@/modules/gab/attendees";
+import { nameList, noMailSubjects } from "@/modules/gab/comm-channels";
 import { settlementReport, type SettlementReport } from "@/modules/gab/settle-journal";
 import { accountingCurrencyId } from "@/modules/gl/posting";
 import { inTenant, type Ctx } from "./data";
@@ -40,7 +41,11 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
       );
       // komu psát: kontaktní osoba (rodič) místo účastníka — jeden e-mail pak nese podíly víc účastníků
       const rep = await representativesOf(api, all);
-      const att = all.filter((a) => (rep.get(String(a.id))?.email ?? "").includes("@"));
+      // adresát se způsobem komunikace bez e-mailu (WhatsApp, pošta) zprávu nedostane
+      const off = await noMailSubjects(api, [...rep.values()].map((r) => r.subjectId));
+      const skipped = all.filter((a) => off.has(rep.get(String(a.id))?.subjectId ?? "")).map((a) => String(a.name || a.email || ""));
+      const att = all.filter((a) => (rep.get(String(a.id))?.email ?? "").includes("@") && !off.has(rep.get(String(a.id))?.subjectId ?? ""));
+      if (!att.length && skipped.length) throw new UserError("@GAB:CommSettleOnly", { names: nameList(skipped) });
       if (!att.length) throw new UserError("@GAB:SettlementNoRecipients");
       const byEmail = new Map<string, { a: RecordData; r: SettlementReport }[]>();
       for (const a of att) {
@@ -57,7 +62,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
         sourceObject: "gab.event",
         sourceId: id,
       } as RecordData);
-      return { title, byEmail, mailId: String(mail.id) };
+      return { title, byEmail, mailId: String(mail.id), skipped };
     },
     client,
   );
@@ -160,7 +165,7 @@ export async function sendEventSettlement(ctx: Ctx, id: string, client?: PrismaC
     },
     client,
   );
-  return r;
+  return prep.skipped.length ? { ...r, message: [r?.message, t("@GAB:CommSettleSkipped", { names: nameList(prep.skipped) })].filter(Boolean).join(" ") } : r;
 }
 
 /** Poslat vyúčtování jednomu účastníkovi (akce nad účastníky, i nad vybranými): e-mail jde jeho zástupci. */

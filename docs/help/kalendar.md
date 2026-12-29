@@ -1,7 +1,7 @@
 ---
 title: Kalendář a pozvánky
 module: gab
-objects: gab.calendar, gab.event, gab.eventAttendee, gab.eventExpense, gab.eventShop, gab.eventRequest, gab.eventTransfer, gab.holiday, gab.nameDay
+objects: gab.calendar, gab.event, gab.eventAttendee, gab.eventExpense, gab.eventShop, gab.eventRequest, gab.eventTransfer, gab.holiday, gab.nameDay, gab.commChannel
 order: 30
 summary: Firemní kalendář v Adresáři – události s opakováním, nejbližší akce v Přehledu, pozvánka e-mailem s přílohou do kalendáře, export a import .ics.
 ---
@@ -105,6 +105,12 @@ nezdvojí a odpovědi zůstanou. Kdo přišel bez pozvánky, přidejte do mří�
 **Účastník bez e-mailu** nedostane poštu, ale stránku pozvánky má taky. Otevřete jeho řádek a v poli **Odkaz na pozvánku**
 dejte **Kopírovat** (nebo **WhatsApp** – otevře se rovnou s textem pozvánky a odkazem) a pošlete mu ho, jak jste zvyklí.
 Odkaz vede na stejnou stránku jako tlačítko v pozvánce: zadá účast a výdaje. Odkaz je klíč, takže patří jen jemu.
+
+**Kdo nechce e-maily**, má v adresáři (Subjekt → Kontakty) pole **Komunikace**: E-mail, WhatsApp, SMS, Pošta, Osobně…
+Prázdné nebo způsob se zaškrtnutým **Odesílat e-mailem** = pozvánky i vyúčtování mu chodí. Způsob bez zaškrtnutí =
+e-mail z události nedostane; po **Poslat pozvánky** a **Poslat vyúčtování** se vypíše, komu máte odkaz poslat sami.
+Po odeslání odkazu mu v mřížce přepněte **Pozvánka** na Odesláno. U účastníka s kontaktní osobou rozhoduje Komunikace
+té osoby. Způsoby upravíte v [Způsobech komunikace](/gab/commChannel) (Adresář → Nastavení).
 
 Při vyúčtování akce: **Účast podle odpovědí** předvyplní **Skutečnou účast** (Byl / Byl částečně / Nebyl) podle odpovědí –
 jen tam, kde ještě nic není. Pak opravte, kdo se přihlásil a nepřišel, nebo naopak.

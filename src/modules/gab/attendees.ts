@@ -227,13 +227,14 @@ export async function attendeePartners(data: DataApi, eventId: string, modules?:
 /**
  * Po odeslání: komu pozvánka odešla, má stav Odesláno a čas pozvání. Odesláno dostanou i ti,
  * za které odpovídá kontaktní osoba na té adrese — pozvánka na ně byla v její zprávě
- * (`byContact` = klíče účastníků zastoupených úspěšně odeslanými adresami).
+ * (`byContact` = klíče účastníků zastoupených úspěšně odeslanými adresami). `skip` = účastníci se stejnou
+ * adresou, kterým se e-mail neposílá (způsob komunikace).
  */
-export async function markInvited(data: DataApi, eventId: string, emails: string[], byContact: string[] = []) {
+export async function markInvited(data: DataApi, eventId: string, emails: string[], byContact: string[] = [], skip?: ReadonlySet<string>) {
   if (!emails.length && !byContact.length) return;
   const now = new Date().toISOString();
   const rows = [
-    ...(emails.length ? await data.find("gab.eventAttendee", { eventId, email: { in: emails } }, { take: 5000 }) : []),
+    ...(emails.length ? await data.find("gab.eventAttendee", { eventId, email: { in: emails } }, { take: 5000 }) : []).filter((a) => !skip?.has(String(a.id))),
     ...(byContact.length ? await data.find("gab.eventAttendee", { eventId, token: { in: byContact } }, { take: 5000 }) : []),
   ];
   for (const a of new Map(rows.map((a) => [String(a.id), a])).values())

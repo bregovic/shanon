@@ -302,4 +302,62 @@ describe("kontaktní osoba účastníka", () => {
     expect(row.title).toBe("Výlet");
     expect(row.withLines?.find((x) => x.label === "@GAB:Attendees")?.count).toBe(2);
   });
+
+  it("způsob komunikace bez e-mailu: pozvánka ani zástupci nejde, ostatním ano", async () => {
+    const ch = async (code: string) => String((await rows("gab.commChannel", { code }))[0].id);
+    const wa = await ch("WHATSAPP");
+    const mailCh = await ch("EMAIL");
+    const { sendEventInvite } = await import("@/server/calendar");
+    const person = (name: string, email: string, commChannelId: string | null = null) => save("gab.subject", { name, type: "person", email, commChannelId });
+    const ev = await save("gab.event", { title: "Sjezd", allDay: true, start: "2028-02-01T00:00:00Z" });
+    const add = (d: Record<string, unknown>) => save("gab.eventAttendee", { eventId: ev.id, ...d });
+    const waSubj = await person("Wanda Whats", "wanda@test.local", wa);
+    const waParent = await person("Rodič Whats", "rodicwa@test.local", wa);
+    const mailParent = await person("Rodič Mail", "rodicmail@test.local", mailCh);
+    const waKid = await save("gab.subject", { name: "Dítě Whats", type: "person", commChannelId: wa });
+    const empty = await person("Prázdný Způsob", "prazdny@test.local");
+    // společná adresa: jeden e-maily nechce, druhá ano
+    const he = await person("Manžel Whats", "spolu@test.local", wa);
+    const she = await save("gab.subject", { name: "Manželka Mail", type: "person" });
+    await add({ subjectId: waSubj.id });
+    await add({ name: "Potomek Whats", contactId: waParent.id });
+    await add({ subjectId: waKid.id, contactId: mailParent.id });
+    await add({ subjectId: empty.id });
+    await add({ subjectId: he.id });
+    await add({ subjectId: she.id, email: "spolu@test.local" });
+
+    const r = await sendEventInvite(T, String(ev.id), client);
+    const mails = (await rows("int.mail", { sourceId: String(ev.id) })).filter((m) => m.parentId);
+    expect(mails.map((m) => String(m.mailTo)).sort()).toEqual(["prazdny@test.local", "rodicmail@test.local", "spolu@test.local"]);
+    for (const n of ["Wanda Whats", "Potomek Whats", "Manžel Whats"]) expect(r?.message).toContain(n);
+    for (const n of ["Dítě Whats", "Prázdný", "Manželka"]) expect(r?.message).not.toContain(n);
+
+    const att = await rows("gab.eventAttendee", { eventId: String(ev.id) });
+    const status = Object.fromEntries(att.map((a) => [String(a.name), a.inviteStatus]));
+    expect(status).toEqual({ "Wanda Whats": "none", "Potomek Whats": "none", "Manžel Whats": "none", "Dítě Whats": "sent", "Prázdný Způsob": "sent", "Manželka Mail": "sent" });
+    const herToken = String(att.find((a) => a.name === "Manželka Mail")!.token);
+    expect(String(mails.find((m) => m.mailTo === "spolu@test.local")!.body)).toContain(herToken);
+
+    // zbývají jen ti bez e-mailu → hláška s jejich jmény; odkaz ke zkopírování mají
+    await expect(sendEventInvite(T, String(ev.id), client)).rejects.toMatchObject({ label: "@GAB:CommInviteOnly" });
+    expect(String(att.find((a) => a.name === "Wanda Whats")!.rsvpLink)).toContain("/rsvp/");
+  });
+
+  it("způsob komunikace bez e-mailu: vyúčtování jen ostatním", async () => {
+    const wa = String((await rows("gab.commChannel", { code: "WHATSAPP" }))[0].id);
+    const a = await save("gab.subject", { name: "Viktor Whats", type: "person", email: "viktor@test.local", commChannelId: wa });
+    const b = await save("gab.subject", { name: "Monika Mail", type: "person", email: "monika@test.local" });
+    const ev = await save("gab.event", { title: "Voda", allDay: true, start: "2028-03-01T00:00:00Z", settleType: "invoice" });
+    const pa = await save("gab.eventAttendee", { eventId: ev.id, subjectId: a.id, response: "yes" });
+    const pb = await save("gab.eventAttendee", { eventId: ev.id, subjectId: b.id, response: "yes" });
+    await save("gab.eventExpense", { eventId: ev.id, payerId: pb.id, date: "2028-03-01", description: "Lodě", amount: "200" });
+    await runAction(T, "gab.event", String(ev.id), "settle", client);
+    await inTenant(T, (s) => s.sys().api().update("gab.event", String(ev.id), { settledAt: "2028-03-02T00:00:00Z" }), client);
+    const { sendAttendeeSettlement, sendEventSettlement } = await import("@/server/event-settlement");
+    const r = await sendEventSettlement(T, String(ev.id), client);
+    expect(r?.message).toContain("Viktor Whats");
+    const mails = (await rows("int.mail", { sourceId: String(ev.id) })).filter((m) => m.parentId);
+    expect(mails.map((m) => String(m.mailTo))).toEqual(["monika@test.local"]);
+    await expect(sendAttendeeSettlement(T, String(pa.id), client)).rejects.toMatchObject({ label: "@GAB:CommSettleOnly" });
+  });
 });

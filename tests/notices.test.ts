@@ -7,7 +7,7 @@ import { createPrisma } from "@/server/db";
 import { inTenant, listRecords, saveRecord } from "@/server/data";
 import { provisionTenant } from "@/server/provision";
 import { listNotices, markNoticesRead } from "@/server/notices";
-import { recordRun } from "@/server/batch";
+import { RETRY_MINUTES, recordRun } from "@/server/batch";
 import { notify } from "@/modules/sys/notify";
 import { checkAllSubjectsVat } from "@/modules/gab/vat-registry";
 
@@ -36,9 +36,21 @@ describe("upozornění", () => {
     expect([a.unread, a.items[0].read]).toEqual([0, true]);
     expect((await listNotices(U, "cs")).unread).toBe(1);
 
-    // chyba dávky → upozornění s odkazem na úlohu
-    const [job] = (await listRecords(T, "sys.batchJob", {}, client)).rows;
-    await inTenant(T, (s) => recordRun(s.sys().eventCtx("sys.batchJob"), job, Date.now(), "error", "Služba neodpovídá"), client);
+    // chyba denní dávky: napřed tři náhradní pokusy bez upozornění, řádný termín zůstane; pak upozornění s odkazem na úlohu
+    let job = (await listRecords(T, "sys.batchJob", {}, client)).rows.find((j) => j.recurrence === "days" && j.active)!;
+    const fail = async (status = "error") => (job = await inTenant(T, (s) => recordRun(s.sys().eventCtx("sys.batchJob"), job, Date.now(), status, "Služba neodpovídá"), client));
+    const unread = async () => (await listNotices(T, "cs")).unread;
+    const term = String(job.nextRunAt);
+    for (const [i, min] of RETRY_MINUTES.entries()) {
+      await fail();
+      expect([job.retryCount, String(job.nextRunAt), await unread()]).toEqual([i + 1, term, 0]);
+      expect(Math.abs(new Date(String(job.retryAt)).getTime() - Date.now() - min * 60_000)).toBeLessThan(60_000);
+    }
+    // úspěšný pokus řadu ukončí
+    await fail("ok");
+    expect([job.retryCount, job.retryAt]).toEqual([0, null]);
+    for (let i = 0; i <= RETRY_MINUTES.length; i++) await fail();
+    expect([job.retryCount, job.retryAt]).toEqual([0, null]);
     a = await listNotices(T, "cs");
     expect(a.items[0]).toMatchObject({ kind: "error", message: "Služba neodpovídá", href: `/sys/batchJob?focus=${job.id}`, read: false });
 

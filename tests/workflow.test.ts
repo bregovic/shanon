@@ -50,7 +50,7 @@ function fakeOpenAi(result: () => unknown, status = 200) {
 
 async function newDoc(T: Ctx) {
   const d = await saveRecord(T, "int.document", null, { fileName: "faktura.pdf" }, undefined, client);
-  await addFile(T, "int.document", String(d.id), { name: "faktura.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 faktura") }, client);
+  await addFile(T, "int.document", String(d.id), { name: "faktura.pdf", type: "application/pdf", data: Buffer.from(`%PDF-1.4 faktura ${d.id}`) }, client);
   return d;
 }
 
@@ -219,7 +219,7 @@ describe("workflow — pracovní položky", () => {
     expect([bar3.status, bar3.history.map((h) => [h.kind, h.status, h.completedBy])]).toEqual(["completed", [["approval", "done", "Olga Vlastník"]]]);
 
     // 4) chyba vytěžení → úkol „vytěžení selhalo“; odmítnutí dokladu úkol zruší
-    fakeOpenAi(() => null, 500);
+    fakeOpenAi(() => null, 400);
     const d4 = await newDoc(T);
     await expect(runAction(T, "int.document", String(d4.id), "extract", client)).rejects.toThrow();
     const failed = (await tasks(T, { status: "open", kind: "fix" })).find((w) => w.refId === String(d4.id))!;
@@ -233,7 +233,7 @@ describe("workflow — pracovní položky", () => {
     const portal = await saveRecord(T, "int.portal", null, { name: "Portál", responsible: resp.id }, undefined, client);
     const d5 = await newDoc(T);
     await client.intDocument.update({ where: { id: String(d5.id) }, data: { source: "portal", portalId: String(portal.id) } });
-    fakeOpenAi(() => invoice({ docNumber: "FA-PORTAL" }));
+    fakeOpenAi(() => invoice({ docNumber: "FA-PORTAL", amountNet: 1600, taxAmount: 336, amountGross: 1936, lines: [{ description: "Vepřová plec", qty: 10, unit: "kg", unitPrice: 160, taxRate: 21, amountNet: 1600 }] }));
     await processPendingDocuments(T, client);
     const x5 = (await getRecord(T, "int.document", String(d5.id), client))!;
     expect(x5.status).toBe("ready");

@@ -25,6 +25,9 @@ export const czDic = (vatId: unknown): string | null => {
   return m ? m[1] : null;
 };
 
+/** nestandardní účet registru bývá i jen číslo bez kódu banky — to není IBAN a platit na něj nejde */
+const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/;
+
 const attr = (tag: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
 
 /** Dotaz na až 100 DIČ najednou. */
@@ -39,6 +42,9 @@ export async function vatRegistryStatus(dics: string[], fetchImpl: typeof fetch 
     headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: '"getStatusNespolehlivyPlatceRozsireny"' },
     body,
     signal: AbortSignal.timeout(15_000),
+  }).catch((e: unknown) => {
+    const err = e as { message?: string; cause?: { code?: string } };
+    throw new UserError("@GAB:VatRegistryFailed", { reason: String(err.cause?.code ?? err.message ?? e).slice(0, 120) });
   });
   const xml = await res.text();
   if (!res.ok || !/statusCode="0"/.test(xml)) throw new UserError("@GAB:VatRegistryFailed", { reason: (/statusText="([^"]*)"/.exec(xml)?.[1] ?? `HTTP ${res.status}`).slice(0, 120) });
@@ -55,7 +61,10 @@ export async function vatRegistryStatus(dics: string[], fetchImpl: typeof fetch 
       if (std) {
         const pre = attr(std[1], "predcisli");
         accounts.push({ accountNum: `${pre ? `${pre}-` : ""}${attr(std[1], "cislo")}/${attr(std[1], "kodBanky")}`, iban: null, publishedAt });
-      } else if (non) accounts.push({ accountNum: null, iban: attr(non[1], "cislo"), publishedAt });
+      } else if (non) {
+        const iban = (attr(non[1], "cislo") ?? "").replace(/\s/g, "").toUpperCase();
+        if (IBAN.test(iban)) accounts.push({ accountNum: null, iban, publishedAt });
+      }
     }
     out.set(dic, { dic, reliability: flag === "ANO" ? "unreliable" : flag === "NE" ? "reliable" : "notFound", taxOffice: attr(head, "cisloFu"), accounts });
   }

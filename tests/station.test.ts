@@ -82,7 +82,9 @@ describe("tisková stanice", () => {
     await saveRecord(P, "int.printRule", null, { docType: "ar.invoice", printerId: canon, userId: P.userId }, undefined, client);
     expect((await t({ stationId: deviceId, userId: P.userId }))?.printer.id).toBe(canon);
     // ostatní doklady z tohoto počítače → A4 (výchozí pravidlo „*“)
-    expect((await inTenant(P, (s) => resolvePrintTarget(s.sys().api(), "pos.shift", { stationId: deviceId }), client))?.printer.id).toBe(canon);
+    expect((await inTenant(P, (s) => resolvePrintTarget(s.sys().api(), "ar.order", { stationId: deviceId }), client))?.printer.id).toBe(canon);
+    // uzávěrka směny jde na roli pokladny jako účtenka
+    expect((await inTenant(P, (s) => resolvePrintTarget(s.sys().api(), "pos.shift", { stationId: deviceId }), client))?.printer.id).toBe(xp);
     // tiskárna vybraná u pokladny má u účtenek přednost před obecným pravidlem
     await saveRecord(P, "pos.register", regId, { stationPrinterId: canon }, undefined, client);
     expect((await inTenant(P, (s) => resolvePrintTarget(s.sys().api(), "pos.receipt", { registerId: regId }), client))?.printer.id).toBe(canon);
@@ -124,7 +126,8 @@ describe("tisková stanice", () => {
   });
 
   it("doklad bez pravidla tiskne prohlížeč; odpojená stanice nemá přístup", async () => {
-    expect(await queueStationPrint(P, "pos.shift", [String((await listRecords(P, "pos.shift", {}, client)).rows[0].id)])).toBeNull();
+    expect(await queueStationPrint(P, "pos.shift", [String((await listRecords(P, "pos.shift", {}, client)).rows[0].id)])).toMatchObject({ printer: "KASA1 · XP-58" });
+    expect(await inTenant(P, (s) => resolvePrintTarget(s.sys().api(), "ar.order", {}), client)).toBeNull();
     await runAction(P, "int.device", deviceId, "unpair", client);
     expect(await stationAuth(`Bearer ${token}`)).toBeNull();
   });

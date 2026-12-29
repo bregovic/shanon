@@ -6,6 +6,7 @@
  * projde tenanty a spustí úlohy, jejichž čas nastal. Úloha běží v transakci
  * jako systémová operace firmy; chyba se zapíše do historie a úloha běží dál
  * podle plánu. Zmeškané běhy se nedohánějí — další termín je vždy v budoucnu.
+ * Denní a delší úloha se po chybě zkusí znovu (`RETRY_MINUTES`), upozornění přijde až po posledním pokusu.
  */
 import { notify } from "@/modules/sys/notify";
 import type { EventContext, JobDef, RecordData } from "@/core/module";
@@ -98,10 +99,20 @@ export const errorText = (ctx: Pick<EventContext, "t">, e: unknown) => {
   return fields.length ? `${text} ${fields.map(([k, v]) => `${k}: ${ctx.t(v)}`).join("; ")}` : text;
 };
 
+/** Náhradní pokusy po chybě denní a delší úlohy: krátký výpadek cizí služby (ČNB, registr DPH) nesmí stát celý den. */
+export const RETRY_MINUTES = [15, 60, 180];
+
 /** Zápis běhu do historie a další termín úlohy. */
 export async function recordRun(ctx: EventContext, job: RecordData, started: number, status: string, message: string, now = new Date()): Promise<RecordData> {
-  // chyba dávky do zvonečku (stejná úloha nejvýš jednou za 24 h)
-  if (status === "error")
+  const failed = status === "error";
+  const planned = !!job.nextRunAt && job.recurrence !== "once";
+  const frequent = job.recurrence === "minutes" || job.recurrence === "hours";
+  // řádný termín začíná počítat pokusy od nuly
+  const tries = planned && new Date(String(job.nextRunAt)) > now ? Number(job.retryCount) || 0 : 0;
+  const retry = failed && planned && !frequent && job.active !== false && tries < RETRY_MINUTES.length ? new Date(now.getTime() + RETRY_MINUTES[tries] * 60_000) : null;
+  // chyba dávky do zvonečku (stejná úloha nejvýš jednou za 24 h): až když nepomohly náhradní pokusy,
+  // u časté úlohy až druhá chyba po sobě (za pár minut běží znovu sama)
+  if (failed && !retry && !(planned && frequent && job.status !== "error"))
     await notify(ctx.data, { kind: "error", title: "@SYS:NotifyBatchFailed", params: { job: String(job.name ?? job.code) }, message, href: `/sys/batchJob?focus=${job.id}`, key: `batch:${job.id}` });
   const next = job.nextRunAt ? nextRun(new Date(String(job.nextRunAt)), String(job.recurrence), Number(job.every), now) : null;
   await ctx.data.create("sys.batchRun", { jobId: job.id, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started, status, message: message.slice(0, 255) });
@@ -111,6 +122,8 @@ export async function recordRun(ctx: EventContext, job: RecordData, started: num
     lastMessage: message.slice(0, 255),
     // jednorázová úloha po běhu skončí; jinak další termín
     nextRunAt: next ? next.toISOString() : null,
+    retryAt: retry ? retry.toISOString() : null,
+    retryCount: retry ? tries + 1 : 0,
     active: next ? job.active : false,
   });
 }
@@ -124,7 +137,7 @@ export async function runDueJobs(now = new Date(), client: PrismaClient = prisma
     const due = await withTenant(
       t.id,
       // úlohy jen skutečných firem (ne nosných firem virtuálních společností)
-      (tx) => tx.sysBatchJob.findMany({ where: { tenantId: t.id, active: true, nextRunAt: { lte: now }, company: { virtual: false } }, orderBy: { nextRunAt: "asc" }, take: 50 }),
+      (tx) => tx.sysBatchJob.findMany({ where: { tenantId: t.id, active: true, OR: [{ nextRunAt: { lte: now } }, { retryAt: { lte: now } }], company: { virtual: false } }, orderBy: { nextRunAt: "asc" }, take: 50 }),
       client,
     );
     for (const job of due) {

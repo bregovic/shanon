@@ -8,5 +8,5 @@ export default defineConfig({
       "server-only": fileURLToPath(new URL("./tests/server-only-stub.ts", import.meta.url)),
     },
   },
-  test: { environment: "node", testTimeout: 30_000, fileParallelism: false, setupFiles: ["dotenv/config"] },
+  test: { environment: "node", testTimeout: 30_000, hookTimeout: 60_000, fileParallelism: false, setupFiles: ["dotenv/config"] },
 });

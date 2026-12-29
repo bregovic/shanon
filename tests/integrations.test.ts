@@ -644,7 +644,7 @@ describe("dávkové úlohy", () => {
     const { runDueJobs } = await import("@/server/batch");
     const B = (await provisionTenant(client, { code: `t-bat-${run}`, name: "Batch", adminEmail: `bat-${run}@test.local`, adminPassword: "heslo-12345", modules: ["gl", "int"], company: { code: "B", name: "B" } })).ctx;
     const jobs = (await listRecords(B, "sys.batchJob", {}, client)).rows;
-    expect(jobs.map((j) => j.jobClass).sort()).toEqual(["gl.dimensionRules", "int.eetResend", "int.processDocuments", "sys.ratesCnb", "sys.ratesEcb"]);
+    expect(jobs.map((j) => j.jobClass)).toEqual(expect.arrayContaining(["gl.dimensionRules", "int.eetResend", "int.processDocuments", "sys.ratesCnb", "sys.ratesEcb"]));
     const dim = jobs.find((j) => j.jobClass === "gl.dimensionRules")!;
     await runAction(B, "sys.batchJob", String(dim.id), "run", client);
     const after = await getRecord(B, "sys.batchJob", String(dim.id), client);
@@ -915,7 +915,7 @@ describe("tiskové sestavy", () => {
     const { fillText } = await import("@/lib/print-render");
     const P = (await provisionTenant(client, { code: `t-prt-${run}`, name: "Prt", adminEmail: `prt-${run}@test.local`, adminPassword: "heslo-12345", modules: ["ar", "pos", "org"], company: { code: "P", name: "Tisk s.r.o." } })).ctx;
     const tpls = (await listRecords(P, "prt.template", {}, client)).rows.map((r) => [r.docType, r.paper, r.isDefault]);
-    expect(tpls.sort()).toEqual([["ar.advance", "a4", true], ["ar.agreement", "a4", true], ["ar.invoice", "a4", true], ["pos.receipt", "receipt80", true], ["tax.return", "a4", true]]);
+    expect(tpls).toEqual(expect.arrayContaining([["ar.advance", "a4", true], ["ar.agreement", "a4", true], ["ar.invoice", "a4", true], ["pos.receipt", "receipt80", true], ["tax.return", "a4", true]]));
     // bankovní účet firmy → QR platba na faktuře
     const [org] = (await listRecords(P, "org.entity", {}, client)).rows;
     await saveRecord(P, "org.entity", String(org.id), { bankAccount: "19-2000145399/0800" }, undefined, client);

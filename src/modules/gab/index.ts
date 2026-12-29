@@ -8,6 +8,7 @@ import { DIM_NAMES, dimFields } from "@/modules/gl";
 import { checkAllSubjectsVat } from "./vat-registry";
 import { contactSetup } from "./contacts";
 import { calendar, calendarSetup, event, eventReminders, EventRepeat, EventRepeatBy, EventState } from "./calendar";
+import { commChannel, commChannelSetup } from "./comm-channels";
 import { eventAttendee, EventPresence, EventResponse, InviteStatus } from "./attendees";
 import { holiday, holidaySetup, nameDay, nameDaySetup } from "./holidays";
 import { mailingList, mailingListMember } from "./mailing-list";
@@ -129,16 +130,18 @@ export const subject = defineObject({
      * nemá smysl ji vyplňovat u každé akce znovu.
      */
     contactId: { edt: refEdt("gab.subject", "@GAB:ContactPerson"), help: "@GAB:ContactPersonHelp", visibleWhen: { field: "type", in: ["person"] } },
+    /** jak se subjektem komunikujeme; způsob bez Odesílat e-mailem = události mu e-mail nepošlou */
+    commChannelId: { edt: refEdt("gab.commChannel", "@GAB:CommChannel"), help: "@GAB:CommChannelHelp", aliases: ["komunikace", "zpusob komunikace", "communication"] },
     // výchozí finanční dimenze: zdědí je nově založený dodavatel, odběratel i zaměstnanec toho subjektu
     ...dimFields(),
   },
   mergeable: true,
   titleField: "name",
-  list: ["name", "type", "contactId", "regNo", "vatId", "vatReliability", "email", "phone", "birthDate"],
+  list: ["name", "type", "contactId", "regNo", "vatId", "vatReliability", "email", "phone", "commChannelId", "birthDate"],
   form: [
     { label: "@SYS:General", fields: ["name", "type", "titleBefore", "titleAfter", "birthDate", "country", "docLanguage", "isVendor", "isCustomer"] },
     { label: "@SYS:Identification", fields: ["regNo", "vatId", "vatReliability", "vatCheckedAt", "taxOffice", "crmKey", "crmRecordId"] },
-    { label: "@GAB:Contacts", fields: ["email", "phone", "contactId", "notes"] },
+    { label: "@GAB:Contacts", fields: ["email", "phone", "commChannelId", "contactId", "notes"] },
     { label: "@GL:Dimensions", fields: DIM_NAMES },
   ],
   defaultSort: { field: "name", dir: "asc" },
@@ -303,6 +306,7 @@ export default defineModule({
   // e-mail a telefon starších subjektů → kontakty (jednorázově)
   setup: async (data) => {
     await contactSetup(data);
+    await commChannelSetup(data);
     await calendarSetup(data, (l) => (l === "@GAB:CalendarCompany" ? "Firemní kalendář" : l));
     await holidaySetup(data);
     await nameDaySetup(data);
@@ -310,10 +314,10 @@ export default defineModule({
   },
   dependsOn: ["sys"],
   enums: [VatReliability, BankAccountSource, SubjectType, AddressKind, ContactKind, ContactPurpose, EventRepeat, EventRepeatBy, EventResponse, EventPresence, EventState, InviteStatus, EventSplit, EventPortal, ExpenseKind, ExpenseSplit, TravelMode, SettleType, ItemSplit, SettlePayment, ShopStatus, RequestStatus],
-  objects: [subject, bankAccount, address, contactPurpose, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, eventExpenseItem, eventTransfer, eventShop, eventRequest, eventRequestShare, mailingList, mailingListMember, holiday, nameDay, parameters],
+  objects: [subject, bankAccount, address, contactPurpose, commChannel, contact, calendar, event, eventAttendee, eventExpense, eventExpenseShare, eventExpenseItem, eventTransfer, eventShop, eventRequest, eventRequestShare, mailingList, mailingListMember, holiday, nameDay, parameters],
   menu: [
     { label: "@GAB:Module", items: [{ object: "gab.subject" }, { href: "/gab/month", label: "@GAB:CalendarView" }, { object: "gab.event" }, { object: "gab.mailingList" }] },
-    { label: "@SYS:Setup", items: [{ object: "gab.parameters" }, { object: "gab.contactPurpose" }, { object: "gab.calendar" }, { object: "gab.holiday" }, { object: "gab.nameDay" }] },
+    { label: "@SYS:Setup", items: [{ object: "gab.parameters" }, { object: "gab.contactPurpose" }, { object: "gab.commChannel" }, { object: "gab.calendar" }, { object: "gab.holiday" }, { object: "gab.nameDay" }] },
     { label: "@GAB:Functions", kind: "functions", items: [{ href: "/gab/lookup", label: "@GAB:Lookup" }] },
   ],
   labels: {
@@ -786,6 +790,15 @@ export default defineModule({
       OtherContact: "Jiný",
       Purpose: "Účel",
       Purposes: "Účely kontaktů",
+      CommChannel: "Komunikace",
+      CommChannels: "Způsoby komunikace",
+      CommChannelHelp: "Prázdné = e-maily z událostí chodí. Způsob bez Odesílat e-mailem (WhatsApp, pošta…) = nechodí, odkaz na pozvánku pošlete sami.",
+      CommSendEmail: "Odesílat e-mailem",
+      CommSendEmailHelp: "Vypnuto = subjektům s tímto způsobem události neposílají pozvánku ani vyúčtování e-mailem.",
+      CommInviteSkipped: "Bez e-mailu (jiný způsob komunikace): {names}. Pošlete jim Odkaz na pozvánku a stav přepněte na Odesláno.",
+      CommInviteOnly: "Není komu poslat e-mail. Zbývají účastníci s jiným způsobem komunikace: {names}. Pošlete jim Odkaz na pozvánku a stav přepněte na Odesláno.",
+      CommSettleSkipped: "Bez e-mailu (jiný způsob komunikace): {names}. Vyúčtování uvidí na stránce z Odkazu na pozvánku.",
+      CommSettleOnly: "Není komu poslat e-mail. Jiný způsob komunikace mají: {names}. Pošlete jim Odkaz na pozvánku, vyúčtování je na stejné stránce.",
       PurposeHelp: "Fakturace, Nabídky… – e-maily s účelem pro doklady se při odeslání dokladu doplní jako příjemci.",
       PurposeUse: "Kam se e-maily doplní",
       ForInvoices: "Faktury a zálohy",
@@ -1274,6 +1287,15 @@ export default defineModule({
       OtherContact: "Other",
       Purpose: "Purpose",
       Purposes: "Contact purposes",
+      CommChannel: "Communication",
+      CommChannels: "Communication methods",
+      CommChannelHelp: "Empty = event e-mails are sent. A method without Send by e-mail (WhatsApp, post…) = not sent, send the invitation link yourself.",
+      CommSendEmail: "Send by e-mail",
+      CommSendEmailHelp: "Off = events do not e-mail invitations or settlements to subjects with this method.",
+      CommInviteSkipped: "No e-mail (other communication method): {names}. Send them the Invitation link and set the status to Sent.",
+      CommInviteOnly: "No one to e-mail. Remaining attendees use another communication method: {names}. Send them the Invitation link and set the status to Sent.",
+      CommSettleSkipped: "No e-mail (other communication method): {names}. They see the settlement on the Invitation link page.",
+      CommSettleOnly: "No one to e-mail. These use another communication method: {names}. Send them the Invitation link, the settlement is on the same page.",
       PurposeHelp: "Invoicing, Offers… – e-mails with a document purpose become recipients when a document is sent.",
       PurposeUse: "Where the e-mails are used",
       ForInvoices: "Invoices and advances",

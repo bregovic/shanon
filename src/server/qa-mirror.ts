@@ -47,6 +47,8 @@ async function pullAll(objectId: string, f: Fetch): Promise<RecordData[]> {
   for (let page = 1; page < 100; page++) {
     // první stránka bez `page`: starší API bere `page` jako filtr pole námětu (stránka aplikace)
     const r = (await api(`${objectId}?pageSize=200&sort=id${page > 1 ? `&page=${page}` : ""}`, {}, f)) as { rows: RecordData[]; total: number };
+    // PROD se právě nasazuje: místo dat přijde stránka brány
+    if (!Array.isArray(r.rows)) throw new Error(`PROD ${objectId}: neplatná odpověď`);
     out.push(...r.rows);
     if (r.rows.length < 200 || out.length >= r.total) break;
   }
